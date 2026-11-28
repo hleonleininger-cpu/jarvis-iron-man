@@ -58,6 +58,8 @@ context_tokens = 8192
 # stt_device = "cpu"       # "cuda" nur mit NVIDIA-Karte, CUDA 12 und cuDNN 9
 # mic_device = "Headset"   # Teil des Gerätenamens; `jarvis voice doctor` listet sie
 # speaker_device = "Headset"
+# tts_voice_de = "de_DE-kerstin-low"     # Frauenstimme (Standard); Männerstimme: "de_DE-thorsten-medium"
+#                                        # nach dem Wechsel einmal `jarvis voice setup`
 
 [mcp_servers.weather]
 command = "python"

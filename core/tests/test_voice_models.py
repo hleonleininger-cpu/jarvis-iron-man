@@ -18,6 +18,7 @@ from jarvis_voice.models import (
     model_path,
     sha256_of,
     verify,
+    voice_entry,
 )
 
 PAYLOAD = b"Modell-Inhalt " * 1000
@@ -71,6 +72,22 @@ def test_packaged_registry_is_complete_and_well_formed() -> None:
             assert file.url.startswith("https://") and file.bytes > 0
     assert registry["whisper_base"].folder == "whisper-base"
     assert registry["piper_de"].total_bytes > 60_000_000
+    assert registry["piper_de_kerstin"].total_bytes > 60_000_000
+
+
+def test_voices_are_found_by_name_and_unknown_voices_are_named() -> None:
+    registry = load_registry()
+    assert voice_entry(registry, "de_DE-kerstin-low").key == "piper_de_kerstin"
+    assert voice_entry(registry, "de_DE-thorsten-medium").key == "piper_de"
+    with pytest.raises(ModelError, match="Bekannt: .*de_DE-kerstin-low"):
+        voice_entry(registry, "de_DE-gibtsnicht")
+
+
+def test_setup_loads_the_voices_from_the_settings() -> None:
+    keys = voice_setup.default_keys("de_DE-thorsten-medium", "en_GB-northern_english_male-medium")
+    assert keys[-2:] == ("piper_en", "piper_de") and "piper_de_kerstin" not in keys
+    default = voice_setup.default_keys("de_DE-kerstin-low", "en_GB-northern_english_male-medium")
+    assert default[-1] == "piper_de_kerstin"
 
 
 def test_missing_models_are_reported_with_the_setup_hint(tmp_path: Path) -> None:

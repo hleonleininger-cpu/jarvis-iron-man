@@ -94,6 +94,20 @@ def model_path(models_dir: Path, entry: ModelEntry, name: str | None = None) -> 
     return folder / name if name else folder
 
 
+def voice_entry(registry: dict[str, ModelEntry], voice: str) -> ModelEntry:
+    """Die Modellgruppe, in der die Stimme `voice` (Dateiname ohne .onnx) liegt."""
+    for entry in registry.values():
+        if any(file.name == f"{voice}.onnx" for file in entry.files):
+            return entry
+    known = [
+        file.name.removesuffix(".onnx")
+        for entry in registry.values()
+        for file in entry.files
+        if entry.key.startswith("piper") and file.name.endswith(".onnx")
+    ]
+    raise ModelError(f"Die Stimme '{voice}' ist nicht in models.toml. Bekannt: {', '.join(known)}.")
+
+
 def download(
     file: ModelFile,
     target: Path,

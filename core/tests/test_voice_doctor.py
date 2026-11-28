@@ -36,11 +36,19 @@ def test_resample_halves_the_length_for_32khz_and_keeps_16khz() -> None:
 
 def test_missing_models_are_reported_per_group(tmp_path: Path) -> None:
     checks = model_checks(tmp_path)
-    optional = {"Modell speaker_titanet", "Modell piper_en"}
+    optional = {"Modell speaker_titanet", "Modell piper_en", "Modell piper_de"}
     required = [c for c in checks if c.name not in optional]
     assert len(required) == 5 and not any(c.ok for c in required)
     assert all(c.ok for c in checks if c.name in optional)
     assert all("fehlt" in c.detail for c in required)
+    assert "Modell piper_de_kerstin" in {c.name for c in required}  # Standard: Frauenstimme
+
+
+def test_only_the_chosen_german_voice_is_required(tmp_path: Path) -> None:
+    checks = model_checks(tmp_path, voice_de="de_DE-thorsten-medium")
+    by_name = {c.name: c for c in checks}
+    assert not by_name["Modell piper_de"].ok
+    assert by_name["Modell piper_de_kerstin"].ok  # nicht gewählt: optional
 
 
 def test_package_checks_name_every_package() -> None:

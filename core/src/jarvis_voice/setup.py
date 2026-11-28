@@ -3,11 +3,18 @@
 from collections.abc import Callable
 from pathlib import Path
 
-from jarvis_voice.models import ModelEntry, ModelError, fetch, load_registry, verify
+from jarvis_voice.models import ModelEntry, ModelError, fetch, load_registry, verify, voice_entry
 
 # Ohne Auswahl: alles, was die Standardeinstellung braucht (das Wake-Word-Paket gibt es nur unter
-# Windows; die Modelldateien lädt `setup` auf jedem System).
-DEFAULT_KEYS = ("silero_vad", "smart_turn", "wake_word", "whisper_base", "piper_en", "piper_de")
+# Windows; die Modelldateien lädt `setup` auf jedem System). Die Stimmen kommen aus jarvis.toml.
+BASE_KEYS = ("silero_vad", "smart_turn", "wake_word", "whisper_base")
+DEFAULT_KEYS = (*BASE_KEYS, "piper_en", "piper_de_kerstin")
+
+
+def default_keys(voice_de: str, voice_en: str) -> tuple[str, ...]:
+    """Grundmodelle plus die in jarvis.toml gewählten Stimmen (tts_voice_de, tts_voice_en)."""
+    registry = load_registry()
+    return (*BASE_KEYS, voice_entry(registry, voice_en).key, voice_entry(registry, voice_de).key)
 
 
 def megabytes(size: int) -> str:
