@@ -43,15 +43,16 @@ Kamera (kommt später), alles, was Geld kostet, Eingaben in Passwortfelder.
 |---|---|---|
 | READ | frei | Systemstatus, Apps auflisten, Dateien suchen/lesen (erlaubte Ordner), Zwischenablage lesen (nur auf Bitte, Fremdinhalt) |
 | READ, hinter Schalter | frei, nur wenn Bildschirm-Schalter an | Screenshot, Bildschirm lesen, **Fensterliste mit Titeln** (Titel sind Bildschirminhalt, Fund 10) |
-| WRITE_LOCAL | frei, im Audit | Erlaubte App öffnen, Lautstärke/Helligkeit, Fenster ordnen, Zwischenablage setzen, Timer/Wecker, PC sperren |
-| WRITE_REVERSIBLE | Rückfrage (auch per Stimme möglich) | App schließen, Datei verschieben/sortieren, Ruhezustand |
-| IRREVERSIBLE | Rückfrage nur am Bildschirm | Herunterfahren, Neustart, **Maus/Tastatur-Aktionsfolge** (Tippen und Enter kann Mails senden oder löschen, Fund 5), App abschießen (`kill_app`, eigenes Werkzeug) |
+| WRITE_LOCAL | frei, im Audit | App aus dem Startmenü öffnen, Lautstärke/Helligkeit, Fenster ordnen, Zwischenablage setzen, Timer/Wecker, PC sperren |
+| WRITE_REVERSIBLE | Rückfrage; per Stimme nur, wenn das Werkzeug `voice_confirm` trägt (Abschnitt 7) | App schließen (per Stimme ja), Datei verschieben/sortieren (nur Bildschirm), Ruhezustand (per Stimme ja) |
+| IRREVERSIBLE | Rückfrage, per Stimme nur nach Regeln aus Abschnitt 7 | Herunterfahren, Neustart, **Maus/Tastatur-Aktionsfolge** (Tippen und Enter kann Mails senden oder löschen, Fund 5), App abschießen (`kill_app`, eigenes Werkzeug) |
 | FINANCIAL | gesperrt | wie überall |
-Folge: `/v1/confirm` lässt per Stimme nur WRITE_REVERSIBLE zu (ADR-023). Herunterfahren und Eingabefolgen
-bestätigt Master also am Bildschirm; ob das reicht, ist Entscheidung 2 in Abschnitt 7.
+Folge: `/v1/confirm` lässt per Stimme bisher nur WRITE_REVERSIBLE zu (ADR-023). Master hat am 29.11.
+entschieden, dass Herunterfahren und Eingabefolgen auch per Stimme bestätigt werden dürfen, mit den
+Einschränkungen aus Abschnitt 7, Punkt 2 (neuer ADR-025).
 Weitere harte Regeln: **Datei öffnen** nur für eine Liste unbedenklicher Endungen (Text, Bilder, PDF,
 Office, Medien); `.exe .bat .cmd .ps1 .lnk .js .vbs .msi` und alles Unbekannte lehnt JARVIS ab, weil
-Öffnen sonst Codeausführung wäre (Fund 4). Apps nur aus einer Liste in `jarvis.toml` (`[pc.apps]`: Name zu Programm), nie ein
+Öffnen sonst Codeausführung wäre (Fund 4). Apps nur aus dem Startmenü-Verzeichnis (Abschnitt 7, Punkt 3), nie ein
 frei genannter Befehl und keine Shell. Löschen von Dateien gibt es nicht. Dateien nur in `[pc]
 datei_ordner` (Pfade werden aufgelöst, Ausbruch über `..` und Verknüpfungen wird abgewiesen).
 
@@ -79,7 +80,7 @@ datei_ordner` (Pfade werden aufgelöst, Ausbruch über `..` und Verknüpfungen w
   mit festem, genanntem Kurs, Zeitzonen) sind reine Funktionen ohne Netz.
 
 **Block B – Apps, Dateien, System** (M4.2, M4.3, M4.4, M4.11)
-- M4.2 Apps öffnen (Liste), schließen (Rückfrage, sauberes Schließen). Abschießen ist ein eigenes Werkzeug
+- M4.2 Apps aus dem Startmenü öffnen (Abschnitt 7, Punkt 3), schließen (Rückfrage, sauberes Schließen). Abschießen ist ein eigenes Werkzeug
   `kill_app` mit eigener Klasse (der Hub kennt nur eine Rückfrage je Aufruf, Fund 15). Für `run_steps`,
   Verschieben und Herunterfahren nutzt die Rückfrage die vorhandene Vorschau (`previews` im Hub).
 - M4.3 Server `files`: suchen (Name, Endung, Datum), lesen (Textdateien, Größenlimit), öffnen,
@@ -115,7 +116,7 @@ datei_ordner` (Pfade werden aufgelöst, Ausbruch über `..` und Verknüpfungen w
 **Block D – Bedienen und Vormachen** (M4.7, M4.14)
 - M4.7 Maus und Tastatur: Werkzeug `run_steps` nimmt eine Folge von höchstens 10 Schritten
   (klicken, doppelklicken, scrollen, Text tippen, Tastenkombination) und zeigt sie als Vorschau;
-  Master bestätigt die ganze Folge einmal am Bildschirm (Policy IRREVERSIBLE, Fund 5).
+  Master bestätigt die ganze Folge einmal (Policy IRREVERSIBLE, Fund 5; per Stimme nur nach den Regeln aus Abschnitt 7, Punkt 2).
   **Not-Aus für den Server (Fund 1):** `emergency_stop` bricht heute nur Tasks im Core ab. Deshalb
   beendet der Core bei Not-Aus zusätzlich den Prozess des `input`-Servers (der Hub kann Server
   beenden, wie bei hängenden Servern) und legt eine Marke `~/.jarvis/not-aus` an, die der Server
@@ -161,23 +162,59 @@ Schalter aus, Not-Aus mitten in `run_steps`, Policy-Klasse jedes Werkzeugs, kein
 Auswahl-Embedding findet die Werkzeuge. Echte Windows-Wirkung (Lautstärke, Fenster, Maus,
 Energie) prüft nur Master am PC, mit einer eigenen Anleitung `docs/ANLEITUNG-PC.md`.
 
-## 7. Was Master entscheiden muss
-1. **Bildschirm verstehen (M4.6):** (a) ein lokales Bildmodell über Ollama; die RX 570 (Polaris)
-   wird von Ollama nicht beschleunigt, das Modell liefe auf dem Prozessor mit 16 GB Arbeitsspeicher,
-   geschätzt Zehnersekunden pro Bild; (b) Texterkennung (OCR) lokal, schnell, aber ohne "Verstehen" von
-   Bildern; die in Windows eingebaute OCR (Windows.Media.Ocr) braucht nur ein kleines Paket
-   (WinRT-Anbindung), Tesseract bräuchte eine eigene Installation; (c) beides, OCR zuerst.
-   Empfehlung: (c), mit (b) über die Windows-OCR als Mindestumfang. Neue Abhängigkeiten
-   (Bildaufnahme, WinRT-OCR, `pynput` ist für die Stimme schon im Projekt) liste ich vor dem Bau mit
-   Version zur Freigabe auf.
-2. **Maus und Tastatur und Herunterfahren:** Eingabefolgen und Herunterfahren bestätigst du am
-   Bildschirm (nicht per Stimme, weil `/v1/confirm` das so festlegt). Reicht das, oder soll "Ja" per
-   Stimme dafür auch gehen (das wäre eine Änderung von ADR-023 und eine Schwächung)? Vorschlag:
-   Bildschirm.
-3. **Apps:** reine Liste in `jarvis.toml` (Vorschlag), oder darf JARVIS jede installierte App aus dem
-   Startmenü öffnen?
-4. **Warnungen vorlesen:** Stimme meldet aktiv (Vorschlag, einmal je Warnung) oder nur das HUD?
-5. **M4.14:** wie beschrieben ohne Buchstaben, oder gar nicht bauen?
+## 7. Entscheidungen von Master (29.11.)
+1. **Bildschirm verstehen (M4.6):** OCR zuerst über die in Windows eingebaute Texterkennung
+   (Windows.Media.Ocr, kleine WinRT-Anbindung), ein Bildmodell kommt später und nur, wenn Master es
+   will (die RX 570 beschleunigt Ollama nicht; auf dem Prozessor wären es Zehnersekunden pro Bild).
+   Voraussichtliche neue Abhängigkeiten, nur für Windows: ein WinRT-Paket für die OCR (`winrt-Windows.Media.Ocr`
+   und Verwandte) und `mss` oder eine Aufnahme per ctypes/BitBlt für den Bildschirm; `pynput` ist für die
+   Stimme schon im Projekt. Ich lege die genauen Pakete mit Version vor dem Bau zur Freigabe vor. Die
+   Windows-OCR braucht installierte Sprachpakete; ohne Deutsch-Paket erkennt sie kein Deutsch. Das steht in
+   der Anleitung und `jarvis doctor` meldet es.
+2. **Bestätigung per Stimme auch für Eingabefolgen und Herunterfahren.** Das ändert ADR-023
+   (bisher nur WRITE_REVERSIBLE) und schwächt die Sicherheit; Master hat es bewusst gewählt. Damit es
+   sich auf den vorhandenen Code abbilden lässt und nicht grenzenlos wird (Prüfrunde 2, Funde 2, 3, 5, 6, 9):
+   (a) Neuer ADR-025 hält die Änderung und das Restrisiko fest (die Stimmerkennung M2.9 schützt nicht
+   gegen Aufnahmen).
+   (b) **Wer per Stimme bestätigen darf, entscheidet das Werkzeug, nicht nur die Risikoklasse:** neue
+   Marke `voice_confirm = true` je Werkzeug in `jarvis.toml` (Standard aus; gesetzt für Herunterfahren,
+   Neustart, Ruhezustand, `run_steps`, App schließen; nie für `kill_app` und Datei-Verschieben). Der Hub
+   schreibt beim Anlegen der Rückfrage das Feld `voice_allowed` in `ConfirmRequest`; es ist nur wahr,
+   wenn die Marke gesetzt ist **und** in derselben Anfrage kein Fremdinhalt gelesen wurde (Punkt 2d).
+   `/v1/confirm` im Core prüft `voice_allowed` statt `risk != "WRITE_REVERSIBLE"`; der Sprachclient
+   folgt dem Feld nur. Tests auf beiden Seiten.
+   (c) **Phrase und Frist wie im Code:** der Sprachclient kennt die feste Phrase "ja, bestätigt" und ein
+   Hörfenster von 10 Sekunden (`CONFIRM_SECONDS`). Für IRREVERSIBLE kommt ein eigener Befehl hinzu
+   ("ja, ausführen", neues `Command`), bloßes "ja, bestätigt" gilt dafür nicht. `ConfirmRequest` bekommt
+   einen Zeitstempel, `/v1/confirm` lehnt eine Stimmantwort ab, die älter als 30 Sekunden nach dem
+   Vorlesen ist; der Core setzt die Frist durch, nicht nur der Client.
+   (d) **Fremdinhalt-Merker:** ein ContextVar je Anfrage (nicht `confirm_local_writes`, das gilt für
+   einen ganzen Hub-Lauf) plus eine Servermarke `fremdinhalt = true` in `jarvis.toml` für `screen`,
+   `files`, Zwischenablage und `web_search`. Wurde in der Anfrage Fremdinhalt geliefert, ist
+   `voice_allowed` falsch und netzfähige Werkzeuge verlangen Rückfrage (Abschnitt 2).
+   (e) IRREVERSIBLE per Stimme nur, wenn die Stimmerkennung aktiv ist und genau diese Antwort Master
+   zuordnet; sonst am Bildschirm.
+   (f) **Vorlesen der Vorschau:** Zielfenster und Schritte in Worten ("Im Fenster Browser: Klick auf
+   Senden, Text mit 120 Zeichen eintippen, Enter"), keine Koordinaten, getippter Text wird nie
+   vorgelesen, nur seine Länge. Ist die Vorschau nicht in Worten fassbar, gilt `voice_allowed` falsch.
+   (g) **Audit:** der Weg ("voice" oder "screen") wird protokolliert, nie der Inhalt. Dafür gibt
+   `resolve()` des Brokers den Weg weiter und `_execute` im Hub schreibt ihn in den Audit-Eintrag
+   (kleiner Eingriff in Broker und Hub, mit Test).
+3. **Apps:** alle Apps aus dem Startmenü. Umsetzung ohne Freiheit für das Modell: JARVIS liest das
+   Startmenü (Verknüpfungen für alle Benutzer und für Master, dazu Store-Apps über ihre
+   App-Kennung; Store-Apps sind eingeschlossen) als Verzeichnis, das Modell nennt nur den Namen.
+   Bei mehreren Treffern fragt JARVIS nach, bei keinem Treffer sagt es "nicht gefunden". **Das Ziel
+   wird erst beim Start aufgelöst, und die Sperrliste gilt für das aufgelöste Ziel, nicht für den
+   Namen** (ein Installer kann Verknüpfungen mit beliebigem Namen ablegen): fest gesperrt sind
+   `powershell`, `pwsh`, `cmd`, `wscript`, `cscript`, `mshta`, `rundll32`, `regsvr32`, `msiexec`, `reg`,
+   `schtasks`, Registrierungs- und Aufgabenplaner, dazu eigene Einträge in `[pc] apps_gesperrt`.
+   Verknüpfungen mit eingebauten Argumenten (Profil-Verknüpfungen, Steam-Spiele) starten mit diesen
+   Argumenten, solange das Ziel nicht gesperrt ist; eigene Argumente des Modells gibt es nie. Abgrenzung
+   zu Abschnitt 3: das Öffnen von Dateien lehnt `.lnk` ab, das Starten von Apps nutzt sie nur aus dem
+   Startmenü-Verzeichnis.
+4. **Warnungen vorlesen:** die Stimme meldet aktiv, einmal je Warnung, das HUD zeigt sie auch (Vorschlag
+   so übernommen, Master widerspricht nicht).
+5. **M4.14:** wie beschrieben ohne Buchstaben; Freigabepunkt nach Block C.
 
 ## 8. Risiken
 - Mein Entwicklungsrechner ist Linux: die Windows-Teile sind in der CI nur mit Attrappe und einem
@@ -200,12 +237,14 @@ Block C entscheidet Master, ob Maus/Tastatur und Vormachen gebaut werden.
 **Runde 1 (Opus, 29.11.):** Überarbeitung nötig. 17 Funde (5 hoch, 9 mittel, 3 niedrig), alle
 übernommen: Not-Aus für Server (Fund 1, Abschnitt Block D), Hub-Erweiterungen Sperre je Server und
 Fremdinhalt-Regel (2, 3, Abschnitt 2), Datei-öffnen-Endungsliste (4), Rechte der Eingabefolge und
-Stimm-Bestätigung (5, Abschnitt 3 und 7), Diagnose in der Hardware-Schicht (6), Timer-Grenzen (7),
+Stimm-Bestätigung (5, Abschnitt 3 und 7, von Master anders entschieden als vorgeschlagen), Diagnose in der Hardware-Schicht (6), Timer-Grenzen (7),
 Aufnahme-Hook begrenzt (8), Passwortfeld ehrlich "bestmöglich" (9), Schalter und Lesezustand getrennt,
 Fensterliste hinter Schalter (10), Ereignistabelle (11, Abschnitt 4a), Hardware und Windows-OCR (12),
 Failsafe, DPI, UIPI, keine Adminrechte (13), Weckzeit-Aufgabe (14), `kill_app` und Vorschau (15),
 Tabelle ergänzt (16), 7 bis 10 Nächte und Freigabepunkt Block D (17).
-**Runde 2:** steht noch aus (wartet auf Masters Entscheidung, siehe Besprechung).
+**Masters Entscheidungen 29.11.:** OCR zuerst; Stimme darf auch für Eingabefolgen und Herunterfahren bestätigen; alle Startmenü-Apps. Plan danach angepasst.
+**Runde 2 (Opus, 29.11.):** Überarbeitung nötig, 10 Funde (4 hoch, 4 mittel, 2 niedrig; Opus: keine dritte Runde nötig, wenn umgesetzt). Eingearbeitet: Widersprüche in Block B, Block D und Tabelle beseitigt (1); Phrase und Frist am echten Code ausgerichtet (2); Stimmerlaubnis je Werkzeug mit `voice_allowed` im Core (3); Fremdinhalt-Merker je Anfrage (4); Stimmerkennung für IRREVERSIBLE (5); Vorschau in Worten, kein Tipptext (6); Startmenü-Ziel erst beim Start auflösen, Sperrliste auf das Ziel, Store-Apps (7); Windows-OCR-Sprachpakete und Pakete benannt (8); Audit-Weg im Broker (9); Abgrenzung `.lnk` (10).
+**Stand:** zwei Runden sind durch. Block A wurde auf Masters Wort schon gebaut (Abschnitt 11), Block B bis D warten auf sein Okay.
 
 ## 11. Umsetzung Block A (gebaut 29.11. abends)
 Master hat am 29.11. Block A freigegeben ("Ja, Block A bauen und pushen") und für die Nacht
