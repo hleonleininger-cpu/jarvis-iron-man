@@ -34,6 +34,9 @@ MAX_EVENTS = 3
 MAX_TASKS = 5
 MAX_TEXT = 80
 NO_FOCUS = "Noch kein aktives Projekt festgelegt."
+NO_CALENDAR = "Kalender nicht eingerichtet."
+# Gründe des Kalender-Servers, die keinen Fehler bedeuten, sondern fehlende Einrichtung.
+NOT_SET_UP = {"not_configured"}
 
 type Tile = dict[str, Any]
 
@@ -110,6 +113,8 @@ def events_tile(data: object, now: datetime) -> Tile:
     Termine mit Uhrzeit vor ganztägigen: Geburtstage oder Urlaube anderer verdrängen sonst den
     Zahnarzttermin um 15 Uhr."""
     result = _as_dict(data)
+    if result is not None and result.get("ok") is False and result.get("grund") in NOT_SET_UP:
+        return _none(NO_CALENDAR)
     if result is None or result.get("ok") is not True:
         return _none("Termine konnten nicht gelesen werden.")
     upcoming: list[tuple[datetime, dict[str, Any]]] = []
@@ -235,7 +240,7 @@ class TileService:
                     )
                     tiles["termine"] = events_tile(data, now)
                 else:
-                    tiles["termine"] = _none("Kein Kalender eingerichtet.")
+                    tiles["termine"] = _none(NO_CALENDAR)
                 if hub.has_read_tool("list_notes"):
                     notes = await hub.read_tool("list_notes", {}, limit_seconds=READ_TIMEOUT)
                     tiles["missionen"] = tasks_tile(notes)

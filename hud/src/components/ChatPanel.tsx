@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Message } from "../state";
+import { Markdown } from "./Markdown";
 
 interface Props {
   messages: Message[];
@@ -7,7 +8,7 @@ interface Props {
   onSend: (text: string) => void;
 }
 
-/** Gespräch mit Jarvis per Tastatur. Antworten erscheinen als schlichter Text. */
+/** Gespräch mit Jarvis per Tastatur. Antworten von Jarvis mit einfachem Markdown (sicher, ohne HTML). */
 export function ChatPanel({ messages, busy, onSend }: Props) {
   const [text, setText] = useState("");
   const end = useRef<HTMLDivElement>(null);
@@ -30,7 +31,7 @@ export function ChatPanel({ messages, busy, onSend }: Props) {
       <div className="log" aria-live="polite">
         {messages.map((m, index) => (
           <div key={index} className={`msg msg-${m.role}`}>
-            {m.text}
+            {m.role === "jarvis" ? <Markdown text={m.text} /> : m.text}
           </div>
         ))}
         <div ref={end} />

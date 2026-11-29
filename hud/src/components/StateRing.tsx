@@ -12,7 +12,7 @@ interface Props {
 /** Der große Ring in der Mitte: Zustand als Farbe und Bewegung, dazu Klartext. */
 export function StateRing({ ring, mic, children, flat = true }: Props) {
   return (
-    <section className={`ring ring-${ring}`} aria-label="Zustand">
+    <section className={`ring ring-${ring}${flat ? "" : " ring-3d"}`} aria-label="Zustand">
       {children}
       {flat ? (
         <svg viewBox="0 0 200 200" role="img" aria-hidden="true">

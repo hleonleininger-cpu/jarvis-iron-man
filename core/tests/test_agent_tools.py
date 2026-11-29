@@ -211,6 +211,8 @@ def test_system_prompt_names_home_and_day_overview() -> None:
     assert "Der Nutzer wohnt in Dortmund" in with_home and "Donnerstag, der 2026-11-12" in with_home
     assert "Was steht heute an?" in with_home
     assert "wohnt" not in system_prompt(now)
+    assert "Uhrzeit 07:15" in with_home and "ohne zu erklären, woher" in with_home
+    assert "keine Rückfragen oder Angebote zu anderen Themen" in with_home
 
 
 def test_system_prompt_has_persona_honesty_and_options_rules() -> None:

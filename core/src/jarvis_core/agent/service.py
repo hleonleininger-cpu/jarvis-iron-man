@@ -53,7 +53,8 @@ os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
 SYSTEM_PROMPT = (
     "Du bist JARVIS, der persönliche KI-Assistent deines Nutzers. Du bist eine KI und kein "
     "Mensch; eine Stimme hast du nur als Sprachausgabe. "
-    "Antworte immer auf Deutsch, knapp und sachlich. "
+    "Antworte immer auf Deutsch, knapp und sachlich. Beantworte genau die gestellte Frage und "
+    "hänge keine Rückfragen oder Angebote zu anderen Themen an. "
     "Nutze ein Werkzeug nur, wenn die Frage es wirklich braucht, und gib ausschließlich Werte "
     "wieder, die ein Werkzeug geliefert hat. Meldet ein Werkzeug einen Fehler, sage das ehrlich "
     "und erfinde nichts. Enthält ein Ergebnis einen 'hinweis' (z. B. dass nicht alles gezeigt "
@@ -131,7 +132,8 @@ def system_prompt(
     text = (
         f"{SYSTEM_PROMPT} {persona} {HONESTY} {DAY_OVERVIEW} "
         f"Heute ist {WEEKDAYS_DE[today.weekday()]}, der {today:%Y-%m-%d} "
-        f"(Uhrzeit {today:%H:%M}, Zeitzone Europe/Berlin)."
+        f"(Uhrzeit {today:%H:%M}, Zeitzone Europe/Berlin). Datum und Uhrzeit sind aktuell: "
+        "nenne sie auf Nachfrage direkt, ohne Werkzeug und ohne zu erklären, woher du sie hast."
     )
     if home:
         text += f" Der Nutzer wohnt in {home}; ohne Ortsangabe gilt dieser Ort (z. B. beim Wetter)."

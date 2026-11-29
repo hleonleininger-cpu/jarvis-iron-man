@@ -509,6 +509,30 @@ main {
 .msg-jarvis {
   align-self: flex-start;
   border: 1px solid var(--line);
+  white-space: normal; /* Umbrüche baut das Markdown selbst */
+}
+
+.md p,
+.md ul,
+.md ol {
+  margin: 0 0 6px;
+}
+
+.md > :last-child {
+  margin-bottom: 0;
+}
+
+.md ul,
+.md ol {
+  padding-left: 20px;
+}
+
+.md code {
+  font-family: ui-monospace, monospace;
+  font-size: 0.9em;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgba(63, 208, 255, 0.1);
 }
 
 .msg-info {
@@ -781,6 +805,20 @@ html.overlay body {
   inset: 0;
   cursor: grab;
   touch-action: none; /* Ziehen dreht, statt die Seite zu scrollen */
+}
+
+/* In der 3D-Ansicht steht der Zustand unter dem Gitter statt darauf, auf dunklem Grund. */
+.ring-3d .ring-label {
+  position: absolute;
+  bottom: -16px;
+  max-width: none;
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: rgba(5, 11, 20, 0.8); /* --bg, leicht durchscheinend */
+}
+
+.ring-3d .mic {
+  bottom: -46px;
 }
 
 .hologram:active {

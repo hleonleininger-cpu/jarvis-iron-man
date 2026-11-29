@@ -64,6 +64,11 @@ def test_events_tile_keeps_running_and_upcoming_events_in_order() -> None:
     assert len(tile["eintraege"]) == MAX_EVENTS
     assert events_tile({"ok": False, "fehler": "iCloud weg"}, NOW)["ok"] is False
     assert events_tile("Unsinn", NOW)["ok"] is False
+    assert events_tile({"ok": False, "fehler": "iCloud weg"}, NOW)["grund"] == (
+        "Termine konnten nicht gelesen werden."
+    )
+    missing = {"ok": False, "fehler": "Keine Zugangsdaten", "grund": "not_configured"}
+    assert events_tile(missing, NOW) == {"ok": False, "grund": "Kalender nicht eingerichtet."}
 
 
 def test_tasks_tile_shortens_and_limits() -> None:
@@ -127,7 +132,7 @@ def test_tiles_without_sources_say_so(tmp_path: Path) -> None:
         .get("/v1/tiles")
         .json()
     )
-    assert tiles["termine"] == {"ok": False, "grund": "Kein Kalender eingerichtet."}
+    assert tiles["termine"] == {"ok": False, "grund": "Kalender nicht eingerichtet."}
     assert tiles["missionen"] == {"ok": False, "grund": "Keine Aufgabenliste eingerichtet."}
 
 
