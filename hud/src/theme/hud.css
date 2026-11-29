@@ -741,6 +741,12 @@ html.overlay body {
   font-size: 0.8rem;
 }
 
+.tile-warning {
+  color: var(--orange);
+  font-size: 0.8rem;
+  margin: 0.2rem 0 0;
+}
+
 .tile-stand {
   grid-column: 1 / -1;
   margin: 0;

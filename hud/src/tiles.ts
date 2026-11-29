@@ -10,6 +10,8 @@ export interface SystemTile {
   cpu: number;
   ram: number;
   akku: { prozent: number; laedt: boolean } | null;
+  /** Warnungen (M4.10): Speicher fast voll, RAM knapp, Akku leer, CPU heiß. */
+  warnungen: string[];
 }
 
 export interface EventEntry {
@@ -62,6 +64,7 @@ export function parseTiles(raw: unknown): Tiles {
             cpu: num(system.cpu),
             ram: num(system.ram),
             akku: akku ? { prozent: num(akku.prozent), laedt: akku.laedt === true } : null,
+            warnungen: (Array.isArray(system.warnungen) ? (system.warnungen as unknown[]) : []).map(text).filter(Boolean),
           }
         : reason(system),
     termine:

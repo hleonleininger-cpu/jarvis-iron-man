@@ -150,6 +150,11 @@ class McpHub:
         # Nur diese Server starten (HUD-Kacheln, M3.6); None = alle. Gilt für einen Lauf.
         self.only: frozenset[str] | None = None
 
+    @property
+    def server_names(self) -> list[str]:
+        """Die in jarvis.toml deklarierten Server (für die Volldiagnose, M4.12)."""
+        return list(self._servers)
+
     def _risk(self, server: str, tool: str) -> RiskClass | None:
         """Einzige Quelle der Werkzeug-Metadaten: die Deklaration DIESES Servers in jarvis.toml."""
         cfg = self._servers.get(server)

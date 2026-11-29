@@ -41,6 +41,9 @@ ARGS = {
     "add_idea": {"titel": "Lernplan-Vorlage", "kategorie": "produkt"},
     "list_leads": {},
     "save_draft": {"titel": "Angebot Müller", "text": "Entwurf"},
+    "system_status": {},
+    "convert_units": {"wert": 5, "von": "Meilen", "nach": "km"},
+    "set_timer": {"minuten": 10},
 }
 
 

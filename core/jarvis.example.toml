@@ -110,6 +110,20 @@ reminders = "take_due_reminders"
 add_note = "WRITE_LOCAL"
 list_notes = "READ"
 complete_note = "WRITE_LOCAL"
+# Timer und Wecker (M4.13): klingeln über dieselben Erinnerungen, nur solange JARVIS läuft.
+set_timer = "WRITE_LOCAL"
+set_alarm = "WRITE_LOCAL"
+list_timers = "READ"
+cancel_timer = "WRITE_LOCAL"
+
+# Systemmonitor mit Warnungen (M4.9, M4.10) und Umrechnungen (M4.13). Nur lesend, kein Netz.
+[mcp_servers.system]
+command = "python"
+args = ["-m", "mcp_servers.system"]
+
+[mcp_servers.system.tools]
+system_status = "READ"
+convert_units = "READ"
 
 # Langzeitgedächtnis und Tagesjournal, lokal (ADR-019): JARVIS merkt sich, was du ausdrücklich
 # sagst ("Merk dir ..."), findet es wieder und vergisst es auf Wunsch (nach Rückfrage). Gespeichert

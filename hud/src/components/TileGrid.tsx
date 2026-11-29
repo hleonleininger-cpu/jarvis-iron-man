@@ -67,6 +67,11 @@ export function TileGrid({
                 Akku {system.akku.prozent} %{system.akku.laedt ? " · lädt" : ""}
               </p>
             ) : null}
+            {system.warnungen.map((warning) => (
+              <p className="tile-warning" role="alert" key={warning}>
+                ⚠ {warning}
+              </p>
+            ))}
           </>
         ) : (
           <Empty tile={system} />

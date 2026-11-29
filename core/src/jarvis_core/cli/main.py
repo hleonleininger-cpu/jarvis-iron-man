@@ -34,6 +34,7 @@ from jarvis_core.agent import (
     TextDelta,
     ToolUsed,
     build_service,
+    diagnose,
     resolve_model_name,
 )
 from jarvis_core.audit import AuditError, AuditLog
@@ -767,15 +768,49 @@ def _rows(info: HardwareInfo, settings: Settings) -> list[tuple[str, str]]:
 
 
 @app.command()
-def doctor() -> None:
+def doctor(
+    voll: bool = typer.Option(
+        False, "--voll", help="Volldiagnose: zusätzlich Werkzeug-Server, System und Stimme (M4.12)"
+    ),
+) -> None:
     """Zeigt Hardware, Ollama-Status und das empfohlene Modellprofil (nur Anzeige)."""
-    settings = _settings()
+    settings = _settings(INTERACTIVE_LOG_LEVEL if voll else None)
     rows = _rows(detect_hardware(), settings)
     width = max(len(label) for label, _ in rows)
     typer.echo("JARVIS Doctor")
     typer.echo("=" * (width + 40))
     for label, value in rows:
         typer.echo(f"{label:<{width}}  {value}")
+    if voll:
+        checks = asyncio.run(_full_checks(settings))
+        typer.echo("")
+        typer.echo(diagnose.report(checks))
+        if any(check.ok is False for check in checks):
+            raise typer.Exit(1)  # Skripte sollen merken, dass etwas nicht stimmt
+
+
+async def _full_checks(settings: Settings) -> list[diagnose.Check]:
+    """Werkzeug-Server (einmal gestartet), Systemwerte und, wenn eingeschaltet, Sprachmodelle."""
+    from jarvis_core.mcp_hub import McpHub
+
+    audit = _audit(settings.audit_db_path)
+    log_dir = settings.data_dir / "logs"  # Fehlerausgaben der Server dorthin, nicht in den Bericht
+    async with McpHub(settings.mcp_servers, audit, model_name="-", log_dir=log_dir) as hub:
+        checks = diagnose.server_checks(hub.server_names, hub.list_tools(), hub.failures)
+    checks += await asyncio.to_thread(diagnose.system_checks)
+    if settings.voice.enabled:
+        checks += _voice_checks(settings)
+    return checks
+
+
+def _voice_checks(settings: Settings) -> list[diagnose.Check]:
+    from jarvis_voice.doctor import model_checks
+    from jarvis_voice.run import models_dir
+
+    return [
+        diagnose.Check(f"Stimme: {c.name}", c.ok, c.detail or ("vorhanden" if c.ok else "fehlt"))
+        for c in model_checks(models_dir(settings), voice_de=settings.voice.tts_voice_de)
+    ]
 
 
 @audit_app.command("verify")

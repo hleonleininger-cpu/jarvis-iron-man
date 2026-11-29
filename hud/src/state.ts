@@ -49,6 +49,8 @@ export interface HudState {
   chatting: boolean;
   stoppedAt: number | null;
   stopFailed: boolean;
+  /** Zeitpunkt der letzten Erinnerung (Timer, Wecker; M4.13), damit das HUD einen Ton spielt. */
+  remindedAt: number | null;
 }
 
 export const initialState: HudState = {
@@ -68,6 +70,7 @@ export const initialState: HudState = {
   chatting: false,
   stoppedAt: null,
   stopFailed: false,
+  remindedAt: null,
 };
 
 export type Action =
@@ -172,7 +175,7 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
     case "confirm_done":
       return { ...state, confirms: state.confirms.filter((c) => c.id !== str(data.id)) };
     case "reminder":
-      return { ...state, messages: addMessage(state.messages, { role: "info", text: `Erinnerung: ${str(data.text)}` }) };
+      return { ...state, remindedAt: now, messages: addMessage(state.messages, { role: "info", text: `Erinnerung: ${str(data.text)}` }) };
     default:
       return state; // unbekannte Ereignisse (neuere Core-Version) einfach übergehen
   }

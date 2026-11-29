@@ -16,9 +16,12 @@ CREATE TABLE IF NOT EXISTS notes (
     done_at TEXT
 )
 """
-# Spalten für Erinnerungen (später dazugekommen; ältere Dateien werden ergänzt).
-_REMINDER_COLUMNS = ("remind_at", "reminded_at")
-_FIELDS = "id, text, due, created, done_at, remind_at, reminded_at"
+# Spalten für Erinnerungen und Timer (später dazugekommen; ältere Dateien werden ergänzt).
+# kind: NULL = Notiz/Aufgabe, "timer" = Timer oder Wecker (M4.13). Timer erscheinen nicht unter
+# den Aufgaben und gelten nach dem Klingeln als erledigt.
+_REMINDER_COLUMNS = ("remind_at", "reminded_at", "kind")
+_FIELDS = "id, text, due, created, done_at, remind_at, reminded_at, kind"
+TIMER = "timer"
 
 
 @dataclass(frozen=True)
@@ -30,6 +33,7 @@ class Note:
     done_at: datetime | None
     remind_at: datetime | None = None  # Zeitpunkt der Erinnerung (UTC)
     reminded_at: datetime | None = None  # wann sie zugestellt wurde
+    kind: str | None = None  # None = Notiz/Aufgabe, TIMER = Timer oder Wecker
 
     @property
     def done(self) -> bool:
@@ -41,7 +45,7 @@ def _when(value: object) -> datetime | None:
 
 
 def _row(row: tuple[object, ...]) -> Note:
-    note_id, text, due, created, done_at, remind_at, reminded_at = row
+    note_id, text, due, created, done_at, remind_at, reminded_at, kind = row
     return Note(
         id=int(str(note_id)),
         text=str(text),
@@ -50,6 +54,7 @@ def _row(row: tuple[object, ...]) -> Note:
         done_at=_when(done_at),
         remind_at=_when(remind_at),
         reminded_at=_when(reminded_at),
+        kind=str(kind) if kind else None,
     )
 
 
@@ -77,13 +82,14 @@ class NoteStore:
         due: date | None,
         now: datetime | None = None,
         remind_at: datetime | None = None,
+        kind: str | None = None,
     ) -> Note:
         created = (now or datetime.now(UTC)).isoformat(timespec="seconds")
         remind = remind_at.astimezone(UTC).isoformat(timespec="seconds") if remind_at else None
         with self._connect() as conn:
             cur = conn.execute(
-                "INSERT INTO notes (text, due, created, remind_at) VALUES (?, ?, ?, ?)",
-                (text, due.isoformat() if due else None, created, remind),
+                "INSERT INTO notes (text, due, created, remind_at, kind) VALUES (?, ?, ?, ?, ?)",
+                (text, due.isoformat() if due else None, created, remind, kind),
             )
             note_id = int(cur.lastrowid or 0)
         found = self.get(note_id)
@@ -96,10 +102,11 @@ class NoteStore:
         return _row(row) if row else None
 
     def entries(self, include_done: bool = False) -> list[Note]:
-        """Offene (bzw. alle) Einträge: fällige zuerst nach Datum, dann die übrigen nach Alter."""
-        query = f"SELECT {_FIELDS} FROM notes"
+        """Offene (bzw. alle) Einträge: fällige zuerst nach Datum, dann die übrigen nach Alter.
+        Timer und Wecker zählen nicht dazu (siehe timers)."""
+        query = f"SELECT {_FIELDS} FROM notes WHERE kind IS NULL"
         if not include_done:
-            query += " WHERE done_at IS NULL"
+            query += " AND done_at IS NULL"
         query += " ORDER BY due IS NULL, due, id"
         with self._connect() as conn:
             return [_row(row) for row in conn.execute(query).fetchall()]
@@ -112,6 +119,16 @@ class NoteStore:
                 "UPDATE notes SET done_at = ? WHERE id = ? AND done_at IS NULL", (stamp, note_id)
             )
         return self.get(note_id)
+
+    def timers(self) -> list[Note]:
+        """Laufende Timer und Wecker, der nächste zuerst."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"SELECT {_FIELDS} FROM notes WHERE kind = ? AND done_at IS NULL "
+                "ORDER BY remind_at, id",
+                (TIMER,),
+            ).fetchall()
+        return [_row(row) for row in rows]
 
     def take_due_reminders(self, now: datetime | None = None) -> list[Note]:
         """Fällige, noch nicht zugestellte Erinnerungen offener Einträge; in derselben Transaktion
@@ -126,6 +143,11 @@ class NoteStore:
             ).fetchall()
             conn.executemany(
                 "UPDATE notes SET reminded_at = ? WHERE id = ?", [(stamp, row[0]) for row in rows]
+            )
+            # Ein Timer ist mit dem Klingeln erledigt; eine Aufgabe mit Erinnerung bleibt offen.
+            conn.executemany(
+                "UPDATE notes SET done_at = ? WHERE id = ? AND kind = ?",
+                [(stamp, row[0], TIMER) for row in rows],
             )
         return [_row(row) for row in rows]
 

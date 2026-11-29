@@ -244,4 +244,22 @@ Failsafe, DPI, UIPI, keine Adminrechte (13), Weckzeit-Aufgabe (14), `kill_app` u
 Tabelle ergänzt (16), 7 bis 10 Nächte und Freigabepunkt Block D (17).
 **Masters Entscheidungen 29.11.:** OCR zuerst; Stimme darf auch für Eingabefolgen und Herunterfahren bestätigen; alle Startmenü-Apps. Plan danach angepasst.
 **Runde 2 (Opus, 29.11.):** Überarbeitung nötig, 10 Funde (4 hoch, 4 mittel, 2 niedrig; Opus: keine dritte Runde nötig, wenn umgesetzt). Eingearbeitet: Widersprüche in Block B, Block D und Tabelle beseitigt (1); Phrase und Frist am echten Code ausgerichtet (2); Stimmerlaubnis je Werkzeug mit `voice_allowed` im Core (3); Fremdinhalt-Merker je Anfrage (4); Stimmerkennung für IRREVERSIBLE (5); Vorschau in Worten, kein Tipptext (6); Startmenü-Ziel erst beim Start auflösen, Sperrliste auf das Ziel, Store-Apps (7); Windows-OCR-Sprachpakete und Pakete benannt (8); Audit-Weg im Broker (9); Abgrenzung `.lnk` (10).
-**Stand:** zwei Runden sind durch, der Plan ist nach Masters Regel fertig zur Freigabe.
+**Stand:** zwei Runden sind durch. Block A wurde auf Masters Wort schon gebaut (Abschnitt 11), Block B bis D warten auf sein Okay.
+
+## 11. Umsetzung Block A (gebaut 29.11. abends)
+Master hat am 29.11. Block A freigegeben ("Ja, Block A bauen und pushen") und für die Nacht
+gesagt: weiterbauen, am Ende pushen, um 7:30 Uhr berichten. Gebaut wurde Block A so, mit diesen
+Abweichungen vom Entwurf oben:
+- **M4.9:** eigener kleiner Server `system` (`system_status`, `convert_units`) statt im `pc`-Server.
+  Er ist systemneutral und braucht keinen `OsAdapter`; der `pc`-Server (M4.1) bleibt für Windows.
+- **M4.10:** Schwellen und Warntexte an einer Stelle (`mcp_servers/system/monitor.py`), genutzt von
+  Werkzeug, HUD-Kachel und Diagnose. Laufwerk gilt erst als voll unter 10 % UND unter 5 GB frei.
+  Noch nicht gebaut: der Wächter mit Ereignis `alert` und das Vorlesen (Entscheidung 4 offen).
+- **M4.12:** die Prüfungen liegen in `agent/diagnose.py` (nicht in `hardware`), weil sie den Hub
+  brauchen; `cli` und Agent nutzen sie beide, der Agent importiert nichts aus `cli`. Auslöser
+  "Jarvis, Diagnose" / `/diagnose` läuft ohne Modell statt als READ-Werkzeug: es antwortet auch,
+  wenn das Modell das Problem ist. iCloud und Notion werden noch nicht angefragt.
+- **M4.13:** Timer mit Sekunden; der Wächter fragt alle 5 statt 20 Sekunden (lokale Datei, Audit
+  nur bei Zustellung). Timer stehen NICHT in der Aufgabenliste (Spalte `kind`) und sind nach dem
+  Klingeln erledigt. Das HUD spielt einen Alarmton; vorlesen kann der Sprachclient sie noch nicht.
+  Währungen und Zeitzonen fehlen noch.

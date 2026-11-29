@@ -22,7 +22,7 @@ from jarvis_core.policy import RiskClass
 
 log = structlog.get_logger("jarvis.reminders")
 
-POLL_SECONDS = 20.0
+POLL_SECONDS = 5.0  # Timer (M4.13) sollen höchstens wenige Sekunden zu spät klingeln
 RETRY_SECONDS = 60.0  # nach einem Fehler (Server abgestürzt, Datei gesperrt)
 MAX_TEXT_LENGTH = 300
 

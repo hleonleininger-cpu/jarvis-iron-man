@@ -153,13 +153,14 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
     listening.current = micOf(state, current) === "an" && (ring === "listening" || ring === "confirm" || ring === "dictation");
   });
 
-  // Töne (M3.3) bei Übergängen: verbunden, neue Rückfrage, Not-Aus, Fehler.
-  const previous = useRef<{ connected: boolean; ring: Ring; confirms: number; stoppedAt: number | null; failed: boolean }>({
+  // Töne (M3.3) bei Übergängen: verbunden, neue Rückfrage, Not-Aus, Fehler, Erinnerung (M4.13).
+  const previous = useRef<{ connected: boolean; ring: Ring; confirms: number; stoppedAt: number | null; failed: boolean; remindedAt: number | null }>({
     connected: false,
     ring: "offline",
     confirms: 0,
     stoppedAt: null,
     failed: false,
+    remindedAt: null,
   });
   useEffect(() => {
     const before = previous.current;
@@ -167,14 +168,16 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
     if (state.confirms.length > before.confirms) play("confirm");
     if (state.stoppedAt !== null && state.stoppedAt !== before.stoppedAt) play("stop");
     if (state.stopFailed && !before.failed) play("error");
+    if (state.remindedAt !== null && state.remindedAt !== before.remindedAt) play("alarm");
     previous.current = {
       connected: state.connected,
       ring,
       confirms: state.confirms.length,
       stoppedAt: state.stoppedAt,
       failed: state.stopFailed,
+      remindedAt: state.remindedAt,
     };
-  }, [state.connected, ring, state.confirms.length, state.stoppedAt, state.stopFailed, play]);
+  }, [state.connected, ring, state.confirms.length, state.stoppedAt, state.stopFailed, state.remindedAt, play]);
 
   return (
     <div className={overlay ? "hud overlay" : "hud"}>

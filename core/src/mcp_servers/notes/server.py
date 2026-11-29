@@ -6,20 +6,22 @@ add_note und complete_note schreiben sofort; die Bestätigung erzwingt der Core 
 """
 
 import argparse
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from mcp.server.mcpserver import MCPServer
 
-from mcp_servers.notes.store import Note, NoteStore
+from mcp_servers.notes.store import TIMER, Note, NoteStore
 
 TZ = ZoneInfo("Europe/Berlin")
 DEFAULT_FILE = Path.home() / ".jarvis" / "notizen.sqlite3"
 MAX_TEXT_LENGTH = 1000
 MAX_LISTED = 50
 FIRST_YEAR, LAST_YEAR = 1970, 2200
+MAX_TIMER = timedelta(days=7)
+MAX_TIMERS = 20
 
 mcp = MCPServer("notes", log_level="WARNING")
 _store: NoteStore | None = None
@@ -193,6 +195,126 @@ def complete_data(id: int) -> dict[str, Any]:
         return found
     store().complete(id)
     return {"ok": True, "erledigt": found.text, "id": id}
+
+
+# ------------------------------------------------------------------ Timer und Wecker (M4.13)
+def _timer_dict(note: Note, now: datetime) -> dict[str, Any]:
+    assert note.remind_at is not None
+    left = max(0, int((note.remind_at - now).total_seconds()))
+    return {
+        "id": note.id,
+        "text": note.text,
+        "klingelt_um": f"{note.remind_at.astimezone(TZ):%d.%m.%Y %H:%M:%S}",
+        "restzeit": _duration(left),
+    }
+
+
+def _duration(seconds: int) -> str:
+    hours, rest = divmod(seconds, 3600)
+    minutes, secs = divmod(rest, 60)
+    parts = [f"{hours} Std." if hours else "", f"{minutes} Min." if minutes else ""]
+    parts.append(f"{secs} Sek." if secs or not (hours or minutes) else "")
+    return " ".join(p for p in parts if p)
+
+
+def _start_timer(text: str, when: datetime, now: datetime) -> dict[str, Any]:
+    if len(store().timers()) >= MAX_TIMERS:
+        return _fail(f"Es laufen schon {MAX_TIMERS} Timer. Bitte erst einen löschen.", "too_many")
+    note = store().add(text, None, now=now, remind_at=when, kind=TIMER)
+    return {"ok": True, "gestellt": _timer_dict(note, now)}
+
+
+def timer_data(
+    stunden: int = 0,
+    minuten: int = 0,
+    sekunden: int = 0,
+    text: str | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    current = now or datetime.now(TZ)
+    if min(stunden, minuten, sekunden) < 0:
+        return _fail("Die Dauer darf nicht negativ sein.")
+    length = timedelta(hours=stunden, minutes=minuten, seconds=sekunden)
+    if length < timedelta(seconds=5):
+        return _fail("Ein Timer braucht mindestens 5 Sekunden.")
+    if length > MAX_TIMER:
+        return _fail("Ein Timer darf höchstens 7 Tage laufen. Für später: Erinnerung anlegen.")
+    label = (text or "").strip()[
+        :MAX_TEXT_LENGTH
+    ] or f"Timer ({_duration(int(length.total_seconds()))})"
+    return _start_timer(label, current + length, current)
+
+
+def alarm_data(
+    uhrzeit: str, datum: str | None = None, text: str | None = None, now: datetime | None = None
+) -> dict[str, Any]:
+    current = (now or datetime.now(TZ)).astimezone(TZ)
+    try:
+        clock = time.fromisoformat(uhrzeit.strip().replace(".", ":"))
+    except ValueError:
+        return _fail(f"Ungültige Uhrzeit '{uhrzeit}'. Erwartet HH:MM.")
+    if datum and datum.strip():
+        try:
+            day = _parse_due(datum)
+        except ValueError as exc:
+            return _fail(str(exc))
+        assert day is not None
+        when = datetime.combine(day, clock, TZ)
+        if when <= current:
+            return _fail(f"{when:%d.%m.%Y %H:%M} liegt in der Vergangenheit.")
+    else:  # ohne Datum: das nächste Mal, dass es so spät ist (heute oder morgen)
+        when = datetime.combine(current.date(), clock, TZ)
+        if when <= current:
+            when += timedelta(days=1)
+    if when - current > MAX_TIMER:
+        return _fail("Ein Wecker darf höchstens 7 Tage im Voraus stehen.")
+    label = (text or "").strip()[:MAX_TEXT_LENGTH] or f"Wecker {when:%H:%M}"
+    return _start_timer(label, when, current)
+
+
+def list_timers_data(now: datetime | None = None) -> dict[str, Any]:
+    current = now or datetime.now(TZ)
+    timers = store().timers()
+    return {"ok": True, "anzahl": len(timers), "timer": [_timer_dict(t, current) for t in timers]}
+
+
+def cancel_timer_data(id: int) -> dict[str, Any]:
+    note = store().get(id)
+    if note is None or note.kind != TIMER:
+        return _fail(f"Es gibt keinen Timer mit der Nummer {id}.", "not_found")
+    if note.done:
+        return _fail(f"Timer {id} ist schon abgelaufen oder gelöscht.", "already_done")
+    store().complete(id)
+    return {"ok": True, "geloescht": note.text, "id": id}
+
+
+@mcp.tool()
+def set_timer(
+    stunden: int = 0, minuten: int = 0, sekunden: int = 0, text: str | None = None
+) -> dict[str, Any]:
+    """Stellt einen Timer (Countdown), z. B. "Timer 5 Minuten" -> minuten=5. text optional
+    ("Nudeln"). JARVIS meldet sich, wenn er abläuft (nur solange JARVIS läuft)."""
+    return timer_data(stunden, minuten, sekunden, text)
+
+
+@mcp.tool()
+def set_alarm(uhrzeit: str, datum: str | None = None, text: str | None = None) -> dict[str, Any]:
+    """Stellt einen Wecker auf eine Uhrzeit 'HH:MM' (Europe/Berlin), z. B. "Weck mich um 7" ->
+    uhrzeit='07:00'. Ohne datum das nächste Mal (heute oder morgen), sonst datum 'JJJJ-MM-TT'.
+    Klingelt nur, solange JARVIS läuft."""
+    return alarm_data(uhrzeit, datum, text)
+
+
+@mcp.tool()
+def list_timers() -> dict[str, Any]:
+    """Laufende Timer und Wecker mit Restzeit und id ("Wie lange läuft der Timer noch?")."""
+    return list_timers_data()
+
+
+@mcp.tool()
+def cancel_timer(id: int) -> dict[str, Any]:
+    """Löscht einen laufenden Timer oder Wecker (id aus list_timers)."""
+    return cancel_timer_data(id)
 
 
 @mcp.tool()

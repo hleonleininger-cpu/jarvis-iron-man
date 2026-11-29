@@ -3,7 +3,7 @@
 
 // Kein Ton "Zuhören": den spielt der Sprachclient selbst, und ein zweiter aus dem HUD landete
 // über Lautsprecher im Mikrofon.
-export type SoundName = "boot" | "confirm" | "stop" | "error";
+export type SoundName = "boot" | "confirm" | "stop" | "error" | "alarm";
 
 // Tonfolgen: [Frequenz in Hz, Beginn in s, Dauer in s]
 const PATTERNS: Record<SoundName, [number, number, number][]> = {
@@ -21,6 +21,15 @@ const PATTERNS: Record<SoundName, [number, number, number][]> = {
     [220, 0.18, 0.3],
   ],
   error: [[200, 0, 0.3]],
+  // Timer, Wecker, Erinnerung (M4.13): dreimal zwei Töne, deutlich länger als die übrigen.
+  alarm: [
+    [988, 0, 0.15],
+    [1319, 0.18, 0.2],
+    [988, 0.6, 0.15],
+    [1319, 0.78, 0.2],
+    [988, 1.2, 0.15],
+    [1319, 1.38, 0.3],
+  ],
 };
 
 type AudioContextLike = Pick<AudioContext, "currentTime" | "destination" | "state" | "resume" | "createOscillator" | "createGain">;
