@@ -278,6 +278,10 @@ neue Hub-Regeln geht. Server `pc` und `files` nach Abschnitt 3, standardmäßig 
   `grund="ambiguous"` mit `treffer`. Sperrliste auf das aufgelöste Ziel (Programmname,
   Skript-Endungen, Terminal/PowerShell als Store-App) plus `--gesperrt`. Deinstallations-Einträge
   sind ausgeblendet. Store-Apps lassen sich nicht über JARVIS schließen (kein Programmname).
+- **M4.10 nach Masters Entscheidung (Abschnitt 7, Punkt 4):** Warnungen kommen von selbst über
+  den vorhandenen Erinnerungsweg: der Server `system` hat das interne Werkzeug `take_warnings`
+  (`reminders = "take_warnings"`), misst höchstens einmal je Minute und meldet jede Warnung einmal,
+  wieder erst nach 10 Minuten ohne sie. Kein eigener Wächter, kein zweites Ereignis.
 - **M4.3:** Server `files` mit `--ordner`; suchen, öffnen (Endungsliste), verschieben und nach Art
   sortieren (Vorschau, nie überschreiben). Dateiinhalte werden bewusst NICHT gelesen, bis die
   Fremdinhalt-Regel (Abschnitt 2) gebaut ist.

@@ -1030,6 +1030,9 @@ def test_reminder_text_is_spoken_in_full_words() -> None:
     assert spoken_reminder("Timer (5 Min.)") == "Erinnerung: Timer, 5 Minuten."
     assert spoken_reminder("Wecker 07:30.") == "Erinnerung: Wecker 07:30."
     assert spoken_reminder("Nudeln (1 Std. 2 Sek.)") == "Erinnerung: Nudeln, 1 Stunde 2 Sekunden."
+    assert spoken_reminder("Warnung: Akku nur noch bei 9 %, bitte laden.") == (
+        "Warnung: Akku nur noch bei 9 %, bitte laden."
+    )
 
 
 async def test_reminder_is_announced_and_jarvis_waits_again() -> None:

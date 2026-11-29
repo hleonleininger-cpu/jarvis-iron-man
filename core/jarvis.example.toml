@@ -120,6 +120,9 @@ cancel_timer = "WRITE_LOCAL"
 [mcp_servers.system]
 command = "python"
 args = ["-m", "mcp_servers.system"]
+# Warnungen (Platte fast voll, RAM knapp, Akku leer, CPU heiß) meldet JARVIS von sich aus, je
+# Warnung einmal, im HUD und per Stimme (M4.10). Zeile löschen, wenn nur die Kachel warnen soll.
+reminders = "take_warnings"
 
 [mcp_servers.system.tools]
 system_status = "READ"

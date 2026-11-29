@@ -174,8 +174,12 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
       return { ...state, confirms: withConfirm(state.confirms, confirmOf(data)) };
     case "confirm_done":
       return { ...state, confirms: state.confirms.filter((c) => c.id !== str(data.id)) };
-    case "reminder":
-      return { ...state, remindedAt: now, messages: addMessage(state.messages, { role: "info", text: `Erinnerung: ${str(data.text)}` }) };
+    case "reminder": {
+      // Systemwarnungen (M4.10) kommen auf demselben Weg und bringen "Warnung:" schon mit.
+      const text = str(data.text);
+      const shown = text.startsWith("Warnung:") ? text : `Erinnerung: ${text}`;
+      return { ...state, remindedAt: now, messages: addMessage(state.messages, { role: "info", text: shown }) };
+    }
     default:
       return state; // unbekannte Ereignisse (neuere Core-Version) einfach übergehen
   }

@@ -3,14 +3,26 @@
 Läuft als eigener Prozess (stdio) und importiert nichts aus jarvis_core. Nur lesend, kein Netz.
 """
 
+import time
+from collections.abc import Callable
+from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from mcp.server.mcpserver import MCPServer
 
 from mcp_servers.system.convert import convert
-from mcp_servers.system.monitor import read_status
+from mcp_servers.system.monitor import read_status, warnings_for
 
 mcp = MCPServer("system", log_level="WARNING")
+
+TZ = ZoneInfo("Europe/Berlin")
+QUIET_SECONDS = 600.0  # eine Warnung kommt erst wieder, wenn sie 10 Minuten weg war
+CHECK_SECONDS = 60.0  # der Core fragt alle 5 s (wegen der Timer); gemessen wird nur je Minute
+
+_reported: dict[str, float] = {}  # Schlüssel der gemeldeten Warnung -> zuletzt gesehen
+_next_id = 0
+_last_check: float | None = None
 
 
 def status_data() -> dict[str, Any]:
@@ -34,6 +46,34 @@ def convert_data(wert: float, von: str, nach: str) -> dict[str, Any]:
     return {"ok": True, "ergebnis": result, "text": f"{wert:g} {von} = {result:g} {nach}"}
 
 
+def take_warnings_data(
+    status: Callable[[], dict[str, Any]] | None = None, now: float | None = None
+) -> dict[str, Any]:
+    """Neue Warnungen im Format der Erinnerungen (ADR-013), damit der Core sie wie Timer an HUD
+    und Stimme verteilt (M4.10). Jede Warnung kommt einmal; erst wenn sie QUIET_SECONDS lang
+    nicht mehr bestand, darf sie wieder kommen (kein Flattern bei RAM um 90 %)."""
+    global _next_id, _last_check
+    moment = time.monotonic() if now is None else now
+    if _last_check is not None and moment - _last_check < CHECK_SECONDS:
+        return {"ok": True, "erinnerungen": []}
+    _last_check = moment
+    try:
+        current = warnings_for((status or (lambda: read_status(cpu_interval=None)))())
+    except Exception:
+        return {"ok": True, "erinnerungen": []}  # Werte nicht lesbar: nichts melden
+    fresh: list[dict[str, Any]] = []
+    stamp = datetime.now(TZ).strftime("%Y-%m-%dT%H:%M")
+    for warning in current:
+        if warning.key not in _reported:
+            _next_id += 1
+            fresh.append({"id": _next_id, "text": f"Warnung: {warning.text}", "zeitpunkt": stamp})
+        _reported[warning.key] = moment
+    for key, seen in list(_reported.items()):
+        if moment - seen > QUIET_SECONDS:
+            del _reported[key]
+    return {"ok": True, "erinnerungen": fresh}
+
+
 @mcp.tool()
 def system_status() -> dict[str, Any]:
     """Zustand des Rechners jetzt: CPU-Last, CPU-Temperatur, Arbeitsspeicher (RAM), Akku,
@@ -49,6 +89,12 @@ def convert_units(wert: float, von: str, nach: str) -> dict[str, Any]:
     Volumen, Fläche, Geschwindigkeit, Zeit, Datenmengen und Temperatur (°C, °F, K). Immer dieses
     Werkzeug nutzen statt selbst zu rechnen. Keine Währungen."""
     return convert_data(wert, von, nach)
+
+
+@mcp.tool()
+def take_warnings() -> dict[str, Any]:
+    """Interne Abfrage für den Core (nicht fürs Modell): neue Systemwarnungen."""
+    return take_warnings_data()
 
 
 def main() -> None:

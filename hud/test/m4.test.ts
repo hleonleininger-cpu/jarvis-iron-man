@@ -24,6 +24,15 @@ describe("M4.13 Timer und Wecker", () => {
     expect(state.messages.at(-1)?.text).toBe("Erinnerung: Nudeln");
   });
 
+  it("eine Systemwarnung wird nicht als Erinnerung beschriftet (M4.10)", () => {
+    const state = reducer(initialState, {
+      type: "server",
+      event: { event: "reminder", data: { id: 2, text: "Warnung: Akku nur noch bei 9 %, bitte laden.", zeitpunkt: "2026-11-29T23:00" } } as ServerEvent,
+      now: 1,
+    });
+    expect(state.messages.at(-1)?.text).toBe("Warnung: Akku nur noch bei 9 %, bitte laden.");
+  });
+
   it("der Alarmton besteht aus mehreren Tönen", () => {
     let started = 0;
     const node = { connect: () => node, start: () => { started += 1; }, stop: () => {}, frequency: { value: 0 }, type: "sine", gain: { setValueAtTime: () => {}, linearRampToValueAtTime: () => {}, exponentialRampToValueAtTime: () => {} } };

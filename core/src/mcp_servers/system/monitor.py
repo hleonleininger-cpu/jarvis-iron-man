@@ -29,6 +29,11 @@ _SKIP_FS = {"squashfs", "tmpfs", "devtmpfs", "overlay", "iso9660", "udf", "autof
 class SystemWarning:
     kind: str  # "speicher", "ram", "akku", "temperatur"
     text: str
+    subject: str = ""  # Laufwerk bei "speicher": je Laufwerk eine eigene Warnung
+
+    @property
+    def key(self) -> str:
+        return f"{self.kind}:{self.subject}"
 
 
 def _disks() -> list[dict[str, Any]]:
@@ -116,7 +121,9 @@ def warnings_for(status: dict[str, Any]) -> list[SystemWarning]:
         if free_percent < DISK_FREE_PERCENT and free < DISK_FREE_GB:
             found.append(
                 SystemWarning(
-                    "speicher", f"Laufwerk {disk['laufwerk']} ist fast voll ({free} GB frei)."
+                    "speicher",
+                    f"Laufwerk {disk['laufwerk']} ist fast voll ({free} GB frei).",
+                    str(disk["laufwerk"]),
                 )
             )
     ram = _mapping(status.get("ram"))

@@ -308,6 +308,9 @@ uv run jarvis doctor --voll
      "Erinnerung: Timer, 1 Minute."
    - "Stell einen Wecker auf 7 Uhr", danach "Welche Timer laufen?" und "Lösch den Wecker".
 5. System-Kachel im HUD: Bei fast voller Platte oder leerem Akku steht dort eine orange Warnung.
+   Zusätzlich meldet JARVIS die Warnung einmal von selbst (HUD-Nachricht "Warnung: ..." und
+   per Stimme). Prüfen lässt sich das nur, wenn wirklich etwas knapp ist; sonst diesen Punkt
+   überspringen.
 
 **Was du mir schickst:** die Ausgabe von `jarvis doctor --voll` und ob Timer, Umrechnung und
 Systemfrage gepasst haben (mit ungefährer Antwortzeit).

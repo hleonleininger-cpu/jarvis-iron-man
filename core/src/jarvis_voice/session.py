@@ -132,6 +132,8 @@ def spoken_reminder(text: str) -> str:
     """'Timer (5 Min.)' -> 'Erinnerung: Timer, 5 Minuten.' (Abkürzungen ausgeschrieben)."""
     text = _DURATION.sub(_unit, text)
     text = text.replace(" (", ", ").replace(")", "").strip().rstrip(".")
+    if text.startswith("Warnung:"):  # Systemwarnung (M4.10) bringt ihr Wort schon mit
+        return f"{text}."
     return f"Erinnerung: {text}."
 
 
