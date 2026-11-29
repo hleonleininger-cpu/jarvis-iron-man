@@ -304,12 +304,48 @@ uv run jarvis doctor --voll
    - "Wie viel Speicher ist auf meiner Festplatte frei?"
    - "Wie viel sind 5 Meilen in Kilometern?" (richtig: 8,047)
    - "Stell einen Timer auf 1 Minute." Nach etwa einer Minute erscheint im HUD
-     "Erinnerung: Timer (1 Min.)" mit Alarmton. Vorgelesen wird er noch nicht.
+     "Erinnerung: Timer (1 Min.)" mit Alarmton. Läuft der Sprachclient, sagt JARVIS zusätzlich
+     "Erinnerung: Timer, 1 Minute."
    - "Stell einen Wecker auf 7 Uhr", danach "Welche Timer laufen?" und "Lösch den Wecker".
 5. System-Kachel im HUD: Bei fast voller Platte oder leerem Akku steht dort eine orange Warnung.
 
 **Was du mir schickst:** die Ausgabe von `jarvis doctor --voll` und ob Timer, Umrechnung und
 Systemfrage gepasst haben (mit ungefährer Antwortzeit).
+
+## T7 PC-Steuerung Block B (M4, ca. 20 Minuten, nur am Windows-PC)
+
+Neu: Apps öffnen und schließen, Fenster, Lautstärke, Zwischenablage, Sperren, Energiesparen,
+Herunterfahren mit Frist, Dateien suchen, öffnen, verschieben und sortieren. Beides ist
+standardmäßig aus und wird in `jarvis.toml` eingeschaltet.
+
+1. `git pull` im Ordner `core`.
+2. `core\jarvis.example.toml` öffnen und ganz unten die zwei Blöcke `[mcp_servers.pc]` und
+   `[mcp_servers.files]` (samt `.tools`) in deine `jarvis.toml` kopieren. Dort bei jeder Zeile das
+   führende `# ` entfernen (Zeilen mit `## ` bleiben, wie sie sind). Bei `--ordner` deinen
+   Benutzernamen statt `<Name>` einsetzen.
+3. Prüfen, dass alles erkannt wird:
+
+```bash
+uv run jarvis tools list
+```
+
+   Erwartet: unter anderem `open_app`, `shutdown_pc`, `find_files`, `sort_folder`.
+4. `uv run jarvis serve` starten, dazu das HUD. Dann nacheinander:
+   - "Öffne den Editor" (Editor geht auf, ohne Rückfrage)
+   - "Schließ den Editor" (Rückfrage im HUD, Ja: Editor schließt sich, ggf. mit "Speichern?")
+   - "Öffne Spotify" (Erwartet: "steht nicht in der App-Liste"; so sieht eine Ablehnung aus)
+   - Ein Fenster anklicken, dann "Fenster nach links" bzw. "maximieren"
+   - "Mach leiser", "Mach lauter", "Ton aus"
+   - "Leg 'Hallo Welt' in die Zwischenablage", dann im Editor Strg+V
+   - "Welche PDFs habe ich diese Woche heruntergeladen?"
+   - "Sortier meine Downloads": Vorschau lesen und **Nein** drücken, falls du es nicht willst
+   - "Fahr den PC in 5 Minuten herunter": Vorschau lesen, Ja drücken, dann sofort
+     "Herunterfahren abbrechen". Windows zeigt erst eine Meldung, dann, dass es abgebrochen ist.
+     Notfalls in PowerShell: `shutdown /a`
+   - "Sperr den PC" (wieder anmelden)
+
+**Was du mir schickst:** was nicht ging (Satz und Antwort), und ob die Rückfragen an den
+richtigen Stellen kamen.
 
 ## Mac und iCloud-Kalender: Stolpersteine aus dem ersten Test
 

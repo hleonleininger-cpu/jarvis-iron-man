@@ -1,0 +1,221 @@
+# pyright: basic, reportMissingImports=false, reportMissingModuleSource=false
+"""Windows-Umsetzung der Schnittstelle (M4.1): reines ctypes (Win32), psutil und die Windows-
+eigenen Programme shutdown.exe, rundll32.exe und PowerShell. Keine zusätzlichen Pakete.
+
+Wird nur unter Windows geladen. Linux-Tests prüfen die Logik mit einer Attrappe; die echte
+Wirkung prüft Master am PC (docs/ANLEITUNG-TEST.md, T7).
+"""
+
+import ctypes
+import os
+import subprocess
+import time
+from ctypes import wintypes
+
+import psutil
+
+from mcp_servers.pc.adapter import PcError, Position, Power, Volume
+
+_user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
+_kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+
+WM_CLOSE = 0x0010
+SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE = 3, 6, 9
+SWP_NOZORDER, SWP_NOACTIVATE = 0x0004, 0x0010
+MONITOR_DEFAULTTONEAREST = 2
+KEYEVENTF_KEYUP = 0x0002
+VK_VOLUME = {"stumm": 0xAD, "leiser": 0xAE, "lauter": 0xAF}
+CF_UNICODETEXT = 13
+GMEM_MOVEABLE = 0x0002
+NO_WINDOW = 0x08000000  # CREATE_NO_WINDOW: kein schwarzes Fenster für PowerShell und shutdown
+
+_ENUM_PROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]
+
+
+class _MonitorInfo(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD),
+        ("rcMonitor", wintypes.RECT),
+        ("rcWork", wintypes.RECT),
+        ("dwFlags", wintypes.DWORD),
+    ]
+
+
+def _setup() -> None:
+    """Typen der Win32-Funktionen festlegen (sonst schneidet ctypes 64-Bit-Zeiger ab)."""
+    _user32.EnumWindows.argtypes = [_ENUM_PROC, wintypes.LPARAM]
+    _user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    _user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    _user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    _user32.GetForegroundWindow.restype = wintypes.HWND
+    _user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    _user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+    _user32.MonitorFromWindow.restype = wintypes.HANDLE
+    _user32.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_MonitorInfo)]
+    _user32.SetWindowPos.argtypes = [
+        wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        wintypes.UINT,
+    ]  # fmt: skip
+    _user32.keybd_event.argtypes = [wintypes.BYTE, wintypes.BYTE, wintypes.DWORD, ctypes.c_size_t]
+    _user32.OpenClipboard.argtypes = [wintypes.HWND]
+    _user32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+    _user32.SetClipboardData.restype = wintypes.HANDLE
+    _kernel32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+    _kernel32.GlobalAlloc.restype = wintypes.HGLOBAL
+    _kernel32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+    _kernel32.GlobalLock.restype = ctypes.c_void_p
+    _kernel32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+    _kernel32.GlobalFree.argtypes = [wintypes.HGLOBAL]
+
+
+_setup()
+
+
+def _processes(exe: str) -> list[psutil.Process]:
+    wanted = exe.casefold()
+    found: list[psutil.Process] = []
+    for proc in psutil.process_iter(["name"]):
+        name = proc.info.get("name") or ""
+        if name.casefold() == wanted:
+            found.append(proc)
+    return found
+
+
+def _run(args: list[str], what: str, timeout: float = 15.0) -> None:
+    try:
+        result = subprocess.run(
+            args, capture_output=True, timeout=timeout, creationflags=NO_WINDOW, check=False
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        raise PcError(f"{what} hat nicht geklappt.") from None
+    if result.returncode != 0:
+        raise PcError(f"{what} hat nicht geklappt (Code {result.returncode}).")
+
+
+class WindowsAdapter:
+    def running(self, exe: str) -> int:
+        return len(_processes(exe))
+
+    def launch(self, target: str) -> None:
+        try:
+            os.startfile(target)  # type: ignore[attr-defined]  # wie ein Doppelklick, ohne Shell-Befehl
+        except OSError:
+            raise PcError(
+                "Das Programm wurde nicht gefunden. Pfad in jarvis.toml prüfen."
+            ) from None
+
+    def close(self, exe: str) -> int:
+        pids = {proc.pid for proc in _processes(exe)}
+        if not pids:
+            return 0
+        windows: list[int] = []
+
+        def collect(hwnd: int, _param: int) -> bool:
+            pid = wintypes.DWORD()
+            _user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if pid.value in pids and _user32.IsWindowVisible(hwnd):
+                windows.append(hwnd)
+            return True
+
+        _user32.EnumWindows(_ENUM_PROC(collect), 0)
+        for hwnd in windows:  # wie ein Klick auf X: die App darf "Speichern?" fragen
+            _user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
+        return len(windows)
+
+    def kill(self, exe: str) -> int:
+        procs = _processes(exe)
+        for proc in procs:
+            try:
+                proc.terminate()
+            except psutil.Error:
+                continue
+        return len(procs)
+
+    def arrange(self, position: Position) -> None:
+        hwnd = _user32.GetForegroundWindow()
+        if not hwnd:
+            raise PcError("Es ist kein Fenster im Vordergrund.")
+        if position == "maximieren":
+            _user32.ShowWindow(hwnd, SW_MAXIMIZE)
+            return
+        if position == "minimieren":
+            _user32.ShowWindow(hwnd, SW_MINIMIZE)
+            return
+        _user32.ShowWindow(hwnd, SW_RESTORE)
+        if position == "wiederherstellen":
+            return
+        info = _MonitorInfo()
+        info.cbSize = ctypes.sizeof(_MonitorInfo)
+        monitor = _user32.MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)
+        if not monitor or not _user32.GetMonitorInfoW(monitor, ctypes.byref(info)):
+            raise PcError("Der Bildschirm des Fensters ließ sich nicht bestimmen.")
+        work = info.rcWork  # ohne Taskleiste
+        width = (work.right - work.left) // 2
+        left = work.left if position == "links" else work.left + width
+        flags = SWP_NOZORDER | SWP_NOACTIVATE
+        if not _user32.SetWindowPos(
+            hwnd, None, left, work.top, width, work.bottom - work.top, flags
+        ):
+            raise PcError("Das Fenster ließ sich nicht verschieben (eventuell ein Admin-Fenster).")
+
+    def volume(self, action: Volume, steps: int) -> None:
+        key = VK_VOLUME[action]
+        for _ in range(1 if action == "stumm" else steps):
+            _user32.keybd_event(key, 0, 0, 0)
+            _user32.keybd_event(key, 0, KEYEVENTF_KEYUP, 0)
+            time.sleep(0.01)
+
+    def brightness(self, percent: int) -> None:
+        script = (
+            "$m = Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods "
+            "-ErrorAction SilentlyContinue; if (-not $m) { exit 3 }; "
+            "$m | Invoke-CimMethod -MethodName WmiSetBrightness "
+            f"-Arguments @{{Timeout=1; Brightness={int(percent)}}} | Out-Null"
+        )
+        try:
+            _run(
+                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+                "Helligkeit",
+            )
+        except PcError:
+            raise PcError(
+                "Die Helligkeit lässt sich nur bei eingebauten Bildschirmen (Laptop) einstellen. "
+                "Bei einem Monitor am Desktop-PC geht das über dessen Tasten."
+            ) from None
+
+    def set_clipboard(self, text: str) -> None:
+        data = text.encode("utf-16-le") + b"\x00\x00"
+        for _ in range(10):  # eine andere App hält die Zwischenablage oft kurz offen
+            if _user32.OpenClipboard(None):
+                break
+            time.sleep(0.05)
+        else:
+            raise PcError("Die Zwischenablage ist gerade belegt. Bitte gleich noch einmal.")
+        try:
+            _user32.EmptyClipboard()
+            handle = _kernel32.GlobalAlloc(GMEM_MOVEABLE, len(data))
+            if not handle:
+                raise PcError("Kein Speicher für die Zwischenablage.")
+            pointer = _kernel32.GlobalLock(handle)
+            ctypes.memmove(pointer, data, len(data))
+            _kernel32.GlobalUnlock(handle)
+            if not _user32.SetClipboardData(CF_UNICODETEXT, handle):
+                _kernel32.GlobalFree(handle)  # gehört sonst niemandem
+                raise PcError("Die Zwischenablage ließ sich nicht setzen.")
+        finally:
+            _user32.CloseClipboard()
+
+    def lock(self) -> None:
+        if not _user32.LockWorkStation():
+            raise PcError("Der PC ließ sich nicht sperren.")
+
+    def power(self, action: Power, seconds: int) -> None:
+        if action == "ruhezustand":
+            # Energiesparen (bei eingeschaltetem Ruhezustand von Windows: Ruhezustand).
+            _run(["rundll32.exe", "powrprof.dll,SetSuspendState", "0", "1", "0"], "Energiesparen")
+            return
+        flag = "/s" if action == "herunterfahren" else "/r"
+        _run(["shutdown.exe", flag, "/t", str(int(seconds))], "Herunterfahren")
+
+    def cancel_shutdown(self) -> None:
+        _run(["shutdown.exe", "/a"], "Abbrechen des Herunterfahrens")

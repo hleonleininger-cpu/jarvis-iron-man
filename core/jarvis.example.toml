@@ -165,6 +165,49 @@ list_leads = "READ"
 set_project_status = "WRITE_LOCAL"
 save_draft = "WRITE_LOCAL"
 
+## PC-Steuerung (M4, nur auf dem Windows-PC; anderswo sagen die Werkzeuge "nur unter Windows").
+## Einschalten: bei den Zeilen mit EINEM "# " davor das "# " entfernen. Apps NUR aus dieser Liste:
+## "--app", "NAME=ZIEL" oder "NAME=ZIEL|PROZESS.exe" (ZIEL: Programm, Verknüpfung .lnk oder
+## shell:-Adresse; PROZESS.exe braucht es zum Schließen, bei .exe-Zielen wird er erkannt).
+## Schließen, Energiesparen: Rückfrage. Abschießen, Herunterfahren: Rückfrage nur am Bildschirm.
+# [mcp_servers.pc]
+# command = "python"
+# args = ["-m", "mcp_servers.pc",
+#   "--app", "Editor=notepad.exe",
+#   "--app", "Rechner=calc.exe",
+#   "--app", "Explorer=explorer.exe",
+#   "--app", "Einstellungen=ms-settings:"]
+# previews = { close_app = "preview_close_app", kill_app = "preview_kill_app", sleep_pc = "preview_sleep_pc", shutdown_pc = "preview_shutdown_pc" }
+#
+# [mcp_servers.pc.tools]
+# list_apps = "READ"
+# open_app = "WRITE_LOCAL"
+# close_app = "WRITE_REVERSIBLE"
+# kill_app = "IRREVERSIBLE"
+# arrange_window = "WRITE_LOCAL"
+# set_volume = "WRITE_LOCAL"
+# set_brightness = "WRITE_LOCAL"
+# set_clipboard = "WRITE_LOCAL"
+# lock_pc = "WRITE_LOCAL"
+# sleep_pc = "WRITE_REVERSIBLE"
+# shutdown_pc = "IRREVERSIBLE"
+# cancel_shutdown = "WRITE_LOCAL"
+
+## Dateien (M4.3): NUR in den hier genannten Ordnern ("--ordner" wiederholen). Suchen frei, Öffnen
+## nur Dokumente/Bilder/Medien (keine Programme), Verschieben und Sortieren mit Vorschau und
+## Rückfrage. Gelöscht und überschrieben wird nie.
+# [mcp_servers.files]
+# command = "python"
+# args = ["-m", "mcp_servers.files", "--ordner", "C:/Users/<Name>/Downloads", "--ordner", "C:/Users/<Name>/Documents"]
+# previews = { move_file = "preview_move_file", sort_folder = "preview_sort_folder" }
+#
+# [mcp_servers.files.tools]
+# find_files = "READ"
+# list_folders = "READ"
+# open_file = "WRITE_LOCAL"
+# move_file = "WRITE_REVERSIBLE"
+# sort_folder = "WRITE_REVERSIBLE"
+
 # Notion (lesen, und NEUE Einträge anlegen mit Vorschau und Rückfrage; ändern/löschen gibt es nicht,
 # ADR-017). Token: `jarvis secrets set notion` (OS-Schlüsselbund).
 # env ordnet Namen den Datenbank-IDs (Data-Source-IDs) zu: NOTION_DB_<NAME> = "<ID>".

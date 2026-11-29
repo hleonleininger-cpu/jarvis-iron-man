@@ -1,7 +1,9 @@
 """Sprachclient gegen den echten Core (ASGI, ohne Netz): Strom, Kanal "voice", Stopp, CLI."""
 
 import sqlite3
+from collections.abc import AsyncGenerator
 from pathlib import Path
+from typing import cast
 
 import httpx2
 import pytest
@@ -61,3 +63,55 @@ def test_cli_status_and_help(tmp_path: Path) -> None:
     assert "Sprachclient: aus" in result.output and "Core: nicht erreichbar" in result.output
     assert "faster_whisper" in result.output
     assert "text" in runner.invoke(cli_main.app, ["voice", "--help"]).output
+
+
+async def test_reminders_come_from_the_event_stream(monkeypatch: pytest.MonkeyPatch) -> None:
+    from jarvis_voice import core_client
+
+    body = (
+        ": ping\n\n"
+        'event: status\ndata: {"event": "state"}\n\n'
+        'event: reminder\ndata: {"id": 1, "text": "Timer (5 Min.)"}\n\n'
+        'event: reminder\ndata: {"id": 2, "text": "  "}\n\n'
+    )
+    calls: list[str] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        calls.append(request.url.path)
+        return httpx2.Response(200, text=body if len(calls) == 1 else "")
+
+    monkeypatch.setattr(core_client, "RECONNECT_SECONDS", 0.0)
+    client = HttpCoreClient("http://127.0.0.1")
+    client._http = httpx2.AsyncClient(  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+        transport=httpx2.MockTransport(handler), base_url="http://127.0.0.1"
+    )
+    stream = cast(AsyncGenerator[str], client.reminders())
+    assert await anext(stream) == "Timer (5 Min.)"
+    await stream.aclose()
+    assert calls == ["/v1/events"]
+    await client.aclose()
+
+
+async def test_announcer_keeps_going_when_reading_fails() -> None:
+    from collections.abc import AsyncIterator
+
+    from jarvis_voice.run import announce_reminders
+
+    class Core:
+        async def reminders(self) -> AsyncIterator[str]:
+            for text in ("eins", "zwei"):
+                yield text
+
+    class Session:
+        def __init__(self) -> None:
+            self.heard: list[str] = []
+
+        async def announce(self, text: str) -> None:
+            self.heard.append(text)
+            if text == "eins":
+                raise RuntimeError("Lautsprecher weg")
+
+    session = Session()
+    await announce_reminders(Core(), session)  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
+    assert session.heard == ["eins", "zwei"]
+    await announce_reminders(object(), session)  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]

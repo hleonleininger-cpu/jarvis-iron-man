@@ -7,6 +7,7 @@ SCHLAF ist. Aufnahmen bleiben im Arbeitsspeicher; Log und Audit bekommen nie Tra
 
 import asyncio
 import contextlib
+import re
 import sys
 import time
 from collections import deque
@@ -111,6 +112,27 @@ class Parts:
     typer: TextTyper | None = None  # Diktiermodus (M2.12); None = nicht verfügbar
     window: WindowWatcher | None = None  # erkennt den Fensterwechsel beim Diktieren
     clap: ClapDetector | None = None  # Doppelklatschen als Start (M2.13)
+
+
+ANNOUNCE_WAIT_STEPS = 120  # höchstens eine Minute auf eine Pause warten
+_SHORT_UNITS = {
+    "Std.": ("Stunde", "Stunden"),
+    "Min.": ("Minute", "Minuten"),
+    "Sek.": ("Sekunde", "Sekunden"),
+}
+_DURATION = re.compile(r"(\d+) (Std\.|Min\.|Sek\.)")
+
+
+def _unit(match: re.Match[str]) -> str:
+    one, many = _SHORT_UNITS[match.group(2)]
+    return f"{match.group(1)} {one if match.group(1) == '1' else many}"
+
+
+def spoken_reminder(text: str) -> str:
+    """'Timer (5 Min.)' -> 'Erinnerung: Timer, 5 Minuten.' (Abkürzungen ausgeschrieben)."""
+    text = _DURATION.sub(_unit, text)
+    text = text.replace(" (", ", ").replace(")", "").strip().rstrip(".")
+    return f"Erinnerung: {text}."
 
 
 @dataclass
@@ -518,6 +540,21 @@ class VoiceSession:
             finally:
                 if levels is not None:
                     levels.cancel()
+
+    async def announce(self, text: str) -> None:
+        """Erinnerung, Timer oder Wecker vorlesen (M4.13). Unterbricht nie: wartet, bis gerade
+        nichts gehört, gedacht, gesprochen oder diktiert wird (höchstens ANNOUNCE_WAIT_STEPS
+        halbe Sekunden), und spricht dann. Im Schlafmodus spricht er auch (ein Wecker soll
+        wecken); das Mikrofon bleibt dabei zu."""
+        for _ in range(ANNOUNCE_WAIT_STEPS):
+            if self.state in (State.WAITING, State.SLEEP) and not self._dictating:
+                break
+            await asyncio.sleep(0.5)
+        sleeping = self.state is State.SLEEP
+        self.parts.indicator.cue("wake")
+        await self._say(spoken_reminder(text))
+        if not sleeping and self.state is State.SPEAKING:
+            self._to_waiting()
 
     def _after_reply(self) -> None:
         """Nach der Antwort: Folgefrage ohne Wake Word, sonst zurück zum Warten."""

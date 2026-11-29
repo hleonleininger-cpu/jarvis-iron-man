@@ -22,6 +22,7 @@ Was er kann:
 - Sicherheit: Bezahlen und Handeln sind gesperrt, Schreibendes braucht Bestätigung, das Audit-Log enthält nie Inhalte, und die Cloud-Stufe ist aus und ohne Anbieter (ADR-021).
 
 - PC-Steuerung (M4, Block A, 29.11.): Systemstatus mit Warnungen (auch auf der System-Kachel), Timer und Wecker über die Erinnerungen mit Alarmton im HUD, Umrechnungen, Volldiagnose "Jarvis, Diagnose" ohne Modell und `jarvis doctor --voll`. Plan: docs/PLAN-M4.md, Test: T6 in docs/ANLEITUNG-TEST.md.
+- PC-Steuerung (M4, Block B, Nacht zum 30.11.): Server `pc` (Apps aus fester Liste öffnen und schließen, Fenster ordnen, Lautstärke in Stufen, Helligkeit am Laptop, Zwischenablage setzen, sperren, Energiesparen, Herunterfahren nur mit Rückfrage und Frist) und `files` (suchen, öffnen, verschieben, sortieren, nur freigegebene Ordner). Beide standardmäßig aus. Not-Aus bricht ein geplantes Herunterfahren ab, der Sprachclient liest Timer und Erinnerungen vor. Test: T7.
 
 Qualität:
 - 644 Tests grün, ruff und pyright sauber. Mehr als 100 Mängel wurden in 15 Prüfrunden behoben.

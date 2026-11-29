@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import sys
+from collections.abc import AsyncIterator
 from pathlib import Path
 
 from jarvis_core.config import Settings
@@ -174,6 +175,19 @@ def start_hotkeys(settings: Settings, session: VoiceSession) -> "HotkeyListener 
     return listener
 
 
+async def announce_reminders(core: object, session: VoiceSession) -> None:
+    """Liest fällige Erinnerungen, Timer und Wecker vor (M4.13), solange der Client läuft."""
+    reminders = getattr(core, "reminders", None)
+    if not callable(reminders):
+        return
+    stream: AsyncIterator[str] = reminders()  # pyright: ignore[reportAssignmentType]
+    async for text in stream:
+        try:
+            await session.announce(text)
+        except Exception as exc:  # Vorlesen gescheitert: weiter zuhören, nicht abstürzen
+            print(f"Hinweis: Erinnerung nicht vorgelesen ({type(exc).__name__}).", file=sys.stderr)
+
+
 async def run(settings: Settings, echo: object) -> None:
     del echo
     if not settings.voice.enabled:
@@ -186,12 +200,14 @@ async def run(settings: Settings, echo: object) -> None:
     await asyncio.to_thread(parts.stt.warm_up)  # type: ignore[attr-defined]
     await asyncio.to_thread(parts.tts.warm_up)  # type: ignore[attr-defined]
     hotkeys = start_hotkeys(settings, session)
+    announcer = asyncio.create_task(announce_reminders(parts.core, session))
     print(
         'Bereit. Sage "Hey Jarvis". Beenden mit Strg+C, schlafen mit "Gute Nacht".', file=sys.stderr
     )
     try:
         await session.run()
     finally:
+        announcer.cancel()
         if hotkeys is not None:
             hotkeys.stop()
         with contextlib.suppress(Exception):

@@ -599,3 +599,22 @@ def test_model_strong_is_alias_for_model() -> None:
 
     assert resolve_model_name(Settings(model="a")) == "a"
     assert resolve_model_name(Settings(model="a", model_strong="b")) == "b"
+
+
+def test_example_pc_sections_are_valid_once_uncommented(tmp_path: Path) -> None:
+    """Die auskommentierten Vorlagen für `pc` und `files` (M4) müssen gültig sein."""
+    import re
+
+    from jarvis_core.cli.main import EXAMPLE_CONFIG
+    from jarvis_core.config import load_settings
+
+    text = EXAMPLE_CONFIG.read_text(encoding="utf-8")
+    block = text[text.index("# [mcp_servers.pc]") : text.index("# Notion (lesen")]
+    enabled = re.sub(r"(?m)^# ?", "", block)
+    (tmp_path / "jarvis.toml").write_text(enabled, encoding="utf-8")
+    servers = load_settings().mcp_servers
+    assert servers["pc"].tools["shutdown_pc"] == "IRREVERSIBLE"
+    assert servers["pc"].tools["kill_app"] == "IRREVERSIBLE"
+    assert set(servers["pc"].previews) == {"close_app", "kill_app", "sleep_pc", "shutdown_pc"}
+    assert servers["files"].tools["sort_folder"] == "WRITE_REVERSIBLE"
+    assert set(servers["files"].previews) == {"move_file", "sort_folder"}

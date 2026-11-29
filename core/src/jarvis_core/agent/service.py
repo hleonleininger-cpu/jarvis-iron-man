@@ -44,6 +44,7 @@ from jarvis_core.config import Settings
 from jarvis_core.config.settings import CloudConfig
 from jarvis_core.hardware import detect_hardware, recommend
 from jarvis_core.hardware.ollama import check_ollama
+from jarvis_core.hardware.power import abort_pending_shutdown
 from jarvis_core.mcp_hub import McpHub, current_channel, current_confirmer, safe_tool_name
 from jarvis_core.mcp_hub.select import Selection, ToolSelector
 from jarvis_core.status import StatusBus
@@ -320,6 +321,7 @@ class ChatService:
         """
         self.stop_count += 1
         self.broker.reject_all()
+        abort_pending_shutdown()  # angekündigtes Herunterfahren (M4.11) ebenfalls abbrechen
         tasks = [task for task in self._tasks if not task.done()]
         for task in tasks:
             self._stopped.add(task)

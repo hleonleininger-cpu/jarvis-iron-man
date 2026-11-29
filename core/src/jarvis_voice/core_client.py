@@ -1,6 +1,7 @@
 """Der Sprachclient spricht ausschließlich über die HTTP-Schnittstelle mit dem Core: /v1/chat als
 SSE-Strom, /v1/confirm/{id} und /v1/stop. Nie direkt mit Ollama oder dem Netz."""
 
+import asyncio
 import contextlib
 import json
 from collections.abc import AsyncIterator
@@ -17,6 +18,7 @@ from jarvis_voice.protocols import (
 )
 
 TIMEOUT_SECONDS = 300.0
+RECONNECT_SECONDS = 5.0  # /v1/events: nach einem Abbruch (Core neu gestartet) so bald neu
 
 
 def parse_sse(lines: list[str]) -> tuple[str, dict[str, object]] | None:
@@ -85,6 +87,28 @@ class HttpCoreClient:
                         yield event
         except httpx2.HTTPError:
             yield CoreError("Der Core ist nicht erreichbar.")
+
+    async def reminders(self) -> AsyncIterator[str]:
+        """Texte fälliger Erinnerungen, Timer und Wecker aus /v1/events (M4.13). Läuft, bis es
+        abgebrochen wird, und verbindet sich nach Fehlern selbst neu. Alles andere im Strom
+        (Status, Rückfragen) wird hier übergangen."""
+        while True:
+            with contextlib.suppress(httpx2.HTTPError):
+                timeout = httpx2.Timeout(None, connect=5.0)  # Dauerstrom mit Lebenszeichen
+                async with self._http.stream("GET", "/v1/events", timeout=timeout) as response:
+                    if response.status_code == 200:
+                        block: list[str] = []
+                        async for line in response.aiter_lines():
+                            if line:
+                                block.append(line)
+                                continue
+                            parsed = parse_sse(block)
+                            block = []
+                            if parsed and parsed[0] == "reminder":
+                                text = str(parsed[1].get("text", "")).strip()
+                                if text:
+                                    yield text
+            await asyncio.sleep(RECONNECT_SECONDS)
 
     async def confirm(self, request_id: str, approve: bool, by_voice: bool) -> bool:
         body: dict[str, object] = {"approve": approve}

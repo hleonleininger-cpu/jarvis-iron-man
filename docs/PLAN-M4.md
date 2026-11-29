@@ -224,3 +224,22 @@ Abweichungen vom Entwurf oben:
   nur bei Zustellung). Timer stehen NICHT in der Aufgabenliste (Spalte `kind`) und sind nach dem
   Klingeln erledigt. Das HUD spielt einen Alarmton; vorlesen kann der Sprachclient sie noch nicht.
   Währungen und Zeitzonen fehlen noch.
+
+## 12. Umsetzung Block B (gebaut in der Nacht zum 30.11.)
+Master hat für die Nacht "weiterbauen" gesagt; gebaut wurde nur, was ohne neue Pakete und ohne
+neue Hub-Regeln geht. Server `pc` und `files` nach Abschnitt 3, standardmäßig aus.
+- **M4.1/M4.2:** `OsAdapter` mit Windows-Umsetzung (ctypes, psutil, shutdown.exe, rundll32,
+  PowerShell) und Attrappe. Apps aus `--app NAME=ZIEL|PROZESS.exe`; geöffnet wird wie per
+  Doppelklick (`os.startfile`), nie als Befehlszeile. `close_app` WRITE_REVERSIBLE (WM_CLOSE),
+  `kill_app` IRREVERSIBLE.
+- **M4.3:** Server `files` mit `--ordner`; suchen, öffnen (Endungsliste), verschieben und nach Art
+  sortieren (Vorschau, nie überschreiben). Dateiinhalte werden bewusst NICHT gelesen, bis die
+  Fremdinhalt-Regel (Abschnitt 2) gebaut ist.
+- **M4.4 teilweise:** Fenster im Vordergrund ordnen (die Fensterliste mit Titeln kommt mit dem
+  Schalter aus Block C), Lautstärke stufenweise über Medientasten, Helligkeit über WMI (nur Laptop),
+  Zwischenablage nur setzen. Offen: Zwischenablage lesen, Lautstärke in Prozent.
+- **M4.11 teilweise:** sperren (WRITE_LOCAL), Energiesparen (WRITE_REVERSIBLE), Herunterfahren und
+  Neustart (IRREVERSIBLE, Frist 30 bis 3600 s, `cancel_shutdown`). Der Not-Aus bricht ein angekündigtes Herunterfahren mit ab
+  (`hardware/power.py`). Offen: Wecken.
+- **M4.13 Nachtrag:** Der Sprachclient hört `/v1/events` und liest fällige Timer, Wecker und
+  Erinnerungen vor. Er wartet höchstens eine Minute auf eine Pause und unterbricht nie eine Antwort.

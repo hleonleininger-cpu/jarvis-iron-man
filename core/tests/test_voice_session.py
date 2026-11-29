@@ -20,7 +20,7 @@ from jarvis_voice.protocols import (
     State,
     Transcript,
 )
-from jarvis_voice.session import MESSAGES, Parts, VoiceSession
+from jarvis_voice.session import MESSAGES, Parts, VoiceSession, spoken_reminder
 from jarvis_voice.turn import EnergyVad, SilenceTurnDetector
 
 pytestmark = pytest.mark.anyio
@@ -1023,3 +1023,40 @@ async def test_speaker_level_follows_the_whole_sentence() -> None:
     await rig.session._say("Ein langer Satz.")  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
     assert len(levels) >= 3  # 0,6 s Ton, ein Wert je 0,125 s (Spielraum für langsame Rechner)
     assert all(isinstance(f["level"], int) and f["level"] > 0 for f in levels)
+
+
+# --------------------------------------------------------------- Erinnerungen (M4.13)
+def test_reminder_text_is_spoken_in_full_words() -> None:
+    assert spoken_reminder("Timer (5 Min.)") == "Erinnerung: Timer, 5 Minuten."
+    assert spoken_reminder("Wecker 07:30.") == "Erinnerung: Wecker 07:30."
+    assert spoken_reminder("Nudeln (1 Std. 2 Sek.)") == "Erinnerung: Nudeln, 1 Stunde 2 Sekunden."
+
+
+async def test_reminder_is_announced_and_jarvis_waits_again() -> None:
+    rig = Rig()
+    await rig.session.announce("Timer (5 Min.)")
+    assert rig.tts.said[-1][0] == "Erinnerung: Timer, 5 Minuten."
+    assert rig.indicator.cues == ["wake"]
+    assert rig.session.state is State.WAITING
+
+
+async def test_reminder_waits_for_a_pause_and_does_not_wake_from_sleep() -> None:
+    rig = Rig()
+    rig.session.sleep()
+    await rig.session.announce("Wecker")
+    assert rig.tts.said[-1][0] == "Erinnerung: Wecker."  # ein Wecker soll wecken
+    assert rig.session.state is State.SLEEP  # Mikrofon bleibt trotzdem zu
+
+
+async def test_reminder_does_not_cut_into_an_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    import jarvis_voice.session as session_module
+
+    monkeypatch.setattr(session_module, "ANNOUNCE_WAIT_STEPS", 2)
+    rig = Rig()
+    rig.session.state = State.THINKING  # gerade wird geantwortet
+    task = asyncio.create_task(rig.session.announce("Timer"))
+    await asyncio.sleep(0.1)
+    assert rig.tts.said == []  # noch nicht
+    rig.session.state = State.WAITING
+    await task
+    assert rig.tts.said[-1][0] == "Erinnerung: Timer."
