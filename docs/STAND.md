@@ -21,6 +21,8 @@ Was er kann:
 - Start-Prüfung: `jarvis serve` und `jarvis chat` warnen, wenn Ollamas Kontextfenster kleiner ist als in jarvis.toml angenommen.
 - Sicherheit: Bezahlen und Handeln sind gesperrt, Schreibendes braucht Bestätigung, das Audit-Log enthält nie Inhalte, und die Cloud-Stufe ist aus und ohne Anbieter (ADR-021).
 
+- PC-Steuerung (M4, Block A, 29.11.): Systemstatus mit Warnungen (auch auf der System-Kachel), Timer und Wecker über die Erinnerungen mit Alarmton im HUD, Umrechnungen, Volldiagnose "Jarvis, Diagnose" ohne Modell und `jarvis doctor --voll`. Plan: docs/PLAN-M4.md, Test: T6 in docs/ANLEITUNG-TEST.md.
+
 Qualität:
 - 644 Tests grün, ruff und pyright sauber. Mehr als 100 Mängel wurden in 15 Prüfrunden behoben.
 - Im Browser mit einer Ollama-Attrappe wurden alle Wege durchgespielt.

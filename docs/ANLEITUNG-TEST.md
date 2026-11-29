@@ -252,6 +252,65 @@ npm run tauri build
 **Was du mir schickst:** ob der Bau durchläuft (falls nicht: die letzten 30 Zeilen der Ausgabe),
 ob Overlay und Kürzel wie beschrieben wirken.
 
+## T6 PC-Steuerung Block A (M4, ca. 15 Minuten, am PC)
+
+Neu: Systemstatus mit Warnungen, Timer, Wecker, Umrechnungen und die Volldiagnose. Die
+Werkzeuge müssen einmal in deine `jarvis.toml` (sie wird nicht überschrieben).
+
+1. PowerShell im Ordner `core`, neuen Stand holen:
+
+```bash
+git pull
+```
+
+2. `core\jarvis.toml` im Editor öffnen. Unter `[mcp_servers.notes.tools]` (nach
+   `complete_note = "WRITE_LOCAL"`) diese vier Zeilen einfügen:
+
+```toml
+set_timer = "WRITE_LOCAL"
+set_alarm = "WRITE_LOCAL"
+list_timers = "READ"
+cancel_timer = "WRITE_LOCAL"
+```
+
+   Ganz ans Ende der Datei diesen Block:
+
+```toml
+[mcp_servers.system]
+command = "python"
+args = ["-m", "mcp_servers.system"]
+
+[mcp_servers.system.tools]
+system_status = "READ"
+convert_units = "READ"
+```
+
+   Speichern. Prüfen, ob alles erkannt wird (in der Liste stehen dann `system_status`,
+   `convert_units` und `set_timer`):
+
+```bash
+uv run jarvis tools list
+```
+
+3. Volldiagnose in der Eingabeaufforderung:
+
+```bash
+uv run jarvis doctor --voll
+```
+
+   Erwartet unten "Diagnose: alles in Ordnung." oder eine Liste mit ✗ und dem Grund.
+4. `uv run jarvis serve` starten (wie in T1), dazu HUD oder `voice run`. Dann fragen oder sagen:
+   - "Jarvis, Diagnose" (kommt sofort, ohne Modell)
+   - "Wie viel Speicher ist auf meiner Festplatte frei?"
+   - "Wie viel sind 5 Meilen in Kilometern?" (richtig: 8,047)
+   - "Stell einen Timer auf 1 Minute." Nach etwa einer Minute erscheint im HUD
+     "Erinnerung: Timer (1 Min.)" mit Alarmton. Vorgelesen wird er noch nicht.
+   - "Stell einen Wecker auf 7 Uhr", danach "Welche Timer laufen?" und "Lösch den Wecker".
+5. System-Kachel im HUD: Bei fast voller Platte oder leerem Akku steht dort eine orange Warnung.
+
+**Was du mir schickst:** die Ausgabe von `jarvis doctor --voll` und ob Timer, Umrechnung und
+Systemfrage gepasst haben (mit ungefährer Antwortzeit).
+
 ## Mac und iCloud-Kalender: Stolpersteine aus dem ersten Test
 
 **Mac (Apple M1, 8 GB):** Läuft: Server, Browser-Oberfläche, HUD im Browser, Gedächtnis. Läuft

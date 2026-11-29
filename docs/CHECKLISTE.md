@@ -72,11 +72,11 @@ Markierungen:
 - [ ] M4.6 Bildschirm lesen und verstehen
 - [ ] M4.7 Maus und Tastatur bedienen
 - [ ] M4.8 Privatsphäre-Schalter: Bildschirmwahrnehmung sofort aus
-- [ ] M4.9 Systemmonitor: CPU, RAM, Akku, Speicher, Netzwerk
-- [ ] M4.10 Warnung bei vollem Speicher, heißer CPU, leerem Akku
+- [~] M4.9 Systemmonitor: CPU, RAM, Akku, Speicher, Netzwerk (gebaut: MCP-Server `system`, Werkzeug system_status (READ, nur psutil, kein Netz); fehlende Werte (Temperatur unter Windows, Akku am Desktop) sind None mit Hinweis "keine Daten". Beleg: core/src/mcp_servers/system/, core/tests/test_system_server.py)
+- [~] M4.10 Warnung bei vollem Speicher, heißer CPU, leerem Akku (gebaut: feste Schwellen an einer Stelle (monitor.py): Laufwerk unter 10 % und unter 5 GB frei, RAM ab 90 %, Akku bis 15 % ohne Netzteil, CPU ab 90 °C; Warnungen in system_status, auf der System-Kachel im HUD und in der Volldiagnose. Von selbst melden kommt mit M7 (Scheduler). Beleg: core/tests/test_system_server.py, core/tests/test_tiles.py, hud/test/m4.test.ts)
 - [ ] M4.11 Sperren, Energiesparen, Herunterfahren, Wecken
-- [ ] M4.12 Volldiagnose auf Zuruf: alle Dienste, Modelle, Verbindungen
-- [ ] M4.13 Timer, Wecker, Umrechnungen
+- [~] M4.12 Volldiagnose auf Zuruf: alle Dienste, Modelle, Verbindungen (gebaut: "Jarvis, Diagnose" oder /diagnose läuft ohne Modell und prüft Ollama, Haupt-, Schnell- und Embedding-Modell, Kontextfenster, jeden Werkzeug-Server, System und Warnungen; über Sprache nur Urteil und Probleme. `jarvis doctor --voll` zeigt dasselbe plus Sprachmodelle und endet mit Code 1 bei Problemen. Beleg: core/src/jarvis_core/agent/diagnose.py, core/tests/test_diagnose.py)
+- [~] M4.13 Timer, Wecker, Umrechnungen (gebaut: set_timer, set_alarm, list_timers, cancel_timer im Notiz-Server über die vorhandenen Erinnerungen (Spalte kind, keine zweite Ablage); Timer zählen nicht als Aufgaben und sind nach dem Klingeln erledigt; Abholtakt 5 s; HUD spielt einen Alarmton. Klingeln nur, solange JARVIS läuft, und vorgelesen wird noch nicht (der Sprachclient hört /v1/events noch nicht). convert_units rechnet exakt (Länge, Gewicht, Volumen, Fläche, Tempo, Zeit, Daten, Temperatur; keine Währungen). Beleg: core/tests/test_timers.py, core/tests/test_system_server.py, hud/test/m4.test.ts)
 - [ ] M4.14 Vormachen statt erklären: Ablauf aufzeichnen, Jarvis wiederholt ihn
 
 ## M5 – Web und Wissen
