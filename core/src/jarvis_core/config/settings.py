@@ -162,7 +162,9 @@ class VoiceConfig(BaseModel):
     stt_device: Literal["cpu", "cuda"] = "cpu"
     # Ab diesem Wert (0 bis 1) gilt das Wake Word als erkannt; niedriger = empfindlicher.
     wake_threshold: float = Field(default=0.5, ge=0.05, le=0.99)
-    tts_voice_de: str = "de_DE-thorsten-medium"
+    # Stimme Deutsch: Frauenstimme "de_DE-kerstin-low" (Standard) oder Männerstimme
+    # "de_DE-thorsten-medium". Nach dem Wechsel einmal `jarvis voice setup` (lädt die Stimme).
+    tts_voice_de: str = "de_DE-kerstin-low"
     tts_voice_en: str = "en_GB-northern_english_male-medium"
 
     @field_validator("hotkey_listen", "hotkey_mute", "hotkey_interrupt", "hotkey_dictation")
@@ -235,6 +237,9 @@ class Settings(BaseSettings):
     # `model_strong` (Alias für `model`). Ohne `model_fast` gibt es keinen Router.
     model_fast: str | None = None
     model_strong: str | None = None
+    # Nachdenken (Thinking) von Modellen wie qwen3.5: aus, damit Antworten in Sekunden statt Minuten
+    # kommen. Auf schnellerer Hardware einschaltbar (bessere Antworten bei schweren Aufgaben).
+    model_thinking: bool = False
     # Sub-Agenten (M1.2): so viele laufen zugleich. 1 = nacheinander (ein lokales Modell).
     subagent_parallel: int = Field(default=1, ge=1, le=4)
     router_tool_match: float = Field(default=0.6, gt=0.0, le=1.0)

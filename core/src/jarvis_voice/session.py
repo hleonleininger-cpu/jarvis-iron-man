@@ -7,6 +7,7 @@ SCHLAF ist. Aufnahmen bleiben im Arbeitsspeicher; Log und Audit bekommen nie Tra
 
 import asyncio
 import contextlib
+import sys
 import time
 from collections import deque
 from collections.abc import Callable, Coroutine
@@ -481,6 +482,9 @@ class VoiceSession:
                 elif "Not-Aus" in event.message:  # CoreNotice: Abbruch durch den Not-Aus
                     aborted = True
                     break
+                else:  # Hinweise (z. B. Kontextfenster zu klein) nicht vorlesen, aber zeigen
+                    with contextlib.suppress(OSError):
+                        print(f"Hinweis vom Core: {event.message}", file=sys.stderr)
             if not aborted:
                 for sentence in chunker.flush():
                     spoken = await self._say_limited(sentence, spoken)

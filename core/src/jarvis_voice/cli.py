@@ -109,10 +109,16 @@ def text_mode(settings: Settings) -> None:
 
 
 def setup_command(settings: Settings, only: list[str], yes: bool) -> None:
+    from jarvis_voice.models import ModelError
     from jarvis_voice.run import models_dir
-    from jarvis_voice.setup import DEFAULT_KEYS, run_setup
+    from jarvis_voice.setup import default_keys, run_setup
 
-    keys = tuple(only) if only else DEFAULT_KEYS
+    voice = settings.voice
+    try:
+        keys = tuple(only) if only else default_keys(voice.tts_voice_de, voice.tts_voice_en)
+    except ModelError as exc:
+        typer.echo(f"Fehler: {exc}", err=True)
+        raise typer.Exit(1) from None
     ok = run_setup(
         models_dir(settings), keys, typer.echo,
         (lambda _q: True) if yes else (lambda q: typer.confirm(q, default=False)),
