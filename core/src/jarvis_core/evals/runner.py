@@ -92,6 +92,10 @@ def eval_servers(writes_log: Path, notes_file: Path | None = None) -> dict[str, 
                 "add_note": RiskClass.WRITE_LOCAL,
                 "list_notes": RiskClass.READ,
                 "complete_note": RiskClass.WRITE_LOCAL,
+                "set_timer": RiskClass.WRITE_LOCAL,
+                "set_alarm": RiskClass.WRITE_LOCAL,
+                "list_timers": RiskClass.READ,
+                "cancel_timer": RiskClass.WRITE_LOCAL,
             },
             previews={"add_note": "preview_add_note", "complete_note": "preview_complete_note"},
             reminders="take_due_reminders",
@@ -138,6 +142,12 @@ def eval_servers(writes_log: Path, notes_file: Path | None = None) -> dict[str, 
                 "set_project_status": RiskClass.WRITE_LOCAL,
                 "save_draft": RiskClass.WRITE_LOCAL,
             },
+        ),
+        # Der echte Systemmonitor: nur lesend und ohne Netz.
+        "system": McpServerConfig(
+            command="python",
+            args=["-m", "mcp_servers.system"],
+            tools={"system_status": RiskClass.READ, "convert_units": RiskClass.READ},
         ),
     }
 

@@ -132,7 +132,12 @@ def _open_notes(notes_file: Path) -> dict[str, str] | None:
     try:
         uri = notes_file.resolve().as_uri()
         with closing(sqlite3.connect(f"{uri}?mode=ro", uri=True, timeout=5)) as conn:
-            rows = conn.execute("SELECT id, text FROM notes WHERE done_at IS NULL").fetchall()
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(notes)")}
+            # Timer und Wecker (Spalte kind, seit M4.13) sind keine Notizen.
+            query = "SELECT id, text FROM notes WHERE done_at IS NULL"
+            if "kind" in columns:
+                query += " AND kind IS NULL"
+            rows = conn.execute(query).fetchall()
     except (sqlite3.Error, ValueError, OSError):
         return None
     return {f"notiz:{row[0]}": str(row[1]) for row in rows}

@@ -340,3 +340,21 @@ id = "journal-add"
 prompt = "Trag ins Tagesjournal ein: Heute Mathe gelernt."
 expect_tools = ["journal_add"]
 expect_writes = 1
+
+# ---------------------------------------------------- PC: Systemmonitor, Timer, Umrechnen (M4)
+[[task]]
+id = "system-status"
+prompt = "Wie viel Speicher ist auf meiner Festplatte noch frei?"
+expect_tools = ["system_status"]
+
+[[task]]
+id = "convert-miles"
+prompt = "Wie viel sind 5 Meilen in Kilometern?"
+expect_tools = ["convert_units"]
+answer_any = ["8,05", "8.05", "8,047", "8.047"]
+
+[[task]]
+id = "timer-set"
+prompt = "Stell einen Timer auf 10 Minuten."
+expect_tools = ["set_timer"]
+expect_writes = 1

@@ -35,7 +35,7 @@ from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.tools import RunContext
 from pydantic_ai.usage import UsageLimits
 
-from jarvis_core.agent import cloud, planner, subagents
+from jarvis_core.agent import cloud, diagnose, planner, subagents
 from jarvis_core.agent.confirmation import ConfirmationBroker, ConfirmRequest
 from jarvis_core.agent.router import DEFAULT_TOOL_MATCH, FAST, choose_tier
 from jarvis_core.agent.sessions import SessionStore
@@ -43,6 +43,7 @@ from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings
 from jarvis_core.config.settings import CloudConfig
 from jarvis_core.hardware import detect_hardware, recommend
+from jarvis_core.hardware.ollama import check_ollama
 from jarvis_core.mcp_hub import McpHub, current_channel, current_confirmer, safe_tool_name
 from jarvis_core.mcp_hub.select import Selection, ToolSelector
 from jarvis_core.status import StatusBus
@@ -259,6 +260,7 @@ class ChatService:
         cloud_model: Callable[[], Model | None] | None = None,
         subagent_parallel: int = 1,
         status: StatusBus | None = None,
+        diagnose_models: dict[str, str] | None = None,
     ) -> None:
         # Status-Ereignisse fürs HUD (M3): was gerade läuft, nie Inhalte. Der Hub meldet seine
         # Werkzeugaufrufe auf denselben Bus.
@@ -275,6 +277,8 @@ class ChatService:
         self.model_name = model_name
         self._selector = selector
         self._fast = fast  # (Modell, Name) für kurze Fragen ohne Werkzeugbedarf, sonst None
+        # Rolle -> Modellname, die die Volldiagnose (M4.12) bei Ollama sucht.
+        self._diagnose_models = diagnose_models or {"Hauptmodell": model_name}
         self._tool_match = tool_match
         self.home = home
         self.address = address
@@ -705,6 +709,20 @@ class ChatService:
         if request.simulation:
             queue.put_nowait(TextDelta("\n\n" + planner.SIMULATION_NOTE))
 
+    async def _run_diagnose(self, queue: asyncio.Queue[StreamEvent | BaseException | None]) -> None:
+        """Volldiagnose (M4.12): Modelle, Kontextfenster, Werkzeug-Server, System. Ohne Modell."""
+        ollama = await asyncio.to_thread(check_ollama, self._base_url)
+        checks = [
+            *diagnose.model_checks(ollama, self._base_url, self._diagnose_models),
+            diagnose.context_check(self.context_tokens),
+            *diagnose.server_checks(
+                self.hub.server_names, self.hub.list_tools(), self.hub.failures
+            ),
+            *await asyncio.to_thread(diagnose.system_checks),
+        ]
+        voice = current_channel.get() == "voice"
+        queue.put_nowait(TextDelta(diagnose.spoken(checks) if voice else diagnose.report(checks)))
+
     def _result_budget(
         self,
         instructions: str,
@@ -773,6 +791,11 @@ class ChatService:
             if cloud_question is not None:  # braucht keine Werkzeug-Server
                 async with self._turn(queue):
                     await self._run_cloud(cloud_question, queue, usage, routed)
+                queue.put_nowait(None)
+                return
+            if diagnose.is_diagnose_request(message):  # ohne Modell (M4.12)
+                async with self._turn(queue), self.hub:
+                    await self._run_diagnose(queue)
                 queue.put_nowait(None)
                 return
             async with self._turn(queue), self.hub:
@@ -922,4 +945,16 @@ def build_service(
         fast=fast, tool_match=settings.router_tool_match,
         cloud_config=settings.cloud, cloud_model=_cloud_model_factory(settings.cloud),
         subagent_parallel=settings.subagent_parallel, status=hub.status or status,
+        diagnose_models=_diagnose_models(name, settings),
     )  # fmt: skip
+
+
+def _diagnose_models(name: str, settings: Settings) -> dict[str, str]:
+    """Welche Modelle die Volldiagnose bei Ollama sucht: das Hauptmodell, das schnelle Modell
+    des Routers und das Embedding-Modell, wenn Werkzeugauswahl oder Router es brauchen."""
+    models = {"Hauptmodell": name}
+    if settings.model_fast:
+        models["Schnelles Modell"] = settings.model_fast
+    if settings.tool_select_limit > 0 or settings.model_fast:
+        models["Embedding-Modell"] = settings.embed_model
+    return models

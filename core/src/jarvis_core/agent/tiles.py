@@ -63,20 +63,20 @@ def _as_list(value: object) -> list[dict[str, Any]]:
 
 
 def system_tile() -> Tile:
-    """CPU- und Speicherlast in Prozent, Akku falls vorhanden. Nur Zahlen."""
+    """CPU- und Speicherlast in Prozent, Akku falls vorhanden, Warnungen (M4.10). Nur Zahlen und
+    feste Warntexte. Schwellen und Texte kommen vom Systemmonitor (eine Stelle für beides)."""
+    from mcp_servers.system.monitor import read_status  # lokal wie der Embedder im Dienst
+
     try:
-        memory = psutil.virtual_memory()
-        battery = psutil.sensors_battery() if hasattr(psutil, "sensors_battery") else None
-        cpu = psutil.cpu_percent(interval=None)
+        status = read_status(cpu_interval=None)
     except Exception:  # exotische Systeme: lieber "keine Daten" als gar keine Kacheln
         return _none("Systemwerte nicht lesbar.")
     return {
         "ok": True,
-        "cpu": round(cpu),
-        "ram": round(memory.percent),
-        "akku": None
-        if battery is None
-        else {"prozent": round(battery.percent), "laedt": bool(battery.power_plugged)},
+        "cpu": status["cpu"]["last_prozent"],
+        "ram": status["ram"]["belegt_prozent"],
+        "akku": status["akku"],
+        "warnungen": status["warnungen"],
     }
 
 

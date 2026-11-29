@@ -1,0 +1,34 @@
+import { describe, expect, it } from "vitest";
+import type { ServerEvent } from "../src/api/sse";
+import { createSounds } from "../src/sound";
+import { initialState, reducer } from "../src/state";
+import { parseTiles } from "../src/tiles";
+
+describe("M4.10 Warnungen auf der System-Kachel", () => {
+  it("übernimmt nur Texte und lässt Unbrauchbares weg", () => {
+    const tiles = parseTiles({ system: { ok: true, cpu: 5, ram: 40, akku: null, warnungen: ["Laufwerk C:\\ ist fast voll (2 GB frei).", 3, ""] } });
+    expect(tiles.system.ok && tiles.system.warnungen).toEqual(["Laufwerk C:\\ ist fast voll (2 GB frei)."]);
+    const old = parseTiles({ system: { ok: true, cpu: 5, ram: 40, akku: null } }); // älterer Core
+    expect(old.system.ok && old.system.warnungen).toEqual([]);
+  });
+});
+
+describe("M4.13 Timer und Wecker", () => {
+  it("eine Erinnerung merkt sich den Zeitpunkt (für den Ton) und zeigt den Text", () => {
+    const state = reducer(initialState, {
+      type: "server",
+      event: { event: "reminder", data: { id: 1, text: "Nudeln", zeitpunkt: "2026-11-29T22:05" } } as ServerEvent,
+      now: 1234,
+    });
+    expect(state.remindedAt).toBe(1234);
+    expect(state.messages.at(-1)?.text).toBe("Erinnerung: Nudeln");
+  });
+
+  it("der Alarmton besteht aus mehreren Tönen", () => {
+    let started = 0;
+    const node = { connect: () => node, start: () => { started += 1; }, stop: () => {}, frequency: { value: 0 }, type: "sine", gain: { setValueAtTime: () => {}, linearRampToValueAtTime: () => {}, exponentialRampToValueAtTime: () => {} } };
+    const context = { currentTime: 0, destination: {}, state: "running", resume: async () => {}, createOscillator: () => node, createGain: () => node };
+    createSounds(() => context as never).play("alarm", 0.5);
+    expect(started).toBe(6);
+  });
+});

@@ -93,6 +93,7 @@ def test_system_tile_has_only_numbers() -> None:
     tile = system_tile()
     assert tile["ok"] is True and 0 <= tile["cpu"] <= 100 and 0 <= tile["ram"] <= 100
     assert tile["akku"] is None or set(tile["akku"]) == {"prozent", "laedt"}
+    assert isinstance(tile["warnungen"], list)
 
 
 # ------------------------------------------------------------------------- über den Hub
@@ -197,6 +198,9 @@ def test_system_tile_survives_a_broken_sensor(monkeypatch: pytest.MonkeyPatch) -
         raise OSError("Sensor kaputt")
 
     monkeypatch.setattr(psutil, "sensors_battery", broken)
+    tile = system_tile()  # ein kaputter Akku-Sensor kostet nur die Akku-Angabe (M4.9)
+    assert tile["ok"] is True and tile["akku"] is None
+    monkeypatch.setattr(psutil, "virtual_memory", broken)
     assert system_tile() == {"ok": False, "grund": "Systemwerte nicht lesbar."}
 
 

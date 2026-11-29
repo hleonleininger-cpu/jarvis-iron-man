@@ -16,7 +16,7 @@ const tilesWith = (start: string, ganztaegig = false) =>
 describe("Kacheln lesen", () => {
   it("macht aus Unerwartetem 'keine Daten', nie erfundene Werte", () => {
     const tiles = parseTiles({ system: { ok: true, cpu: "viel" }, termine: "kaputt", missionen: { ok: false } });
-    expect(tiles.system).toEqual({ ok: true, cpu: 0, ram: 0, akku: null });
+    expect(tiles.system).toEqual({ ok: true, cpu: 0, ram: 0, akku: null, warnungen: [] });
     expect(tiles.termine).toEqual({ ok: false, grund: "keine Daten" });
     expect(tiles.missionen).toEqual({ ok: false, grund: "keine Daten" });
     expect(parseTiles(null).fokus.ok).toBe(false);
