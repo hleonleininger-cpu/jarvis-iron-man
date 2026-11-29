@@ -221,6 +221,7 @@ def test_system_prompt_has_persona_honesty_and_options_rules() -> None:
     assert "trockenem Humor" in text and "schlechte oder riskante Idee" in text  # M1.13
     assert "zwei bis drei Wege" in text and "Risiko" in text  # M1.14
     assert "'gespeichert'" in text and "'meine Einschätzung'" in text  # M1.16
+    assert "eine KI und kein Mensch" in text and "Sprachausgabe" in text  # kein Mensch-Irrtum
     assert "mit 'Chef' an" in system_prompt(address="Chef")
     assert "mit 'Master' an" in system_prompt(address="  ")  # leer: Standard
 
