@@ -3,7 +3,9 @@ Windows-Umsetzung steht in `windows.py`, Tests nutzen eine Attrappe. Auf anderen
 antwortet `Unsupported` ehrlich "nur unter Windows", statt so zu tun, als ginge es.
 """
 
-from typing import Literal, Protocol
+import json
+from dataclasses import dataclass
+from typing import Literal, Protocol, cast
 
 type Position = Literal["links", "rechts", "maximieren", "minimieren", "wiederherstellen"]
 type Volume = Literal["lauter", "leiser", "stumm"]
@@ -14,7 +16,37 @@ class PcError(Exception):
     """Etwas ging am System nicht (deutsche Meldung, ohne Inhalte wie Fenstertitel)."""
 
 
+@dataclass(frozen=True)
+class StartEntry:
+    """Ein Eintrag des Startmenüs: Verknüpfung (.lnk) oder Store-App."""
+
+    name: str
+    target: str  # Pfad der Verknüpfung oder "shell:AppsFolder\\<App-Kennung>"
+    resolved: str  # Ziel der Verknüpfung (Programm) oder die App-Kennung; "" = unbekannt
+
+
+def parse_start_menu(raw: bytes) -> list[StartEntry]:
+    """JSON aus START_MENU_SCRIPT (windows.py) -> Einträge. Kaputtes wird übergangen."""
+    try:
+        items: object = json.loads(raw.decode("utf-8-sig") or "[]")
+    except ValueError:
+        raise PcError("Das Startmenü ließ sich nicht lesen.") from None
+    entries: list[StartEntry] = []
+    for item in cast(list[object], items) if isinstance(items, list) else []:
+        if not isinstance(item, dict):
+            continue
+        data = cast(dict[str, object], item)
+        name, target, resolved = data.get("n"), data.get("p"), data.get("t")
+        if isinstance(name, str) and isinstance(target, str) and name and target:
+            entries.append(StartEntry(name, target, resolved if isinstance(resolved, str) else ""))
+    return entries
+
+
 class OsAdapter(Protocol):
+    def start_menu(self) -> list[StartEntry]:
+        """Liest das Startmenü (alle Benutzer und der eigene) und die Store-Apps, jedes Mal neu."""
+        ...
+
     def running(self, exe: str) -> int:
         """Wie viele Prozesse mit diesem Programmnamen laufen."""
         ...
@@ -60,6 +92,9 @@ class Unsupported:
 
     def _no(self) -> PcError:
         return PcError("Das geht nur auf dem Windows-PC.")
+
+    def start_menu(self) -> list[StartEntry]:
+        raise self._no()
 
     def running(self, exe: str) -> int:
         raise self._no()

@@ -271,6 +271,13 @@ neue Hub-Regeln geht. Server `pc` und `files` nach Abschnitt 3, standardmäßig 
   PowerShell) und Attrappe. Apps aus `--app NAME=ZIEL|PROZESS.exe`; geöffnet wird wie per
   Doppelklick (`os.startfile`), nie als Befehlszeile. `close_app` WRITE_REVERSIBLE (WM_CLOSE),
   `kill_app` IRREVERSIBLE.
+- **M4.2 nach Masters Entscheidung (Abschnitt 7, Punkt 3):** Apps aus dem Startmenü. Der
+  Adapter liest bei jedem Aufruf neu die Verknüpfungen (alle Benutzer und Master, Ziel über
+  WScript.Shell) und die Store-Apps (`Get-StartApps`, App-Kennung mit "!"), per PowerShell ohne
+  neues Paket. Treffer: erst gleicher Name, sonst alle Wörter im Namen; mehrere ergeben
+  `grund="ambiguous"` mit `treffer`. Sperrliste auf das aufgelöste Ziel (Programmname,
+  Skript-Endungen, Terminal/PowerShell als Store-App) plus `--gesperrt`. Deinstallations-Einträge
+  sind ausgeblendet. Store-Apps lassen sich nicht über JARVIS schließen (kein Programmname).
 - **M4.3:** Server `files` mit `--ordner`; suchen, öffnen (Endungsliste), verschieben und nach Art
   sortieren (Vorschau, nie überschreiben). Dateiinhalte werden bewusst NICHT gelesen, bis die
   Fremdinhalt-Regel (Abschnitt 2) gebaut ist.

@@ -331,9 +331,13 @@ uv run jarvis tools list
 
    Erwartet: unter anderem `open_app`, `shutdown_pc`, `find_files`, `sort_folder`.
 4. `uv run jarvis serve` starten, dazu das HUD. Dann nacheinander:
-   - "Öffne den Editor" (Editor geht auf, ohne Rückfrage)
+   - "Öffne den Editor" (Editor geht auf, ohne Rückfrage; kommt aus dem Startmenü)
    - "Schließ den Editor" (Rückfrage im HUD, Ja: Editor schließt sich, ggf. mit "Speichern?")
-   - "Öffne Spotify" (Erwartet: "steht nicht in der App-Liste"; so sieht eine Ablehnung aus)
+   - "Öffne den Rechner" (Store-App) und "Welche Apps gibt es mit Office?"
+   - "Öffne Word" (wenn Word und WordPad da sind: JARVIS fragt, welches)
+   - "Öffne PowerShell" (Erwartet: gesperrt; so sieht eine Ablehnung aus)
+   - "Öffne Steam" (Erwartet: gesperrt, weil es im Beispiel unter `--gesperrt` steht; die Zeile
+     darfst du wieder löschen)
    - Ein Fenster anklicken, dann "Fenster nach links" bzw. "maximieren"
    - "Mach leiser", "Mach lauter", "Ton aus"
    - "Leg 'Hallo Welt' in die Zwischenablage", dann im Editor Strg+V

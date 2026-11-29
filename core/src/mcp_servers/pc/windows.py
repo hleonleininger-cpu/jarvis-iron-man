@@ -14,7 +14,7 @@ from ctypes import wintypes
 
 import psutil
 
-from mcp_servers.pc.adapter import PcError, Position, Power, Volume
+from mcp_servers.pc.adapter import PcError, Position, Power, StartEntry, Volume, parse_start_menu
 
 _user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
 _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
@@ -28,6 +28,32 @@ VK_VOLUME = {"stumm": 0xAD, "leiser": 0xAE, "lauter": 0xAF}
 CF_UNICODETEXT = 13
 GMEM_MOVEABLE = 0x0002
 NO_WINDOW = 0x08000000  # CREATE_NO_WINDOW: kein schwarzes Fenster für PowerShell und shutdown
+
+# Startmenü als JSON: Verknüpfungen (Ziel über WScript.Shell) und Store-Apps (App-Kennung mit "!").
+# Nur Lesen; nichts wird gestartet. Ausgabe in UTF-8, damit Umlaute in Namen ankommen.
+START_MENU_SCRIPT = r"""
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$sh = New-Object -ComObject WScript.Shell
+$out = New-Object System.Collections.ArrayList
+$dirs = @("$env:ProgramData\Microsoft\Windows\Start Menu\Programs",
+          "$env:APPDATA\Microsoft\Windows\Start Menu\Programs")
+foreach ($d in $dirs) {
+  if (Test-Path $d) {
+    $links = Get-ChildItem -LiteralPath $d -Recurse -Filter *.lnk -ErrorAction SilentlyContinue
+    $links | ForEach-Object {
+      $t = ""
+      try { $t = $sh.CreateShortcut($_.FullName).TargetPath } catch {}
+      [void]$out.Add(@{ n = $_.BaseName; p = $_.FullName; t = $t })
+    }
+  }
+}
+try {
+  Get-StartApps -ErrorAction Stop | Where-Object { $_.AppID -like "*!*" } | ForEach-Object {
+    [void]$out.Add(@{ n = $_.Name; p = "shell:AppsFolder\" + $_.AppID; t = $_.AppID })
+  }
+} catch {}
+ConvertTo-Json -InputObject @($out) -Compress
+"""
 
 _ENUM_PROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]
 
@@ -81,7 +107,7 @@ def _processes(exe: str) -> list[psutil.Process]:
     return found
 
 
-def _run(args: list[str], what: str, timeout: float = 15.0) -> None:
+def _run(args: list[str], what: str, timeout: float = 15.0) -> bytes:
     try:
         result = subprocess.run(
             args, capture_output=True, timeout=timeout, creationflags=NO_WINDOW, check=False
@@ -90,9 +116,18 @@ def _run(args: list[str], what: str, timeout: float = 15.0) -> None:
         raise PcError(f"{what} hat nicht geklappt.") from None
     if result.returncode != 0:
         raise PcError(f"{what} hat nicht geklappt (Code {result.returncode}).")
+    return result.stdout
 
 
 class WindowsAdapter:
+    def start_menu(self) -> list[StartEntry]:
+        raw = _run(
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", START_MENU_SCRIPT],
+            "Startmenü lesen",
+            timeout=30.0,
+        )
+        return parse_start_menu(raw)
+
     def running(self, exe: str) -> int:
         return len(_processes(exe))
 

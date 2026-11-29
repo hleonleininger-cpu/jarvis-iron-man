@@ -166,17 +166,17 @@ set_project_status = "WRITE_LOCAL"
 save_draft = "WRITE_LOCAL"
 
 ## PC-Steuerung (M4, nur auf dem Windows-PC; anderswo sagen die Werkzeuge "nur unter Windows").
-## Einschalten: bei den Zeilen mit EINEM "# " davor das "# " entfernen. Apps NUR aus dieser Liste:
-## "--app", "NAME=ZIEL" oder "NAME=ZIEL|PROZESS.exe" (ZIEL: Programm, Verknüpfung .lnk oder
-## shell:-Adresse; PROZESS.exe braucht es zum Schließen, bei .exe-Zielen wird er erkannt).
+## Einschalten: bei den Zeilen mit EINEM "# " davor das "# " entfernen. Apps: alle aus dem
+## Startmenü (auch Store-Apps), PowerShell, cmd, Terminal und Skripte sind immer gesperrt. Dazu
+## eigene Einträge "--app", "NAME=ZIEL" oder "NAME=ZIEL|PROZESS.exe" (ZIEL: Programm, Verknüpfung
+## .lnk oder shell:-Adresse) und eigene Sperren "--gesperrt", "NAME oder PROGRAMM.exe".
 ## Schließen, Energiesparen: Rückfrage. Abschießen, Herunterfahren: Rückfrage nur am Bildschirm.
 # [mcp_servers.pc]
 # command = "python"
 # args = ["-m", "mcp_servers.pc",
-#   "--app", "Editor=notepad.exe",
-#   "--app", "Rechner=calc.exe",
 #   "--app", "Explorer=explorer.exe",
-#   "--app", "Einstellungen=ms-settings:"]
+#   "--app", "Einstellungen=ms-settings:",
+#   "--gesperrt", "Steam"]
 # previews = { close_app = "preview_close_app", kill_app = "preview_kill_app", sleep_pc = "preview_sleep_pc", shutdown_pc = "preview_shutdown_pc" }
 #
 # [mcp_servers.pc.tools]

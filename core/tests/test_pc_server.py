@@ -13,7 +13,17 @@ from jarvis_core.config import Settings
 from jarvis_core.config.settings import McpServerConfig
 from jarvis_core.policy import RiskClass
 from mcp_servers.pc import server
-from mcp_servers.pc.adapter import PcError, Position, Power, Unsupported, Volume
+from mcp_servers.pc.adapter import (
+    PcError,
+    Position,
+    Power,
+    StartEntry,
+    Unsupported,
+    Volume,
+    parse_start_menu,
+)
+
+MENU = "C:/ProgramData/Microsoft/Windows/Start Menu/Programs"
 
 
 class FakeOs:
@@ -23,6 +33,20 @@ class FakeOs:
         self.calls: list[tuple[object, ...]] = []
         self.procs = {"spotify.exe": 2}
         self.fail: str | None = None
+        self.menu = [
+            StartEntry("Microsoft Word", f"{MENU}/Word.lnk", "C:/Office/WINWORD.EXE"),
+            StartEntry("WordPad", f"{MENU}/WordPad.lnk", "C:/Program Files/wordpad.exe"),
+            StartEntry("Steam", f"{MENU}/Steam.lnk", "C:/Steam/steam.exe"),
+            StartEntry("Steam deinstallieren", f"{MENU}/Uninstall.lnk", "C:/Steam/uninst.exe"),
+            StartEntry("Windows PowerShell", f"{MENU}/PS.lnk", "C:/Windows/powershell.exe"),
+            StartEntry("Gratis Spiel", f"{MENU}/Spiel.lnk", "C:/Windows/System32/cmd.exe"),
+            StartEntry("Werkzeug", f"{MENU}/W.lnk", "C:/Tools/start.bat"),
+            StartEntry("Rechner", "shell:AppsFolder\\Microsoft.Calc!App", "Microsoft.Calc!App"),
+            StartEntry("Terminal", "shell:AppsFolder\\T!App", "Microsoft.WindowsTerminal_8!App"),
+        ]
+
+    def start_menu(self) -> list[StartEntry]:
+        return self.menu
 
     def _log(self, *call: object) -> None:
         if self.fail == call[0]:
@@ -92,17 +116,82 @@ def test_only_listed_apps_open(fake: FakeOs) -> None:
     assert server.open_app_data("spotify")["ok"] is True
     assert fake.calls == [("launch", "C:/Users/x/Spotify.lnk")]
     refused = server.open_app_data("cmd.exe /c del *")
-    assert refused["grund"] == "not_allowed" and "Editor" in refused["fehler"]
+    assert refused["grund"] == "not_found"
     assert len(fake.calls) == 1  # nichts gestartet
 
 
+def test_start_menu_apps_open_by_name(fake: FakeOs) -> None:
+    assert server.open_app_data("steam")["ok"] is True
+    assert server.open_app_data("Rechner")["ok"] is True
+    assert server.open_app_data("microsoft word")["ok"] is True  # genau gleicher Name zuerst
+    assert fake.calls == [
+        ("launch", f"{MENU}/Steam.lnk"),
+        ("launch", "shell:AppsFolder\\Microsoft.Calc!App"),
+        ("launch", f"{MENU}/Word.lnk"),
+    ]
+
+
+def test_several_matches_are_asked_not_guessed(fake: FakeOs) -> None:
+    result = server.open_app_data("word")
+    assert result["grund"] == "ambiguous"
+    assert result["treffer"] == ["Microsoft Word", "WordPad"]
+    assert fake.calls == []
+
+
+@pytest.mark.parametrize(
+    "name", ["Windows PowerShell", "Gratis Spiel", "Werkzeug", "Terminal", "Steam deinstallieren"]
+)
+def test_blocklist_checks_the_target_not_the_name(fake: FakeOs, name: str) -> None:
+    result = server.open_app_data(name)
+    assert result["ok"] is False and result["grund"] in {"not_allowed", "not_found"}
+    assert fake.calls == []  # "Gratis Spiel" zeigt auf cmd.exe: gesperrt trotz harmlosem Namen
+
+
+def test_own_blocklist_and_closing_start_menu_apps(fake: FakeOs) -> None:
+    server.configure([], blocked=["steam.exe"])
+    assert server.open_app_data("Steam")["grund"] == "not_allowed"
+    assert server.close_app_data("Microsoft Word")["grund"] == "not_running"  # kein Fenster offen
+    assert ("close", "WINWORD.EXE") in fake.calls  # Programmname aus dem Ziel
+    assert server.close_app_data("Rechner")["grund"] == "not_configured"  # Store-App
+
+
 def test_list_apps_shows_what_runs(fake: FakeOs) -> None:
-    apps = server.list_apps_data()["apps"]
-    assert apps == [
+    result = server.list_apps_data()
+    assert result["apps"][:3] == [
         {"name": "Editor", "laeuft": False},
         {"name": "Spotify", "laeuft": True},
         {"name": "Einstellungen"},
     ]
+    names = [a["name"] for a in result["apps"][3:]]
+    assert names == ["Microsoft Word", "Rechner", "Steam", "WordPad"]  # Gesperrtes fehlt
+    assert [a["name"] for a in server.list_apps_data("word")["apps"]] == [
+        "Microsoft Word",
+        "WordPad",
+    ]
+
+
+def test_start_menu_json_from_windows() -> None:
+    raw = (
+        '\ufeff[{"n": "Steam", "p": "C:/S.lnk", "t": "C:/steam.exe"},'
+        ' {"n": "", "p": "x"}, {"n": "Rechner", "p": "shell:AppsFolder\\\\C!App", "t": null}, 5]'
+    ).encode()
+    assert parse_start_menu(raw) == [
+        StartEntry("Steam", "C:/S.lnk", "C:/steam.exe"),
+        StartEntry("Rechner", "shell:AppsFolder\\C!App", ""),
+    ]
+    assert parse_start_menu(b"") == []
+    with pytest.raises(PcError):
+        parse_start_menu(b"kein json")
+
+
+def test_other_systems_only_know_the_own_list() -> None:
+    server.configure(["Editor=notepad.exe"])
+    server._adapter = Unsupported()  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+    try:
+        assert [a["name"] for a in server.list_apps_data()["apps"]] == ["Editor"]
+        assert server.open_app_data("Steam")["grund"] == "not_found"
+    finally:
+        server._adapter = None  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
 
 
 def test_close_and_kill(fake: FakeOs) -> None:

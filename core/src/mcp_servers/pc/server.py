@@ -2,8 +2,10 @@
 
 Läuft als eigener Prozess (stdio) und importiert nichts aus jarvis_core. Kein Netz.
 Regeln (docs/PLAN-M4.md, Abschnitt 3):
-- Apps nur aus der Liste in jarvis.toml (`--app NAME=ZIEL[|PROZESS.exe]`), nie ein frei genannter
-  Befehl. Schließen und Abschießen gehen nur für Apps dieser Liste.
+- Apps aus dem Startmenü (Masters Entscheidung 29.11., PLAN-M4 Abschnitt 7, Punkt 3) und aus der
+  Liste in jarvis.toml (`--app NAME=ZIEL[|PROZESS.exe]`, geht vor). Das Modell nennt nur einen
+  Namen, nie einen Befehl oder Argumente. Das Ziel wird erst beim Start aufgelöst, und die
+  Sperrliste prüft das aufgelöste Ziel, nicht den Namen (BLOCKED_PROGRAMS, `--gesperrt`).
 - Riskantes hat ein Vorschau-Werkzeug; die Rückfrage holt der Core (Policy), nicht dieser Server.
 - Herunterfahren und Neustart laufen immer mit Frist (Standard 60 s) und lassen sich mit
   `cancel_shutdown` (oder `shutdown /a`) abbrechen.
@@ -18,9 +20,36 @@ from typing import Any, get_args
 
 from mcp.server.mcpserver import MCPServer
 
-from mcp_servers.pc.adapter import OsAdapter, PcError, Position, Power, Volume, default_adapter
+from mcp_servers.pc.adapter import (
+    OsAdapter,
+    PcError,
+    Position,
+    Power,
+    StartEntry,
+    Volume,
+    default_adapter,
+)
 
 MAX_APPS = 50
+MAX_LISTED = 40  # so viele Namen zeigt list_apps höchstens
+MAX_CHOICES = 6  # so viele Treffer nennt die Rückfrage "Welche meinst du?"
+# Programme, die Befehle ausführen oder das System umbauen: nie starten, egal wie die Verknüpfung
+# heißt (verglichen mit dem Programmnamen ohne Endung).
+BLOCKED_PROGRAMS = frozenset(
+    {
+        "powershell", "powershell_ise", "pwsh", "cmd", "wscript", "cscript", "mshta", "rundll32",
+        "regsvr32", "msiexec", "reg", "regedit", "regedt32", "schtasks", "taskschd", "mmc",
+        "wt", "windowsterminal", "bash", "wsl", "conhost", "certutil", "bitsadmin", "msbuild",
+        "installutil", "control", "gpedit",
+    }
+)  # fmt: skip
+# Ziele mit diesen Endungen sind Skripte oder Systemwerkzeuge, keine Apps.
+BLOCKED_SUFFIXES = (
+    ".bat", ".cmd", ".ps1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta", ".msi", ".msc",
+    ".reg", ".scr", ".com", ".cpl", ".lnk",
+)  # fmt: skip
+BLOCKED_STORE_APPS = ("microsoft.windowsterminal", "microsoft.powershell")
+HIDDEN_WORDS = ("uninstall", "deinstall", "entfernen")  # Deinstallations-Verknüpfungen
 MAX_CLIPBOARD = 10_000
 MIN_SHUTDOWN_SECONDS, MAX_SHUTDOWN_SECONDS = 30, 3600
 DEFAULT_SHUTDOWN_SECONDS = 60
@@ -37,6 +66,7 @@ class App:
 
 
 _apps: dict[str, App] = {}
+_blocked: set[str] = set()  # eigene Sperren aus `--gesperrt` (Name oder Programm)
 _adapter: OsAdapter | None = None
 
 
@@ -60,23 +90,87 @@ def parse_app(spec: str) -> App:
     return App(name, target, exe or None)
 
 
-def configure(specs: list[str]) -> None:
+def configure(specs: list[str], blocked: list[str] | None = None) -> None:
     _apps.clear()
     for spec in specs[:MAX_APPS]:
         app = parse_app(spec)
         _apps[app.name.casefold()] = app
+    _blocked.clear()
+    _blocked.update(_stem(b) for b in blocked or [] if b.strip())
 
 
 def _fail(message: str, reason: str = "invalid_input") -> dict[str, Any]:
     return {"ok": False, "fehler": message, "grund": reason}
 
 
+def _stem(value: str) -> str:
+    """'C:\\Windows\\System32\\cmd.exe' -> 'cmd'; 'Spotify' -> 'spotify'."""
+    name = PureWindowsPath(value.strip()).name.casefold()
+    return name.removesuffix(".exe")
+
+
+def blocked_reason(entry: StartEntry) -> str | None:
+    """Warum ein Startmenü-Eintrag nicht starten darf, oder None. Geprüft wird das Ziel."""
+    resolved = entry.resolved.strip().casefold()
+    if entry.target.casefold().startswith("shell:appsfolder"):
+        if resolved.startswith(BLOCKED_STORE_APPS) or _stem(entry.name) in _blocked:
+            return "Diese App öffnet eine Befehlszeile und ist gesperrt."
+        return None
+    if resolved.endswith(BLOCKED_SUFFIXES):
+        return "Das Ziel ist ein Skript oder Systemwerkzeug, keine App."
+    if _stem(resolved) in BLOCKED_PROGRAMS or _stem(resolved) in _blocked:
+        return f"'{PureWindowsPath(entry.resolved).name}' ist gesperrt (führt Befehle aus)."
+    if _stem(entry.name) in _blocked:
+        return "Diese App ist in jarvis.toml gesperrt."
+    return None
+
+
+def _start_menu() -> list[StartEntry]:
+    """Startmenü ohne Deinstallations-Einträge, je Name nur einmal. Anderes System: leer."""
+    try:
+        entries = adapter().start_menu()
+    except PcError:
+        return []
+    seen: dict[str, StartEntry] = {}
+    for entry in entries:
+        key = entry.name.strip().casefold()
+        if key and key not in seen and not any(word in key for word in HIDDEN_WORDS):
+            seen[key] = entry
+    return list(seen.values())
+
+
+def _matches(query: str, entries: list[StartEntry]) -> list[StartEntry]:
+    """Erst genau gleicher Name, sonst alle Namen, die jedes Wort der Anfrage enthalten."""
+    wanted = query.strip().casefold()
+    exact = [e for e in entries if e.name.strip().casefold() == wanted]
+    if exact:
+        return exact
+    words = wanted.split()
+    return [e for e in entries if words and all(w in e.name.casefold() for w in words)]
+
+
 def _find(name: str) -> App | dict[str, Any]:
     app = _apps.get(name.strip().casefold())
-    if app is None:
-        known = ", ".join(a.name for a in _apps.values()) or "keine (in jarvis.toml eintragen)"
-        return _fail(f"'{name}' steht nicht in der App-Liste. Erlaubt: {known}.", "not_allowed")
-    return app
+    if app is not None:
+        return app
+    if not name.strip():
+        return _fail("Kein App-Name angegeben.")
+    found = _matches(name, _start_menu())
+    if not found:
+        return _fail(f"'{name}' gibt es weder im Startmenü noch in der App-Liste.", "not_found")
+    if len(found) > 1:
+        names = [e.name for e in found[:MAX_CHOICES]]
+        more = " und weitere" if len(found) > MAX_CHOICES else ""
+        return {
+            **_fail(f"Mehrere Apps passen: {', '.join(names)}{more}. Welche?", "ambiguous"),
+            "treffer": names,
+        }
+    entry = found[0]
+    reason = blocked_reason(entry)
+    if reason is not None:
+        return _fail(reason, "not_allowed")
+    exe = PureWindowsPath(entry.resolved).name if entry.resolved.casefold().endswith(".exe") else ""
+    return App(entry.name, entry.target, exe or None)
 
 
 def _closable(name: str) -> App | dict[str, Any]:
@@ -85,7 +179,8 @@ def _closable(name: str) -> App | dict[str, Any]:
         return found
     if found.exe is None:
         return _fail(
-            f"Für '{found.name}' ist kein Prozessname eingetragen (NAME=ZIEL|PROZESS.exe).",
+            f"Für '{found.name}' ist kein Programmname bekannt (Store-App oder ohne Angabe in "
+            "jarvis.toml, NAME=ZIEL|PROZESS.exe). Bitte selbst schließen.",
             "not_configured",
         )
     return found
@@ -104,15 +199,26 @@ def _os(action: str, call: Any) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------------- Apps (M4.2)
-def list_apps_data() -> dict[str, Any]:
+def list_apps_data(suchbegriff: str = "") -> dict[str, Any]:
+    """Eigene Liste (mit laeuft) und Startmenü, gefiltert nach suchbegriff, höchstens
+    MAX_LISTED Namen."""
+    wanted = suchbegriff.strip().casefold()
     entries: list[dict[str, Any]] = []
     for app in _apps.values():
+        if wanted and wanted not in app.name.casefold():
+            continue
         entry: dict[str, Any] = {"name": app.name}
         if app.exe:
             with contextlib.suppress(PcError):  # anderes System: dann ohne Angabe
                 entry["laeuft"] = adapter().running(app.exe) > 0
         entries.append(entry)
-    return {"ok": True, "apps": entries}
+    menu = [e for e in _start_menu() if e.name.casefold() not in _apps]
+    if wanted:
+        menu = _matches(suchbegriff, menu)
+    allowed = sorted((e.name for e in menu if blocked_reason(e) is None), key=str.casefold)
+    entries.extend({"name": name} for name in allowed)
+    total = len(entries)
+    return {"ok": True, "apps": entries[:MAX_LISTED], "anzahl": total}
 
 
 def open_app_data(name: str) -> dict[str, Any]:
@@ -256,14 +362,16 @@ def cancel_shutdown_data() -> dict[str, Any]:
 
 # ------------------------------------------------------------------------- Werkzeuge
 @mcp.tool()
-def list_apps() -> dict[str, Any]:
-    """Apps, die JARVIS öffnen darf (Liste aus jarvis.toml), mit laeuft=true/false."""
-    return list_apps_data()
+def list_apps(suchbegriff: str = "") -> dict[str, Any]:
+    """Apps, die JARVIS öffnen darf (Startmenü und Liste aus jarvis.toml), optional gefiltert
+    ("Welche Office-Apps gibt es?" -> suchbegriff='office'). Höchstens 40 Namen."""
+    return list_apps_data(suchbegriff)
 
 
 @mcp.tool()
 def open_app(name: str) -> dict[str, Any]:
-    """Öffnet eine App aus der erlaubten Liste ("Öffne Spotify" -> name='Spotify')."""
+    """Öffnet eine App aus dem Startmenü per Name ("Öffne Spotify" -> name='Spotify'). Passen
+    mehrere, kommt grund='ambiguous' mit treffer: dann nachfragen, nicht raten."""
     return open_app_data(name)
 
 
@@ -361,7 +469,11 @@ def preview_shutdown_pc(
 def main() -> None:
     parser = argparse.ArgumentParser(prog="mcp_servers.pc")
     parser.add_argument(
-        "--app", action="append", default=[], help="erlaubte App: NAME=ZIEL[|PROZESS.exe]"
+        "--app", action="append", default=[], help="eigene App: NAME=ZIEL[|PROZESS.exe]"
     )
-    configure(parser.parse_args().app)
+    parser.add_argument(
+        "--gesperrt", action="append", default=[], help="App oder Programm, das nie startet"
+    )
+    args = parser.parse_args()
+    configure(args.app, args.gesperrt)
     mcp.run(transport="stdio")
