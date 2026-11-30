@@ -134,6 +134,28 @@ impl Core {
         matches!(request.send().await, Ok(response) if response.status().is_success())
     }
 
+    /// Vormachen-Aufnahme (M4.14) an oder aus. Antwort des Core oder seine Begründung.
+    pub async fn recording(&self, on: bool) -> Result<serde_json::Value, String> {
+        let request = self
+            .request(reqwest::Method::POST, "/v1/recording")?
+            .json(&serde_json::json!({ "on": on }))
+            .timeout(Duration::from_secs(10));
+        let response = request
+            .send()
+            .await
+            .map_err(|_| "der Core hat nicht geantwortet.".to_string())?;
+        let ok = response.status().is_success();
+        let body: serde_json::Value = response.json().await.unwrap_or_default();
+        if ok {
+            Ok(body)
+        } else {
+            Err(body["detail"]
+                .as_str()
+                .unwrap_or("der Core hat abgelehnt.")
+                .to_string())
+        }
+    }
+
     pub async fn confirm(&self, id: &str, approve: bool) -> bool {
         let id: String = id
             .chars()

@@ -33,6 +33,7 @@ from jarvis_core.agent import (
     is_valid_session_id,
 )
 from jarvis_core.agent.confirmation import ConfirmDone, ConfirmRequest
+from jarvis_core.agent.recording import RecordingError
 from jarvis_core.agent.tiles import TileService
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings
@@ -81,6 +82,10 @@ class ConfirmAnswer(BaseModel):
 
 
 class ScreenSwitch(BaseModel):
+    on: bool
+
+
+class RecordingSwitch(BaseModel):
     on: bool
 
 
@@ -382,6 +387,21 @@ def create_app(
                 status_code=403, detail="Einschalten nur am PC selbst (Tray oder Strg+Alt+B)."
             )
         return {"status": "ok", "an": service.set_screen(switch.on, "api")}
+
+    @app.post("/v1/recording", dependencies=guarded)
+    async def recording(switch: RecordingSwitch, request: Request) -> dict[str, object]:  # pyright: ignore[reportUnusedFunction]
+        """Vormachen (M4.14): Aufnahme an nur vom PC selbst (Tray, Strg+Alt+R), nie vom Handy
+        oder Modell; aus von überall. Antwort ohne Inhalte: Name des Ablaufs und Zahl der
+        Schritte stehen nur in der Antwort an den PC, nie im Audit."""
+        if switch.on and not _is_loopback(request.client.host if request.client else ""):
+            raise HTTPException(
+                status_code=403, detail="Aufnahme nur am PC selbst (Tray oder Strg+Alt+R)."
+            )
+        try:
+            last = await service.set_recording(switch.on, "api")
+        except RecordingError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from None
+        return {"status": "ok", "an": service.recording.running, "letzte": last}
 
     @app.post("/v1/stop", dependencies=guarded)
     async def stop() -> dict[str, object]:  # pyright: ignore[reportUnusedFunction]

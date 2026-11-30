@@ -73,3 +73,16 @@ describe("M4.7 Maus und Tastatur", () => {
     expect(state.inputActive).toBe(false);
   });
 });
+
+describe("M4.14 Vormachen", () => {
+  it("Aufnahme-Anzeige aus Snapshot und Ereignis", () => {
+    let state = reducer(initialState, {
+      type: "server",
+      event: { event: "snapshot", data: { recording: { on: true } } } as ServerEvent,
+      now: 1,
+    });
+    expect(state.recording).toBe(true);
+    state = reducer(state, { type: "server", event: { event: "recording", data: { on: false } } as ServerEvent, now: 2 });
+    expect(state.recording).toBe(false);
+  });
+});

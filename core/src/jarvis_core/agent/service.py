@@ -8,6 +8,7 @@ from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import httpx2
@@ -38,6 +39,7 @@ from pydantic_ai.usage import UsageLimits
 
 from jarvis_core.agent import cloud, diagnose, planner, subagents
 from jarvis_core.agent.confirmation import ConfirmationBroker, ConfirmRequest
+from jarvis_core.agent.recording import FlowRecording, RecordingError
 from jarvis_core.agent.router import DEFAULT_TOOL_MATCH, FAST, choose_tier
 from jarvis_core.agent.sessions import SessionStore
 from jarvis_core.audit import AuditLog
@@ -118,6 +120,7 @@ VOICE_STYLE = (
 FOLLOW_UP_CHARS = 80  # kürzere Fragen gelten als Folgefrage zur vorigen
 EMERGENCY_STOP_MESSAGE = "Not-Aus: Die Anfrage wurde abgebrochen."
 EMERGENCY_STOP_TOOL = "emergency_stop"  # Name des Audit-Eintrags (kein Werkzeug des Modells)
+RECORDING_TOOL = "recording"  # Audit-Eintrag der Aufnahme (M4.14), ohne Inhalt
 SCREEN_SWITCH_TOOL = "screen_switch"  # Audit-Eintrag des Bildschirm-Schalters (M4.8)
 SCREEN_OFF_REPLY = "Bildschirm-Wahrnehmung ist aus. Ich sehe den Bildschirm nicht mehr."
 _SCREEN_OFF_PHRASES = frozenset(
@@ -323,6 +326,12 @@ class ChatService:
         self._tasks: set[asyncio.Task[None]] = set()
         self._stopped: set[asyncio.Task[None]] = set()
         self.stop_count = 0  # zählt Not-Aus-Auslösungen (siehe `stream`, Parameter accepted_at)
+        self.recording = FlowRecording(
+            self.status,
+            lambda channel, result: self.record_event(
+                channel, RECORDING_TOOL, "WRITE_LOCAL", "ALLOW", result
+            ),
+        )
 
     def _prompt(self) -> str:
         """Systemanweisung der Anfrage; über Sprache gelten zusätzlich die Sprech-Regeln."""
@@ -347,6 +356,18 @@ class ChatService:
         self.status.publish("screen_switch", on=on)
         return on
 
+    async def set_recording(self, on: bool, channel: str = "system") -> dict[str, Any] | None:
+        """Vormachen (M4.14): Aufnahme starten oder beenden. Start nur, wenn ein Server für Maus
+        und Tastatur eingeschaltet ist (dort werden die Abläufe abgespielt)."""
+        if not on:
+            return await self.recording.stop()
+        if not self.hub.has_input_servers:
+            raise RecordingError(
+                "Vormachen braucht den Server für Maus und Tastatur ([mcp_servers.input])."
+            )
+        await self.recording.start(channel, self.hub.flow_folder_args())
+        return None
+
     def emergency_stop(self, channel: str = "system") -> int:
         """Not-Aus (ADR-018): bricht ALLE laufenden und wartenden Anfragen sofort ab, beantwortet
         offene Rückfragen mit Nein und beendet damit auch die Werkzeug-Server der Anfrage.
@@ -360,6 +381,7 @@ class ChatService:
         if self.hub.has_input_servers:  # Maus und Tastatur (M4.7): Marke vor jedem Schritt
             power.write_stop_marker()
         power.abort_pending_shutdown()  # angekündigtes Herunterfahren (M4.11) ebenfalls abbrechen
+        self.recording.kill()  # Aufnahme (M4.14) sofort beenden und verwerfen
         if self.hub.screen_enabled:  # sicherer Zustand: JARVIS sieht den Bildschirm nicht mehr
             self.set_screen(False, channel)
         tasks = [task for task in self._tasks if not task.done()]

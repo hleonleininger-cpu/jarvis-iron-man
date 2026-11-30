@@ -206,6 +206,11 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
             liest Bildschirm
           </span>
         ) : null}
+        {state.recording ? (
+          <span className="eye" role="status" title="Vormachen: Strg+Alt+R beendet die Aufnahme">
+            ● Aufnahme läuft
+          </span>
+        ) : null}
         {state.inputActive ? (
           <span className="eye" role="status" title="Not-Aus: Strg+Alt+N oder Maus in die linke obere Ecke">
             bedient Maus und Tastatur

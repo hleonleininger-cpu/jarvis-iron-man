@@ -43,6 +43,8 @@ export interface HudState {
   screenSwitch: boolean;
   /** Jarvis bedient gerade Maus und Tastatur (M4.7): Rahmen um das HUD. */
   inputActive: boolean;
+  /** Vormachen-Aufnahme läuft (M4.14). */
+  recording: boolean;
   /** Hardware-Profil des Core (S/M/L), z. B. für die 3D-Ansicht (M3.10). */
   profile: string | null;
   thinking: boolean;
@@ -67,6 +69,7 @@ export const initialState: HudState = {
   screenRead: false,
   screenSwitch: false,
   inputActive: false,
+  recording: false,
   profile: null,
   thinking: false,
   activities: [],
@@ -124,6 +127,7 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
       const screen = data.screen_read as Record<string, unknown> | undefined;
       const screenSwitch = data.screen_switch as Record<string, unknown> | undefined;
       const input = data.input_active as Record<string, unknown> | undefined;
+      const recording = data.recording as Record<string, unknown> | undefined;
       const profile = data.profile as Record<string, unknown> | undefined;
       return {
         ...state,
@@ -135,6 +139,7 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
         screenRead: screen?.on === true,
         screenSwitch: screenSwitch?.on === true,
         inputActive: input?.on === true,
+        recording: recording?.on === true,
         profile: profile ? str(profile.name) || null : state.profile,
         level: null,
         confirms: [],
@@ -159,6 +164,8 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
       return { ...state, screenSwitch: data.on === true, screenRead: data.on === true && state.screenRead };
     case "input_active":
       return { ...state, inputActive: data.on === true };
+    case "recording":
+      return { ...state, recording: data.on === true };
     case "profile":
       return { ...state, profile: str(data.name) || null };
     case "thinking":

@@ -1,4 +1,5 @@
-"""MCP-Server `input`: Maus und Tastatur in einem benannten Fenster (M4.7).
+"""MCP-Server `input`: Maus und Tastatur in einem benannten Fenster (M4.7), vorgemachte Abläufe
+abspielen (M4.14; aufgenommen wird in `record.py`, nie über das Modell).
 
 Läuft als eigener Prozess (stdio) und importiert nichts aus jarvis_core. Kein Netz.
 Regeln (docs/PLAN-M4.md, Block D):
@@ -23,6 +24,7 @@ from typing import Any, Literal
 from mcp.server.mcpserver import MCPServer
 from pydantic import BaseModel, Field
 
+from mcp_servers.input import flows
 from mcp_servers.input.adapter import InputAdapter, InputError, Window, default_adapter
 from mcp_servers.pc.server import BLOCKED_PROGRAMS
 from mcp_servers.screen.server import BLOCKED_WORDS
@@ -60,6 +62,7 @@ mcp = MCPServer("input", log_level="WARNING")
 
 _blocked: list[str] = [*BLOCKED_WORDS, *BLOCKED_TITLES]
 _marker = DEFAULT_MARKER
+_flow_dir = flows.DEFAULT_FOLDER
 _adapter: InputAdapter | None = None
 
 
@@ -82,11 +85,14 @@ def adapter() -> InputAdapter:
     return _adapter
 
 
-def configure(blocked: list[str] | None = None, marker: Path | None = None) -> None:
-    global _marker
+def configure(
+    blocked: list[str] | None = None, marker: Path | None = None, flow_dir: Path | None = None
+) -> None:
+    global _marker, _flow_dir
     extra = [w.strip().casefold() for w in blocked or [] if w.strip()]
     _blocked[:] = [*BLOCKED_WORDS, *BLOCKED_TITLES, *extra]
     _marker = marker or DEFAULT_MARKER
+    _flow_dir = flow_dir or flows.DEFAULT_FOLDER
 
 
 def _fail(message: str, reason: str = "invalid_input") -> dict[str, Any]:
@@ -283,6 +289,101 @@ def run_steps_data(fenster: str, schritte: list[Schritt]) -> dict[str, Any]:
     return {"ok": True, "erledigt": f"{total} Schritte ausgeführt.", "erledigte_schritte": done}
 
 
+# ------------------------------------------------------- vorgemachte Abläufe (M4.14)
+def _flow(name: str, texte: list[str]) -> tuple[str, str, list[Schritt]] | dict[str, Any]:
+    """(Name, Fenster, Schritte mit eingesetzten Texten) oder ein Fehler."""
+    try:
+        flow = flows.load(_flow_dir, name)
+    except flows.FlowError as exc:
+        return _fail(str(exc), "not_found")
+    if len(texte) != flow.placeholders:
+        return _fail(
+            f"Der Ablauf '{flow.name}' braucht {flow.placeholders} Text(e), in der Reihenfolge "
+            "der Platzhalter [Text]. Frag den Nutzer danach."
+        )
+    filled = iter(texte)
+    steps: list[Schritt] = []
+    for raw in flow.schritte:
+        data = dict(raw)
+        if data.get("aktion") == "tippen" and not data.get("text"):
+            data["text"] = next(filled)
+        try:
+            steps.append(Schritt.model_validate(data))
+        except ValueError:
+            return _fail("Die Ablauf-Datei ist kaputt.", "not_found")
+    # Gleiches Programm, anderes Dokument: dann reicht der Programmteil des Titels ("... - Editor").
+    target = flow.fenster
+    if isinstance(find_window(target), dict) and " - " in target:
+        target = target.rsplit(" - ", 1)[1]
+    return flow.name, target, steps
+
+
+def list_flows_data() -> dict[str, Any]:
+    shown = [
+        {
+            "name": f.name,
+            "fenster": f.fenster[:60],
+            "schritte": len(f.schritte),
+            "texte": f.placeholders,
+        }
+        for f in flows.listing(_flow_dir)[:30]
+    ]
+    return {"ok": True, "ablaeufe": shown}
+
+
+def preview_flow_data(name: str = "", texte: list[str] | None = None) -> dict[str, Any]:
+    parsed = _flow(name, texte or [])
+    if isinstance(parsed, dict):
+        return parsed
+    flow_name, target, steps = parsed
+    preview = preview_steps_data(target, steps)
+    if preview.get("ok"):
+        preview["vorschau"] = f"Ablauf „{flow_name}“. {preview['vorschau']}"
+    return preview
+
+
+def play_flow_data(name: str = "", texte: list[str] | None = None) -> dict[str, Any]:
+    parsed = _flow(name, texte or [])
+    if isinstance(parsed, dict):
+        return parsed
+    _name, target, steps = parsed
+    return run_steps_data(target, steps)
+
+
+def rename_flow_data(alt: str, neu: str) -> dict[str, Any]:
+    try:
+        return {"ok": True, "erledigt": f"Heißt jetzt '{flows.rename(_flow_dir, alt, neu)}'."}
+    except flows.FlowError as exc:
+        return _fail(str(exc))
+
+
+@mcp.tool()
+def list_flows() -> dict[str, Any]:
+    """Vorgemachte Abläufe (neueste zuerst): Name, Fenster, Schritte und wie viele Texte sie
+    brauchen."""
+    return list_flows_data()
+
+
+@mcp.tool()
+def play_flow(name: str = "", texte: list[str] | None = None) -> dict[str, Any]:
+    """Spielt einen vorgemachten Ablauf ab (name leer: der neueste). texte füllt die Platzhalter
+    [Text] in ihrer Reihenfolge; vorher den Nutzer fragen. Direkt aufrufen: die Bestätigung holt
+    das System selbst."""
+    return play_flow_data(name, texte)
+
+
+@mcp.tool()
+def rename_flow(alt: str, neu: str) -> dict[str, Any]:
+    """Benennt einen vorgemachten Ablauf um ("Nenn den letzten Ablauf 'Bericht speichern'")."""
+    return rename_flow_data(alt, neu)
+
+
+@mcp.tool()
+def preview_play_flow(name: str = "", texte: list[str] | None = None) -> dict[str, Any]:
+    """Interne Vorschau für play_flow (tut nichts)."""
+    return preview_flow_data(name, texte)
+
+
 @mcp.tool()
 def run_steps(fenster: str, schritte: list[Schritt]) -> dict[str, Any]:
     """Bedient Maus und Tastatur in einem Fenster: fenster ist ein Teil des Titels (z. B.
@@ -304,6 +405,7 @@ def main() -> None:
         "--gesperrt", action="append", default=[], help="Wort im Fenstertitel: nie bedienen"
     )
     parser.add_argument("--not-aus", type=Path, default=None, help="Not-Aus-Marke des Core")
+    parser.add_argument("--ablaeufe", type=Path, default=None, help="Ordner der Abläufe")
     args = parser.parse_args()
-    configure(args.gesperrt, args.not_aus)
+    configure(args.gesperrt, args.not_aus, args.ablaeufe)
     mcp.run(transport="stdio")

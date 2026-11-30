@@ -249,12 +249,18 @@ save_draft = "WRITE_LOCAL"
 # command = "python"
 # args = ["-m", "mcp_servers.input", "--gesperrt", "Steuer"]
 # eingabe = true
-# previews = { run_steps = "preview_run_steps" }
+# previews = { run_steps = "preview_run_steps", play_flow = "preview_play_flow" }
 ## Per Stimme nur mit "Ja, ausführen" (ADR-025, Sprecherprüfung nötig).
-# voice_confirm = { run_steps = true }
+# voice_confirm = { run_steps = true, play_flow = true }
 #
+## Vormachen (M4.14): Aufnahme NUR über Tray oder Strg+Alt+R, höchstens 2 Minuten und 10 Schritte
+## in einem Fenster. Getippte Buchstaben werden nie gespeichert, nur ein Platzhalter [Text].
+## Abläufe liegen in ~/.jarvis/ablaeufe (anderer Ordner: "--ablaeufe", "<Ordner>" in args).
 # [mcp_servers.input.tools]
 # run_steps = "IRREVERSIBLE"
+# play_flow = "IRREVERSIBLE"
+# list_flows = "READ"
+# rename_flow = "WRITE_LOCAL"
 
 # Notion (lesen, und NEUE Einträge anlegen mit Vorschau und Rückfrage; ändern/löschen gibt es nicht,
 # ADR-017). Token: `jarvis secrets set notion` (OS-Schlüsselbund).

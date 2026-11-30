@@ -34,6 +34,8 @@ pub const DEFAULT_STOP_KEY: &str = "ctrl+alt+n";
 pub const OVERLAY_KEY: &str = "ctrl+alt+o";
 /// B wie Bildschirm (M4.8): nur hier und im Tray lässt sich das Sehen EINschalten.
 pub const SCREEN_KEY: &str = "ctrl+alt+b";
+/// R wie Rekorder (M4.14): Vormachen-Aufnahme starten und beenden, nur hier und im Tray.
+pub const RECORD_KEY: &str = "ctrl+alt+r";
 /// Kürzel des Sprachclients (M2.13): das HUD darf sie nie belegen.
 const VOICE_KEYS: [&str; 4] = ["ctrl+alt+j", "ctrl+alt+s", "ctrl+alt+x", "ctrl+alt+d"];
 /// Tasten mit AltGr-Zeichen auf der deutschen Tastatur (@ € µ ² ³ { [ ] } \ ~ |).
@@ -75,6 +77,9 @@ struct Hud {
     screen_key: Mutex<Option<Shortcut>>,
     /// Bildschirm-Schalter laut Core (aus den Ereignissen `snapshot` und `screen_switch`).
     screen: Arc<AtomicBool>,
+    record_key: Mutex<Option<Shortcut>>,
+    /// Läuft eine Vormachen-Aufnahme? (Ereignisse `snapshot` und `recording`.)
+    recording: Arc<AtomicBool>,
     /// Kürzel, die sich nicht registrieren ließen (z. B. von einem anderen Programm belegt).
     problems: Mutex<Vec<String>>,
 }
@@ -99,7 +104,11 @@ pub fn stop_key_from(raw: Option<&str>) -> Result<String, String> {
         .trim()
         .to_lowercase()
         .replace(' ', "");
-    if VOICE_KEYS.contains(&key.as_str()) || key == OVERLAY_KEY || key == SCREEN_KEY {
+    if VOICE_KEYS.contains(&key.as_str())
+        || key == OVERLAY_KEY
+        || key == SCREEN_KEY
+        || key == RECORD_KEY
+    {
         return Err(format!(
             "Das Not-Aus-Kürzel {key} ist schon belegt (Sprachclient/Overlay)."
         ));
@@ -137,6 +146,7 @@ fn events_start(app: AppHandle, hud: State<'_, Hud>) {
     }
     let core = hud.core.clone();
     let screen = hud.screen.clone();
+    let recording = hud.recording.clone();
     let task = tauri::async_runtime::spawn(async move {
         let mut delay = RETRY_MIN;
         loop {
@@ -147,6 +157,9 @@ fn events_start(app: AppHandle, hud: State<'_, Hud>) {
                     |event: ServerEvent| {
                         if let Some(on) = screen_switch_of(&event) {
                             screen.store(on, Ordering::SeqCst);
+                        }
+                        if let Some(on) = flag_of(&event, "recording") {
+                            recording.store(on, Ordering::SeqCst);
                         }
                         emit(&app, "hud://server", event)
                     },
@@ -290,12 +303,54 @@ fn overlay_state(hud: State<'_, Hud>) -> bool {
 
 /// Stand des Bildschirm-Schalters aus einem Ereignis, falls es ihn enthält.
 pub fn screen_switch_of(event: &ServerEvent) -> Option<bool> {
-    let data = match event.event.as_str() {
-        "screen_switch" => &event.data,
-        "snapshot" => event.data.get("screen_switch")?.as_object()?,
-        _ => return None,
+    flag_of(event, "screen_switch")
+}
+
+/// Feld `on` eines Zustands-Ereignisses (`kind`) oder seines Eintrags im Snapshot.
+pub fn flag_of(event: &ServerEvent, kind: &str) -> Option<bool> {
+    let data = if event.event == kind {
+        &event.data
+    } else if event.event == "snapshot" {
+        event.data.get(kind)?.as_object()?
+    } else {
+        return None;
     };
     data.get("on")?.as_bool()
+}
+
+/// Kürzel und Tray: Vormachen-Aufnahme (M4.14) starten oder beenden. Starten nimmt der Core nur
+/// vom PC selbst an, nie vom Modell.
+fn toggle_recording(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let Some(hud) = app.try_state::<Hud>() else {
+            return;
+        };
+        let on = !hud.recording.load(Ordering::SeqCst);
+        let text = match hud.core.recording(on).await {
+            Ok(answer) => {
+                hud.recording.store(on, Ordering::SeqCst);
+                if on {
+                    "Aufnahme läuft: mach den Ablauf in EINEM Fenster vor (höchstens 2 Minuten, 10 Schritte). Strg+Alt+R beendet.".to_string()
+                } else {
+                    recording_done(&answer)
+                }
+            }
+            Err(problem) => format!("Vormachen: {problem}"),
+        };
+        emit(&app, "hud://notice", text);
+    });
+}
+
+/// Hinweis nach dem Beenden: Name und Zahl der Schritte (nur hier, nie im Audit).
+pub fn recording_done(answer: &serde_json::Value) -> String {
+    let last = &answer["letzte"];
+    if last["ok"].as_bool() != Some(true) {
+        return "Aufnahme beendet, aber nichts aufgenommen.".to_string();
+    }
+    let name = last["name"].as_str().unwrap_or("?");
+    let steps = last["schritte"].as_u64().unwrap_or(0);
+    format!("Ablauf \"{name}\" gespeichert ({steps} Schritte). Abspielen: \"Spiel den Ablauf ab\".")
 }
 
 /// Kürzel und Tray: schaltet um. Aus geht immer, an nur hier (der Core nimmt "an" nur vom PC
@@ -415,6 +470,14 @@ fn register_shortcuts(app: &AppHandle, hud: &Hud) {
             "Bildschirm-Kürzel {SCREEN_KEY} nicht verfügbar. Schalter über das Tray-Symbol."
         )),
     }
+    match RECORD_KEY.parse::<Shortcut>() {
+        Ok(shortcut) if app.global_shortcut().register(shortcut).is_ok() => {
+            *hud.record_key.lock().expect("key") = Some(shortcut);
+        }
+        _ => problems.push(format!(
+            "Aufnahme-Kürzel {RECORD_KEY} nicht verfügbar. Vormachen über das Tray-Symbol."
+        )),
+    }
     for problem in &problems {
         emit(app, "hud://notice", problem.clone());
     }
@@ -431,12 +494,15 @@ fn on_shortcut(app: &AppHandle, shortcut: &Shortcut, state: ShortcutState) {
     let is_stop = hud.stop_key.lock().expect("key").as_ref() == Some(shortcut);
     let is_overlay = hud.overlay_key.lock().expect("key").as_ref() == Some(shortcut);
     let is_screen = hud.screen_key.lock().expect("key").as_ref() == Some(shortcut);
+    let is_record = hud.record_key.lock().expect("key").as_ref() == Some(shortcut);
     if is_stop {
         spawn_stop(app);
     } else if is_overlay {
         toggle_overlay(app);
     } else if is_screen {
         toggle_screen(app);
+    } else if is_record {
+        toggle_recording(app);
     }
 }
 
@@ -454,6 +520,13 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         app,
         "screen",
         "Bildschirm lesen an/aus (Strg+Alt+B)",
+        true,
+        None::<&str>,
+    )?;
+    let record = MenuItem::with_id(
+        app,
+        "record",
+        "Vormachen: Aufnahme an/aus (Strg+Alt+R)",
         true,
         None::<&str>,
     )?;
@@ -483,7 +556,9 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let separator = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(
         app,
-        &[&show, &overlay, &screen, &stop, &separator, &start, &quit],
+        &[
+            &show, &overlay, &screen, &record, &stop, &separator, &start, &quit,
+        ],
     )?;
     let mut tray = TrayIconBuilder::with_id("jarvis")
         .tooltip("JARVIS HUD")
@@ -496,6 +571,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         "show" => show_main(app),
         "overlay" => toggle_overlay(app),
         "screen" => toggle_screen(app),
+        "record" => toggle_recording(app),
         "stop" => spawn_stop(app),
         "autostart" => {
             let manager = app.autolaunch();
@@ -542,6 +618,8 @@ pub fn run() {
             overlay_key: Mutex::new(None),
             screen_key: Mutex::new(None),
             screen: Arc::new(AtomicBool::new(false)),
+            record_key: Mutex::new(None),
+            recording: Arc::new(AtomicBool::new(false)),
             problems: Mutex::new(Vec::new()),
         })
         .setup(|app| {
@@ -593,6 +671,19 @@ mod tests {
         let other = event("screen_read", serde_json::json!({"on": true}));
         assert_eq!(screen_switch_of(&other), None);
         assert!(stop_key_from(Some("ctrl+alt+b")).is_err());
+        assert!(stop_key_from(Some("ctrl+alt+r")).is_err());
+        let recording = event("snapshot", serde_json::json!({"recording": {"on": true}}));
+        assert_eq!(flag_of(&recording, "recording"), Some(true));
+        assert_eq!(flag_of(&recording, "screen_switch"), None);
+    }
+
+    #[test]
+    fn recording_notice_names_the_flow_but_needs_success() {
+        let saved = serde_json::json!({"letzte": {"ok": true, "name": "Brief", "schritte": 4}});
+        assert!(recording_done(&saved).contains("\"Brief\" gespeichert (4 Schritte)"));
+        let empty = serde_json::json!({"letzte": {"ok": false}});
+        assert!(recording_done(&empty).contains("nichts aufgenommen"));
+        assert!(recording_done(&serde_json::json!({})).contains("nichts aufgenommen"));
     }
 
     #[test]

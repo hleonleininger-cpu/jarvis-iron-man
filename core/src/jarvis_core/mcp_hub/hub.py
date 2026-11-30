@@ -175,6 +175,13 @@ class McpHub:
         """Ist ein Server für Maus und Tastatur deklariert (M4.7)?"""
         return any(cfg.eingabe for cfg in self._servers.values())
 
+    def flow_folder_args(self) -> list[str]:
+        """`--ordner` für die Aufnahme (M4.14): derselbe Ordner wie `--ablaeufe` des Servers."""
+        for cfg in self._servers.values():
+            if cfg.eingabe and "--ablaeufe" in cfg.args[:-1]:
+                return ["--ordner", cfg.args[cfg.args.index("--ablaeufe") + 1]]
+        return []
+
     @property
     def server_names(self) -> list[str]:
         """Die in jarvis.toml deklarierten Server (für die Volldiagnose, M4.12)."""

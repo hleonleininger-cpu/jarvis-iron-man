@@ -306,6 +306,14 @@ neue Hub-Regeln geht. Server `pc` und `files` nach Abschnitt 3, standardmäßig 
   prüft vor jedem Schritt, ob die Marke seit Beginn seiner Folge neu ist. `input_active` trägt nur
   `on` (Beginn und Ende des Aufrufs); Schrittzähler gibt es nicht, weil der Hub die Schritte
   nicht sieht. Die Folge wird einmal als Ganzes bestätigt.
+- **M4.14 (30.11.):** Aufnahme als eigener Prozess `python -m mcp_servers.input.record`, den der
+  Core auf `POST /v1/recording` startet (an nur von localhost: Tray "Vormachen" oder Strg+Alt+R)
+  und über stdin beendet; Not-Aus beendet ihn hart und verwirft. Abweichungen: ein Ablauf gehört
+  zu EINEM Fenster und hat höchstens 10 Schritte, weil er über `run_steps` abgespielt wird;
+  Eingaben in anderen Fenstern werden nicht aufgenommen, nur gezählt (statt Fensterwechsel
+  aufzuzeichnen). Strg+Alt+Buchstabe gilt als Tippen (AltGr). Beim Abspielen genügt der
+  Programmteil des Titels ("... - Editor"), wenn das alte Dokument nicht mehr offen ist.
+  Namen: "Ablauf <Datum Uhrzeit>", umbenennen per `rename_flow`.
 - **M4.3:** Server `files` mit `--ordner`; suchen, öffnen (Endungsliste), verschieben und nach Art
   sortieren (Vorschau, nie überschreiben). Dateiinhalte werden bewusst NICHT gelesen, bis die
   Fremdinhalt-Regel (Abschnitt 2) gebaut ist.
