@@ -50,3 +50,5 @@ Abweichungen aus dem Bestandsabgleich (15.11.): Secrets liegen im OS-Schlüsselb
 Meilenstein M0 (16.11.): alle Nummern stehen auf [~]. Nicht geprüft, geht nur auf Masters PC: Autostart bei einer echten Windows-Anmeldung, `jarvis stop` gegen einen hängenden Server unter Windows.
 
 Nächster Schritt: Master probiert M0 aus und setzt [x]. Beauftragt ist danach M1 (Gehirn und Gedächtnis); dafür wird zuerst ein Plan vorgelegt. Master testet weiterhin Kalender, Notion und das Modell und meldet, was nicht passt.
+
+Nachtschicht 30.11./1.12.: Gesamttest auf dem Stand f3a588c (1080 Python-Tests grün, ruff und pyright sauber). Die Windows-CI war an einem Test rot (Aufnahme-Hinweis läuft unter Windows wirklich); der Test wird dort jetzt übersprungen (293e3a2). CI Linux und Windows für 293e3a2 grün. Nichts Neues gebaut: M4 ist komplett `[~]`, kein neuer Meilenstein genannt. Offen für Master: M4 am PC prüfen (T6 bis T8), nächsten Meilenstein nennen.
