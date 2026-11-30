@@ -138,6 +138,7 @@ def test_play_asks_for_texts_and_runs_through_run_steps(fake: FakeInput) -> None
     assert server.rename_flow_data("Brief", "Brief")["ok"] is False
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="unter Windows startet die Aufnahme wirklich")
 def test_recorder_says_windows_only_elsewhere() -> None:
     import subprocess
 
