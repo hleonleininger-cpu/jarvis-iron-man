@@ -243,7 +243,7 @@ async def test_plan_asks_before_local_writes(tmp_path: Path) -> None:
 
 
 async def test_simulation_leaves_web_search_out(tmp_path: Path) -> None:
-    assert "web_search" in NO_SIMULATION
+    assert {"web_search", "research", "read_webpage"} <= NO_SIMULATION
     _, service = _service(tmp_path, Script("").model())
     async with service.hub:
         assert {i.name for i in service.hub.read_only_infos()} == {"get_weather"}

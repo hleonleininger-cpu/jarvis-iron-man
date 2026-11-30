@@ -631,3 +631,8 @@ def test_example_pc_sections_are_valid_once_uncommented(tmp_path: Path) -> None:
     assert servers["input"].eingabe and servers["input"].tools["run_steps"] == "IRREVERSIBLE"
     assert servers["input"].voice_confirm == {"run_steps": True, "play_flow": True}
     assert servers["input"].previews["play_flow"] == "preview_play_flow"
+    assert servers["files"].tools["read_file"] == "READ"
+    web = servers["web"]
+    assert web.netz and web.fremdinhalt and web.reminders == "take_updates"
+    assert web.tools["research"] == "READ" and web.tools["save_report"] == "WRITE_LOCAL"
+    assert "take_updates" not in web.tools

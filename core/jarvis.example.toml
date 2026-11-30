@@ -140,7 +140,7 @@ convert_units = "READ"
 # `ollama pull nomic-embed-text`. Ohne das Modell gilt die Stichwortsuche. Anderes Modell oder
 # anderer Ollama (nur im eigenen Netz): args = [..., "--embed-modell", "...", "--ollama-url", "..."];
 # nur Stichwörter: "--ohne-embeddings".
-# Vault (M1.10): Markdown- und Textdateien aus ausdrücklich genannten Ordnern und deine offenen
+# Vault (M1.10, M5.4): Markdown, Text, PDF und Word aus ausdrücklich genannten Ordnern und deine offenen
 # Notizen durchsuchbar machen: args = [..., "--vault", "D:/Vault", "--notizen", "~/.jarvis/notizen.sqlite3"]
 # (mehrere Ordner: "--vault" wiederholen). Nur Lesen; das Modell wählt nie einen Ordner.
 [mcp_servers.memory]
@@ -221,6 +221,7 @@ save_draft = "WRITE_LOCAL"
 # [mcp_servers.files.tools]
 # find_files = "READ"
 # list_folders = "READ"
+# read_file = "READ"
 # open_file = "WRITE_LOCAL"
 # move_file = "WRITE_REVERSIBLE"
 # sort_folder = "WRITE_REVERSIBLE"
@@ -262,6 +263,28 @@ save_draft = "WRITE_LOCAL"
 # play_flow = "IRREVERSIBLE"
 # list_flows = "READ"
 # rename_flow = "WRITE_LOCAL"
+
+## Web und Wissen (M5): Webseiten und PDFs im Netz lesen, Tiefenrecherche mit Quellen, Berichte
+## speichern (~/.jarvis/berichte), Website-Wächter (~/.jarvis/waechter.json, Prüfung etwa alle
+## 30 Minuten, "--minuten" ab 10), News-Briefing aus RSS-Feeds und YouTube-Untertitel. Jede Adresse
+## wird geprüft (nur öffentliche Seiten, nie das eigene Netz, M5.6). Nur die Feed-Adressen gehen
+## ins Netz, die Themen bleiben auf dem Rechner. Briefing täglich zur Uhrzeit von "--briefing".
+# [mcp_servers.web]
+# command = "python"
+# args = ["-m", "mcp_servers.web", "--feed", "Tagesschau=https://www.tagesschau.de/index~rss2.xml", "--feed", "heise=https://www.heise.de/rss/heise-atom.xml", "--feed", "WDR Ruhrgebiet=https://www1.wdr.de/nachrichten/ruhrgebiet/uebersicht-ruhrgebiet-100.feed", "--thema", "KI=KI,künstliche Intelligenz,OpenAI,ChatGPT,Anthropic", "--thema", "Technik=Technik,Smartphone,Apple,Windows,Chip", "--thema", "Dortmund=Dortmund,BVB,Ruhrgebiet", "--briefing", "07:00"]
+# reminders = "take_updates"
+# fremdinhalt = true
+# netz = true
+#
+# [mcp_servers.web.tools]
+# read_webpage = "READ"
+# research = "READ"
+# save_report = "WRITE_LOCAL"
+# watch_site = "WRITE_LOCAL"
+# unwatch_site = "WRITE_LOCAL"
+# list_watches = "READ"
+# news_briefing = "READ"
+# youtube_summary_source = "READ"
 
 # Notion (lesen, und NEUE Einträge anlegen mit Vorschau und Rückfrage; ändern/löschen gibt es nicht,
 # ADR-017). Token: `jarvis secrets set notion` (OS-Schlüsselbund).

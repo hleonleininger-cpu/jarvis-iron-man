@@ -28,7 +28,7 @@ Markierungen:
 - [~] M1.7 Langzeitgedächtnis (SQLite + sqlite-vec + Markdown). Heute liegt der Gesprächsverlauf nur im Arbeitsspeicher (gebaut: SQLite-Speicher mit remember/recall/list_memories/forget, Suche, ab M1.8 semantisch mit sqlite-vec. Beleg: docs/adr/ADR-019-langzeitgedaechtnis.md, core/tests/test_memory_server.py)
 - [~] M1.8 Semantische Suche über Gespräche, Notizen und Dateien (gebaut: Gedächtnis, Vault-Dateien und offene Notizen; Embeddings über Ollama, sqlite-vec mit Python-Ausweichweg, Fallback auf Stichwörter. Beleg: core/tests/test_memory_server.py, core/tests/test_memory_vault.py. Schwelle 0,5 nur mit echtem Modell prüfbar)
 - [~] M1.9 Tagesjournal (journal_add/journal_read, eine Markdown-Datei je Tag. Beleg: core/tests/test_memory_server.py)
-- [~] M1.10 Vault für Dokumente und Ressourcen (gebaut: `vault_index` für ausdrücklich erlaubte Ordner und offene Notizen, Änderungserkennung, kein Link nach draußen. Beleg: core/tests/test_memory_vault.py. PDF folgt mit M5.4)
+- [~] M1.10 Vault für Dokumente und Ressourcen (gebaut: `vault_index` für ausdrücklich erlaubte Ordner und offene Notizen, Änderungserkennung, kein Link nach draußen. Beleg: core/tests/test_memory_vault.py. PDF und Word seit M5.4)
 - [~] M1.11 "Vergiss das" löscht zuverlässig und nachweisbar (forget nach Rückfrage, secure_delete: der Text steht danach nicht mehr in der Datei. Beleg: core/tests/test_memory_server.py)
 - [~] M1.12 Gedächtnispflege: Veraltetes aufräumen, Dateien indexieren (`jarvis memory-pflege` und beim Start von `jarvis serve`: Dubletten, fehlende Embeddings, Vault/Notizen. Beleg: core/tests/test_memory_server.py, test_config.py)
 - [~] M1.13 Persona: Anrede "Master", trockener Humor, höflicher Widerspruch, Warnung bei schlechten Ideen (gebaut: Systemprompt PERSONA in agent/service.py, Anrede einstellbar über `anrede` in jarvis.toml; Test tests/test_agent_tools.py; Wirkung mit echtem Modell nur von Master prüfbar; Eval persona-address) (gebaut: Systemprompt PERSONA in agent/service.py, Anrede einstellbar über `anrede` in jarvis.toml; Test tests/test_agent_tools.py; Wirkung mit echtem Modell nur von Master prüfbar; Eval persona-address)
@@ -81,14 +81,14 @@ Markierungen:
 
 ## M5 – Web und Wissen
 - [~] M5.1 Websuche (heute DuckDuckGo ohne Konto, nur der Suchbegriff geht raus). Umstellung auf SearXNG nur nach Masters Entscheidung
-- [ ] M5.2 Tiefenrecherche mit Bericht und Quellen
-- [ ] M5.3 YouTube-Videos zusammenfassen (Transkript, sonst Whisper)
-- [ ] M5.4 PDFs und Dokumente lesen und zusammenfassen
+- [~] M5.2 Tiefenrecherche mit Bericht und Quellen (gebaut 30.11./1.12.: Server `web` mit `research` (bis 3 Suchbegriffe, 5 Seiten, nummerierte Auszüge), `read_webpage`, `save_report` nach ~/.jarvis/berichte. Beleg: core/tests/test_web_server.py)
+- [~] M5.3 YouTube-Videos zusammenfassen (Transkript, sonst Whisper) (gebaut: `youtube_summary_source` über Untertitel, Deutsch vor Englisch. Ohne Untertitel ehrliche Absage; der Whisper-Weg braucht `yt-dlp` und Masters Freigabe. Beleg: core/tests/test_web_server.py)
+- [~] M5.4 PDFs und Dokumente lesen und zusammenfassen (gebaut: `read_file` im Server `files` für txt, md, csv, log, json, pdf, docx, in Teilen zu 8000 Zeichen; PDFs im Netz über `read_webpage`. Verschlüsselte PDFs und Scans werden ehrlich abgelehnt. Beleg: core/tests/test_files_server.py)
 - [ ] M5.5 Browser-Automation mit sichtbarem Browser (Playwright)
-- [ ] M5.6 SSRF-Schutz für alle Webzugriffe (Bestand: kein allgemeiner Schutz; heutige Zugriffe gehen nur an feste Adressen bzw. sind im Kalender per same_site begrenzt. Nötig ab M5.2)
-- [ ] M5.7 Tägliches News-Briefing nach Masters Themen
+- [~] M5.6 SSRF-Schutz für alle Webzugriffe (gebaut: `mcp_servers/web/netguard.py`, nur http/https auf 80/443, alle aufgelösten Adressen müssen öffentlich sein, Verbindung an die geprüfte IP, jede Weiterleitung neu geprüft, 3 MB und 15 s. Gilt für jede Adresse, die Modell oder Seite nennt; feste Adressen (Wetter, Suche, Kalender) bleiben wie bisher. Beleg: core/tests/test_netguard.py)
+- [~] M5.7 Tägliches News-Briefing nach Masters Themen (gebaut: RSS/Atom-Feeds und Themen aus jarvis.toml, `news_briefing`, täglich zur Uhrzeit von `--briefing` als Meldung in HUD und Stimme. Beleg: core/tests/test_web_server.py)
 - [~] M5.8 Wetter: aktuell und nächste drei Tage, mit Wohnort-Voreinstellung
-- [ ] M5.9 Website-Wächter: meldet Änderungen (Vertretungsplan, Preise, neue Uploads)
+- [~] M5.9 Website-Wächter: meldet Änderungen (Vertretungsplan, Preise, neue Uploads) (gebaut: `watch_site`, `unwatch_site`, `list_watches`, höchstens 20 Seiten, Prüfung etwa alle 30 Minuten im Hintergrund, Meldung über die Erinnerungen ohne Seiteninhalt. Beleg: core/tests/test_web_server.py)
 
 ## M6 – Leben
 - [~] M6.1 iCloud-Kalender: lesen (alle Kalender), anlegen, ändern, löschen, immer mit Vorschau und Rückfrage; Serientermine bleiben unangetastet. Ändern und Löschen noch nicht gegen echtes iCloud geprüft

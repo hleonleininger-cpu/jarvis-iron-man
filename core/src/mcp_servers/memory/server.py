@@ -294,8 +294,8 @@ def recall(frage: str) -> dict[str, Any]:
 
 @mcp.tool()
 def vault_index() -> dict[str, Any]:
-    """Liest die erlaubten Ordner des Nutzers (Markdown und Textdateien) und seine offenen Notizen
-    neu ein, damit recall sie findet. Nur lesen; der Nutzer legt die Ordner fest."""
+    """Liest die erlaubten Ordner des Nutzers (Markdown, Text, PDF und Word) und seine offenen
+    Notizen neu ein, damit recall sie findet. Nur lesen; der Nutzer legt die Ordner fest."""
     return vault_index_data()
 
 

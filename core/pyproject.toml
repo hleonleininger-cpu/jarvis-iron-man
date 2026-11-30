@@ -28,6 +28,10 @@ dependencies = [
     "winrt-Windows.Storage.Streams==4!10.0.28000.2957; sys_platform == 'win32'",
     "winrt-Windows.Globalization==4!10.0.28000.2957; sys_platform == 'win32'",
     "winrt-Windows.Foundation==4!10.0.28000.2957; sys_platform == 'win32'",
+    # Web und Wissen (M5), von Master am 30.11. freigegeben: PDFs lesen (M5.4) und
+    # YouTube-Untertitel (M5.3).
+    "pypdf==7.2.0",
+    "youtube-transcript-api==1.2.5",
 ]
 
 [project.optional-dependencies]

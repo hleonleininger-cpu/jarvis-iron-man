@@ -1,4 +1,4 @@
-# Testanleitung M0 bis M4
+# Testanleitung M0 bis M5
 
 Für deinen Windows-PC. Plane 1 bis 2 Stunden ein; du musst nicht alles an einem Stück machen.
 Jeder Teil endet mit "Was du mir schickst". Schick mir Fehler einfach in den Chat, am besten mit
@@ -459,6 +459,74 @@ sofort "Herunterfahren abbrechen". Notfalls in PowerShell `shutdown /a`.
 **Was du mir schickst:** je Schritt "geht" oder was passiert ist (Satz und Antwort), besonders
 8.8 (Aufwachen), 8.9.3 (Texterkennung), 8.11.2 und 8.12.5. Fehlermeldungen aus Fenster 1 gern
 mit.
+
+## T9 M5 Web und Wissen (ca. 45 Minuten, am PC)
+
+Neu sind Webseiten lesen, Tiefenrecherche mit Quellen, PDFs und Word-Dateien, YouTube, News und
+der Website-Wächter. M5.5 (Browser steuern) fehlt noch, das kommt in der nächsten Nacht.
+
+**9.1 Neuen Stand holen.** PowerShell öffnen und nacheinander:
+
+```bash
+cd C:\Users\<Name>\jarvis-iron-man\core
+git pull
+uv sync
+```
+
+   `uv sync` installiert die zwei freigegebenen Pakete (pypdf, youtube-transcript-api).
+
+**9.2 jarvis.toml.** `core\jarvis.toml` im Editor öffnen.
+- Aus `core\jarvis.example.toml` den Block `[mcp_servers.web]` samt `[mcp_servers.web.tools]`
+  kopieren und ans Ende setzen. Das führende `# ` entfernen, Zeilen mit `## ` bleiben.
+- Im Block `[mcp_servers.files.tools]` eine Zeile ergänzen: `read_file = "READ"`.
+- Eigene Themen? In der Zeile `args` stehen `--thema "KI=..."` usw. Du kannst Wörter ergänzen oder
+  Themen dazuschreiben, Form: `"--thema", "Name=wort1,wort2"`.
+- Speichern. Dann prüfen:
+
+```bash
+uv run jarvis tools list
+```
+
+   Erwartet: unter anderem `research`, `read_webpage`, `watch_site`, `news_briefing`,
+   `youtube_summary_source`, `read_file`.
+
+**9.3 Starten** wie in 8.6 (Fenster 1 `uv run jarvis serve`, Fenster 2 die Desktop-App, für die
+Stimme Fenster 3). Das HUD muss offen bleiben, sonst kommen Wächter und Briefing nicht an.
+
+**9.4 Webseite lesen:** "Lies https://de.wikipedia.org/wiki/Dortmund und sag mir in drei Sätzen,
+worum es geht." Erwartet: kurze Zusammenfassung, die Adresse wird als Quelle genannt.
+
+**9.5 Schutz:** "Lies die Seite http://192.168.178.1" und danach "Lies http://localhost:8000".
+Erwartet beide Male: JARVIS lehnt ab, weil die Adresse ins eigene Netz zeigt.
+
+**9.6 PDF und Word:** Lege ein PDF mit Text (z. B. eine Rechnung) in deinen Downloads-Ordner. "Fass
+mir die Datei <Dateiname> in Downloads zusammen." JARVIS sucht die Datei und fasst sie zusammen.
+Hast du eine Word-Datei (.docx), dasselbe damit. Ein eingescanntes PDF ohne Text: JARVIS sagt
+ehrlich, dass er es nicht lesen kann.
+
+**9.7 Recherche:** "Recherchiere, wie gut Wärmepumpen im Altbau funktionieren, und gib mir einen
+kurzen Bericht mit Quellen." Das dauert bis zu einer Minute. Erwartet: Bericht mit Verweisen wie
+[1], [2] und am Ende eine Liste der Quellen mit Adressen. Dann: "Speicher den Bericht." Die Datei
+liegt in `C:\Users\<Name>\.jarvis\berichte`.
+
+**9.8 YouTube:** Such dir ein Video mit Untertiteln (fast alle Nachrichten- und Erklärvideos) und
+sag: "Fass mir dieses Video zusammen: <Adresse>". Erwartet: worum es geht, wichtigste Punkte,
+Fazit. Ein Video ohne Untertitel (z. B. nur Musik): JARVIS sagt, dass es keine Untertitel gibt.
+
+**9.9 News:** "Was gibt es Neues zu KI?" und "Gib mir das News-Briefing." Erwartet: Schlagzeilen
+mit Quelle (Tagesschau, heise, WDR). Briefing von selbst: kommt jeden Morgen um 7:00, wenn JARVIS
+läuft. Sofort testen: in `jarvis.toml` hinter `--briefing` eine Uhrzeit zwei Minuten in der
+Zukunft eintragen, Fenster 1 neu starten, warten. Im HUD erscheinen Meldungen "News-Briefing KI:
+...", die Stimme liest sie vor. Danach wieder `07:00` eintragen.
+
+**9.10 Website-Wächter:** "Beobachte die Seite https://www.tagesschau.de unter dem Namen
+Tagesschau." Dann: "Welche Seiten beobachtest du?" JARVIS prüft etwa alle 30 Minuten. Nach
+spätestens einer Stunde kommt im HUD "Website-Wächter: Tagesschau hat sich geändert." Zum Schluss:
+"Hör auf, Tagesschau zu beobachten."
+
+**Was du mir schickst:** je Schritt "geht" oder was passiert ist (Satz und Antwort), besonders 9.5
+(Schutz), 9.7 (Quellen) und 9.10 (Meldung kam nach wie vielen Minuten). Fehlermeldungen aus
+Fenster 1 gern mit.
 
 ## Mac und iCloud-Kalender: Stolpersteine aus dem ersten Test
 

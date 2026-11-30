@@ -309,3 +309,24 @@ def test_vault_hits_are_marked_as_foreign_content(
     ]
     assert own and "fremdinhalt" not in own[0]
     assert "fremdinhalt" in (server.recall.__doc__ or "")
+
+
+def test_pdfs_and_word_files_are_indexed(store: MemoryStore, folder: Path) -> None:
+    """M5.4: PDFs und Word-Dateien im Vault sind durchsuchbar, Scans und Kaputtes werden
+    übersprungen."""
+    from tests.web_samples import make_docx, make_pdf
+
+    (folder / "Schule" / "skript.pdf").write_bytes(make_pdf(["Photosynthese braucht Licht."]))
+    (folder / "Schule" / "referat.docx").write_bytes(make_docx(["Referat ueber Vulkane."]))
+    (folder / "scan.pdf").write_bytes(make_pdf([]))
+    (folder / "kaputt.docx").write_bytes(b"kein zip")
+    report = index_all(store, [folder], None, None, "m")
+    assert report.skipped == 2
+    assert set(store.doc_fingerprints()) == {
+        "Vault/Schule/mathe.md",
+        "Vault/Schule/plan.txt",
+        "Vault/Schule/skript.pdf",
+        "Vault/Schule/referat.docx",
+    }
+    texts = " ".join(doc.text for doc in store.documents_without_embedding("m", 50))
+    assert "Photosynthese braucht Licht." in texts and "Referat ueber Vulkane." in texts

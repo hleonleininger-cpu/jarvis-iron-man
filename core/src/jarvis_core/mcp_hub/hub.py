@@ -42,8 +42,8 @@ _MAX_PREVIEW_LENGTH = 300
 # Ein vom Modell erfundener Werkzeugname ist Modellausgabe und könnte Gesprächsinhalt tragen.
 _PLAIN_NAME = re.compile(r"[A-Za-z0-9_.-]{1,80}")
 INVALID_TOOL_NAME = "<ungültiger Name>"
-# Werkzeuge, die in Simulationen nie angeboten werden: ihre Suchbegriffe gehen ins Netz.
-NO_SIMULATION = frozenset({"web_search"})
+# Werkzeuge, die in Simulationen nie angeboten werden: Suchbegriffe oder Adressen gehen ins Netz.
+NO_SIMULATION = frozenset({"web_search", "research", "read_webpage", "youtube_summary_source"})
 TOOL_TIMEOUT_MESSAGE = "Das Werkzeug hat nicht rechtzeitig geantwortet. Es liegt kein Ergebnis vor."
 
 
