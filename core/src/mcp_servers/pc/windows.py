@@ -200,6 +200,22 @@ class WindowsAdapter:
             _user32.keybd_event(key, 0, KEYEVENTF_KEYUP, 0)
             time.sleep(0.01)
 
+    def set_volume_percent(self, percent: int) -> None:
+        try:
+            import comtypes  # Teil von pycaw; nur unter Windows installiert
+            from pycaw.pycaw import AudioUtilities
+        except ImportError:
+            raise PcError("Für genaue Lautstärke fehlt pycaw: im Ordner core `uv sync`.") from None
+        # Werkzeuge laufen in eigenen Threads: COM dort einschalten (mehrfach ist erlaubt). Kein
+        # CoUninitialize, solange pycaw-Objekte leben könnten.
+        comtypes.CoInitialize()
+        try:
+            endpoint = AudioUtilities.GetSpeakers().EndpointVolume
+            endpoint.SetMute(0, None)
+            endpoint.SetMasterVolumeLevelScalar(percent / 100, None)
+        except Exception:  # COMError ist kein OSError
+            raise PcError("Die Lautstärke ließ sich nicht setzen (kein Ausgabegerät?).") from None
+
     def brightness(self, percent: int) -> None:
         script = (
             "$m = Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods "

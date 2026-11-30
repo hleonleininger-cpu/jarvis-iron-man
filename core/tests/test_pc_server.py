@@ -73,6 +73,9 @@ class FakeOs:
     def volume(self, action: Volume, steps: int) -> None:
         self._log("volume", action, steps)
 
+    def set_volume_percent(self, percent: int) -> None:
+        self._log("volume_percent", percent)
+
     def brightness(self, percent: int) -> None:
         self._log("brightness", percent)
 
@@ -211,12 +214,15 @@ def test_window_volume_brightness_clipboard(fake: FakeOs) -> None:
     assert server.volume_data("leiser", 3)["ok"] is True
     assert server.volume_data("lauter", 99)["grund"] == "invalid_input"
     assert server.volume_data("laut")["grund"] == "invalid_input"
+    assert server.volume_data(prozent=130)["grund"] == "invalid_input"
+    assert server.volume_data(prozent=30)["erledigt"] == "Lautstärke 30 %."
     assert server.brightness_data(150)["grund"] == "invalid_input"
     assert server.clipboard_data("")["grund"] == "invalid_input"
     assert server.clipboard_data("Hallo")["ok"] is True
     assert fake.calls == [
         ("arrange", "links"),
         ("volume", "leiser", 3),
+        ("volume_percent", 30),
         ("clipboard", "Hallo"),
     ]
 

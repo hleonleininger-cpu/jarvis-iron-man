@@ -72,6 +72,10 @@ class OsAdapter(Protocol):
         """Lautstärke-Tasten drücken (je Schritt 2 % unter Windows)."""
         ...
 
+    def set_volume_percent(self, percent: int) -> None:
+        """Hauptlautstärke genau setzen (0 bis 100), hebt Stummschaltung auf."""
+        ...
+
     def brightness(self, percent: int) -> None:
         """Helligkeit eingebauter Bildschirme (Laptop). Am Desktop: PcError."""
         ...
@@ -112,6 +116,9 @@ class Unsupported:
         raise self._no()
 
     def volume(self, action: Volume, steps: int) -> None:
+        raise self._no()
+
+    def set_volume_percent(self, percent: int) -> None:
         raise self._no()
 
     def brightness(self, percent: int) -> None:

@@ -282,7 +282,11 @@ def arrange_data(position: str) -> dict[str, Any]:
     return _os(f"Fenster: {position}.", lambda: adapter().arrange(chosen))
 
 
-def volume_data(aktion: str, schritte: int = 5) -> dict[str, Any]:
+def volume_data(aktion: str = "", schritte: int = 5, prozent: int | None = None) -> dict[str, Any]:
+    if prozent is not None:  # genaue Lautstärke (M4.4, pycaw)
+        if not 0 <= prozent <= 100:
+            return _fail("prozent muss zwischen 0 und 100 liegen.")
+        return _os(f"Lautstärke {prozent} %.", lambda: adapter().set_volume_percent(prozent))
     if aktion not in get_args(Volume.__value__):
         return _fail("aktion muss 'lauter', 'leiser' oder 'stumm' sein.")
     if not 1 <= schritte <= MAX_VOLUME_STEPS:
@@ -397,10 +401,11 @@ def arrange_window(position: str) -> dict[str, Any]:
 
 
 @mcp.tool()
-def set_volume(aktion: str, schritte: int = 5) -> dict[str, Any]:
-    """Lautstärke über die Medientasten: aktion 'lauter', 'leiser' oder 'stumm' (schaltet um).
-    Ein Schritt sind etwa 2 %, Standard 5 Schritte."""
-    return volume_data(aktion, schritte)
+def set_volume(aktion: str = "", schritte: int = 5, prozent: int | None = None) -> dict[str, Any]:
+    """Lautstärke. Genau: prozent 0 bis 100 ("Lautstärke auf 30 Prozent" -> prozent=30).
+    Sonst aktion 'lauter', 'leiser' oder 'stumm' (schaltet um); ein Schritt sind etwa 2 %,
+    Standard 5 Schritte."""
+    return volume_data(aktion, schritte, prozent)
 
 
 @mcp.tool()
