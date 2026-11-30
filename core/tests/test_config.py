@@ -627,6 +627,7 @@ def test_example_pc_sections_are_valid_once_uncommented(tmp_path: Path) -> None:
     assert set(servers["files"].previews) == {"move_file", "sort_folder"}
     assert servers["screen"].requires == "screen" and servers["screen"].fremdinhalt
     assert servers["screen"].tools["read_screen"] == "READ"
+    assert servers["screen"].tools["read_clipboard"] == "READ"
     assert servers["input"].eingabe and servers["input"].tools["run_steps"] == "IRREVERSIBLE"
     assert servers["input"].voice_confirm == {"run_steps": True, "play_flow": True}
     assert servers["input"].previews["play_flow"] == "preview_play_flow"

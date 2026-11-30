@@ -6,6 +6,7 @@ am 30.11. freigegeben). Wird nur unter Windows geladen; Linux-Tests nutzen eine 
 
 import contextlib
 import ctypes
+import time
 from ctypes import wintypes
 
 from mcp_servers.screen.adapter import Area, Image, ScreenError
@@ -21,6 +22,9 @@ SM_CXSCREEN, SM_CYSCREEN = 0, 1
 DPI_AWARE_PER_MONITOR_V2 = -4
 MAX_TITLE = 256
 OCR_LANGUAGES = ("de-DE", "de", "en-US")
+
+_kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+CF_UNICODETEXT = 13
 
 _ENUM_PROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]
 
@@ -66,6 +70,12 @@ def _setup() -> None:
         wintypes.HDC, wintypes.HBITMAP, wintypes.UINT, wintypes.UINT, ctypes.c_void_p,
         ctypes.POINTER(_BitmapInfoHeader), wintypes.UINT,
     ]  # fmt: skip
+    _user32.OpenClipboard.argtypes = [wintypes.HWND]
+    _user32.GetClipboardData.argtypes = [wintypes.UINT]
+    _user32.GetClipboardData.restype = wintypes.HANDLE
+    _kernel32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+    _kernel32.GlobalLock.restype = ctypes.c_void_p
+    _kernel32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
     _gdi32.DeleteObject.argtypes = [wintypes.HGDIOBJ]
     _gdi32.DeleteDC.argtypes = [wintypes.HDC]
     with contextlib.suppress(AttributeError):  # älteres Windows: dann eben skaliert
@@ -184,3 +194,24 @@ class WindowsScreen:
         except OSError:
             raise ScreenError("Die Texterkennung ist fehlgeschlagen.") from None
         return "\n".join(line.text for line in result.lines)
+
+    def clipboard_text(self) -> str:
+        for _ in range(10):  # eine andere App hält die Zwischenablage oft kurz offen
+            if _user32.OpenClipboard(None):
+                break
+            time.sleep(0.05)
+        else:
+            raise ScreenError("Die Zwischenablage ist gerade belegt. Bitte gleich noch einmal.")
+        try:
+            handle = _user32.GetClipboardData(CF_UNICODETEXT)
+            if not handle:
+                return ""  # kein Text (Bild, Dateien) oder leer
+            pointer = _kernel32.GlobalLock(handle)
+            if not pointer:
+                return ""
+            try:
+                return ctypes.wstring_at(pointer)
+            finally:
+                _kernel32.GlobalUnlock(handle)
+        finally:
+            _user32.CloseClipboard()

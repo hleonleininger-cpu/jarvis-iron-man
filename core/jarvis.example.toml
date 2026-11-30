@@ -239,6 +239,7 @@ save_draft = "WRITE_LOCAL"
 # [mcp_servers.screen.tools]
 # list_windows = "READ"
 # read_screen = "READ"
+# read_clipboard = "READ"
 # take_screenshot = "WRITE_LOCAL"
 
 ## Maus und Tastatur (M4.7): höchstens 10 Schritte in EINEM Fenster, das JARVIS nach vorne holt.

@@ -39,6 +39,10 @@ class ScreenAdapter(Protocol):
         """Text im Bild (Windows-Texterkennung, Deutsch bevorzugt)."""
         ...
 
+    def clipboard_text(self) -> str:
+        """Text in der Zwischenablage ("" ohne Text)."""
+        ...
+
 
 class Unsupported:
     def _no(self) -> ScreenError:
@@ -54,6 +58,9 @@ class Unsupported:
         raise self._no()
 
     async def ocr(self, image: Image) -> str:
+        raise self._no()
+
+    def clipboard_text(self) -> str:
         raise self._no()
 
 

@@ -314,6 +314,9 @@ neue Hub-Regeln geht. Server `pc` und `files` nach Abschnitt 3, standardmäßig 
   aufzuzeichnen). Strg+Alt+Buchstabe gilt als Tippen (AltGr). Beim Abspielen genügt der
   Programmteil des Titels ("... - Editor"), wenn das alte Dokument nicht mehr offen ist.
   Namen: "Ablauf <Datum Uhrzeit>", umbenennen per `rename_flow`.
+- **M4.4 Zwischenablage lesen (30.11.):** `read_clipboard` im Server `screen`, nicht in `pc`:
+  die Marke `fremdinhalt` gilt je Server, und `pc` damit zu markieren, nähme nach jedem
+  App-Start die Bestätigung per Stimme weg. So gilt außerdem der Bildschirm-Schalter.
 - **M4.3:** Server `files` mit `--ordner`; suchen, öffnen (Endungsliste), verschieben und nach Art
   sortieren (Vorschau, nie überschreiben). Dateiinhalte werden bewusst NICHT gelesen, bis die
   Fremdinhalt-Regel (Abschnitt 2) gebaut ist.

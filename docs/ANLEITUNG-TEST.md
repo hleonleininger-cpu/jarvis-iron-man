@@ -1,4 +1,4 @@
-# Testanleitung M0 bis M3
+# Testanleitung M0 bis M4
 
 Für deinen Windows-PC. Plane 1 bis 2 Stunden ein; du musst nicht alles an einem Stück machen.
 Jeder Teil endet mit "Was du mir schickst". Schick mir Fehler einfach in den Chat, am besten mit
@@ -13,14 +13,14 @@ dasteht.
 1. Repo-Ordner finden. Liegt das Repo schon auf dem PC, dorthin wechseln, z. B.:
 
 ```bash
-cd C:\Users\nilsl\jarvis-iron-man
+cd C:\Users\<Name>\jarvis-iron-man
 ```
 
    Gibt es den Ordner noch nicht ("Das System kann den angegebenen Pfad nicht finden"), einmal
    holen (bei einem privaten Repo öffnet sich ein GitHub-Anmeldefenster):
 
 ```bash
-cd C:\Users\nilsl
+cd C:\Users\<Name>
 ```
 
 ```bash
@@ -353,6 +353,112 @@ uv run jarvis tools list
 
 **Was du mir schickst:** was nicht ging (Satz und Antwort), und ob die Rückfragen an den
 richtigen Stellen kamen.
+
+## T8 M4 komplett (ca. 60 Minuten, nur am Windows-PC)
+
+Das ist der Test für ganz M4. T6 und T7 gehören dazu: hast du sie noch nicht gemacht, mach sie
+zuerst (Schritt 8.6 sagt, wann). Neu sind Lautstärke in Prozent, Wecken, Bildschirm lesen,
+Zwischenablage lesen, Bestätigen per Stimme, Maus und Tastatur und Vormachen.
+
+**8.1 Neuen Stand holen.** PowerShell öffnen und nacheinander:
+
+```bash
+cd C:\Users\<Name>\jarvis-iron-man\core
+git pull
+uv sync
+```
+
+   `uv sync` installiert die freigegebenen Pakete (pycaw, winrt). Am Ende steht keine Fehlermeldung.
+
+**8.2 Texterkennung für Deutsch.** Windows-Taste, "Einstellungen" tippen, Enter. Links "Zeit und
+Sprache", dann "Sprache und Region". Bei "Deutsch" auf die drei Punkte, "Sprachoptionen". Unter
+"Sprachfeatures" muss "Optische Zeichenerkennung" stehen. Fehlt es: "Hinzufügen" und installieren.
+
+**8.3 Wecken erlauben.** Windows-Taste, "Energiesparplan bearbeiten" tippen, Enter. "Erweiterte
+Energieeinstellungen ändern". Dort "Energie sparen" aufklappen, dann "Zeitgeber zur Aktivierung
+zulassen" auf "Aktivieren" stellen. OK.
+
+**8.4 jarvis.toml.** `core\jarvis.toml` im Editor öffnen.
+- Deinen alten Block `[mcp_servers.pc]` samt `[mcp_servers.pc.tools]` aus T7 löschen.
+- Aus `core\jarvis.example.toml` diese Blöcke kopieren und ans Ende deiner `jarvis.toml` setzen:
+  `[mcp_servers.pc]`, `[mcp_servers.screen]` und `[mcp_servers.input]`, jeweils mit dem Block
+  `.tools` darunter. `[mcp_servers.files]` nur, wenn er noch fehlt.
+- In den kopierten Zeilen das führende `# ` entfernen. Zeilen mit `## ` bleiben, wie sie sind.
+- Speichern. Dann prüfen:
+
+```bash
+uv run jarvis tools list
+```
+
+   Erwartet: unter anderem `set_wake`, `read_screen`, `read_clipboard`, `run_steps`, `play_flow`.
+
+**8.5 Sprecherprüfung neu anlernen** (nur nötig, wenn du per Stimme bestätigen willst; sonst
+überspringen und im HUD klicken):
+
+```bash
+uv run jarvis voice anlernen
+```
+
+   Fünf Sätze vorlesen. Dann in `jarvis.toml` unter `[voice]` `speaker_check = true` setzen.
+
+**8.6 Starten.** Zwei Fenster:
+- Fenster 1 (PowerShell, Ordner `core`): `uv run jarvis serve`
+- Fenster 2 (PowerShell, Ordner `hud`): `npm.cmd run tauri dev`. Die Desktop-App wird neu
+  gebaut, das dauert beim ersten Mal ein paar Minuten. Ist Port 5173 belegt:
+  `Get-NetTCPConnection -LocalPort 5173 -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }`
+- Für die Stimme zusätzlich Fenster 3 (Ordner `core`): `uv run jarvis voice run`
+
+   Falls T6 und T7 noch offen sind: jetzt T6 ab Schritt 4 und T7 ab Schritt 4 durchgehen.
+
+**8.7 Lautstärke:** "Stell die Lautstärke auf 30 Prozent." Die Lautstärke springt genau auf 30.
+
+**8.8 Wecken.** Uhrzeit ansehen, fünf Minuten dazurechnen (Beispiel 23:40), dann sagen oder
+tippen: "Weck den PC um 23:40 und geh schlafen." Vorschau lesen, Ja. Der PC geht in den
+Energiesparmodus und wacht um 23:40 von selbst auf. Danach: Windows-Taste, "Aufgabenplanung",
+links "Aufgabenplanungsbibliothek", Ordner "JARVIS": die Aufgabe "Wecken" ist wieder weg.
+Zum Schluss "Weck den PC morgen um 7" und dann "Lösch die Weckzeit".
+
+**8.9 Bildschirm lesen.**
+1. Editor öffnen, ein paar Sätze tippen. JARVIS fragen: "Was steht auf dem Bildschirm?"
+   Erwartet: JARVIS sagt, dass der Bildschirm-Schalter aus ist.
+2. Strg+Alt+B drücken. Im HUD steht oben "Bildschirm: an · aus".
+3. In den Editor klicken, dann fragen: "Was steht da?" Im HUD erscheint kurz das Auge, JARVIS
+   gibt den Text wieder.
+4. "Welche Fenster sind offen?" und "Mach einen Screenshot vom ganzen Bildschirm." Die Datei liegt
+   in `C:\Users\<Name>\.jarvis\screenshots`.
+5. Im Editor speichern unter dem Namen `Passwort.txt`, dann "Was steht da?". Erwartet: abgelehnt.
+6. Einen Satz markieren, Strg+C, dann "Was ist in der Zwischenablage?"
+7. "Jarvis, Bildschirm aus." Der Knopf im HUD verschwindet. Strg+Alt+B noch einmal, dann
+   Not-Aus (Strg+Alt+N): auch das schaltet den Bildschirm aus.
+
+**8.10 Bestätigen per Stimme** (nur mit 8.5): "Fahr den PC in 5 Minuten herunter." JARVIS liest
+die Vorschau vor und sagt, dass du mit "Ja, ausführen" bestätigst. Sag "Ja, ausführen". Dann
+sofort "Herunterfahren abbrechen". Notfalls in PowerShell `shutdown /a`.
+
+**8.11 Maus und Tastatur.**
+1. `Passwort.txt` aus 8.9 schließen (gesperrte Fenster bedient JARVIS nicht). Einen neuen,
+   leeren Editor öffnen, dann in das HUD klicken.
+2. "Schreib im Editor 'Hallo von Jarvis' und drück Enter." Die Vorschau nennt das Fenster und
+   "Text tippen (16 Zeichen)", nicht den Text. Ja drücken. Der Editor kommt nach vorne, der Text
+   erscheint, das HUD hat solange einen orangen Rahmen.
+3. "Tipp 'dir' in PowerShell." Erwartet: abgelehnt (Konsolen sind gesperrt).
+4. Abbrechen: wieder Schritt 2, diesmal mit "drück zehnmal Enter". Sofort nach dem Ja die Maus
+   ganz in die linke obere Bildschirmecke schieben (die zehn Schritte dauern nur etwa 2 Sekunden). JARVIS meldet "Abgebrochen vor Schritt ...".
+
+**8.12 Vormachen.**
+1. Editor offen lassen. Strg+Alt+R drücken (oder Tray-Symbol, "Vormachen"). Im HUD steht
+   "● Aufnahme läuft".
+2. Im Editor: in den Text klicken, ein Wort tippen, Enter, noch ein Wort tippen, Strg+A.
+3. Strg+Alt+R. Das HUD meldet 'Ablauf "Ablauf ..." gespeichert (5 Schritte)'.
+4. Die Datei in `C:\Users\<Name>\.jarvis\ablaeufe` mit dem Editor öffnen: deine Wörter stehen
+   NICHT darin, nur `"text": null` (Platzhalter).
+5. "Nenn den letzten Ablauf Test", dann "Spiel den Ablauf Test ab". JARVIS fragt nach den zwei
+   Texten, dann kommt die Rückfrage. Ja: der Ablauf läuft im Editor ab.
+6. Strg+Alt+R, dann sofort Strg+Alt+N (Not-Aus): die Aufnahme endet, es wird nichts gespeichert.
+
+**Was du mir schickst:** je Schritt "geht" oder was passiert ist (Satz und Antwort), besonders
+8.8 (Aufwachen), 8.9.3 (Texterkennung), 8.11.2 und 8.12.5. Fehlermeldungen aus Fenster 1 gern
+mit.
 
 ## Mac und iCloud-Kalender: Stolpersteine aus dem ersten Test
 
