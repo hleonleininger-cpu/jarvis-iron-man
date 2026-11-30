@@ -185,10 +185,10 @@ save_draft = "WRITE_LOCAL"
 #   "--app", "Explorer=explorer.exe",
 #   "--app", "Einstellungen=ms-settings:",
 #   "--gesperrt", "Steam"]
-# previews = { close_app = "preview_close_app", kill_app = "preview_kill_app", sleep_pc = "preview_sleep_pc", shutdown_pc = "preview_shutdown_pc" }
+# previews = { close_app = "preview_close_app", kill_app = "preview_kill_app", sleep_pc = "preview_sleep_pc", shutdown_pc = "preview_shutdown_pc", set_wake = "preview_set_wake" }
 ## Per Stimme bestätigen (ADR-025, nur mit Sprecherprüfung): Herunterfahren mit "Ja, ausführen",
 ## Schließen und Energiesparen mit "Ja, bestätigt". Hart beenden nur am Bildschirm.
-# voice_confirm = { shutdown_pc = true, sleep_pc = true, close_app = true, kill_app = false }
+# voice_confirm = { shutdown_pc = true, sleep_pc = true, close_app = true, kill_app = false, set_wake = true }
 #
 # [mcp_servers.pc.tools]
 # list_apps = "READ"
@@ -203,6 +203,10 @@ save_draft = "WRITE_LOCAL"
 # sleep_pc = "WRITE_REVERSIBLE"
 # shutdown_pc = "IRREVERSIBLE"
 # cancel_shutdown = "WRITE_LOCAL"
+## Wecken: Aufgabe im Aufgabenplaner, löscht sich nach dem Wecken selbst. In den Energieoptionen
+## müssen "Zeitgeber zur Aktivierung" erlaubt sein.
+# set_wake = "WRITE_REVERSIBLE"
+# cancel_wake = "WRITE_LOCAL"
 
 ## Dateien (M4.3): NUR in den hier genannten Ordnern ("--ordner" wiederholen). Suchen frei, Öffnen
 ## nur Dokumente/Bilder/Medien (keine Programme), Verschieben und Sortieren mit Vorschau und

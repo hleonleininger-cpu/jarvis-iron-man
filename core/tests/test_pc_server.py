@@ -2,6 +2,7 @@
 
 import sqlite3
 from contextlib import closing
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -90,6 +91,13 @@ class FakeOs:
 
     def cancel_shutdown(self) -> None:
         self._log("cancel")
+
+    def set_wake(self, when: datetime) -> None:
+        self._log("wake", when)
+
+    def cancel_wake(self) -> bool:
+        self._log("cancel_wake")
+        return any(call[0] == "wake" for call in self.calls)
 
 
 @pytest.fixture
@@ -247,6 +255,44 @@ def test_shutdown_always_has_a_grace_period(fake: FakeOs) -> None:
         ("power", "ruhezustand", 0),
         ("lock",),
     ]
+
+
+NOW = datetime(2026, 11, 30, 22, 15)
+
+
+def test_wake_time_is_parsed_and_checked() -> None:
+    assert server.parse_wake("07:30", NOW) == datetime(2026, 12, 1, 7, 30)  # nächstes Mal
+    assert server.parse_wake("23.00", NOW) == datetime(2026, 11, 30, 23, 0)
+    assert server.parse_wake("2026-12-03T06:00", NOW) == datetime(2026, 12, 3, 6, 0)
+    for bad in ("morgen früh", "22:16", "2026-12-24 07:00", "2026-11-29 07:00"):
+        assert server.parse_wake(bad, NOW)["grund"] == "invalid_input"  # type: ignore[index]
+
+
+def test_wake_preview_set_sleep_and_cancel(fake: FakeOs) -> None:
+    preview = server.preview_wake_data("07:00", schlafen=True, now=NOW)
+    assert "morgen um 07:00 Uhr" in preview["vorschau"]
+    assert "selbst löscht" in preview["vorschau"] and "Energiesparmodus" in preview["vorschau"]
+    assert server.cancel_wake_data()["erledigt"] == "Es war keine Weckzeit gesetzt."
+    result = server.set_wake_data("07:00", schlafen=True, now=NOW)
+    assert result == {
+        "ok": True,
+        "erledigt": "Ich wecke den PC morgen um 07:00 Uhr. Jetzt Energiesparmodus.",
+    }
+    assert fake.calls[-2:] == [
+        ("wake", datetime(2026, 12, 1, 7, 0)),
+        ("power", "ruhezustand", 0),
+    ]
+    assert server.cancel_wake_data()["erledigt"] == "Weckzeit gelöscht."
+
+
+def test_wake_failure_never_sends_the_pc_to_sleep(fake: FakeOs) -> None:
+    fake.fail = "wake"
+    assert server.set_wake_data("07:00", schlafen=True, now=NOW)["grund"] == "os_error"
+    assert fake.calls == []
+    fake.fail = "power"
+    result = server.set_wake_data("2026-12-02 08:15", schlafen=True, now=NOW)
+    assert result["ok"] is False and result["fehler"].startswith("Weckzeit steht")
+    assert "am 02.12. um 08:15" in server.preview_wake_data("2026-12-02 08:15", now=NOW)["vorschau"]
 
 
 def test_other_systems_say_windows_only() -> None:

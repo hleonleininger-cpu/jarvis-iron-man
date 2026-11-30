@@ -5,6 +5,7 @@ antwortet `Unsupported` ehrlich "nur unter Windows", statt so zu tun, als ginge 
 
 import json
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal, Protocol, cast
 
 type Position = Literal["links", "rechts", "maximieren", "minimieren", "wiederherstellen"]
@@ -90,6 +91,15 @@ class OsAdapter(Protocol):
 
     def cancel_shutdown(self) -> None: ...
 
+    def set_wake(self, when: datetime) -> None:
+        """Legt die Weckaufgabe an (ersetzt eine alte). Sie weckt den PC aus dem Energiesparen
+        und löscht sich beim Ausführen selbst."""
+        ...
+
+    def cancel_wake(self) -> bool:
+        """Löscht die Weckaufgabe. False, wenn keine da war."""
+        ...
+
 
 class Unsupported:
     """Für Linux und den Mac: jede Aktion sagt ehrlich, dass sie nur unter Windows geht."""
@@ -134,6 +144,12 @@ class Unsupported:
         raise self._no()
 
     def cancel_shutdown(self) -> None:
+        raise self._no()
+
+    def set_wake(self, when: datetime) -> None:
+        raise self._no()
+
+    def cancel_wake(self) -> bool:
         raise self._no()
 
 

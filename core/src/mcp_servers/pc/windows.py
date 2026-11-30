@@ -11,6 +11,7 @@ import os
 import subprocess
 import time
 from ctypes import wintypes
+from datetime import datetime
 
 import psutil
 
@@ -53,6 +54,33 @@ try {
   }
 } catch {}
 ConvertTo-Json -InputObject @($out) -Compress
+"""
+
+# Wecken (M4.11): eine Aufgabe im Aufgabenplaner unter dem eigenen Konto (keine Adminrechte nötig),
+# die den PC aus dem Energiesparen holt (WakeToRun) und sich beim Ausführen selbst löscht.
+# Läuft sie wegen eines ausgeschalteten PCs nicht, holt Windows das beim Start nach und räumt auf.
+# Exit 5: Zugriff verweigert (Richtlinie oder Adminrechte). Ohne doppelte Anführungszeichen, weil
+# Windows sie in der Befehlszeile für -Command anders maskiert.
+WAKE_SCRIPT = r"""
+$ErrorActionPreference = 'Stop'
+try {
+  $a = New-ScheduledTaskAction -Execute 'schtasks.exe' -Argument '/Delete /TN \JARVIS\Wecken /F'
+  $t = New-ScheduledTaskTrigger -Once -At ([datetime]::ParseExact('{when}', 's', $null))
+  $s = New-ScheduledTaskSettingsSet -WakeToRun -StartWhenAvailable -AllowStartIfOnBatteries `
+    -DontStopIfGoingOnBatteries
+  Register-ScheduledTask -TaskName 'Wecken' -TaskPath '\JARVIS\' -Action $a -Trigger $t `
+    -Settings $s -Description 'JARVIS: PC wecken (loescht sich selbst)' -Force | Out-Null
+} catch {
+  $denied = $_.CategoryInfo.Category -eq 'PermissionDenied'
+  if ($denied -or $_.Exception.HResult -eq -2147024891) { exit 5 }
+  exit 1
+}
+"""
+CANCEL_WAKE_SCRIPT = r"""
+$task = Get-ScheduledTask -TaskPath '\JARVIS\' -TaskName 'Wecken' -ErrorAction SilentlyContinue
+if (-not $task) { exit 3 }
+try { Unregister-ScheduledTask -InputObject $task -Confirm:$false -ErrorAction Stop }
+catch { exit 1 }
 """
 
 _ENUM_PROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]
@@ -107,16 +135,25 @@ def _processes(exe: str) -> list[psutil.Process]:
     return found
 
 
-def _run(args: list[str], what: str, timeout: float = 15.0) -> bytes:
+def _code(args: list[str], what: str, timeout: float = 15.0) -> tuple[int, bytes]:
     try:
         result = subprocess.run(
             args, capture_output=True, timeout=timeout, creationflags=NO_WINDOW, check=False
         )
     except (OSError, subprocess.TimeoutExpired):
         raise PcError(f"{what} hat nicht geklappt.") from None
-    if result.returncode != 0:
-        raise PcError(f"{what} hat nicht geklappt (Code {result.returncode}).")
-    return result.stdout
+    return result.returncode, result.stdout
+
+
+def _run(args: list[str], what: str, timeout: float = 15.0) -> bytes:
+    code, out = _code(args, what, timeout)
+    if code != 0:
+        raise PcError(f"{what} hat nicht geklappt (Code {code}).")
+    return out
+
+
+def _powershell(script: str) -> list[str]:
+    return ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script]
 
 
 class WindowsAdapter:
@@ -270,3 +307,22 @@ class WindowsAdapter:
 
     def cancel_shutdown(self) -> None:
         _run(["shutdown.exe", "/a"], "Abbrechen des Herunterfahrens")
+
+    def set_wake(self, when: datetime) -> None:
+        script = WAKE_SCRIPT.replace("{when}", when.strftime("%Y-%m-%dT%H:%M:%S"))
+        code, _ = _code(_powershell(script), "Wecken", timeout=30.0)
+        if code == 5:
+            raise PcError(
+                "Windows lässt mich keine Weckaufgabe anlegen (dafür wären Adminrechte nötig). "
+                "Ich habe nichts geändert."
+            )
+        if code != 0:
+            raise PcError(f"Die Weckaufgabe ließ sich nicht anlegen (Code {code}).")
+
+    def cancel_wake(self) -> bool:
+        code, _ = _code(_powershell(CANCEL_WAKE_SCRIPT), "Wecken abbrechen", timeout=30.0)
+        if code == 3:
+            return False
+        if code != 0:
+            raise PcError(f"Die Weckaufgabe ließ sich nicht löschen (Code {code}).")
+        return True

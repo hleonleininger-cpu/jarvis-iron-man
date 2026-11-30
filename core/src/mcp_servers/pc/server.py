@@ -9,12 +9,15 @@ Regeln (docs/PLAN-M4.md, Abschnitt 3):
 - Riskantes hat ein Vorschau-Werkzeug; die Rückfrage holt der Core (Policy), nicht dieser Server.
 - Herunterfahren und Neustart laufen immer mit Frist (Standard 60 s) und lassen sich mit
   `cancel_shutdown` (oder `shutdown /a`) abbrechen.
+- Wecken legt genau eine Aufgabe `\\JARVIS\\Wecken` im Aufgabenplaner an, die sich beim Ausführen
+  selbst löscht; `cancel_wake` löscht sie früher.
 - Ins Audit kommt wie immer nur der Werkzeugname; Fenstertitel liest dieser Server nicht.
 """
 
 import argparse
 import contextlib
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from pathlib import PureWindowsPath
 from typing import Any, get_args
 
@@ -53,6 +56,7 @@ HIDDEN_WORDS = ("uninstall", "deinstall", "entfernen")  # Deinstallations-Verkn�
 MAX_CLIPBOARD = 10_000
 MIN_SHUTDOWN_SECONDS, MAX_SHUTDOWN_SECONDS = 30, 3600
 DEFAULT_SHUTDOWN_SECONDS = 60
+MIN_WAKE_MINUTES, MAX_WAKE_DAYS = 2, 7
 MAX_VOLUME_STEPS = 25  # je Schritt 2 %: höchstens halbe Lautstärke auf einmal
 
 mcp = MCPServer("pc", log_level="WARNING")
@@ -364,6 +368,86 @@ def cancel_shutdown_data() -> dict[str, Any]:
     return _os("Herunterfahren abgebrochen.", lambda: adapter().cancel_shutdown())
 
 
+# ------------------------------------------------------------------ Wecken (M4.11)
+def parse_wake(uhrzeit: str, now: datetime) -> datetime | dict[str, Any]:
+    """'07:30' (nächstes Mal diese Uhrzeit) oder '2026-12-01 07:30'. Mindestens 2 Minuten in der
+    Zukunft, höchstens 7 Tage."""
+    text = uhrzeit.strip().replace("T", " ").replace(".", ":")
+    when: datetime | None = None
+    for pattern in ("%H:%M", "%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S"):
+        try:
+            parsed = datetime.strptime(text, pattern)
+        except ValueError:
+            continue
+        if pattern == "%H:%M":
+            when = now.replace(hour=parsed.hour, minute=parsed.minute, second=0, microsecond=0)
+            if when <= now:
+                when += timedelta(days=1)
+        else:
+            when = parsed.replace(second=0, microsecond=0)
+        break
+    if when is None:
+        return _fail("uhrzeit als 'HH:MM' oder 'JJJJ-MM-TT HH:MM' angeben.")
+    if when < now + timedelta(minutes=MIN_WAKE_MINUTES):
+        return _fail(
+            f"Die Weckzeit muss mindestens {MIN_WAKE_MINUTES} Minuten in der Zukunft liegen."
+        )
+    if when > now + timedelta(days=MAX_WAKE_DAYS):
+        return _fail(f"Wecken geht höchstens {MAX_WAKE_DAYS} Tage im Voraus.")
+    return when
+
+
+def _spoken_time(when: datetime, now: datetime) -> str:
+    days = (when.date() - now.date()).days
+    day = {0: "heute", 1: "morgen"}.get(days, f"am {when:%d.%m.}")
+    return f"{day} um {when:%H:%M} Uhr"
+
+
+def preview_wake_data(
+    uhrzeit: str, schlafen: bool = False, now: datetime | None = None
+) -> dict[str, Any]:
+    current = now or datetime.now()
+    when = parse_wake(uhrzeit, current)
+    if isinstance(when, dict):
+        return when
+    text = (
+        f"PC {_spoken_time(when, current)} wecken. Dafür lege ich eine Aufgabe im Windows-"
+        "Aufgabenplaner an, die sich nach dem Wecken selbst löscht. Eine alte Weckzeit ersetze ich."
+    )
+    if schlafen:
+        text += " Danach geht der PC gleich in den Energiesparmodus."
+    return {"ok": True, "vorschau": text, "frage": "Weckzeit setzen?"}
+
+
+def set_wake_data(
+    uhrzeit: str, schlafen: bool = False, now: datetime | None = None
+) -> dict[str, Any]:
+    current = now or datetime.now()
+    when = parse_wake(uhrzeit, current)
+    if isinstance(when, dict):
+        return when
+    result = _os(
+        f"Ich wecke den PC {_spoken_time(when, current)}.", lambda: adapter().set_wake(when)
+    )
+    if not result["ok"] or not schlafen:
+        return result
+    slept = _os("Energiesparmodus.", lambda: adapter().power("ruhezustand", 0))
+    if not slept["ok"]:
+        return {**slept, "fehler": f"Weckzeit steht, aber {slept['fehler']}"}
+    return {"ok": True, "erledigt": f"{result['erledigt']} Jetzt Energiesparmodus."}
+
+
+def cancel_wake_data() -> dict[str, Any]:
+    try:
+        removed = adapter().cancel_wake()
+    except PcError as exc:
+        return _fail(str(exc), "os_error")
+    return {
+        "ok": True,
+        "erledigt": "Weckzeit gelöscht." if removed else "Es war keine Weckzeit gesetzt.",
+    }
+
+
 # ------------------------------------------------------------------------- Werkzeuge
 @mcp.tool()
 def list_apps(suchbegriff: str = "") -> dict[str, Any]:
@@ -446,6 +530,20 @@ def cancel_shutdown() -> dict[str, Any]:
 
 
 @mcp.tool()
+def set_wake(uhrzeit: str, schlafen: bool = False) -> dict[str, Any]:
+    """Weckt den PC zu einer Uhrzeit aus dem Energiesparmodus: uhrzeit 'HH:MM' (nächstes Mal) oder
+    'JJJJ-MM-TT HH:MM', höchstens 7 Tage voraus. schlafen=true: danach sofort Energiesparmodus
+    ("Weck mich um 7 und geh schlafen"). Direkt aufrufen: die Bestätigung holt das System."""
+    return set_wake_data(uhrzeit, schlafen)
+
+
+@mcp.tool()
+def cancel_wake() -> dict[str, Any]:
+    """Löscht die gesetzte Weckzeit."""
+    return cancel_wake_data()
+
+
+@mcp.tool()
 def preview_close_app(name: str) -> dict[str, Any]:
     """Interne Vorschau für close_app (tut nichts)."""
     return preview_close_data(name)
@@ -469,6 +567,12 @@ def preview_shutdown_pc(
 ) -> dict[str, Any]:
     """Interne Vorschau für shutdown_pc (tut nichts)."""
     return preview_shutdown_data(neustart, sekunden)
+
+
+@mcp.tool()
+def preview_set_wake(uhrzeit: str, schlafen: bool = False) -> dict[str, Any]:
+    """Interne Vorschau für set_wake (tut nichts)."""
+    return preview_wake_data(uhrzeit, schlafen)
 
 
 def main() -> None:

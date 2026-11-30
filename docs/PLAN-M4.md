@@ -304,6 +304,11 @@ neue Hub-Regeln geht. Server `pc` und `files` nach Abschnitt 3, standardmäßig 
   Zwischenablage nur setzen. Offen: Zwischenablage lesen, Lautstärke in Prozent.
 - **M4.11 teilweise:** sperren (WRITE_LOCAL), Energiesparen (WRITE_REVERSIBLE), Herunterfahren und
   Neustart (IRREVERSIBLE, Frist 30 bis 3600 s, `cancel_shutdown`). Der Not-Aus bricht ein angekündigtes Herunterfahren mit ab
-  (`hardware/power.py`). Offen: Wecken.
+  (`hardware/power.py`). Wecken (30.11.): `set_wake` (WRITE_REVERSIBLE, Vorschau
+  `preview_set_wake`) legt `\JARVIS\Wecken` im Aufgabenplaner unter dem eigenen Konto an
+  (WakeToRun, StartWhenAvailable); die Aufgabe ruft `schtasks /Delete` auf sich selbst auf, räumt
+  also beim Wecken oder beim nächsten Start auf (Fund 14). `cancel_wake` löscht sie früher.
+  Verweigert Windows den Zugriff, sagt JARVIS das (Code 5) und ändert nichts. Voraussetzung:
+  "Zeitgeber zur Aktivierung zulassen" in den Energieoptionen.
 - **M4.13 Nachtrag:** Der Sprachclient hört `/v1/events` und liest fällige Timer, Wecker und
   Erinnerungen vor. Er wartet höchstens eine Minute auf eine Pause und unterbricht nie eine Antwort.

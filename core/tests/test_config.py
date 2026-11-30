@@ -615,7 +615,14 @@ def test_example_pc_sections_are_valid_once_uncommented(tmp_path: Path) -> None:
     servers = load_settings().mcp_servers
     assert servers["pc"].tools["shutdown_pc"] == "IRREVERSIBLE"
     assert servers["pc"].tools["kill_app"] == "IRREVERSIBLE"
-    assert set(servers["pc"].previews) == {"close_app", "kill_app", "sleep_pc", "shutdown_pc"}
+    assert set(servers["pc"].previews) == {
+        "close_app",
+        "kill_app",
+        "sleep_pc",
+        "shutdown_pc",
+        "set_wake",
+    }
+    assert servers["pc"].voice_confirm["set_wake"] is True
     assert servers["files"].tools["sort_folder"] == "WRITE_REVERSIBLE"
     assert set(servers["files"].previews) == {"move_file", "sort_folder"}
     assert servers["screen"].requires == "screen" and servers["screen"].fremdinhalt
