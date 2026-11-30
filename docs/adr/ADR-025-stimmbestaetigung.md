@@ -39,6 +39,5 @@ vorschlagen, die dann nur noch ein gesprochenes Ja braucht.
   mildern es.
 - Ein älterer Core ohne das Feld `voice_allowed` funktioniert weiter: der Sprachclient fällt dann
   auf ADR-023 zurück.
-- Noch nicht gebaut: das Vorlesen von Eingabefolgen in Worten (kommt mit M4.7) und die
-  Regel, dass netzfähige Werkzeuge nach Fremdinhalt eine Rückfrage verlangen (Fremdinhalt-Regel,
-  PLAN-M4 Abschnitt 2).
+- Nachgezogen am 30.11.: die Vorschau von Eingabefolgen in Worten (M4.7, `preview_run_steps`)
+  und die Fremdinhalt-Regel für Werkzeuge mit Netz (Servermarke `netz`, PLAN-M4 Abschnitt 2).

@@ -180,7 +180,7 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   }, [state.connected, ring, state.confirms.length, state.stoppedAt, state.stopFailed, state.remindedAt, play]);
 
   return (
-    <div className={overlay ? "hud overlay" : "hud"}>
+    <div className={`hud${overlay ? " overlay" : ""}${state.inputActive ? " input-active" : ""}`}>
       {booting ? <BootSequence connected={state.connected} onDone={endBoot} /> : null}
       <header className="top">
         <h1>J.A.R.V.I.S.</h1>
@@ -204,6 +204,11 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
               <circle cx="12" cy="12" r="3.5" />
             </svg>
             liest Bildschirm
+          </span>
+        ) : null}
+        {state.inputActive ? (
+          <span className="eye" role="status" title="Not-Aus: Strg+Alt+N oder Maus in die linke obere Ecke">
+            bedient Maus und Tastatur
           </span>
         ) : null}
         <SettingsMenu settings={settings} onChange={changeSettings} />

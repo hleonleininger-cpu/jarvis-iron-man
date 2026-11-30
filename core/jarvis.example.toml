@@ -241,6 +241,21 @@ save_draft = "WRITE_LOCAL"
 # read_screen = "READ"
 # take_screenshot = "WRITE_LOCAL"
 
+## Maus und Tastatur (M4.7): höchstens 10 Schritte in EINEM Fenster, das JARVIS nach vorne holt.
+## Immer mit Rückfrage (Vorschau in Worten, ohne Tipptext). Abbruch: Not-Aus (Strg+Alt+N) oder Maus
+## in die linke obere Bildschirmecke. Nie in JARVIS selbst, Konsolen, Explorer, Passwortmanagern,
+## Banking und Fenstern mit "--gesperrt"-Wörtern im Titel.
+# [mcp_servers.input]
+# command = "python"
+# args = ["-m", "mcp_servers.input", "--gesperrt", "Steuer"]
+# eingabe = true
+# previews = { run_steps = "preview_run_steps" }
+## Per Stimme nur mit "Ja, ausführen" (ADR-025, Sprecherprüfung nötig).
+# voice_confirm = { run_steps = true }
+#
+# [mcp_servers.input.tools]
+# run_steps = "IRREVERSIBLE"
+
 # Notion (lesen, und NEUE Einträge anlegen mit Vorschau und Rückfrage; ändern/löschen gibt es nicht,
 # ADR-017). Token: `jarvis secrets set notion` (OS-Schlüsselbund).
 # env ordnet Namen den Datenbank-IDs (Data-Source-IDs) zu: NOTION_DB_<NAME> = "<ID>".

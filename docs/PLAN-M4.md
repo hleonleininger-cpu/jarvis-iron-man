@@ -286,7 +286,7 @@ neue Hub-Regeln geht. Server `pc` und `files` nach Abschnitt 3, standardmäßig 
   `voice_allowed` in der Rückfrage, Prüfung in `/v1/confirm` (Phrase "ausfuehren" für
   IRREVERSIBLE, Frist 45 s ab Anlegen statt 30 s ab Vorlesen, weil der Core das Ende des Vorlesens
   nicht kennt), Fremdinhalt-Merker `RequestGuard` mit Servermarke `fremdinhalt`, Weg im Audit als
-  `CONFIRMED_VOICE`. Offen: Vorschau von Eingabefolgen in Worten (M4.7).
+  `CONFIRMED_VOICE`. Vorschau von Eingabefolgen in Worten: gebaut mit M4.7.
 - **Block C (30.11.):** Schalter `screen_enabled` im Hub (nur Arbeitsspeicher), `POST /v1/screen`
   (an nur von localhost, aus von überall), Ereignis `screen_switch`, "Bildschirm aus" ohne Modell,
   Not-Aus schaltet aus. Tray-Eintrag und Strg+Alt+B in der Desktop-App; die Oberfläche darf nur
@@ -296,6 +296,16 @@ neue Hub-Regeln geht. Server `pc` und `files` nach Abschnitt 3, standardmäßig 
   gehalten, `take_screenshot` speichert immer, weil das lokale Textmodell ein Bild im Speicher
   nicht nutzen kann. Ein Bereich (Rechteck) fehlt noch, es gibt Fenster und ganzen Bildschirm.
   Das Feld von `screen_switch` heißt `on` (wie bei `mic` und `screen_read`), nicht `an`.
+- **M4.7 (30.11.):** Server `input` mit `run_steps(fenster, schritte)`. Abweichung: das Modell
+  nennt das Fenster (Teil des Titels), JARVIS holt es nach vorne und bedient nur dieses; sonst
+  träfe die Eingabe nach einer Bestätigung am Bildschirm das HUD. Koordinaten sind relativ zum
+  Fenster und müssen darin liegen. Gesperrt sind zusätzlich zur Bildschirm-Sperrliste Fenster mit
+  "JARVIS" im Titel und Fenster von Konsolen, Explorer, Registrierung und Task-Manager (nach
+  Programmname). Not-Aus: der Core schreibt `~/.jarvis/not-aus` (nur wenn ein Server
+  `eingabe = true` hat) und bricht die Anfrage ab, was den Server-Prozess beendet; der Server
+  prüft vor jedem Schritt, ob die Marke seit Beginn seiner Folge neu ist. `input_active` trägt nur
+  `on` (Beginn und Ende des Aufrufs); Schrittzähler gibt es nicht, weil der Hub die Schritte
+  nicht sieht. Die Folge wird einmal als Ganzes bestätigt.
 - **M4.3:** Server `files` mit `--ordner`; suchen, öffnen (Endungsliste), verschieben und nach Art
   sortieren (Vorschau, nie überschreiben). Dateiinhalte werden bewusst NICHT gelesen, bis die
   Fremdinhalt-Regel (Abschnitt 2) gebaut ist.

@@ -627,6 +627,13 @@ html.overlay body {
   cursor: pointer;
 }
 
+/* Rahmen, solange JARVIS Maus und Tastatur bedient (M4.7) */
+.hud.input-active {
+  outline: 3px solid var(--orange);
+  outline-offset: -3px;
+  animation: breathe 2s ease-in-out infinite;
+}
+
 .eye svg {
   width: 20px;
   height: 20px;

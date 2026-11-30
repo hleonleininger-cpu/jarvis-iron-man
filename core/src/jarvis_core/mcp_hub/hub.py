@@ -171,6 +171,11 @@ class McpHub:
         self.only: frozenset[str] | None = None
 
     @property
+    def has_input_servers(self) -> bool:
+        """Ist ein Server für Maus und Tastatur deklariert (M4.7)?"""
+        return any(cfg.eingabe for cfg in self._servers.values())
+
+    @property
     def server_names(self) -> list[str]:
         """Die in jarvis.toml deklarierten Server (für die Volldiagnose, M4.12)."""
         return list(self._servers)
@@ -469,9 +474,12 @@ class McpHub:
         decision: Decision | str,
         channel: str,
     ) -> Any:
-        status = self.status if self._servers[server].requires == "screen" else None
+        cfg = self._servers[server]
+        # Augensymbol (Bildschirm lesen, M3.9) oder Rahmen (Maus und Tastatur, M4.7) im HUD
+        shown = "screen_read" if cfg.requires == "screen" else "input_active" if cfg.eingabe else ""
+        status = self.status if shown else None
         if status is not None:
-            status.publish("screen_read", on=True)  # Augensymbol im HUD (M3.9)
+            status.publish(shown, on=True)
         try:
             result: Any = await asyncio.wait_for(call_tool(name, args), self.tool_timeout)
         except TimeoutError:
@@ -483,11 +491,11 @@ class McpHub:
             raise
         finally:
             if status is not None:
-                status.publish("screen_read", on=False)
+                status.publish(shown, on=False)
         failed = _is_failure(result)
         self._record(channel, name, risk, decision, "error" if failed else "ok")
         guard = current_guard.get()
-        if guard is not None and not failed and self._servers[server].fremdinhalt:
+        if guard is not None and not failed and cfg.fremdinhalt:
             guard.fremdinhalt = True
         log.info("tool_call", server=server, tool=name, risk=str(risk))
         return result

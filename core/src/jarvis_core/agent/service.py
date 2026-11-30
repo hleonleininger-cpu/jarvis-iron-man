@@ -43,9 +43,8 @@ from jarvis_core.agent.sessions import SessionStore
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings
 from jarvis_core.config.settings import CloudConfig
-from jarvis_core.hardware import detect_hardware, recommend
+from jarvis_core.hardware import detect_hardware, power, recommend
 from jarvis_core.hardware.ollama import check_ollama
-from jarvis_core.hardware.power import abort_pending_shutdown
 from jarvis_core.mcp_hub import (
     McpHub,
     RequestGuard,
@@ -358,7 +357,9 @@ class ChatService:
         """
         self.stop_count += 1
         self.broker.reject_all()
-        abort_pending_shutdown()  # angekündigtes Herunterfahren (M4.11) ebenfalls abbrechen
+        if self.hub.has_input_servers:  # Maus und Tastatur (M4.7): Marke vor jedem Schritt
+            power.write_stop_marker()
+        power.abort_pending_shutdown()  # angekündigtes Herunterfahren (M4.11) ebenfalls abbrechen
         if self.hub.screen_enabled:  # sicherer Zustand: JARVIS sieht den Bildschirm nicht mehr
             self.set_screen(False, channel)
         tasks = [task for task in self._tasks if not task.done()]

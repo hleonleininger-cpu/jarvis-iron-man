@@ -81,6 +81,9 @@ class McpServerConfig(BaseModel):
     netz: bool = False
     # "screen": nur, solange der Bildschirm-Schalter im Core an ist (M4.8). Der Hub prüft das.
     requires: Literal["screen"] | None = None
+    # Bedient dieser Server Maus und Tastatur (M4.7)? Dann meldet der Hub `input_active` ans HUD
+    # (Rahmen), und der Not-Aus legt die Marke an, die der Server vor jedem Schritt prüft.
+    eingabe: bool = False
 
     @property
     def internal_tools(self) -> list[str]:

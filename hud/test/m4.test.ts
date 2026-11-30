@@ -56,3 +56,20 @@ describe("M4.8 Bildschirm-Schalter", () => {
     expect(state.screenRead).toBe(false);
   });
 });
+
+describe("M4.7 Maus und Tastatur", () => {
+  it("Rahmen aus Snapshot und Ereignis, der Not-Aus nimmt ihn weg", () => {
+    let state = reducer(initialState, {
+      type: "server",
+      event: { event: "snapshot", data: { input_active: { on: true } } } as ServerEvent,
+      now: 1,
+    });
+    expect(state.inputActive).toBe(true);
+    state = reducer(state, { type: "server", event: { event: "stop", data: { count: 1 } } as ServerEvent, now: 2 });
+    expect(state.inputActive).toBe(false);
+    state = reducer(state, { type: "server", event: { event: "input_active", data: { on: true } } as ServerEvent, now: 3 });
+    expect(state.inputActive).toBe(true);
+    state = reducer(state, { type: "server", event: { event: "input_active", data: { on: false } } as ServerEvent, now: 4 });
+    expect(state.inputActive).toBe(false);
+  });
+});
