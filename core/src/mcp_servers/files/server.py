@@ -267,7 +267,8 @@ def read_data(pfad: str, ab: int = 0) -> dict[str, Any]:
         elif suffix == ".docx":
             text = docx_text(data)
         else:
-            text = tidy(decode(data, None)) if suffix != ".csv" else decode(data, None).strip()
+            raw = decode(data, None).replace("\r\n", "\n")
+            text = raw.strip() if suffix == ".csv" else tidy(raw)  # CSV: Spalten nicht verrücken
     except TextError as exc:
         return _fail(str(exc), "unreadable")
     except OSError:

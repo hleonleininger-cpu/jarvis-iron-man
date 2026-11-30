@@ -598,8 +598,9 @@ def read_webpage(adresse: str, ab: int = 0) -> dict[str, Any]:
 
 
 @mcp.tool()
-def research(frage: str, suchbegriffe: list[str]) -> dict[str, Any]:
-    """Tiefenrecherche: sucht mit bis zu 3 kurzen Suchbegriffen (keine persönlichen Daten), liest
+def research(frage: str, suchbegriffe: list[str] | None = None) -> dict[str, Any]:
+    """Tiefenrecherche: sucht mit bis zu 3 kurzen Suchbegriffen (keine persönlichen Daten; ohne
+    Suchbegriffe wird die Frage gesucht), liest
     bis zu 5 Seiten und liefert je Quelle die passenden Auszüge, nummeriert [1] bis [5]. Danach
     einen Bericht NUR aus den Auszügen schreiben, jede Aussage mit [Nr] belegen und am Ende die
     Quellen mit Adresse auflisten."""
