@@ -105,6 +105,7 @@ class FakeCore:
         self.scripts = list(scripts)
         self.asked: list[tuple[str, str | None]] = []
         self.confirmed: list[tuple[str, bool, bool]] = []
+        self.phrases: list[str | None] = []
         self.events: list[str] = []
         self.reports: list[tuple[str, dict[str, str | bool | int]]] = []
         self.stops = 0
@@ -114,8 +115,11 @@ class FakeCore:
         for event in self.scripts.pop(0) if self.scripts else []:
             yield event
 
-    async def confirm(self, request_id: str, approve: bool, by_voice: bool) -> bool:
+    async def confirm(
+        self, request_id: str, approve: bool, by_voice: bool, phrase: str | None = None
+    ) -> bool:
         self.confirmed.append((request_id, approve, by_voice))
+        self.phrases.append(phrase)
         return True
 
     async def voice_event(self, event: str) -> None:
@@ -361,9 +365,11 @@ async def test_wake_word_is_ignored_while_speaking() -> None:
 
 
 # ----------------------------------------------------------------- Rückfragen per Stimme
-def _confirm(risk: str) -> list[CoreEvent]:
+def _confirm(risk: str, voice_allowed: bool | None = None) -> list[CoreEvent]:
     return [
-        CoreConfirm("c1", "create_event", "Neuer Termin: Montag 15 Uhr", "Anlegen?", risk),
+        CoreConfirm(
+            "c1", "create_event", "Neuer Termin: Montag 15 Uhr", "Anlegen?", risk, voice_allowed
+        ),
         CoreDone("s1"),
     ]
 
@@ -374,13 +380,19 @@ async def _confirm_flow(
     *,
     speaker: Speaker | None,
     by_voice: bool = True,
+    voice_allowed: bool | None = None,
 ) -> Rig:
     config = VoiceConfig(confirm_by_voice=by_voice, end_silence_seconds=0.2, follow_up_seconds=0.0)
     results = [("Trag einen Termin ein", "de")] + ([reply] if reply else [])
-    rig = Rig(stt=FakeStt(*results), core=FakeCore(_confirm(risk)), config=config, speaker=speaker)
+    rig = Rig(
+        stt=FakeStt(*results),
+        core=FakeCore(_confirm(risk, voice_allowed)),
+        config=config,
+        speaker=speaker,
+    )
     await rig.frames(WAKE)
     await rig.frames(*([SPEECH] * 5 + [QUIET] * 8))
-    for _ in range(50):  # die Rückfrage wird vorgelesen; dann wartet CONFIRM auf Antwort
+    for _ in range(500):  # die Rückfrage wird vorgelesen; dann wartet CONFIRM auf Antwort
         await asyncio.sleep(0)
         if rig.session.state is State.CONFIRM:
             break
@@ -408,6 +420,32 @@ async def test_plain_yes_is_not_enough() -> None:
     rig = await _confirm_flow("WRITE_REVERSIBLE", ("Ja", "de"), speaker=Speaker())
     assert rig.core.confirmed == []
     assert MESSAGES["de"]["screen"] in [t for t, _l, _w in rig.tts.said]
+
+
+async def test_irreversible_needs_permission_and_the_execute_phrase() -> None:
+    """ADR-025: Herunterfahren per Stimme nur, wenn der Core es erlaubt, und nur mit
+    "Ja, ausführen"; "Ja, bestätigt" reicht dafür nicht."""
+    rig = await _confirm_flow(
+        "IRREVERSIBLE", ("Ja, ausführen", "de"), speaker=Speaker(), voice_allowed=True
+    )
+    assert rig.core.confirmed == [("c1", True, True)]
+    assert rig.core.phrases == ["ausfuehren"]
+    assert MESSAGES["de"]["execute"] in [t for t, _l, _w in rig.tts.said]
+    rig = await _confirm_flow(
+        "IRREVERSIBLE", ("Ja, bestätigt", "de"), speaker=Speaker(), voice_allowed=True
+    )
+    assert rig.core.confirmed == []
+
+
+async def test_core_can_forbid_voice_even_for_reversible_actions() -> None:
+    rig = await _confirm_flow(
+        "WRITE_REVERSIBLE", ("Ja, bestätigt", "de"), speaker=Speaker(), voice_allowed=False
+    )
+    assert rig.core.confirmed == []
+    rig = await _confirm_flow(
+        "WRITE_REVERSIBLE", ("Ja, bestätigt", "de"), speaker=Speaker(), voice_allowed=True
+    )
+    assert rig.core.phrases == ["bestaetigt"]
 
 
 async def test_no_voice_confirmation_for_irreversible_actions() -> None:
@@ -526,8 +564,10 @@ async def test_hotkey_interrupt_keeps_the_sleep_state() -> None:
 
 async def test_failed_voice_confirmation_is_reported() -> None:
     class Refusing(FakeCore):
-        async def confirm(self, request_id: str, approve: bool, by_voice: bool) -> bool:
-            del request_id, approve, by_voice
+        async def confirm(
+            self, request_id: str, approve: bool, by_voice: bool, phrase: str | None = None
+        ) -> bool:
+            del request_id, approve, by_voice, phrase
             return False  # z. B. 403 oder schon beantwortet
 
     config = VoiceConfig(confirm_by_voice=True, end_silence_seconds=0.2, follow_up_seconds=0.0)

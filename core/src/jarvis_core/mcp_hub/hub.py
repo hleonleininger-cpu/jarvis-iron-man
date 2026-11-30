@@ -100,6 +100,19 @@ Confirmer = Callable[[str, str, str], Awaitable[bool]]
 current_confirmer: ContextVar[Confirmer | None] = ContextVar("jarvis_confirmer", default=None)
 
 
+@dataclass
+class RequestGuard:
+    """Zustand EINER Anfrage für Rückfragen (ADR-025). Ein veränderliches Objekt statt eines
+    ContextVar-Werts, weil Werkzeuge in eigenen Tasks laufen (Kopien des Kontexts): was dort
+    gesetzt wird, sieht die Anfrage sonst nicht."""
+
+    fremdinhalt: bool = False  # ein Server mit `fremdinhalt = true` hat geliefert
+    via: str = "screen"  # Weg der letzten Zustimmung: "screen" oder "voice"
+
+
+current_guard: ContextVar[RequestGuard | None] = ContextVar("jarvis_guard", default=None)
+
+
 @dataclass(frozen=True)
 class ToolInfo:
     server: str
@@ -166,6 +179,19 @@ class McpHub:
             if tool in cfg.tools:
                 return str(cfg.tools[tool])
         return ""
+
+    def voice_allowed(self, tool: str) -> bool:
+        """Darf die Rückfrage zu diesem Werkzeug per Stimme beantwortet werden (ADR-025)?
+        Marke `voice_confirm` des Servers, sonst nur WRITE_REVERSIBLE (ADR-023); nie, wenn in
+        dieser Anfrage schon Fremdinhalt geliefert wurde."""
+        guard = current_guard.get()
+        if guard is not None and guard.fremdinhalt:
+            return False
+        for cfg in self._servers.values():
+            if tool in cfg.tools:
+                default = cfg.tools[tool] is RiskClass.WRITE_REVERSIBLE
+                return cfg.voice_confirm.get(tool, default)
+        return False
 
     @property
     def offered_tools(self) -> frozenset[str]:
@@ -440,7 +466,11 @@ class McpHub:
         except Exception:
             self._record(channel, name, risk, decision, "error")
             raise
-        self._record(channel, name, risk, decision, "error" if _is_failure(result) else "ok")
+        failed = _is_failure(result)
+        self._record(channel, name, risk, decision, "error" if failed else "ok")
+        guard = current_guard.get()
+        if guard is not None and not failed and self._servers[server].fremdinhalt:
+            guard.fremdinhalt = True
         log.info("tool_call", server=server, tool=name, risk=str(risk))
         return result
 
@@ -496,7 +526,9 @@ class McpHub:
         if not approved:
             self._record(channel, name, risk, "DENIED", "denied")
             return USER_DECLINED_MESSAGE
-        return await self._execute(server, call_tool, name, args, risk, "CONFIRMED", channel)
+        guard = current_guard.get()
+        decision = "CONFIRMED_VOICE" if guard is not None and guard.via == "voice" else "CONFIRMED"
+        return await self._execute(server, call_tool, name, args, risk, decision, channel)
 
     async def call_internal(
         self,

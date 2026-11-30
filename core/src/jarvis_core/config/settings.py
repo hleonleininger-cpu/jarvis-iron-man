@@ -69,6 +69,13 @@ class McpServerConfig(BaseModel):
     # Optional: internes Werkzeug, das fällige Erinnerungen abholt (ADR-013). Der Core ruft es
     # selbst auf; dem Modell wird es nie angeboten.
     reminders: str | None = None
+    # Optional (ADR-025): darf die Rückfrage dieses Werkzeugs per Stimme beantwortet werden?
+    # Ohne Eintrag gilt die Risikoklasse: nur WRITE_REVERSIBLE (ADR-023). `true` erlaubt es auch
+    # für IRREVERSIBLE (dann mit "Ja, ausführen"), `false` verbietet es auch für WRITE_REVERSIBLE.
+    voice_confirm: dict[str, bool] = {}
+    # Liefert dieser Server Inhalte von außen (Web, Dateien, Bildschirm)? Nach so einem Ergebnis
+    # gilt in derselben Anfrage keine Bestätigung per Stimme (ADR-025, Fremdinhalt).
+    fremdinhalt: bool = False
 
     @property
     def internal_tools(self) -> list[str]:
@@ -81,6 +88,9 @@ class McpServerConfig(BaseModel):
             raise ValueError(
                 f"reminders: '{self.reminders}' darf nicht selbst als Werkzeug angeboten werden"
             )
+        for tool in self.voice_confirm:
+            if tool not in self.tools:
+                raise ValueError(f"voice_confirm: '{tool}' ist nicht in tools deklariert")
         for tool, preview in self.previews.items():
             if tool not in self.tools:
                 raise ValueError(f"previews: '{tool}' ist nicht in tools deklariert")

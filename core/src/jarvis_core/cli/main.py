@@ -531,7 +531,7 @@ async def _chat(service: ChatService, text: str, session_id: str | None = None) 
                     f"{'' if at_line_start else chr(10)}[{kind}: {_printable(text)}]\n"
                 )
                 at_line_start = True
-            case ConfirmRequested(request_id, _tool, preview, question, _risk):
+            case ConfirmRequested(request_id, _tool, preview, question, _risk, _voice):
                 sys.stdout.write(f"{'' if at_line_start else chr(10)}{_printable(preview)}\n")
                 at_line_start = True
                 service.broker.resolve(request_id, _ask_yes_no(_printable(question)))

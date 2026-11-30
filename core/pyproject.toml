@@ -17,6 +17,17 @@ dependencies = [
     "tzdata",
     "sqlite-vec>=0.1.9",
     "psutil==7.2.2",
+    # PC-Steuerung (M4), nur unter Windows; von Master am 30.11. freigegeben.
+    # Lautstärke in Prozent (M4.4):
+    "pycaw==20260927; sys_platform == 'win32'",
+    "comtypes==1.5.0; sys_platform == 'win32'",
+    # Bildschirm lesen mit der Windows-Texterkennung (M4.6):
+    "winrt-runtime==4.1.0; sys_platform == 'win32'",
+    "winrt-Windows.Media.Ocr==4!10.0.28000.2957; sys_platform == 'win32'",
+    "winrt-Windows.Graphics.Imaging==4!10.0.28000.2957; sys_platform == 'win32'",
+    "winrt-Windows.Storage.Streams==4!10.0.28000.2957; sys_platform == 'win32'",
+    "winrt-Windows.Globalization==4!10.0.28000.2957; sys_platform == 'win32'",
+    "winrt-Windows.Foundation==4!10.0.28000.2957; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]

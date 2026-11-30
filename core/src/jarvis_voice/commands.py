@@ -15,6 +15,7 @@ class Command(StrEnum):
     DICTATION_ON = "dictation_on"
     DICTATION_OFF = "dictation_off"
     YES = "yes"  # nur die feste Phrase "ja, bestätigt"
+    EXECUTE = "execute"  # "ja, ausführen": nötig für Unumkehrbares wie Herunterfahren (ADR-025)
     NO = "no"
 
 
@@ -32,6 +33,7 @@ _PHRASES: dict[Command, tuple[str, ...]] = {
     Command.DICTATION_ON: ("diktiermodus an", "diktat an", "dictation on"),
     Command.DICTATION_OFF: ("diktat ende", "diktiermodus aus", "diktat aus", "dictation off"),
     Command.YES: ("ja bestätigt", "yes confirmed"),
+    Command.EXECUTE: ("ja ausführen", "yes execute"),
     Command.NO: ("nein", "no", "abbrechen", "nicht ausführen"),
 }
 

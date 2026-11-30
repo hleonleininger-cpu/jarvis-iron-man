@@ -45,7 +45,14 @@ from jarvis_core.config.settings import CloudConfig
 from jarvis_core.hardware import detect_hardware, recommend
 from jarvis_core.hardware.ollama import check_ollama
 from jarvis_core.hardware.power import abort_pending_shutdown
-from jarvis_core.mcp_hub import McpHub, current_channel, current_confirmer, safe_tool_name
+from jarvis_core.mcp_hub import (
+    McpHub,
+    RequestGuard,
+    current_channel,
+    current_confirmer,
+    current_guard,
+    safe_tool_name,
+)
 from jarvis_core.mcp_hub.select import Selection, ToolSelector
 from jarvis_core.status import StatusBus
 
@@ -171,6 +178,7 @@ class ConfirmRequested:
     preview: str
     question: str
     risk: str = ""
+    voice_allowed: bool = False  # ADR-025: Antwort per Stimme zulässig
 
 
 @dataclass(frozen=True)
@@ -367,13 +375,23 @@ class ChatService:
         def emit(request: ConfirmRequest) -> None:
             queue.put_nowait(
                 ConfirmRequested(
-                    request.id, request.tool, request.preview, request.question, request.risk
-                )
+                    request.id,
+                    request.tool,
+                    request.preview,
+                    request.question,
+                    request.risk,
+                    request.voice_allowed,
+                )  # fmt: skip
             )
+
+        guard = RequestGuard()
 
         async def confirmer(tool: str, preview: str, question: str) -> bool:
             risk = "EXTERNAL_COMMUNICATION" if tool == cloud.CLOUD_TOOL else self.hub.risk_of(tool)
-            answer = await self.broker.ask(tool, preview, question, emit, risk)
+            voice = self.hub.voice_allowed(tool)
+            answer, guard.via = await self.broker.ask_with_via(
+                tool, preview, question, emit, risk, voice
+            )
             # Feste Meldung, unabhängig davon, was das Modell danach sagt.
             if answer is None:
                 queue.put_nowait(
@@ -388,11 +406,13 @@ class ChatService:
 
         channel_token = current_channel.set(channel)
         confirmer_token = current_confirmer.set(confirmer)
+        guard_token = current_guard.set(guard)
         try:
             task = asyncio.create_task(self._run(message, session_id, queue, usage, routed))
         finally:
             current_channel.reset(channel_token)
             current_confirmer.reset(confirmer_token)
+            current_guard.reset(guard_token)
         self._tasks.add(task)
         run = next(self._runs)
         self._active_runs.add(run)

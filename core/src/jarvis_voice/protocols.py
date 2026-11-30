@@ -44,6 +44,9 @@ class CoreConfirm:
     preview: str
     question: str
     risk: str
+    # ADR-025: der Core sagt, ob ein Ja per Stimme zählt; None = älterer Core (dann nur
+    # WRITE_REVERSIBLE wie bisher).
+    voice_allowed: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -66,7 +69,9 @@ CoreEvent = CoreDelta | CoreConfirm | CoreNotice | CoreDone | CoreError
 
 class CoreClient(Protocol):
     def ask(self, text: str, session_id: str | None) -> AsyncIterator[CoreEvent]: ...
-    async def confirm(self, request_id: str, approve: bool, by_voice: bool) -> bool: ...
+    async def confirm(
+        self, request_id: str, approve: bool, by_voice: bool, phrase: str | None = None
+    ) -> bool: ...
     async def voice_event(self, event: str) -> None: ...  # Audit ohne Inhalt (Diktat an/aus)
     # Zustand, Mikrofon und Lebenszeichen fürs HUD (M3); nie Inhalte, Fehler werden verschluckt.
     async def status(self, event: str, **fields: str | bool | int) -> None: ...

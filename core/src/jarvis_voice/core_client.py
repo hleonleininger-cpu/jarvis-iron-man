@@ -44,9 +44,11 @@ def to_event(name: str, data: dict[str, object]) -> CoreEvent | None:
     if name == "delta":
         return CoreDelta(str(data.get("text", "")))
     if name == "confirm":
+        voice = data.get("voice_allowed")
         return CoreConfirm(
             str(data.get("id", "")), str(data.get("tool", "")), str(data.get("preview", "")),
             str(data.get("question", "")), str(data.get("risk", "")),
+            voice if isinstance(voice, bool) else None,
         )  # fmt: skip
     if name == "notice":
         return CoreNotice(str(data.get("message", "")))
@@ -110,10 +112,14 @@ class HttpCoreClient:
                                     yield text
             await asyncio.sleep(RECONNECT_SECONDS)
 
-    async def confirm(self, request_id: str, approve: bool, by_voice: bool) -> bool:
+    async def confirm(
+        self, request_id: str, approve: bool, by_voice: bool, phrase: str | None = None
+    ) -> bool:
         body: dict[str, object] = {"approve": approve}
         if by_voice:
             body["via"] = "voice"
+        if phrase:
+            body["phrase"] = phrase
         try:
             response = await self._http.post(f"/v1/confirm/{request_id}", json=body)
         except httpx2.HTTPError:

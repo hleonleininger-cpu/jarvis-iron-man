@@ -56,12 +56,14 @@ WHISPER_MAX_SENTENCES = 2
 MESSAGES = {
     "de": {
         "screen": "Bitte am Bildschirm oder am Handy bestätigen.",
+        "execute": "Zum Ausführen sage: Ja, ausführen.",
         "sleep": "Gute Nacht.",
         "core_down": "Der Kern ist nicht erreichbar.",
         "no_dictation": "Das Diktieren ist hier nicht verfügbar.",
     },
     "en": {
         "screen": "Please confirm on the screen or on your phone.",
+        "execute": "To go ahead, say: yes, execute.",
         "sleep": "Good night.",
         "core_down": "The core is not reachable.",
         "no_dictation": "Dictation is not available here.",
@@ -157,6 +159,7 @@ class VoiceSession:
         self._turn: Turn | None = None
         self._language = "de"
         self._answer: asyncio.Future[bool | None] | None = None
+        self._needs_execute = False  # laufende Rückfrage ist IRREVERSIBLE: nur "Ja, ausführen"
         self._wake_event = asyncio.Event()
         self._tasks: set[asyncio.Task[None]] = set()
         # Wake Word mitten im Satz (M2.10): die letzten Sekunden bleiben NUR im Arbeitsspeicher.
@@ -621,32 +624,40 @@ class VoiceSession:
 
     # ------------------------------------------------------------------ Rückfragen
     async def _handle_confirm(self, event: CoreConfirm) -> None:
-        voice_ok = (
-            self.config.confirm_by_voice
-            and self.parts.speaker is not None
-            and event.risk == "WRITE_REVERSIBLE"
+        allowed = (
+            event.voice_allowed
+            if event.voice_allowed is not None
+            else event.risk == "WRITE_REVERSIBLE"  # älterer Core ohne das Feld
         )
+        # Per Stimme nur mit Sprecherprüfung (ADR-023); welche Rückfragen, sagt der Core (ADR-025).
+        voice_ok = self.config.confirm_by_voice and self.parts.speaker is not None and allowed
+        execute = event.risk == "IRREVERSIBLE"
         await self._say(f"{event.preview} {event.question}")
         if not voice_ok:
             await self._say(MESSAGES[self._language]["screen"])
             return
+        if execute:
+            await self._say(MESSAGES[self._language]["execute"])
         self._answer = asyncio.get_running_loop().create_future()
+        self._needs_execute = execute
         self._begin_listening(State.CONFIRM, CONFIRM_SECONDS)
         try:
             answer = await self._answer
         finally:
             self._answer = None
+            self._needs_execute = False
         if answer is None:
             await self._say(MESSAGES[self._language]["screen"])
             return
-        if not await self.parts.core.confirm(event.id, answer, by_voice=True):
+        phrase = ("ausfuehren" if execute else "bestaetigt") if answer else None
+        if not await self.parts.core.confirm(event.id, answer, by_voice=True, phrase=phrase):
             await self._say(MESSAGES[self._language]["screen"])  # abgelehnt oder schon erledigt
 
     def _resolve_answer(self, text: str) -> None:
         command = parse_command(text) if text else None
         answer: bool | None = None
-        if command is Command.YES:
-            answer = True
+        if command is Command.EXECUTE or (command is Command.YES and not self._needs_execute):
+            answer = True  # bei Unumkehrbarem zählt nur "Ja, ausführen"
         elif command is Command.NO:
             answer = False
         if self._answer is not None and not self._answer.done():

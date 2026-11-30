@@ -7,10 +7,11 @@ ohnehin, eine späte Antwort darf nicht stillschweigend verworfen werden.
 """
 
 import asyncio
+import time
 import uuid
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 DEFAULT_TIMEOUT_SECONDS = 120.0
 
@@ -22,6 +23,9 @@ class ConfirmRequest:
     preview: str
     question: str
     risk: str = ""  # Risikoklasse des Werkzeugs; leer = unbekannt (dann nie per Stimme bestätigen)
+    # Darf per Stimme beantwortet werden (ADR-025)? Entscheidet der Hub beim Anlegen.
+    voice_allowed: bool = False
+    created: float = field(default_factory=time.monotonic, compare=False)
 
 
 @dataclass(frozen=True)
@@ -37,6 +41,7 @@ class ConfirmationBroker:
         self.timeout = timeout
         self._pending: dict[str, asyncio.Future[bool]] = {}
         self._requests: dict[str, ConfirmRequest] = {}
+        self._via: dict[str, str] = {}  # Weg der Antwort je Rückfrage ("screen", "voice")
         # Zuhörer (Stream /v1/events): neue und erledigte Rückfragen, auch von anderen Geräten.
         self._listeners: list[asyncio.Queue[ConfirmRequest | ConfirmDone]] = []
 
@@ -58,6 +63,10 @@ class ConfirmationBroker:
         request = self._requests.get(request_id)
         return None if request is None else request.risk
 
+    def request(self, request_id: str) -> ConfirmRequest | None:
+        """Die offene Rückfrage (für die Prüfung einer Antwort per Stimme); None, wenn keine."""
+        return self._requests.get(request_id)
+
     def _publish(self, item: ConfirmRequest | ConfirmDone) -> None:
         for queue in self._listeners:
             queue.put_nowait(item)
@@ -69,9 +78,23 @@ class ConfirmationBroker:
         question: str,
         emit: Callable[[ConfirmRequest], None],
         risk: str = "",
+        voice_allowed: bool = False,
     ) -> bool | None:
         """Ja/Nein des Nutzers; None, wenn bis zum Timeout keine Antwort kam."""
-        request = ConfirmRequest(uuid.uuid4().hex, tool, preview, question, risk)
+        answer, _via = await self.ask_with_via(tool, preview, question, emit, risk, voice_allowed)
+        return answer
+
+    async def ask_with_via(
+        self,
+        tool: str,
+        preview: str,
+        question: str,
+        emit: Callable[[ConfirmRequest], None],
+        risk: str = "",
+        voice_allowed: bool = False,
+    ) -> tuple[bool | None, str]:
+        """Wie `ask`, dazu der Weg der Antwort ("screen" oder "voice") fürs Audit (ADR-025)."""
+        request = ConfirmRequest(uuid.uuid4().hex, tool, preview, question, risk, voice_allowed)
         future: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
         self._pending[request.id] = future
         self._requests[request.id] = request
@@ -80,19 +103,21 @@ class ConfirmationBroker:
             emit(request)
             self._publish(request)
             answer = await asyncio.wait_for(future, self.timeout)
-            return answer
+            return answer, self._via.get(request.id, "screen")
         except TimeoutError:
-            return None
+            return None, "screen"
         finally:
             self._pending.pop(request.id, None)
             self._requests.pop(request.id, None)
+            self._via.pop(request.id, None)
             self._publish(ConfirmDone(request.id, answer))
 
-    def resolve(self, request_id: str, approve: bool) -> bool:
+    def resolve(self, request_id: str, approve: bool, via: str = "screen") -> bool:
         """Beantwortet eine Anfrage (threadsicher). False, wenn unbekannt oder schon beantwortet."""
         future = self._pending.pop(request_id, None)
         if future is None or future.done():
             return False
+        self._via[request_id] = via
         future.get_loop().call_soon_threadsafe(_set_result, future, approve)
         return True
 

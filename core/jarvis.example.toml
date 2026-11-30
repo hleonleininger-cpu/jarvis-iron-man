@@ -73,6 +73,8 @@ get_weather = "READ"
 [mcp_servers.websearch]
 command = "python"
 args = ["-m", "mcp_servers.websearch"]
+# Suchergebnisse kommen von außen: danach gilt in derselben Anfrage kein Ja per Stimme (ADR-025).
+fremdinhalt = true
 
 [mcp_servers.websearch.tools]
 web_search = "READ"
@@ -181,6 +183,9 @@ save_draft = "WRITE_LOCAL"
 #   "--app", "Einstellungen=ms-settings:",
 #   "--gesperrt", "Steam"]
 # previews = { close_app = "preview_close_app", kill_app = "preview_kill_app", sleep_pc = "preview_sleep_pc", shutdown_pc = "preview_shutdown_pc" }
+## Per Stimme bestätigen (ADR-025, nur mit Sprecherprüfung): Herunterfahren mit "Ja, ausführen",
+## Schließen und Energiesparen mit "Ja, bestätigt". Hart beenden nur am Bildschirm.
+# voice_confirm = { shutdown_pc = true, sleep_pc = true, close_app = true, kill_app = false }
 #
 # [mcp_servers.pc.tools]
 # list_apps = "READ"
@@ -203,6 +208,8 @@ save_draft = "WRITE_LOCAL"
 # command = "python"
 # args = ["-m", "mcp_servers.files", "--ordner", "C:/Users/<Name>/Downloads", "--ordner", "C:/Users/<Name>/Documents"]
 # previews = { move_file = "preview_move_file", sort_folder = "preview_sort_folder" }
+# voice_confirm = { move_file = false, sort_folder = false }
+# fremdinhalt = true
 #
 # [mcp_servers.files.tools]
 # find_files = "READ"

@@ -282,6 +282,11 @@ neue Hub-Regeln geht. Server `pc` und `files` nach Abschnitt 3, standardmäßig 
   den vorhandenen Erinnerungsweg: der Server `system` hat das interne Werkzeug `take_warnings`
   (`reminders = "take_warnings"`), misst höchstens einmal je Minute und meldet jede Warnung einmal,
   wieder erst nach 10 Minuten ohne sie. Kein eigener Wächter, kein zweites Ereignis.
+- **Punkt 2 (Stimm-Bestätigung) gebaut nach ADR-025:** `voice_confirm` je Werkzeug,
+  `voice_allowed` in der Rückfrage, Prüfung in `/v1/confirm` (Phrase "ausfuehren" für
+  IRREVERSIBLE, Frist 45 s ab Anlegen statt 30 s ab Vorlesen, weil der Core das Ende des Vorlesens
+  nicht kennt), Fremdinhalt-Merker `RequestGuard` mit Servermarke `fremdinhalt`, Weg im Audit als
+  `CONFIRMED_VOICE`. Offen: Vorschau von Eingabefolgen in Worten (M4.7).
 - **M4.3:** Server `files` mit `--ordner`; suchen, öffnen (Endungsliste), verschieben und nach Art
   sortieren (Vorschau, nie überschreiben). Dateiinhalte werden bewusst NICHT gelesen, bis die
   Fremdinhalt-Regel (Abschnitt 2) gebaut ist.

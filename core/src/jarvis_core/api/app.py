@@ -5,6 +5,7 @@ import asyncio
 import hmac
 import ipaddress
 import json
+import time
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
@@ -39,6 +40,21 @@ from jarvis_core.hardware import detect_hardware, recommend
 from jarvis_core.status import StatusEvent
 
 
+def _check_voice_approval(request: ConfirmRequest, answer: "ConfirmAnswer") -> None:
+    """Ein Ja per Stimme prüft der Core selbst, nicht nur der Sprachclient (ADR-025)."""
+    if not request.voice_allowed:
+        raise HTTPException(
+            status_code=403,
+            detail="Das lässt sich nicht per Stimme bestätigen, bitte am Bildschirm.",
+        )
+    if request.risk == "IRREVERSIBLE" and answer.phrase != "ausfuehren":
+        raise HTTPException(status_code=403, detail='Dafür bitte "Ja, ausführen" sagen.')
+    if time.monotonic() - request.created > VOICE_CONFIRM_SECONDS:
+        raise HTTPException(
+            status_code=403, detail="Die Antwort kam zu spät, bitte am Bildschirm bestätigen."
+        )
+
+
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=20_000)
     # Anfrage per Sprache (Kanal "voice", Antwort wird vorgelesen).
@@ -56,9 +72,16 @@ class ChatRequest(BaseModel):
 
 class ConfirmAnswer(BaseModel):
     approve: bool
-    # Woher die Antwort kommt. Per Stimme wird nur bei WRITE_REVERSIBLE bestätigt (ADR-023);
-    # ein Nein ist über jeden Weg erlaubt.
+    # Woher die Antwort kommt. Per Stimme nur, wenn die Rückfrage `voice_allowed` trägt
+    # (ADR-023, ADR-025); ein Nein ist über jeden Weg erlaubt.
     via: Literal["voice"] | None = None
+    # Gesprochene Phrase: "bestaetigt" ("Ja, bestätigt") oder "ausfuehren" ("Ja, ausführen").
+    # IRREVERSIBLE per Stimme braucht "ausfuehren" (ADR-025).
+    phrase: Literal["bestaetigt", "ausfuehren"] | None = None
+
+
+# Ein Ja per Stimme zählt nur so lange nach dem Anlegen der Rückfrage (Vorlesen plus Hörfenster).
+VOICE_CONFIRM_SECONDS = 45.0
 
 
 VoiceState = Literal[
@@ -311,11 +334,11 @@ def create_app(
                             yield _sse("notice", {"message": message})
                         case Progress(kind, text):
                             yield _sse("progress", {"kind": kind, "text": text})
-                        case ConfirmRequested(request_id, tool, preview, question, risk):
+                        case ConfirmRequested(request_id, tool, preview, question, risk, voice):
                             yield _sse(
                                 "confirm",
                                 {"id": request_id, "tool": tool, "preview": preview,
-                                 "question": question, "risk": risk},
+                                 "question": question, "risk": risk, "voice_allowed": voice},
                             )  # fmt: skip
             except ChatError as exc:
                 yield _sse("error", {"message": str(exc)})
@@ -329,13 +352,11 @@ def create_app(
     @app.post("/v1/confirm/{request_id}", dependencies=guarded)
     async def confirm(request_id: str, answer: ConfirmAnswer) -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
         if answer.approve and answer.via == "voice":
-            risk = service.broker.risk_of(request_id)
-            if risk is not None and risk != "WRITE_REVERSIBLE":
-                raise HTTPException(
-                    status_code=403,
-                    detail="Das lässt sich nicht per Stimme bestätigen, bitte am Bildschirm.",
-                )
-        if not service.broker.resolve(request_id, answer.approve):
+            pending = service.broker.request(request_id)
+            if pending is not None:
+                _check_voice_approval(pending, answer)
+        via = "voice" if answer.via == "voice" else "screen"
+        if not service.broker.resolve(request_id, answer.approve, via):
             raise HTTPException(status_code=404, detail="Unbekannte oder bereits beantwortete ID.")
         return {"status": "ok"}
 
@@ -400,7 +421,8 @@ def create_app(
                         yield _sse(
                             "confirm",
                             {"id": item.id, "tool": item.tool, "preview": item.preview,
-                             "question": item.question, "risk": item.risk},
+                             "question": item.question, "risk": item.risk,
+                             "voice_allowed": item.voice_allowed},
                         )  # fmt: skip
                     else:
                         yield _sse("confirm_done", {"id": item.id, "approved": item.approved})
