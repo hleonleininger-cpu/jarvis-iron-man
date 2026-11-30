@@ -23,6 +23,8 @@ export interface Transport {
   confirm(id: string, approve: boolean): Promise<boolean>;
   /** Not-Aus. false, wenn der Core nicht in `timeoutMs` antwortet. */
   stop(timeoutMs?: number): Promise<boolean>;
+  /** Bildschirm-Schalter AUS (M4.8). Einschalten geht absichtlich nur über Tray und Strg+Alt+B. */
+  screenOff?(): Promise<boolean>;
   /** Live-Kacheln (M3.6), rohe Antwort von GET /v1/tiles; wirft, wenn der Core nicht antwortet. */
   tiles(): Promise<unknown>;
   /** Nur in der Desktop-App vorhanden. */
@@ -135,6 +137,19 @@ export function createFetchTransport(base = "", fetcher: typeof fetch = fetch.bi
         return (await response.json()) as unknown;
       } finally {
         clearTimeout(timer);
+      }
+    },
+
+    async screenOff() {
+      try {
+        const response = await fetcher(`${base}/v1/screen`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ on: false }),
+        });
+        return response.ok;
+      } catch {
+        return false;
       }
     },
 

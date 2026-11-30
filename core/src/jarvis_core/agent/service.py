@@ -3,6 +3,7 @@
 import asyncio
 import itertools
 import os
+import re
 from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
@@ -118,6 +119,23 @@ VOICE_STYLE = (
 FOLLOW_UP_CHARS = 80  # kürzere Fragen gelten als Folgefrage zur vorigen
 EMERGENCY_STOP_MESSAGE = "Not-Aus: Die Anfrage wurde abgebrochen."
 EMERGENCY_STOP_TOOL = "emergency_stop"  # Name des Audit-Eintrags (kein Werkzeug des Modells)
+SCREEN_SWITCH_TOOL = "screen_switch"  # Audit-Eintrag des Bildschirm-Schalters (M4.8)
+SCREEN_OFF_REPLY = "Bildschirm-Wahrnehmung ist aus. Ich sehe den Bildschirm nicht mehr."
+_SCREEN_OFF_PHRASES = frozenset(
+    {"bildschirm aus", "bildschirm ausschalten", "bildschirmwahrnehmung aus", "screen off"}
+)
+
+
+def is_screen_off_request(message: str) -> bool:
+    """Fester Befehl "Bildschirm aus" (auch mit "Jarvis" davor). Absichtlich kein "an": das
+    Einschalten geht nur über Tray oder Tastenkürzel, nie über Text, den ein Modell oder eine
+    Webseite liefern könnte."""
+    words = re.sub(r"[^\w\s]", " ", message.casefold()).split()
+    if words[:1] == ["jarvis"]:
+        words = words[1:]
+    return " ".join(words) in _SCREEN_OFF_PHRASES
+
+
 OVERLOADED_MESSAGE = "JARVIS ist gerade ausgelastet. Bitte gleich noch einmal versuchen."
 BUSY_MESSAGE = "Eine andere Anfrage läuft noch; diese wartet, bis sie fertig ist."
 WEEKDAYS_DE = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
@@ -319,6 +337,17 @@ class ChatService:
             decision=decision, status=status,
         )  # fmt: skip
 
+    def set_screen(self, on: bool, channel: str = "system") -> bool:
+        """Bildschirm-Schalter (M4.8): nur im Arbeitsspeicher, nach Neustart wieder aus. Im
+        Audit steht nur, dass geschaltet wurde und wohin."""
+        self.hub.screen_enabled = on
+        self._audit.record_tool_call(
+            channel=channel, model=self.model_name, tool=SCREEN_SWITCH_TOOL,
+            risk="WRITE_LOCAL", decision="ALLOW", status="on" if on else "off",
+        )  # fmt: skip
+        self.status.publish("screen_switch", on=on)
+        return on
+
     def emergency_stop(self, channel: str = "system") -> int:
         """Not-Aus (ADR-018): bricht ALLE laufenden und wartenden Anfragen sofort ab, beantwortet
         offene Rückfragen mit Nein und beendet damit auch die Werkzeug-Server der Anfrage.
@@ -330,6 +359,8 @@ class ChatService:
         self.stop_count += 1
         self.broker.reject_all()
         abort_pending_shutdown()  # angekündigtes Herunterfahren (M4.11) ebenfalls abbrechen
+        if self.hub.screen_enabled:  # sicherer Zustand: JARVIS sieht den Bildschirm nicht mehr
+            self.set_screen(False, channel)
         tasks = [task for task in self._tasks if not task.done()]
         for task in tasks:
             self._stopped.add(task)
@@ -813,6 +844,11 @@ class ChatService:
             if cloud_question is not None:  # braucht keine Werkzeug-Server
                 async with self._turn(queue):
                     await self._run_cloud(cloud_question, queue, usage, routed)
+                queue.put_nowait(None)
+                return
+            if is_screen_off_request(message):  # ohne Modell, nie "an" (M4.8)
+                self.set_screen(False, current_channel.get())
+                queue.put_nowait(TextDelta(SCREEN_OFF_REPLY))
                 queue.put_nowait(None)
                 return
             if diagnose.is_diagnose_request(message):  # ohne Modell (M4.12)

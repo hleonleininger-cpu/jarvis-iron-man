@@ -85,6 +85,14 @@ export function createTauriTransport(): Transport {
       return await invoke<unknown>("tiles");
     },
 
+    async screenOff() {
+      try {
+        return await invoke<boolean>("screen_off");
+      } catch {
+        return false;
+      }
+    },
+
     async stop(timeoutMs = 6000) {
       const timeout = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), timeoutMs));
       try {

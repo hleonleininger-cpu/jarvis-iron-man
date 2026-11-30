@@ -64,6 +64,7 @@ context_tokens = 8192
 [mcp_servers.weather]
 command = "python"
 args = ["-m", "mcp_servers.weather"]
+netz = true  # nach Fremdinhalt (Bildschirm, Datei, Web) nur mit Rückfrage
 
 [mcp_servers.weather.tools]
 get_weather = "READ"
@@ -75,6 +76,8 @@ command = "python"
 args = ["-m", "mcp_servers.websearch"]
 # Suchergebnisse kommen von außen: danach gilt in derselben Anfrage kein Ja per Stimme (ADR-025).
 fremdinhalt = true
+# Geht ins Netz: nach Fremdinhalt in derselben Anfrage nur mit Rückfrage (PLAN-M4 Abschnitt 2).
+netz = true
 
 [mcp_servers.websearch.tools]
 web_search = "READ"
@@ -218,6 +221,22 @@ save_draft = "WRITE_LOCAL"
 # move_file = "WRITE_REVERSIBLE"
 # sort_folder = "WRITE_REVERSIBLE"
 
+## Bildschirm (M4.5, M4.6, M4.8): Screenshots, Bildschirm lesen (Windows-Texterkennung, braucht die
+## optionale Windows-Funktion "Optische Zeichenerkennung" für Deutsch), Fensterliste. Läuft NUR,
+## solange der Bildschirm-Schalter an ist (Tray oder Strg+Alt+B; "Bildschirm aus" schaltet ab,
+## nach einem Neustart ist er aus). Passwortmanager und Banking werden nie gelesen, eigene
+## Sperrwörter mit "--gesperrt".
+# [mcp_servers.screen]
+# command = "python"
+# args = ["-m", "mcp_servers.screen", "--gesperrt", "Steuer"]
+# requires = "screen"
+# fremdinhalt = true
+#
+# [mcp_servers.screen.tools]
+# list_windows = "READ"
+# read_screen = "READ"
+# take_screenshot = "WRITE_LOCAL"
+
 # Notion (lesen, und NEUE Einträge anlegen mit Vorschau und Rückfrage; ändern/löschen gibt es nicht,
 # ADR-017). Token: `jarvis secrets set notion` (OS-Schlüsselbund).
 # env ordnet Namen den Datenbank-IDs (Data-Source-IDs) zu: NOTION_DB_<NAME> = "<ID>".
@@ -230,6 +249,7 @@ save_draft = "WRITE_LOCAL"
 # args = ["-m", "mcp_servers.notion"]
 # env = { NOTION_DB_MISSION_CONTROL = "<ID>", NOTION_DB_ACADEMY = "<ID>" }
 # previews = { notion_add_entry = "preview_notion_add_entry" }
+# netz = true
 #
 # [mcp_servers.notion.tools]
 # notion_search = "READ"

@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 from pydantic_ai.models import Model
@@ -78,6 +78,19 @@ class ConfirmAnswer(BaseModel):
     # Gesprochene Phrase: "bestaetigt" ("Ja, bestätigt") oder "ausfuehren" ("Ja, ausführen").
     # IRREVERSIBLE per Stimme braucht "ausfuehren" (ADR-025).
     phrase: Literal["bestaetigt", "ausfuehren"] | None = None
+
+
+class ScreenSwitch(BaseModel):
+    on: bool
+
+
+def _is_loopback(host: str) -> bool:
+    if host in ("testclient", "localhost"):  # Starlette-Testclient bzw. Name statt Adresse
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
 
 
 # Ein Ja per Stimme zählt nur so lange nach dem Anlegen der Rückfrage (Vorlesen plus Hörfenster).
@@ -359,6 +372,16 @@ def create_app(
         if not service.broker.resolve(request_id, answer.approve, via):
             raise HTTPException(status_code=404, detail="Unbekannte oder bereits beantwortete ID.")
         return {"status": "ok"}
+
+    @app.post("/v1/screen", dependencies=guarded)
+    async def screen(switch: ScreenSwitch, request: Request) -> dict[str, object]:  # pyright: ignore[reportUnusedFunction]
+        """Bildschirm-Schalter (M4.8). Aus geht von überall, an nur vom PC selbst (Tray, Kürzel):
+        weder das Handy noch ein Modell sollen JARVIS den Bildschirm sehen lassen können."""
+        if switch.on and not _is_loopback(request.client.host if request.client else ""):
+            raise HTTPException(
+                status_code=403, detail="Einschalten nur am PC selbst (Tray oder Strg+Alt+B)."
+            )
+        return {"status": "ok", "an": service.set_screen(switch.on, "api")}
 
     @app.post("/v1/stop", dependencies=guarded)
     async def stop() -> dict[str, object]:  # pyright: ignore[reportUnusedFunction]

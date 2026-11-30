@@ -616,6 +616,17 @@ html.overlay body {
   animation: breathe 2s ease-in-out infinite;
 }
 
+.screen-switch {
+  border: 1px solid var(--orange);
+  background: transparent;
+  color: var(--orange);
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 2px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
 .eye svg {
   width: 20px;
   height: 20px;

@@ -287,6 +287,15 @@ neue Hub-Regeln geht. Server `pc` und `files` nach Abschnitt 3, standardmäßig 
   IRREVERSIBLE, Frist 45 s ab Anlegen statt 30 s ab Vorlesen, weil der Core das Ende des Vorlesens
   nicht kennt), Fremdinhalt-Merker `RequestGuard` mit Servermarke `fremdinhalt`, Weg im Audit als
   `CONFIRMED_VOICE`. Offen: Vorschau von Eingabefolgen in Worten (M4.7).
+- **Block C (30.11.):** Schalter `screen_enabled` im Hub (nur Arbeitsspeicher), `POST /v1/screen`
+  (an nur von localhost, aus von überall), Ereignis `screen_switch`, "Bildschirm aus" ohne Modell,
+  Not-Aus schaltet aus. Tray-Eintrag und Strg+Alt+B in der Desktop-App; die Oberfläche darf nur
+  ausschalten. Fremdinhalt-Regel: Servermarke `netz` (Wetter, Websuche, Notion) verlangt nach
+  Fremdinhalt eine Rückfrage. Server `screen`: `list_windows`, `read_screen` (Windows-OCR),
+  `take_screenshot` (PNG mit zlib, ohne `mss`). Abweichung: Bilder werden nicht im Speicher
+  gehalten, `take_screenshot` speichert immer, weil das lokale Textmodell ein Bild im Speicher
+  nicht nutzen kann. Ein Bereich (Rechteck) fehlt noch, es gibt Fenster und ganzen Bildschirm.
+  Das Feld von `screen_switch` heißt `on` (wie bei `mic` und `screen_read`), nicht `an`.
 - **M4.3:** Server `files` mit `--ordner`; suchen, öffnen (Endungsliste), verschieben und nach Art
   sortieren (Vorschau, nie überschreiben). Dateiinhalte werden bewusst NICHT gelesen, bis die
   Fremdinhalt-Regel (Abschnitt 2) gebaut ist.

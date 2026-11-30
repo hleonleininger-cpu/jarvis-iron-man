@@ -1,6 +1,7 @@
 //! JARVIS HUD als Desktop-App (M3.2, M3.5, Rest von M0.5). Der Rust-Teil spricht mit dem Core,
 //! die Oberfläche bekommt nur Ereignisse (ADR-024). Systemweit: Not-Aus Strg+Alt+N, Overlay
-//! Strg+Alt+O. Tray-Menü mit HUD zeigen, Overlay, Not-Aus, Autostart, Beenden. Das Schließen des
+//! Strg+Alt+O, Bildschirm-Schalter Strg+Alt+B (M4.8). Tray-Menü mit HUD zeigen, Overlay,
+//! Bildschirm an/aus, Not-Aus, Autostart, Beenden. Das Schließen des
 //! Fensters versteckt es nur: Kürzel und Not-Aus bleiben aktiv, Beenden geht über das Tray.
 
 mod core;
@@ -31,6 +32,8 @@ const RETRY_MAX: Duration = Duration::from_secs(10);
 /// Windows-Rechnern die Intel-Grafiksteuerung und ist unter X11 ein Konsolenwechsel.
 pub const DEFAULT_STOP_KEY: &str = "ctrl+alt+n";
 pub const OVERLAY_KEY: &str = "ctrl+alt+o";
+/// B wie Bildschirm (M4.8): nur hier und im Tray lässt sich das Sehen EINschalten.
+pub const SCREEN_KEY: &str = "ctrl+alt+b";
 /// Kürzel des Sprachclients (M2.13): das HUD darf sie nie belegen.
 const VOICE_KEYS: [&str; 4] = ["ctrl+alt+j", "ctrl+alt+s", "ctrl+alt+x", "ctrl+alt+d"];
 /// Tasten mit AltGr-Zeichen auf der deutschen Tastatur (@ € µ ² ³ { [ ] } \ ~ |).
@@ -69,6 +72,9 @@ struct Hud {
     /// Anzeige des Not-Aus-Kürzels im Tray, z. B. "ctrl+alt+n".
     stop_label: Mutex<String>,
     overlay_key: Mutex<Option<Shortcut>>,
+    screen_key: Mutex<Option<Shortcut>>,
+    /// Bildschirm-Schalter laut Core (aus den Ereignissen `snapshot` und `screen_switch`).
+    screen: Arc<AtomicBool>,
     /// Kürzel, die sich nicht registrieren ließen (z. B. von einem anderen Programm belegt).
     problems: Mutex<Vec<String>>,
 }
@@ -93,7 +99,7 @@ pub fn stop_key_from(raw: Option<&str>) -> Result<String, String> {
         .trim()
         .to_lowercase()
         .replace(' ', "");
-    if VOICE_KEYS.contains(&key.as_str()) || key == OVERLAY_KEY {
+    if VOICE_KEYS.contains(&key.as_str()) || key == OVERLAY_KEY || key == SCREEN_KEY {
         return Err(format!(
             "Das Not-Aus-Kürzel {key} ist schon belegt (Sprachclient/Overlay)."
         ));
@@ -130,6 +136,7 @@ fn events_start(app: AppHandle, hud: State<'_, Hud>) {
         task.abort();
     }
     let core = hud.core.clone();
+    let screen = hud.screen.clone();
     let task = tauri::async_runtime::spawn(async move {
         let mut delay = RETRY_MIN;
         loop {
@@ -137,7 +144,12 @@ fn events_start(app: AppHandle, hud: State<'_, Hud>) {
             let result = core
                 .stream(
                     core.events_request(),
-                    |event: ServerEvent| emit(&app, "hud://server", event),
+                    |event: ServerEvent| {
+                        if let Some(on) = screen_switch_of(&event) {
+                            screen.store(on, Ordering::SeqCst);
+                        }
+                        emit(&app, "hud://server", event)
+                    },
                     || {
                         opened.store(true, Ordering::SeqCst);
                         emit(
@@ -257,6 +269,16 @@ async fn tiles(hud: State<'_, Hud>) -> Result<serde_json::Value, String> {
 }
 
 #[tauri::command]
+/// Die Oberfläche darf den Bildschirm-Schalter nur AUSschalten; an geht über Kürzel und Tray.
+async fn screen_off(hud: State<'_, Hud>) -> Result<bool, String> {
+    let ok = hud.core.screen(false).await;
+    if ok {
+        hud.screen.store(false, Ordering::SeqCst);
+    }
+    Ok(ok)
+}
+
+#[tauri::command]
 fn shortcut_problems(hud: State<'_, Hud>) -> Vec<String> {
     hud.problems.lock().expect("problems").clone()
 }
@@ -264,6 +286,43 @@ fn shortcut_problems(hud: State<'_, Hud>) -> Vec<String> {
 #[tauri::command]
 fn overlay_state(hud: State<'_, Hud>) -> bool {
     hud.overlay.load(Ordering::SeqCst)
+}
+
+/// Stand des Bildschirm-Schalters aus einem Ereignis, falls es ihn enthält.
+pub fn screen_switch_of(event: &ServerEvent) -> Option<bool> {
+    let data = match event.event.as_str() {
+        "screen_switch" => &event.data,
+        "snapshot" => event.data.get("screen_switch")?.as_object()?,
+        _ => return None,
+    };
+    data.get("on")?.as_bool()
+}
+
+/// Kürzel und Tray: schaltet um. Aus geht immer, an nur hier (der Core nimmt "an" nur vom PC
+/// selbst an). Ergebnis als Hinweis an die Oberfläche.
+fn toggle_screen(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let Some(hud) = app.try_state::<Hud>() else {
+            return;
+        };
+        let on = !hud.screen.load(Ordering::SeqCst);
+        if hud.core.screen(on).await {
+            hud.screen.store(on, Ordering::SeqCst);
+            let text = if on {
+                "Bildschirm-Schalter AN: JARVIS darf den Bildschirm lesen (Strg+Alt+B schaltet aus)."
+            } else {
+                "Bildschirm-Schalter aus."
+            };
+            emit(&app, "hud://notice", text.to_string());
+        } else {
+            emit(
+                &app,
+                "hud://notice",
+                "Bildschirm-Schalter: der Core hat nicht geantwortet.".to_string(),
+            );
+        }
+    });
 }
 
 // ---------------------------------------------------------------------------- Not-Aus, Overlay
@@ -348,6 +407,14 @@ fn register_shortcuts(app: &AppHandle, hud: &Hud) {
             "Overlay-Kürzel {OVERLAY_KEY} nicht verfügbar. Overlay über das Tray-Symbol."
         )),
     }
+    match SCREEN_KEY.parse::<Shortcut>() {
+        Ok(shortcut) if app.global_shortcut().register(shortcut).is_ok() => {
+            *hud.screen_key.lock().expect("key") = Some(shortcut);
+        }
+        _ => problems.push(format!(
+            "Bildschirm-Kürzel {SCREEN_KEY} nicht verfügbar. Schalter über das Tray-Symbol."
+        )),
+    }
     for problem in &problems {
         emit(app, "hud://notice", problem.clone());
     }
@@ -363,10 +430,13 @@ fn on_shortcut(app: &AppHandle, shortcut: &Shortcut, state: ShortcutState) {
     };
     let is_stop = hud.stop_key.lock().expect("key").as_ref() == Some(shortcut);
     let is_overlay = hud.overlay_key.lock().expect("key").as_ref() == Some(shortcut);
+    let is_screen = hud.screen_key.lock().expect("key").as_ref() == Some(shortcut);
     if is_stop {
         spawn_stop(app);
     } else if is_overlay {
         toggle_overlay(app);
+    } else if is_screen {
+        toggle_screen(app);
     }
 }
 
@@ -377,6 +447,13 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         app,
         "overlay",
         "Overlay an/aus (Strg+Alt+O)",
+        true,
+        None::<&str>,
+    )?;
+    let screen = MenuItem::with_id(
+        app,
+        "screen",
+        "Bildschirm lesen an/aus (Strg+Alt+B)",
         true,
         None::<&str>,
     )?;
@@ -404,7 +481,10 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     )?;
     let quit = MenuItem::with_id(app, "quit", "Beenden", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&show, &overlay, &stop, &separator, &start, &quit])?;
+    let menu = Menu::with_items(
+        app,
+        &[&show, &overlay, &screen, &stop, &separator, &start, &quit],
+    )?;
     let mut tray = TrayIconBuilder::with_id("jarvis")
         .tooltip("JARVIS HUD")
         .menu(&menu);
@@ -415,6 +495,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     tray.on_menu_event(move |app, event| match event.id.as_ref() {
         "show" => show_main(app),
         "overlay" => toggle_overlay(app),
+        "screen" => toggle_screen(app),
         "stop" => spawn_stop(app),
         "autostart" => {
             let manager = app.autolaunch();
@@ -459,6 +540,8 @@ pub fn run() {
             overlay: AtomicBool::new(false),
             stop_key: Mutex::new(None),
             overlay_key: Mutex::new(None),
+            screen_key: Mutex::new(None),
+            screen: Arc::new(AtomicBool::new(false)),
             problems: Mutex::new(Vec::new()),
         })
         .setup(|app| {
@@ -481,6 +564,7 @@ pub fn run() {
             chat_cancel,
             confirm,
             stop,
+            screen_off,
             shortcut_problems,
             overlay_state,
             tiles
@@ -492,6 +576,24 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn screen_switch_is_read_from_events_and_snapshot() {
+        let event = |name: &str, data: serde_json::Value| ServerEvent {
+            event: name.to_string(),
+            data: data.as_object().cloned().unwrap_or_default(),
+        };
+        let on = event("screen_switch", serde_json::json!({"on": true}));
+        assert_eq!(screen_switch_of(&on), Some(true));
+        let snapshot = event(
+            "snapshot",
+            serde_json::json!({"screen_switch": {"on": false}}),
+        );
+        assert_eq!(screen_switch_of(&snapshot), Some(false));
+        let other = event("screen_read", serde_json::json!({"on": true}));
+        assert_eq!(screen_switch_of(&other), None);
+        assert!(stop_key_from(Some("ctrl+alt+b")).is_err());
+    }
 
     #[test]
     fn stop_key_defaults_and_rejects_collisions() {

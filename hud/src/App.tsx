@@ -187,6 +187,16 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
         <span className={`link link-${state.connected ? "up" : "down"}`}>
           {state.connected ? "Core verbunden" : (state.problem ?? "Verbinde …")}
         </span>
+        {state.screenSwitch ? (
+          <button
+            type="button"
+            className="screen-switch"
+            title="JARVIS darf den Bildschirm lesen. Klicken schaltet aus (an: Tray oder Strg+Alt+B)."
+            onClick={() => void transport.screenOff?.()}
+          >
+            Bildschirm: an · aus
+          </button>
+        ) : null}
         {state.screenRead ? (
           <span className="eye" role="status" title="Jarvis liest gerade den Bildschirm">
             <svg viewBox="0 0 24 24" aria-hidden="true">

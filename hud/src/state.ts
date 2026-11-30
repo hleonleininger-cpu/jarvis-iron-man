@@ -39,6 +39,8 @@ export interface HudState {
   level: { value: number; source: "mic" | "speaker"; at: number } | null;
   /** Jarvis liest gerade den Bildschirm (M3.9; gespeist ab M4.6). */
   screenRead: boolean;
+  /** Bildschirm-Schalter (M4.8): darf JARVIS den Bildschirm überhaupt lesen? */
+  screenSwitch: boolean;
   /** Hardware-Profil des Core (S/M/L), z. B. für die 3D-Ansicht (M3.10). */
   profile: string | null;
   thinking: boolean;
@@ -61,6 +63,7 @@ export const initialState: HudState = {
   voiceSeenAt: null,
   level: null,
   screenRead: false,
+  screenSwitch: false,
   profile: null,
   thinking: false,
   activities: [],
@@ -116,6 +119,7 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
       const mic = data.mic as Record<string, unknown> | undefined;
       const thinking = data.thinking as Record<string, unknown> | undefined;
       const screen = data.screen_read as Record<string, unknown> | undefined;
+      const screenSwitch = data.screen_switch as Record<string, unknown> | undefined;
       const profile = data.profile as Record<string, unknown> | undefined;
       return {
         ...state,
@@ -125,6 +129,7 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
         // Meldung zählt.
         thinking: thinking?.active === true,
         screenRead: screen?.on === true,
+        screenSwitch: screenSwitch?.on === true,
         profile: profile ? str(profile.name) || null : state.profile,
         level: null,
         confirms: [],
@@ -145,6 +150,8 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
     }
     case "screen_read":
       return { ...state, screenRead: data.on === true };
+    case "screen_switch":
+      return { ...state, screenSwitch: data.on === true, screenRead: data.on === true && state.screenRead };
     case "profile":
       return { ...state, profile: str(data.name) || null };
     case "thinking":

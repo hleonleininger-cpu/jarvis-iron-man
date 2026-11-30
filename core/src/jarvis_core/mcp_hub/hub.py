@@ -61,6 +61,10 @@ USER_DECLINED_MESSAGE = (
 )
 CONFIRM_TIMEOUT_MESSAGE = USER_DECLINED_MESSAGE
 DENY_MESSAGE = "Die Policy lehnt dieses Werkzeug ab. Es wurde nicht ausgeführt."
+SCREEN_OFF_MESSAGE = (
+    "Der Bildschirm-Schalter ist aus: JARVIS sieht den Bildschirm nicht. Einschalten kann nur "
+    "Master selbst (Tray-Menü oder Strg+Alt+B). Nichts wurde gelesen."
+)
 
 # Das MCP-SDK gibt Server-Prozessen nur eine Minimal-Umgebung (PATH, HOME, ...). Ohne diese
 # Variablen erreichen die Server hinter einem Proxy oder mit eigener Zertifikatsstelle das Netz
@@ -158,6 +162,9 @@ class McpHub:
         # Planläufe (M1.3): auch lokales Schreiben (Notizen, Gedächtnis) braucht Rückfrage, weil
         # Werkzeugergebnisse früherer Schritte Fremdinhalt tragen können.
         self.confirm_local_writes = False
+        # Bildschirm-Schalter (M4.8): nur im Arbeitsspeicher, Standard aus. Server mit
+        # `requires = "screen"` laufen nur, solange er an ist.
+        self.screen_enabled = False
         self.failures: list[str] = []
         self.tool_timeout = TOOL_TIMEOUT_SECONDS
         # Nur diese Server starten (HUD-Kacheln, M3.6); None = alle. Gilt für einen Lauf.
@@ -433,11 +440,16 @@ class McpHub:
                 channel, name, "UNKNOWN" if risk is None else risk, Decision.DENY, "blocked"
             )
             return DENY_MESSAGE
+        cfg = self._servers[server]
+        if cfg.requires == "screen" and not self.screen_enabled:
+            self._record(channel, name, risk, Decision.DENY, "blocked")
+            return SCREEN_OFF_MESSAGE
         decision = decide(risk, PolicyContext(channel=channel))
-        if (
-            decision is Decision.ALLOW
-            and risk is RiskClass.WRITE_LOCAL
-            and self.confirm_local_writes
+        guard = current_guard.get()
+        if decision is Decision.ALLOW and (
+            (risk is RiskClass.WRITE_LOCAL and self.confirm_local_writes)
+            # Fremdinhalt-Regel: nach Inhalten von außen geht nichts ungefragt ins Netz
+            or (cfg.netz and guard is not None and guard.fremdinhalt)
         ):
             decision = Decision.CONFIRM
         if decision is Decision.DENY:
@@ -457,6 +469,9 @@ class McpHub:
         decision: Decision | str,
         channel: str,
     ) -> Any:
+        status = self.status if self._servers[server].requires == "screen" else None
+        if status is not None:
+            status.publish("screen_read", on=True)  # Augensymbol im HUD (M3.9)
         try:
             result: Any = await asyncio.wait_for(call_tool(name, args), self.tool_timeout)
         except TimeoutError:
@@ -466,6 +481,9 @@ class McpHub:
         except Exception:
             self._record(channel, name, risk, decision, "error")
             raise
+        finally:
+            if status is not None:
+                status.publish("screen_read", on=False)
         failed = _is_failure(result)
         self._record(channel, name, risk, decision, "error" if failed else "ok")
         guard = current_guard.get()

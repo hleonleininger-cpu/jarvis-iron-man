@@ -76,6 +76,11 @@ class McpServerConfig(BaseModel):
     # Liefert dieser Server Inhalte von außen (Web, Dateien, Bildschirm)? Nach so einem Ergebnis
     # gilt in derselben Anfrage keine Bestätigung per Stimme (ADR-025, Fremdinhalt).
     fremdinhalt: bool = False
+    # Hat dieser Server Netz (Websuche, Wetter, Notion)? Nach Fremdinhalt in derselben Anfrage
+    # laufen seine Werkzeuge nur mit Rückfrage (PLAN-M4 Abschnitt 2, Fremdinhalt-Regel).
+    netz: bool = False
+    # "screen": nur, solange der Bildschirm-Schalter im Core an ist (M4.8). Der Hub prüft das.
+    requires: Literal["screen"] | None = None
 
     @property
     def internal_tools(self) -> list[str]:

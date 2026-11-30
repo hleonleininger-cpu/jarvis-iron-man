@@ -618,3 +618,5 @@ def test_example_pc_sections_are_valid_once_uncommented(tmp_path: Path) -> None:
     assert set(servers["pc"].previews) == {"close_app", "kill_app", "sleep_pc", "shutdown_pc"}
     assert servers["files"].tools["sort_folder"] == "WRITE_REVERSIBLE"
     assert set(servers["files"].previews) == {"move_file", "sort_folder"}
+    assert servers["screen"].requires == "screen" and servers["screen"].fremdinhalt
+    assert servers["screen"].tools["read_screen"] == "READ"

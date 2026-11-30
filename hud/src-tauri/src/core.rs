@@ -123,6 +123,17 @@ impl Core {
         matches!(request.timeout(timeout).send().await, Ok(response) if response.status().is_success())
     }
 
+    /// Bildschirm-Schalter (M4.8). true, wenn der Core ihn gesetzt hat.
+    pub async fn screen(&self, on: bool) -> bool {
+        let Ok(request) = self.request(reqwest::Method::POST, "/v1/screen") else {
+            return false;
+        };
+        let request = request
+            .json(&serde_json::json!({ "on": on }))
+            .timeout(Duration::from_secs(5));
+        matches!(request.send().await, Ok(response) if response.status().is_success())
+    }
+
     pub async fn confirm(&self, id: &str, approve: bool) -> bool {
         let id: String = id
             .chars()
