@@ -145,3 +145,13 @@ feste Server, Marken (2), Notion/Kalender als Fremdinhalt als Entscheidung (3, F
 als Modus und Abgrenzung zu Kachel, M7.4, M7.5 (8), Zielzuordnung über Kategorie (9), Musik ohne WinRT
 (10), notes-Migration (11), Diktat vor Mail und 6 bis 8 Nächte (12).
 **Runde 2:** steht aus (Master entscheidet, ob sie nötig ist).
+
+## Entscheidungen von Master (2.12.)
+- Mail: iCloud (IMAP/SMTP, App-Passwort lokal, Senden nur von vorhandenen Entwürfen am Bildschirm).
+- Notion und Kalender: Fremdinhalt (nie Befehl, Aktionen danach nur mit Rückfrage).
+- M5.5: Playwright freigegeben (Version wählt die Nachtschicht, aktuelle stabile, im Bericht nennen).
+- M6 darf gebaut werden. Zielverfolgung nur mit Ja je Ziel.
+- Musik: Master wünscht Spotify. Offen: Spotify ist ein Cloud-Dienst und kollidiert mit ADR-003
+  (nur localhost/Tailnet). Bis zur Klärung baut die Nachtschicht Musik nur lokal per Medientasten
+  und lässt die Spotify-Anbindung aus. Nötig wäre ein eigener ADR mit Ausnahme (nur Wiedergabe-
+  Steuerung, keine Inhalte nach außen, Zugangsdaten nur lokal).
