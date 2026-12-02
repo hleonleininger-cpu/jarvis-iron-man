@@ -157,9 +157,8 @@ als Modus und Abgrenzung zu Kachel, M7.4, M7.5 (8), Zielzuordnung über Kategori
   Steuerung, keine Inhalte nach außen, Zugangsdaten nur lokal): Vorschlag steht in
   `docs/adr/ADR-026-spotify-wiedergabesteuerung.md`.
 
-## Spotify als Block E (nur nach Freigabe von ADR-026)
-Voraussetzung: Master gibt ADR-026 frei und ändert MASTERAUFTRAG Abschnitt 6 mit Datum. Dann, nach
-M6.11 (lokal):
+## Spotify als Block E (ADR-026 freigegeben, MASTERAUFTRAG Abschnitt 6 am 2.12. ergänzt)
+Bau nach M6.11 (lokal); die Blöcke A bis D kommen zuerst:
 1. `mcp_servers/spotify/` nach dem Muster von `weather`/`websearch`: `auth.py` (PKCE, Rücksprung auf
    127.0.0.1, Token im Schlüsselbund), `client.py` (httpx2, feste Hosts), `server.py` (Werkzeuge
    `music_now`, `music_search`, `music_play`, `music_pause`, `music_next`, `music_prev`, `music_volume`).

@@ -1,7 +1,7 @@
 # ADR-026: Spotify nur zur Wiedergabesteuerung
 
-**Status:** Vorschlag (2.12.). Gilt erst, wenn Master ihn freigibt. Ergänzt ADR-003 und
-MASTERAUFTRAG Abschnitt 6 (externe Dienste) um genau einen Dienst.
+**Status:** akzeptiert (Master, 2.12.). Ergänzt ADR-003 und
+MASTERAUFTRAG Abschnitt 6 (externe Dienste) um genau einen Dienst; Abschnitt 6 ist am 2.12. angepasst.
 
 ## Kontext
 Master wünscht für M6.11 Spotify statt der lokalen Medientasten. Spotify ist ein Cloud-Dienst mit
