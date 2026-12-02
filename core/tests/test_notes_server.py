@@ -118,3 +118,130 @@ async def test_add_note_saves_without_asking_but_is_audited(tmp_path: Path) -> N
         ).fetchall()
     assert rows == [("add_note", "WRITE_LOCAL", "ALLOW", "ok")]
     assert b"Milch" not in settings.audit_db_path.read_bytes()  # Inhalte nie im Audit
+
+
+# ------------------------------------------------------------------ Aufgabenverwaltung (M6.5)
+TODAY = datetime(2026, 11, 12, 9, 0, tzinfo=UTC)  # Donnerstag
+
+
+def test_priority_category_and_repeat_are_stored_and_shown(store: NoteStore) -> None:
+    result = server.add_data(
+        "Training planen", "2026-11-13", None, TODAY, "hoch", "Fitness", "woechentlich"
+    )
+    assert result["gespeichert"] == (
+        "Merken: Training planen (fällig 13.11.2026, Priorität hoch, Kategorie Fitness, "
+        "wiederholt woechentlich)"
+    )
+    entry = server.list_data(now=TODAY)["eintraege"][0]
+    assert entry["prioritaet"] == "hoch"
+    assert entry["kategorie"] == "Fitness" and entry["wiederholung"] == "woechentlich"
+    plain = server.add_data("Milch", None)
+    assert "prioritaet" not in server.list_data("Milch", now=TODAY)["eintraege"][0]
+    assert plain["ok"]
+
+
+@pytest.mark.parametrize(
+    ("prio", "kategorie", "wdh", "message"),
+    [
+        ("dringend", None, None, "niedrig"),
+        (None, None, "monatlich", "taeglich"),
+        (None, "x" * 61, None, "höchstens 60"),
+    ],
+)
+def test_bad_new_fields_are_rejected(
+    store: NoteStore, prio: str | None, kategorie: str | None, wdh: str | None, message: str
+) -> None:
+    result = server.add_data("Text", None, None, None, prio, kategorie, wdh)
+    assert result["ok"] is False and message in result["fehler"]
+    assert server.preview_add_data("Text", None, None, None, prio, kategorie, wdh)["ok"] is False
+    assert store.count() == 0
+
+
+def test_same_day_orders_by_priority(store: NoteStore) -> None:
+    server.add_data("normal", "2026-11-12")
+    server.add_data("hoch", "2026-11-12", prioritaet="hoch")
+    server.add_data("niedrig", "2026-11-12", prioritaet="niedrig")
+    texts = [e["text"] for e in server.list_data(now=TODAY)["eintraege"]]
+    assert texts == ["hoch", "normal", "niedrig"]
+
+
+def test_views_today_week_overdue_and_category(store: NoteStore) -> None:
+    server.add_data("gestern", "2026-11-11", kategorie="Schule")
+    server.add_data("heute", "2026-11-12")
+    server.add_data("in fünf Tagen", "2026-11-17")
+    server.add_data("in zehn Tagen", "2026-11-22")
+    server.add_data("ohne Datum", None)
+
+    def texts(ansicht: str | None = None, kategorie: str | None = None) -> list[str]:
+        listed = server.list_data(None, False, TODAY, ansicht, kategorie)
+        return [e["text"] for e in listed["eintraege"]]
+
+    assert texts("ueberfaellig") == ["gestern"]
+    assert texts("heute") == ["gestern", "heute"]
+    assert texts("woche") == ["gestern", "heute", "in fünf Tagen"]
+    assert texts(kategorie="schule") == ["gestern"]
+    bad = server.list_data(None, False, TODAY, "monat")
+    assert bad["ok"] is False and "heute" in bad["fehler"]
+
+
+def test_completing_a_repeating_task_creates_the_next_one(store: NoteStore) -> None:
+    daily = server.add_data("Zähne", "2026-11-12", wiederholung="taeglich", prioritaet="hoch")
+    done = server.complete_data(daily["id"], TODAY)
+    assert done["naechste"]["faellig"] == "2026-11-13"
+    following = store.get(done["naechste"]["id"])
+    assert following is not None and following.priority == 3 and following.repeat == "daily"
+    assert store.get(daily["id"]).done  # type: ignore[union-attr]
+
+    weekly = server.add_data("Müll", "2026-11-01", wiederholung="woechentlich")
+    late = server.complete_data(weekly["id"], TODAY)  # lange überfällig: nächste liegt nach heute
+    assert late["naechste"]["faellig"] == "2026-11-15"
+
+    once = server.add_data("einmalig", "2026-11-12")
+    assert "naechste" not in server.complete_data(once["id"], TODAY)
+
+
+def test_repeating_reminder_moves_with_the_due_date(store: NoteStore) -> None:
+    created = server.add_data(
+        "Tabletten", "2026-11-13", "2026-11-13T08:00", TODAY, wiederholung="taeglich"
+    )
+    done = server.complete_data(created["id"], TODAY)
+    following = store.get(done["naechste"]["id"])
+    assert following is not None and following.remind_at is not None
+    assert following.due is not None and following.due.isoformat() == "2026-11-14"
+    assert following.remind_at.astimezone(server.TZ).strftime("%d.%m. %H:%M") == "14.11. 08:00"
+
+
+def test_update_note_postpones_and_changes_fields(store: NoteStore) -> None:
+    note = server.add_data("Bericht", "2026-11-12", kategorie="Schule")
+    preview = server.preview_update_data(note["id"], faellig="2026-11-20", prioritaet="hoch")
+    assert preview["vorschau"] == "Ändern: Bericht → fällig 20.11.2026, Priorität hoch"
+    assert store.get(note["id"]).due.isoformat() == "2026-11-12"  # type: ignore[union-attr]
+
+    changed = server.update_data(note["id"], faellig="2026-11-20", prioritaet="hoch")
+    assert changed["faellig"] == "2026-11-20" and changed["prioritaet"] == "hoch"
+    assert changed["kategorie"] == "Schule"  # nicht genannt: bleibt
+    cleared = server.update_data(note["id"], kategorie="")
+    assert "kategorie" not in cleared
+
+    assert server.update_data(note["id"])["ok"] is False
+    assert server.update_data(999, faellig="2026-11-20")["grund"] == "not_found"
+    assert server.update_data(note["id"], prioritaet="mittel")["ok"] is False
+    server.complete_data(note["id"])
+    assert server.update_data(note["id"], faellig="2026-12-01")["grund"] == "already_done"
+
+
+def test_old_notes_file_gets_the_new_columns(tmp_path: Path) -> None:
+    old = tmp_path / "alt.sqlite3"
+    with closing(sqlite3.connect(old)) as conn, conn:
+        conn.execute(
+            "CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, "
+            "due TEXT, created TEXT NOT NULL, done_at TEXT)"
+        )
+        conn.execute(
+            "INSERT INTO notes (text, created) VALUES ('Altbestand', '2026-01-01T00:00:00')"
+        )
+    migrated = NoteStore(old)
+    entry = migrated.entries()[0]
+    assert entry.text == "Altbestand" and entry.priority == 2
+    assert entry.category is None and entry.repeat is None
+    assert migrated.add("neu", None, priority=3).priority == 3

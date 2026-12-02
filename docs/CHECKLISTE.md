@@ -95,7 +95,7 @@ Markierungen:
 - [~] M6.2 Notion lesen (bekannte Namen: Mission Control, Academy, Forge, Olympus, Vault; Titan Bible geht über NOTION_DB_<NAME>, ist aber ungetestet; mit Attrappe getestet sind Mission Control und Academy)
 - [~] M6.3 Notion: neue Einträge anlegen mit Rückfrage. Noch nicht gegen echtes Notion geprüft, am besten mit einem Testeintrag
 - [ ] M6.4 Mails lesen, sortieren, Entwürfe schreiben; Senden nur nach Bestätigung
-- [ ] M6.5 Aufgabenverwaltung
+- [~] M6.5 Aufgabenverwaltung (Priorität, Kategorie, Wiederholung, Verschieben, Ansichten heute/Woche/überfällig; mit Attrappe getestet)
 - [ ] M6.6 Gewohnheiten und Routinen tracken
 - [ ] M6.7 Befehle: Status, Now, Focus, Suit Up, Arc Reactor
 - [ ] M6.8 Match Mode, Gym Mode, School Mode

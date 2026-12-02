@@ -106,7 +106,7 @@ delete_event = "IRREVERSIBLE"
 [mcp_servers.notes]
 command = "python"
 args = ["-m", "mcp_servers.notes"]
-previews = { add_note = "preview_add_note", complete_note = "preview_complete_note" }
+previews = { add_note = "preview_add_note", complete_note = "preview_complete_note", update_note = "preview_update_note" }
 # Erinnerungen ("Erinnere mich um 18 Uhr an ..."): der Core holt fällige ab und meldet sie in der
 # Web-Oberfläche bzw. im CLI-Dialog, solange JARVIS läuft (ADR-013).
 reminders = "take_due_reminders"
@@ -115,6 +115,7 @@ reminders = "take_due_reminders"
 add_note = "WRITE_LOCAL"
 list_notes = "READ"
 complete_note = "WRITE_LOCAL"
+update_note = "WRITE_LOCAL"  # verschieben, Priorität, Kategorie (M6.5)
 # Timer und Wecker (M4.13): klingeln über dieselben Erinnerungen, nur solange JARVIS läuft.
 set_timer = "WRITE_LOCAL"
 set_alarm = "WRITE_LOCAL"

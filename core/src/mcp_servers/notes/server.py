@@ -6,6 +6,7 @@ add_note und complete_note schreiben sofort; die Bestätigung erzwingt der Core 
 """
 
 import argparse
+from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
@@ -13,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 from mcp.server.mcpserver import MCPServer
 
-from mcp_servers.notes.store import TIMER, Note, NoteStore
+from mcp_servers.notes.store import NORMAL_PRIORITY, TIMER, Note, NoteStore
 
 TZ = ZoneInfo("Europe/Berlin")
 DEFAULT_FILE = Path.home() / ".jarvis" / "notizen.sqlite3"
@@ -22,6 +23,12 @@ MAX_LISTED = 50
 FIRST_YEAR, LAST_YEAR = 1970, 2200
 MAX_TIMER = timedelta(days=7)
 MAX_TIMERS = 20
+MAX_CATEGORY = 60
+PRIORITIES = {"niedrig": 1, "normal": NORMAL_PRIORITY, "hoch": 3}
+PRIORITY_NAMES = {number: name for name, number in PRIORITIES.items()}
+REPEATS = {"taeglich": "daily", "woechentlich": "weekly"}
+REPEAT_NAMES = {key: name for name, key in REPEATS.items()}
+VIEWS = ("heute", "woche", "ueberfaellig")
 
 mcp = MCPServer("notes", log_level="WARNING")
 _store: NoteStore | None = None
@@ -98,47 +105,131 @@ def _note_dict(note: Note, today: date) -> dict[str, Any]:
             entry["ueberfaellig"] = True
     if note.done_at is not None:
         entry["erledigt_am"] = note.done_at.astimezone(TZ).date().isoformat()
+    if note.priority != NORMAL_PRIORITY:
+        entry["prioritaet"] = PRIORITY_NAMES[note.priority]
+    if note.category:
+        entry["kategorie"] = note.category
+    if note.repeat:
+        entry["wiederholung"] = REPEAT_NAMES[note.repeat]
     return entry
 
 
-def _describe(text: str, due: date | None, remind_at: datetime | None = None) -> str:
+def _parse_priority(prioritaet: str | None) -> int | None:
+    if prioritaet is None or not prioritaet.strip():
+        return None
+    try:
+        return PRIORITIES[prioritaet.strip().casefold()]
+    except KeyError:
+        raise ValueError("Die Priorität heißt 'niedrig', 'normal' oder 'hoch'.") from None
+
+
+def _parse_category(kategorie: str | None) -> str | None:
+    cleaned = (kategorie or "").strip()
+    if len(cleaned) > MAX_CATEGORY:
+        raise ValueError(f"Die Kategorie darf höchstens {MAX_CATEGORY} Zeichen lang sein.")
+    return cleaned or None
+
+
+def _parse_repeat(wiederholung: str | None) -> str | None:
+    if wiederholung is None or not wiederholung.strip():
+        return None
+    try:
+        return REPEATS[wiederholung.strip().casefold()]
+    except KeyError:
+        raise ValueError("Die Wiederholung heißt 'taeglich' oder 'woechentlich'.") from None
+
+
+def _describe(
+    text: str,
+    due: date | None,
+    remind_at: datetime | None = None,
+    priority: int = NORMAL_PRIORITY,
+    category: str | None = None,
+    repeat: str | None = None,
+) -> str:
     shown = text if len(text) <= 300 else f"{text[:300]}… (gekürzt, {len(text)} Zeichen)"
     extras: list[str] = []
     if due:
         extras.append(f"fällig {due:%d.%m.%Y}")
     if remind_at:
         extras.append(f"Erinnerung {remind_at.astimezone(TZ):%d.%m.%Y %H:%M}")
+    if priority != NORMAL_PRIORITY:
+        extras.append(f"Priorität {PRIORITY_NAMES[priority]}")
+    if category:
+        extras.append(f"Kategorie {category}")
+    if repeat:
+        extras.append(f"wiederholt {REPEAT_NAMES[repeat]}")
     return f"Merken: {shown}" + (f" ({', '.join(extras)})" if extras else "")
 
 
+@dataclass(frozen=True)
+class _Fields:
+    text: str
+    due: date | None
+    remind: datetime | None
+    priority: int
+    category: str | None
+    repeat: str | None
+
+
 def _parse_all(
-    text: str, faellig: str | None, erinnern_um: str | None, now: datetime | None
-) -> tuple[str, date | None, datetime | None]:
+    text: str,
+    faellig: str | None,
+    erinnern_um: str | None,
+    now: datetime | None,
+    prioritaet: str | None = None,
+    kategorie: str | None = None,
+    wiederholung: str | None = None,
+) -> _Fields:
     current = now or datetime.now(TZ)
-    return _parse_text(text), _parse_due(faellig), _parse_reminder(erinnern_um, current)
+    return _Fields(
+        _parse_text(text),
+        _parse_due(faellig),
+        _parse_reminder(erinnern_um, current),
+        _parse_priority(prioritaet) or NORMAL_PRIORITY,
+        _parse_category(kategorie),
+        _parse_repeat(wiederholung),
+    )
 
 
 def preview_add_data(
-    text: str, faellig: str | None, erinnern_um: str | None = None, now: datetime | None = None
+    text: str,
+    faellig: str | None,
+    erinnern_um: str | None = None,
+    now: datetime | None = None,
+    prioritaet: str | None = None,
+    kategorie: str | None = None,
+    wiederholung: str | None = None,
 ) -> dict[str, Any]:
     try:
-        cleaned, due, remind = _parse_all(text, faellig, erinnern_um, now)
+        f = _parse_all(text, faellig, erinnern_um, now, prioritaet, kategorie, wiederholung)
     except ValueError as exc:
         return _fail(str(exc))
-    return {"ok": True, "vorschau": _describe(cleaned, due, remind), "frage": "Speichern?"}
+    vorschau = _describe(f.text, f.due, f.remind, f.priority, f.category, f.repeat)
+    return {"ok": True, "vorschau": vorschau, "frage": "Speichern?"}
 
 
 def add_data(
-    text: str, faellig: str | None, erinnern_um: str | None = None, now: datetime | None = None
+    text: str,
+    faellig: str | None,
+    erinnern_um: str | None = None,
+    now: datetime | None = None,
+    prioritaet: str | None = None,
+    kategorie: str | None = None,
+    wiederholung: str | None = None,
 ) -> dict[str, Any]:
     try:
-        cleaned, due, remind = _parse_all(text, faellig, erinnern_um, now)
+        f = _parse_all(text, faellig, erinnern_um, now, prioritaet, kategorie, wiederholung)
     except ValueError as exc:
         return _fail(str(exc))
-    note = store().add(cleaned, due, remind_at=remind)
+    note = store().add(
+        f.text, f.due, remind_at=f.remind, priority=f.priority, category=f.category, repeat=f.repeat
+    )
     return {
         "ok": True,
-        "gespeichert": _describe(note.text, note.due, note.remind_at),
+        "gespeichert": _describe(
+            note.text, note.due, note.remind_at, note.priority, note.category, note.repeat
+        ),
         "id": note.id,
     }
 
@@ -156,13 +247,31 @@ def take_due_data(now: datetime | None = None) -> dict[str, Any]:
 
 
 def list_data(
-    filter: str | None = None, erledigte_einbeziehen: bool = False, now: datetime | None = None
+    filter: str | None = None,
+    erledigte_einbeziehen: bool = False,
+    now: datetime | None = None,
+    ansicht: str | None = None,
+    kategorie: str | None = None,
 ) -> dict[str, Any]:
     today = (now or datetime.now(TZ)).astimezone(TZ).date()
     notes = store().entries(include_done=erledigte_einbeziehen)
     if filter and filter.strip():
         needle = filter.strip().casefold()
         notes = [n for n in notes if needle in n.text.casefold()]
+    if kategorie and kategorie.strip():
+        wanted = kategorie.strip().casefold()
+        notes = [n for n in notes if (n.category or "").casefold() == wanted]
+    if ansicht and ansicht.strip():
+        view = ansicht.strip().casefold()
+        if view not in VIEWS:
+            return _fail(f"Die Ansicht heißt {', '.join(repr(v) for v in VIEWS)}.")
+        limit = today if view != "woche" else today + timedelta(days=6)
+        below = view == "ueberfaellig"
+        notes = [
+            n
+            for n in notes
+            if n.due is not None and (n.due < today if below else n.due <= limit) and not n.done
+        ]
     result: dict[str, Any] = {
         "ok": True,
         "anzahl": len(notes),
@@ -189,12 +298,72 @@ def preview_complete_data(id: int) -> dict[str, Any]:
     return {"ok": True, "vorschau": f"Als erledigt markieren: {found.text}", "frage": "Abhaken?"}
 
 
-def complete_data(id: int) -> dict[str, Any]:
+def complete_data(id: int, now: datetime | None = None) -> dict[str, Any]:
     found = _find(id)
     if isinstance(found, dict):
         return found
     store().complete(id)
-    return {"ok": True, "erledigt": found.text, "id": id}
+    result: dict[str, Any] = {"ok": True, "erledigt": found.text, "id": id}
+    today = (now or datetime.now(TZ)).astimezone(TZ).date()
+    following = store().next_instance(found, today)
+    if following is not None and following.due is not None:
+        result["naechste"] = {"id": following.id, "faellig": following.due.isoformat()}
+    return result
+
+
+def _parse_update(
+    id: int, faellig: str | None, prioritaet: str | None, kategorie: str | None
+) -> tuple[Note, date | None, int | None, str | None] | dict[str, Any]:
+    found = _find(id)
+    if isinstance(found, dict):
+        return found
+    try:
+        due = _parse_due(faellig)
+        priority = _parse_priority(prioritaet)
+        category = (_parse_category(kategorie) or "") if kategorie is not None else None
+    except ValueError as exc:
+        return _fail(str(exc))
+    if due is None and priority is None and kategorie is None:
+        return _fail("Nichts zu ändern: faellig, prioritaet oder kategorie angeben.")
+    return found, due, priority, category
+
+
+def preview_update_data(
+    id: int, faellig: str | None = None, prioritaet: str | None = None, kategorie: str | None = None
+) -> dict[str, Any]:
+    parsed = _parse_update(id, faellig, prioritaet, kategorie)
+    if isinstance(parsed, dict):
+        return parsed
+    found, due, priority, _category = parsed
+    parts: list[str] = []
+    if due:
+        parts.append(f"fällig {due:%d.%m.%Y}")
+    if priority:
+        parts.append(f"Priorität {PRIORITY_NAMES[priority]}")
+    if kategorie is not None:
+        parts.append(f"Kategorie {kategorie.strip() or 'keine'}")
+    return {
+        "ok": True,
+        "vorschau": f"Ändern: {found.text} → {', '.join(parts)}",
+        "frage": "Ändern?",
+    }
+
+
+def update_data(
+    id: int, faellig: str | None = None, prioritaet: str | None = None, kategorie: str | None = None
+) -> dict[str, Any]:
+    parsed = _parse_update(id, faellig, prioritaet, kategorie)
+    if isinstance(parsed, dict):
+        return parsed
+    found, due, priority, category = parsed
+    changed = store().update(id, due, priority, category)
+    assert changed is not None
+    return {
+        "ok": True,
+        "geaendert": found.text,
+        "id": id,
+        **_note_dict(changed, datetime.now(TZ).date()),
+    }
 
 
 # ------------------------------------------------------------------ Timer und Wecker (M4.13)
@@ -319,20 +488,47 @@ def cancel_timer(id: int) -> dict[str, Any]:
 
 @mcp.tool()
 def add_note(
-    text: str, faellig: str | None = None, erinnern_um: str | None = None
+    text: str,
+    faellig: str | None = None,
+    erinnern_um: str | None = None,
+    prioritaet: str | None = None,
+    kategorie: str | None = None,
+    wiederholung: str | None = None,
 ) -> dict[str, Any]:
     """Merkt sich eine Notiz oder Aufgabe des Nutzers (lokal gespeichert). faellig optional als
     Datum 'JJJJ-MM-TT'. erinnern_um optional als 'JJJJ-MM-TTTHH:MM' (Europe/Berlin): dann meldet
-    JARVIS sich zu diesem Zeitpunkt ("Erinnere mich um 18 Uhr an ..."). Relative Angaben vorher in
-    konkrete Daten umrechnen."""
-    return add_data(text, faellig, erinnern_um)
+    JARVIS sich zu diesem Zeitpunkt ("Erinnere mich um 18 Uhr an ..."). prioritaet optional
+    'niedrig', 'normal' oder 'hoch'. kategorie optional (Projekt oder Ziel). wiederholung optional
+    'taeglich' oder 'woechentlich': beim Abhaken entsteht die nächste Aufgabe. Relative Angaben
+    vorher in konkrete Daten umrechnen."""
+    return add_data(text, faellig, erinnern_um, None, prioritaet, kategorie, wiederholung)
 
 
 @mcp.tool()
-def list_notes(filter: str | None = None, erledigte_einbeziehen: bool = False) -> dict[str, Any]:
-    """Liest die gemerkten Notizen und Aufgaben (offene zuerst nach Fälligkeit). filter engt per
-    Text ein; erledigte nur mit erledigte_einbeziehen=true. Jeder Eintrag hat eine id."""
-    return list_data(filter, erledigte_einbeziehen)
+def list_notes(
+    filter: str | None = None,
+    erledigte_einbeziehen: bool = False,
+    ansicht: str | None = None,
+    kategorie: str | None = None,
+) -> dict[str, Any]:
+    """Liest die gemerkten Notizen und Aufgaben (offene zuerst nach Fälligkeit und Priorität).
+    filter engt per Text ein, kategorie per Kategorie; erledigte nur mit erledigte_einbeziehen=true.
+    ansicht: 'heute' (fällig bis heute, auch überfällige), 'woche' (fällig in den nächsten 7 Tagen
+    und überfällige) oder 'ueberfaellig'. Jeder Eintrag hat eine id."""
+    return list_data(filter, erledigte_einbeziehen, None, ansicht, kategorie)
+
+
+@mcp.tool()
+def update_note(
+    id: int,
+    faellig: str | None = None,
+    prioritaet: str | None = None,
+    kategorie: str | None = None,
+) -> dict[str, Any]:
+    """Verschiebt eine Aufgabe (neues faellig 'JJJJ-MM-TT') oder ändert Priorität ('niedrig',
+    'normal', 'hoch') bzw. Kategorie (leer = keine) (id aus list_notes). Direkt aufrufen: die
+    Bestätigung holt das System selbst beim Nutzer ein."""
+    return update_data(id, faellig, prioritaet, kategorie)
 
 
 @mcp.tool()
@@ -348,6 +544,14 @@ def preview_add_note(
 ) -> dict[str, Any]:
     """Interne Vorschau für add_note (schreibt nichts)."""
     return preview_add_data(text, faellig, erinnern_um)
+
+
+@mcp.tool()
+def preview_update_note(
+    id: int, faellig: str | None = None, prioritaet: str | None = None, kategorie: str | None = None
+) -> dict[str, Any]:
+    """Interne Vorschau für update_note (schreibt nichts)."""
+    return preview_update_data(id, faellig, prioritaet, kategorie)
 
 
 @mcp.tool()
