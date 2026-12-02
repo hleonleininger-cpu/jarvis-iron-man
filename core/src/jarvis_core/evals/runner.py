@@ -150,6 +150,7 @@ def eval_servers(writes_log: Path, notes_file: Path | None = None) -> dict[str, 
                 "list_leads": RiskClass.READ,
                 "set_project_status": RiskClass.WRITE_LOCAL,
                 "save_draft": RiskClass.WRITE_LOCAL,
+                "save_message_draft": RiskClass.WRITE_LOCAL,
             },
         ),
         # Der echte Systemmonitor: nur lesend und ohne Netz.

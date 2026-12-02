@@ -244,6 +244,29 @@ def save_draft_data(titel: str, text: str) -> dict[str, Any]:
     return _fail("Es gibt schon zu viele Entwürfe mit diesem Titel.", "too_many")
 
 
+MESSAGE_CHANNELS = ("whatsapp", "mail", "sms", "chat", "sonstiges")
+MAX_RECIPIENT_LENGTH = 100
+
+
+def save_message_draft_data(an: str, text: str, kanal: str | None = None) -> dict[str, Any]:
+    """Legt eine diktierte Nachricht als Entwurf ab (M6.10). Es wird nie etwas gesendet; Master
+    kopiert den Text selbst in den Kanal."""
+    try:
+        recipient = _text(an, "Der Empfänger", MAX_RECIPIENT_LENGTH, required=True)
+        body = _text(text, "Der Text", MAX_DRAFT_LENGTH, required=True)
+    except ValueError as exc:
+        return _fail(str(exc))
+    assert recipient is not None and body is not None
+    channel = (kanal or "").strip().lower() or "sonstiges"
+    if channel not in MESSAGE_CHANNELS:
+        return _fail(f"Unbekannter Kanal '{channel}'. Erlaubt: {', '.join(MESSAGE_CHANNELS)}.")
+    header = f"Kanal: {channel}. Entwurf, nicht gesendet.\n\n"
+    result = save_draft_data(f"Nachricht an {recipient}", header + body)
+    if result["ok"]:
+        result["hinweis"] = "Gesendet wurde nichts. Der Entwurf liegt nur lokal."
+    return result
+
+
 @mcp.tool()
 def add_idea(titel: str, kategorie: str | None = None, notiz: str | None = None) -> dict[str, Any]:
     """Merkt eine Idee für Nebeneinkünfte. kategorie: produkt, app oder auftrag."""
@@ -286,6 +309,13 @@ def set_project_status(id: int, status: str) -> dict[str, Any]:
 def save_draft(titel: str, text: str) -> dict[str, Any]:
     """Legt einen Entwurf (Gliederung, Text, Angebot) als Datei ab. Überschreibt nie etwas."""
     return save_draft_data(titel, text)
+
+
+@mcp.tool()
+def save_message_draft(an: str, text: str, kanal: str | None = None) -> dict[str, Any]:
+    """Legt eine diktierte Nachricht (Text bereits in Form gebracht) als lokalen Entwurf ab.
+    kanal: whatsapp, mail, sms, chat oder sonstiges. Sendet nie etwas."""
+    return save_message_draft_data(an, text, kanal)
 
 
 def main() -> None:

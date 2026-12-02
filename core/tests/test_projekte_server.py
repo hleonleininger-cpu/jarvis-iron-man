@@ -157,6 +157,24 @@ def test_invalid_drafts_write_nothing(tmp_path: Path) -> None:
     assert not (tmp_path / "entwuerfe").exists() or not list((tmp_path / "entwuerfe").iterdir())
 
 
+def test_message_draft_is_local_marked_and_validated(tmp_path: Path) -> None:
+    result = server.save_message_draft_data("Lena", "Hi Lena, ich komme später.", "WhatsApp")
+    assert result["ok"] and "nichts" in result["hinweis"]
+    saved = Path(result["datei"])
+    assert saved.parent == tmp_path / "entwuerfe" and saved.name == "nachricht-an-lena.md"
+    content = saved.read_text(encoding="utf-8")
+    assert content.startswith("# Nachricht an Lena\n\nKanal: whatsapp. Entwurf, nicht gesendet.")
+    assert content.endswith("Hi Lena, ich komme später.\n")
+    again = server.save_message_draft_data("Lena", "Zweiter Text")
+    assert Path(again["datei"]).name == "nachricht-an-lena-2.md" and "sonstiges" in Path(
+        again["datei"]
+    ).read_text(encoding="utf-8")
+    assert server.save_message_draft_data("", "x")["ok"] is False
+    assert server.save_message_draft_data("Lena", " ")["ok"] is False
+    assert server.save_message_draft_data("Lena", "x", "brieftaube")["ok"] is False
+    assert len(list((tmp_path / "entwuerfe").iterdir())) == 2
+
+
 def test_windows_device_names_get_a_prefix(tmp_path: Path) -> None:
     result = server.save_draft_data("CON", "x")
     assert Path(result["datei"]).name == "entwurf-con.md"

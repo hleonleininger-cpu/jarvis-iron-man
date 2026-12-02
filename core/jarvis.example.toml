@@ -178,6 +178,7 @@ add_lead = "WRITE_LOCAL"
 list_leads = "READ"
 set_project_status = "WRITE_LOCAL"
 save_draft = "WRITE_LOCAL"
+save_message_draft = "WRITE_LOCAL"
 
 ## PC-Steuerung (M4, nur auf dem Windows-PC; anderswo sagen die Werkzeuge "nur unter Windows").
 ## Einschalten: bei den Zeilen mit EINEM "# " davor das "# " entfernen. Apps: alle aus dem
