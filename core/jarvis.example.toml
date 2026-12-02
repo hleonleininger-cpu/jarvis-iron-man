@@ -116,6 +116,11 @@ add_note = "WRITE_LOCAL"
 list_notes = "READ"
 complete_note = "WRITE_LOCAL"
 update_note = "WRITE_LOCAL"  # verschieben, Priorität, Kategorie (M6.5)
+# Gewohnheiten (M6.6): anlegen, abhaken, Serie und Wochenübersicht
+add_habit = "WRITE_LOCAL"
+check_habit = "WRITE_LOCAL"
+list_habits = "READ"
+end_habit = "WRITE_LOCAL"
 # Timer und Wecker (M4.13): klingeln über dieselben Erinnerungen, nur solange JARVIS läuft.
 set_timer = "WRITE_LOCAL"
 set_alarm = "WRITE_LOCAL"

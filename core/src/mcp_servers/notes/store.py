@@ -16,6 +16,21 @@ CREATE TABLE IF NOT EXISTS notes (
     done_at TEXT
 )
 """
+# Gewohnheiten (M6.6) liegen in derselben Datei: eine Zeile je Gewohnheit, ein Eintrag je Tag.
+_HABIT_SCHEMA = (
+    """CREATE TABLE IF NOT EXISTS habits (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        created TEXT NOT NULL,
+        archived_at TEXT
+    )""",
+    """CREATE TABLE IF NOT EXISTS habit_log (
+        habit_id INTEGER NOT NULL,
+        day TEXT NOT NULL,
+        PRIMARY KEY (habit_id, day)
+    )""",
+)
+
 # Spalten, die später dazugekommen sind; ältere Dateien werden beim Öffnen ergänzt.
 # kind: NULL = Notiz/Aufgabe, "timer" = Timer oder Wecker (M4.13). Timer erscheinen nicht unter
 # den Aufgaben und gelten nach dem Klingeln als erledigt.
@@ -35,6 +50,24 @@ _FIELDS = (
 TIMER = "timer"
 NORMAL_PRIORITY = 2
 REPEAT_STEPS = {"daily": timedelta(days=1), "weekly": timedelta(days=7)}
+
+
+@dataclass(frozen=True)
+class Habit:
+    id: int
+    name: str
+    created: datetime
+    days: frozenset[date]  # alle abgehakten Tage
+
+    def streak(self, today: date) -> int:
+        """Aufeinanderfolgende Tage bis heute. Ist heute noch offen, zählt die Serie bis gestern
+        weiter, damit sie nicht schon morgens als gerissen gilt."""
+        day = today if today in self.days else today - timedelta(days=1)
+        count = 0
+        while day in self.days:
+            count += 1
+            day -= timedelta(days=1)
+        return count
 
 
 @dataclass(frozen=True)
@@ -95,6 +128,8 @@ class NoteStore:
         path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as conn:
             conn.execute(_SCHEMA)
+            for statement in _HABIT_SCHEMA:
+                conn.execute(statement)
             existing = {row[1] for row in conn.execute("PRAGMA table_info(notes)")}
             for column, kind in _EXTRA_COLUMNS:
                 if column not in existing:
@@ -246,3 +281,54 @@ class NoteStore:
     def count(self) -> int:
         with self._connect() as conn:
             return int(conn.execute("SELECT COUNT(*) FROM notes").fetchone()[0])
+
+    # ------------------------------------------------------------------ Gewohnheiten (M6.6)
+    def add_habit(self, name: str, now: datetime | None = None) -> Habit:
+        created = (now or datetime.now(UTC)).isoformat(timespec="seconds")
+        with self._connect() as conn:
+            cur = conn.execute("INSERT INTO habits (name, created) VALUES (?, ?)", (name, created))
+            habit_id = int(cur.lastrowid or 0)
+        found = self.get_habit(habit_id)
+        assert found is not None
+        return found
+
+    def get_habit(self, habit_id: int) -> Habit | None:
+        found = [h for h in self.habits(include_archived=True) if h.id == habit_id]
+        return found[0] if found else None
+
+    def habits(self, include_archived: bool = False) -> list[Habit]:
+        query = "SELECT id, name, created, archived_at FROM habits"
+        if not include_archived:
+            query += " WHERE archived_at IS NULL"
+        with self._connect() as conn:
+            rows = conn.execute(query + " ORDER BY id").fetchall()
+            logged = conn.execute("SELECT habit_id, day FROM habit_log").fetchall()
+        days: dict[int, set[date]] = {}
+        for habit_id, day in logged:
+            days.setdefault(int(habit_id), set()).add(date.fromisoformat(str(day)))
+        return [
+            Habit(
+                int(r[0]),
+                str(r[1]),
+                datetime.fromisoformat(str(r[2])),
+                frozenset(days.get(int(r[0]), ())),
+            )
+            for r in rows
+        ]
+
+    def check_habit(self, habit_id: int, day: date) -> bool:
+        """Hakt den Tag ab. False, wenn er schon abgehakt war."""
+        with self._connect() as conn:
+            cur = conn.execute(
+                "INSERT OR IGNORE INTO habit_log (habit_id, day) VALUES (?, ?)",
+                (habit_id, day.isoformat()),
+            )
+            return cur.rowcount > 0
+
+    def archive_habit(self, habit_id: int, now: datetime | None = None) -> None:
+        stamp = (now or datetime.now(UTC)).isoformat(timespec="seconds")
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE habits SET archived_at = ? WHERE id = ? AND archived_at IS NULL",
+                (stamp, habit_id),
+            )

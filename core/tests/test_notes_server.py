@@ -245,3 +245,61 @@ def test_old_notes_file_gets_the_new_columns(tmp_path: Path) -> None:
     assert entry.text == "Altbestand" and entry.priority == 2
     assert entry.category is None and entry.repeat is None
     assert migrated.add("neu", None, priority=3).priority == 3
+
+
+# ------------------------------------------------------------------ Gewohnheiten (M6.6)
+def test_habit_streak_week_and_open_today(store: NoteStore) -> None:
+    habit = server.add_habit_data("Lesen")
+    assert habit["ok"] and habit["angelegt"] == "Lesen"
+    for day in ("2026-11-10", "2026-11-11"):
+        assert server.check_habit_data(habit["id"], day, TODAY)["ok"]
+    listed = server.list_habits_data(TODAY)  # heute (12.11.) noch offen, Serie bis gestern
+    entry = listed["gewohnheiten"][0]
+    assert entry["serie"] == 2 and entry["heute_erledigt"] is False
+    assert listed["offen_heute"] == ["Lesen"]
+    assert entry["woche"] == "Fr· Sa· So· Mo· Di✓ Mi✓ Do·"
+
+    done = server.check_habit_data(habit["id"], None, TODAY)
+    assert done["serie"] == 3 and done["heute_erledigt"] is True
+    assert server.list_habits_data(TODAY)["offen_heute"] == []
+
+
+def test_habit_restart_after_a_pause_is_reported(store: NoteStore) -> None:
+    habit = server.add_habit_data("Sport")["id"]
+    server.check_habit_data(habit, "2026-11-05", TODAY)
+    again = server.check_habit_data(habit, None, TODAY)
+    assert again["wieder_angefangen"] is True and again["pause_tage"] == 6
+    assert again["serie"] == 1
+    next_day = server.check_habit_data(habit, "2026-11-06", TODAY)  # direkt nach dem 5.
+    assert "wieder_angefangen" not in next_day
+    one_gap = server.check_habit_data(habit, "2026-11-08", TODAY)  # nur ein Tag Lücke
+    assert "wieder_angefangen" not in one_gap
+
+
+def test_habit_rules_and_errors(store: NoteStore) -> None:
+    first = server.add_habit_data("Wasser")
+    assert server.add_habit_data("wasser")["grund"] == "duplicate"
+    assert server.add_habit_data("  ")["ok"] is False
+    assert server.add_habit_data("x" * 81)["ok"] is False
+    assert server.check_habit_data(99, None, TODAY)["grund"] == "not_found"
+    assert server.check_habit_data(first["id"], "2026-11-13", TODAY)["ok"] is False  # Zukunft
+    assert server.check_habit_data(first["id"], "2026-10-01", TODAY)["ok"] is False  # zu alt
+    assert server.check_habit_data(first["id"], "kaputt", TODAY)["ok"] is False
+    server.check_habit_data(first["id"], None, TODAY)
+    assert server.check_habit_data(first["id"], None, TODAY)["grund"] == "already_done"
+
+
+def test_ended_habit_disappears_but_keeps_its_days(store: NoteStore) -> None:
+    habit = server.add_habit_data("Tagebuch")["id"]
+    server.check_habit_data(habit, None, TODAY)
+    assert server.archive_habit_data(habit)["beendet"] == "Tagebuch"
+    assert server.list_habits_data(TODAY)["anzahl"] == 0
+    assert len(store.get_habit(habit).days) == 1  # type: ignore[union-attr]
+    assert server.archive_habit_data(99)["grund"] == "not_found"
+    assert server.add_habit_data("Tagebuch")["ok"]  # Name wieder frei
+
+
+def test_habit_limit(store: NoteStore) -> None:
+    for number in range(server.MAX_HABITS):
+        assert server.add_habit_data(f"Gewohnheit {number}")["ok"]
+    assert server.add_habit_data("Eine zu viel")["grund"] == "too_many"

@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 from mcp.server.mcpserver import MCPServer
 
-from mcp_servers.notes.store import NORMAL_PRIORITY, TIMER, Note, NoteStore
+from mcp_servers.notes.store import NORMAL_PRIORITY, TIMER, Habit, Note, NoteStore
 
 TZ = ZoneInfo("Europe/Berlin")
 DEFAULT_FILE = Path.home() / ".jarvis" / "notizen.sqlite3"
@@ -24,6 +24,9 @@ FIRST_YEAR, LAST_YEAR = 1970, 2200
 MAX_TIMER = timedelta(days=7)
 MAX_TIMERS = 20
 MAX_CATEGORY = 60
+MAX_HABITS = 30
+MAX_HABIT_NAME = 80
+WEEKDAYS = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
 PRIORITIES = {"niedrig": 1, "normal": NORMAL_PRIORITY, "hoch": 3}
 PRIORITY_NAMES = {number: name for name, number in PRIORITIES.items()}
 REPEATS = {"taeglich": "daily", "woechentlich": "weekly"}
@@ -366,6 +369,83 @@ def update_data(
     }
 
 
+# ------------------------------------------------------------------ Gewohnheiten (M6.6)
+def _habit_dict(habit: Habit, today: date) -> dict[str, Any]:
+    week = [today - timedelta(days=offset) for offset in range(6, -1, -1)]
+    return {
+        "id": habit.id,
+        "name": habit.name,
+        "heute_erledigt": today in habit.days,
+        "serie": habit.streak(today),
+        "woche": "".join(
+            f"{WEEKDAYS[d.weekday()]}{'✓' if d in habit.days else '·'} " for d in week
+        ).strip(),
+        "tage_gesamt": len(habit.days),
+    }
+
+
+def add_habit_data(name: str) -> dict[str, Any]:
+    cleaned = name.strip()
+    if not cleaned:
+        return _fail("Die Gewohnheit braucht einen Namen.")
+    if len(cleaned) > MAX_HABIT_NAME:
+        return _fail(f"Der Name darf höchstens {MAX_HABIT_NAME} Zeichen lang sein.")
+    habits = store().habits()
+    if len(habits) >= MAX_HABITS:
+        return _fail(f"Es gibt schon {MAX_HABITS} Gewohnheiten.", "too_many")
+    if any(h.name.casefold() == cleaned.casefold() for h in habits):
+        return _fail(f"Die Gewohnheit '{cleaned}' gibt es schon.", "duplicate")
+    habit = store().add_habit(cleaned)
+    return {"ok": True, "angelegt": habit.name, "id": habit.id}
+
+
+def check_habit_data(
+    id: int, datum: str | None = None, now: datetime | None = None
+) -> dict[str, Any]:
+    today = (now or datetime.now(TZ)).astimezone(TZ).date()
+    habit = store().get_habit(id)
+    if habit is None:
+        return _fail(f"Es gibt keine Gewohnheit mit der Nummer {id}.", "not_found")
+    try:
+        day = _parse_due(datum) or today
+    except ValueError as exc:
+        return _fail(str(exc))
+    if day > today:
+        return _fail("Zukünftige Tage lassen sich nicht abhaken.")
+    if day < today - timedelta(days=30):
+        return _fail("Nachtragen geht höchstens 30 Tage zurück.")
+    earlier = [d for d in habit.days if d < day]
+    gap = (day - max(earlier)).days - 1 if earlier else 0
+    if not store().check_habit(id, day):
+        return _fail(f"{day:%d.%m.%Y} ist für '{habit.name}' schon abgehakt.", "already_done")
+    updated = store().get_habit(id)
+    assert updated is not None
+    result: dict[str, Any] = {"ok": True, "abgehakt": habit.name, **_habit_dict(updated, today)}
+    if gap >= 2:  # Pause von mindestens zwei Tagen: freundlich als Neustart melden
+        result["wieder_angefangen"] = True
+        result["pause_tage"] = gap
+    return result
+
+
+def list_habits_data(now: datetime | None = None) -> dict[str, Any]:
+    today = (now or datetime.now(TZ)).astimezone(TZ).date()
+    habits = store().habits()
+    return {
+        "ok": True,
+        "anzahl": len(habits),
+        "offen_heute": [h.name for h in habits if today not in h.days],
+        "gewohnheiten": [_habit_dict(h, today) for h in habits],
+    }
+
+
+def archive_habit_data(id: int) -> dict[str, Any]:
+    habit = store().get_habit(id)
+    if habit is None:
+        return _fail(f"Es gibt keine Gewohnheit mit der Nummer {id}.", "not_found")
+    store().archive_habit(id)
+    return {"ok": True, "beendet": habit.name, "id": id}
+
+
 # ------------------------------------------------------------------ Timer und Wecker (M4.13)
 def _timer_dict(note: Note, now: datetime) -> dict[str, Any]:
     assert note.remind_at is not None
@@ -484,6 +564,32 @@ def list_timers() -> dict[str, Any]:
 def cancel_timer(id: int) -> dict[str, Any]:
     """Löscht einen laufenden Timer oder Wecker (id aus list_timers)."""
     return cancel_timer_data(id)
+
+
+@mcp.tool()
+def add_habit(name: str) -> dict[str, Any]:
+    """Legt eine tägliche Gewohnheit an ("Wasser trinken", "Lesen"), die der Nutzer abhaken will."""
+    return add_habit_data(name)
+
+
+@mcp.tool()
+def check_habit(id: int, datum: str | None = None) -> dict[str, Any]:
+    """Hakt eine Gewohnheit für heute ab (id aus list_habits); datum 'JJJJ-MM-TT' trägt einen
+    früheren Tag nach (höchstens 30 Tage). Meldet Serie und ob der Nutzer wieder angefangen hat."""
+    return check_habit_data(id, datum)
+
+
+@mcp.tool()
+def list_habits() -> dict[str, Any]:
+    """Zeigt alle Gewohnheiten mit Serie (Tage in Folge), Wochenübersicht und was heute noch offen
+    ist."""
+    return list_habits_data()
+
+
+@mcp.tool()
+def end_habit(id: int) -> dict[str, Any]:
+    """Beendet eine Gewohnheit (sie verschwindet aus der Liste; die Tage bleiben gespeichert)."""
+    return archive_habit_data(id)
 
 
 @mcp.tool()

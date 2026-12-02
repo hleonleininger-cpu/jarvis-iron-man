@@ -96,7 +96,7 @@ Markierungen:
 - [~] M6.3 Notion: neue Einträge anlegen mit Rückfrage. Noch nicht gegen echtes Notion geprüft, am besten mit einem Testeintrag
 - [ ] M6.4 Mails lesen, sortieren, Entwürfe schreiben; Senden nur nach Bestätigung
 - [~] M6.5 Aufgabenverwaltung (Priorität, Kategorie, Wiederholung, Verschieben, Ansichten heute/Woche/überfällig; mit Attrappe getestet)
-- [ ] M6.6 Gewohnheiten und Routinen tracken
+- [~] M6.6 Gewohnheiten und Routinen tracken (anlegen, abhaken, Serie, Wochenübersicht, Neustart nach Pause; mit Attrappe getestet)
 - [ ] M6.7 Befehle: Status, Now, Focus, Suit Up, Arc Reactor
 - [ ] M6.8 Match Mode, Gym Mode, School Mode
 - [ ] M6.9 Zielverfolgung: langfristige Ziele aus Olympus selbstständig vorantreiben
