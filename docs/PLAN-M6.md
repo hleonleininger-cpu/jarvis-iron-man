@@ -153,5 +153,18 @@ als Modus und Abgrenzung zu Kachel, M7.4, M7.5 (8), Zielzuordnung über Kategori
 - M6 darf gebaut werden. Zielverfolgung nur mit Ja je Ziel.
 - Musik: Master wünscht Spotify. Offen: Spotify ist ein Cloud-Dienst und kollidiert mit ADR-003
   (nur localhost/Tailnet). Bis zur Klärung baut die Nachtschicht Musik nur lokal per Medientasten
-  und lässt die Spotify-Anbindung aus. Nötig wäre ein eigener ADR mit Ausnahme (nur Wiedergabe-
-  Steuerung, keine Inhalte nach außen, Zugangsdaten nur lokal).
+  und lässt die Spotify-Anbindung aus. Nötig ist ein eigener ADR mit Ausnahme (nur Wiedergabe-
+  Steuerung, keine Inhalte nach außen, Zugangsdaten nur lokal): Vorschlag steht in
+  `docs/adr/ADR-026-spotify-wiedergabesteuerung.md`.
+
+## Spotify als Block E (nur nach Freigabe von ADR-026)
+Voraussetzung: Master gibt ADR-026 frei und ändert MASTERAUFTRAG Abschnitt 6 mit Datum. Dann, nach
+M6.11 (lokal):
+1. `mcp_servers/spotify/` nach dem Muster von `weather`/`websearch`: `auth.py` (PKCE, Rücksprung auf
+   127.0.0.1, Token im Schlüsselbund), `client.py` (httpx2, feste Hosts), `server.py` (Werkzeuge
+   `music_now`, `music_search`, `music_play`, `music_pause`, `music_next`, `music_prev`, `music_volume`).
+2. Rechte in `jarvis.toml` je Werkzeug, `voice_confirm` für `music_play`, Attrappe `doubles/spotify.py`.
+3. Tests: Hostsperre, Token nie in Log/Audit, Rechte, Ausfall und Nicht-Premium (Fehlermeldung statt
+   Absturz), Rückfall auf Medientasten. Eval-Aufgabe.
+4. `jarvis spotify login` (öffnet den Browser), Anleitung für Masters Entwickler-App. Aufwand etwa 1 Nacht.
+Master testet die echte Anmeldung am PC.
