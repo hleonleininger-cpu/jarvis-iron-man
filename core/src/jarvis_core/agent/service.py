@@ -7,7 +7,7 @@ import re
 from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -37,7 +37,7 @@ from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.tools import RunContext
 from pydantic_ai.usage import UsageLimits
 
-from jarvis_core.agent import cloud, diagnose, planner, subagents
+from jarvis_core.agent import befehle, cloud, diagnose, planner, subagents
 from jarvis_core.agent.confirmation import ConfirmationBroker, ConfirmRequest
 from jarvis_core.agent.recording import FlowRecording, RecordingError
 from jarvis_core.agent.router import DEFAULT_TOOL_MATCH, FAST, choose_tier
@@ -785,10 +785,9 @@ class ChatService:
         if request.simulation:
             queue.put_nowait(TextDelta("\n\n" + planner.SIMULATION_NOTE))
 
-    async def _run_diagnose(self, queue: asyncio.Queue[StreamEvent | BaseException | None]) -> None:
-        """Volldiagnose (M4.12): Modelle, Kontextfenster, Werkzeug-Server, System. Ohne Modell."""
+    async def _diagnose_checks(self) -> list[diagnose.Check]:
         ollama = await asyncio.to_thread(check_ollama, self._base_url)
-        checks = [
+        return [
             *diagnose.model_checks(ollama, self._base_url, self._diagnose_models),
             diagnose.context_check(self.context_tokens),
             *diagnose.server_checks(
@@ -796,8 +795,75 @@ class ChatService:
             ),
             *await asyncio.to_thread(diagnose.system_checks),
         ]
+
+    async def _run_diagnose(self, queue: asyncio.Queue[StreamEvent | BaseException | None]) -> None:
+        """Volldiagnose (M4.12): Modelle, Kontextfenster, Werkzeug-Server, System. Ohne Modell."""
+        checks = await self._diagnose_checks()
         voice = current_channel.get() == "voice"
         queue.put_nowait(TextDelta(diagnose.spoken(checks) if voice else diagnose.report(checks)))
+
+    async def _befehl_data(self, request: befehle.Request) -> befehle.Data:
+        """Holt für Status, Now und Suit Up, was die Antwort braucht, über die vorhandenen
+        READ-Werkzeuge (Policy, Audit ohne Inhalte). Fehlendes bleibt None ("keine Daten")."""
+        from jarvis_core.agent import tiles  # lokal: tiles importiert diesen Dienst
+
+        now = datetime.now(ZoneInfo("Europe/Berlin"))
+        hub = self.hub
+        data = befehle.Data(now=now, home=self.home)
+        needs_weather = request.befehl is befehle.Befehl.SUIT_UP and bool(self.home)
+        data.system = await asyncio.to_thread(tiles.system_tile)
+        if hub.has_read_tool("list_events"):
+            window = f"{now.date().isoformat()}/{(now.date() + timedelta(days=6)).isoformat()}"
+            raw = await hub.read_tool("list_events", {"zeitraum": window})
+            tile = tiles.events_tile(raw, now)
+            data.events = tile["eintraege"] if tile.get("ok") else None
+        if hub.has_read_tool("list_notes"):
+            data.tasks = await hub.read_tool("list_notes", {})
+        if hub.has_read_tool("list_timers"):
+            data.timers = await hub.read_tool("list_timers", {})
+        if hub.has_read_tool("list_habits"):
+            data.habits = await hub.read_tool("list_habits", {})
+        if needs_weather and hub.has_read_tool("get_weather"):
+            data.weather = await hub.read_tool("get_weather", {"ort": self.home})
+        return data
+
+    async def _run_focus(self, request: befehle.Request) -> str:
+        """Fokus-Sitzung als Timer "Fokus" (WRITE_LOCAL, über den schmalen internen Aufruf)."""
+        timers = await self.hub.read_tool("list_timers", {})
+        running = [t for t in befehle.timer_list(timers) if t.get("text") == befehle.FOCUS_LABEL]
+        if request.befehl is befehle.Befehl.FOCUS_END:
+            if not running:
+                return befehle.FOCUS_NONE
+            for timer in running:
+                await self.hub.call_internal_args("cancel_timer", {"id": timer["id"]})
+            return befehle.FOCUS_ENDED
+        if running:
+            return befehle.FOCUS_RUNNING
+        started = await self.hub.call_internal_args(
+            "set_timer", {"minuten": request.minutes, "text": befehle.FOCUS_LABEL}
+        )
+        if not befehle.succeeded(started):
+            return befehle.FOCUS_FAILED
+        return befehle.focus_started(request.minutes)
+
+    async def _run_befehl(
+        self, request: befehle.Request, queue: asyncio.Queue[StreamEvent | BaseException | None]
+    ) -> None:
+        """Feste Befehle (M6.7): ohne Modell, Antwort nur aus echten Daten."""
+        kind = request.befehl
+        if kind is befehle.Befehl.ARC_REACTOR:
+            text = befehle.arc_reactor_text(await self._diagnose_checks())
+        elif kind in (befehle.Befehl.FOCUS, befehle.Befehl.FOCUS_END):
+            text = await self._run_focus(request)
+        else:
+            data = await self._befehl_data(request)
+            build = {
+                befehle.Befehl.STATUS: befehle.status_text,
+                befehle.Befehl.NOW: befehle.now_text,
+                befehle.Befehl.SUIT_UP: befehle.suit_up_text,
+            }[kind]
+            text = build(data)
+        queue.put_nowait(TextDelta(text))
 
     def _result_budget(
         self,
@@ -877,6 +943,12 @@ class ChatService:
             if diagnose.is_diagnose_request(message):  # ohne Modell (M4.12)
                 async with self._turn(queue), self.hub:
                     await self._run_diagnose(queue)
+                queue.put_nowait(None)
+                return
+            command = befehle.parse_befehl(message)
+            if command is not None:  # Status, Now, Focus, Suit Up, Arc Reactor: ohne Modell (M6.7)
+                async with self._turn(queue), self.hub:
+                    await self._run_befehl(command, queue)
                 queue.put_nowait(None)
                 return
             async with self._turn(queue), self.hub:

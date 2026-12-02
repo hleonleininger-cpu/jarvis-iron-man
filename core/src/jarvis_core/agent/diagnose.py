@@ -42,12 +42,13 @@ class Check:
     detail: str
 
 
-def is_diagnose_request(message: str) -> bool:
-    """True nur, wenn die GANZE Nachricht eine Diagnose-Phrase ist (wie bei den Sprachbefehlen):
-    "Wie stelle ich eine Diagnose?" ist keine."""
+def normalized(message: str) -> str:
+    """Eine Äußerung als Phrase: klein, ohne Satzzeichen, ohne "Jarvis" davor oder "bitte" dahinter.
+    Befehle mit "/" geben nur das erste Wort zurück ("/diagnose"). Gemeinsam für alle festen
+    Sprachbefehle (Diagnose, M6.7), damit sie gleich erkannt werden."""
     text = unicodedata.normalize("NFC", message).casefold().strip()
     if text.startswith("/"):
-        return text.split()[0] == "/diagnose" if text else False
+        return text.split()[0]
     text = re.sub(r"[^\w\s]", " ", text)
     text = re.sub(r"\s+", " ", text).strip()
     for lead in ("hey jarvis ", "jarvis "):
@@ -56,7 +57,13 @@ def is_diagnose_request(message: str) -> bool:
     for tail in (" bitte", " jarvis"):
         if text.endswith(tail):
             text = text[: -len(tail)]
-    return text in _PHRASES
+    return text
+
+
+def is_diagnose_request(message: str) -> bool:
+    """True nur, wenn die GANZE Nachricht eine Diagnose-Phrase ist (wie bei den Sprachbefehlen):
+    "Wie stelle ich eine Diagnose?" ist keine."""
+    return normalized(message) in _PHRASES
 
 
 def model_checks(status: OllamaStatus, base_url: str, models: Mapping[str, str]) -> list[Check]:

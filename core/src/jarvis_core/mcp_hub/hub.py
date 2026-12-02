@@ -589,6 +589,42 @@ class McpHub:
             self._record("system", tool, risk, Decision.ALLOW, "ok")
         return data
 
+    async def call_internal_args(self, tool: str, args: dict[str, Any]) -> Any:
+        """Ein lokales Werkzeug mit Argumenten ohne Modell aufrufen (feste Befehle, M6.7). Nur
+        Werkzeuge, die in jarvis.toml als READ oder WRITE_LOCAL deklariert sind, also ohne
+        Rückfrage laufen; alles andere bleibt dem Modell mit Bestätigung vorbehalten. Policy und
+        Audit wie bei jedem Aufruf (Kanal aus `current_channel`, nie Argumente oder Ergebnis).
+        Gibt None zurück, wenn es nicht geht."""
+        server: str | None = None
+        risk = RiskClass.READ
+        for name in self._connected:
+            declared = self._risk(name, tool)
+            if declared is RiskClass.READ or declared is RiskClass.WRITE_LOCAL:
+                server, risk = name, declared
+                break
+        if server is None:
+            return None
+        channel = current_channel.get()
+        decision = decide(risk, PolicyContext(channel=channel))
+        if risk is RiskClass.WRITE_LOCAL and self.confirm_local_writes:
+            decision = Decision.CONFIRM  # wer lokale Schreibzugriffe bestätigen will, bekommt sie
+        if decision is not Decision.ALLOW:
+            self._record(channel, tool, risk, decision, "blocked")
+            return None
+        try:
+            result = await asyncio.wait_for(
+                self._connected[server].client.call_tool(tool, args), self.tool_timeout
+            )
+        except TimeoutError:
+            self._record(channel, tool, risk, decision, "timeout")
+            return None
+        except Exception:
+            self._record(channel, tool, risk, decision, "error")
+            return None
+        data: Any = result.data
+        self._record(channel, tool, risk, decision, "error" if _is_failure(data) else "ok")
+        return data
+
     def has_read_tool(self, tool: str) -> bool:
         """Ist ein Werkzeug als READ deklariert (unabhängig davon, ob der Server gerade läuft)?"""
         return any(self._risk(server, tool) is RiskClass.READ for server in self._servers)
