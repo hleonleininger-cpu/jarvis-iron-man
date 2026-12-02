@@ -165,6 +165,9 @@ class McpHub:
         # Bildschirm-Schalter (M4.8): nur im Arbeitsspeicher, Standard aus. Server mit
         # `requires = "screen"` laufen nur, solange er an ist.
         self.screen_enabled = False
+        # Modus (M6.8): schränkt das Angebot an das Modell nur ein, nie aus; None = keine Grenze.
+        # Bleibt über Anfragen hinweg bestehen (setzt der Dienst); Policy und Rückfragen bleiben.
+        self.mode_tools: frozenset[str] | None = None
         self.failures: list[str] = []
         self.tool_timeout = TOOL_TIMEOUT_SECONDS
         # Nur diese Server starten (HUD-Kacheln, M3.6); None = alle. Gilt für einen Lauf.
@@ -218,8 +221,12 @@ class McpHub:
         return frozenset(info.name for info in self._offered_infos())
 
     def _offered_infos(self) -> list[ToolInfo]:
-        selected = self._selected
-        return [i for i in self._infos if selected is None or i.name in selected]
+        selected, allowed = self._selected, self.mode_tools
+        return [
+            i
+            for i in self._infos
+            if (selected is None or i.name in selected) and (allowed is None or i.name in allowed)
+        ]
 
     def select_tools(self, names: frozenset[str] | None) -> None:
         """Beschränkt die angebotenen Werkzeuge für diese Anfrage (None = alle).
@@ -240,11 +247,12 @@ class McpHub:
 
         def only_declared(server: str, toolset: MCPToolset[Any]) -> AbstractToolset[Any]:
             declared = frozenset(self._servers[server].tools)
-            selected = self._selected
+            selected, allowed = self._selected, self.mode_tools
             return toolset.filtered(
                 lambda _ctx, td: (
                     td.name in declared
                     and (selected is None or td.name in selected)
+                    and (allowed is None or td.name in allowed)
                     and (names is None or td.name in names)
                 )
             )
@@ -569,6 +577,7 @@ class McpHub:
         tool: str,
         risk: RiskClass,
         worth_recording: Callable[[Any], bool] = lambda _data: True,
+        args: dict[str, Any] | None = None,
     ) -> Any:
         """Ruft ein internes Werkzeug (nicht fürs Modell) direkt auf, z. B. das Abholen fälliger
         Erinnerungen. Audit nur mit Name, Klasse und Ergebnis, Kanal "system"; Fehler immer,
@@ -578,7 +587,9 @@ class McpHub:
         if toolset is None:
             raise RuntimeError(f"MCP-Server '{server}' ist nicht verbunden.")
         try:
-            result = await asyncio.wait_for(toolset.client.call_tool(tool, {}), self.tool_timeout)
+            result = await asyncio.wait_for(
+                toolset.client.call_tool(tool, args or {}), self.tool_timeout
+            )
         except Exception:
             self._record("system", tool, risk, Decision.ALLOW, "error")
             raise

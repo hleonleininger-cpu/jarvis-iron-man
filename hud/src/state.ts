@@ -47,6 +47,7 @@ export interface HudState {
   recording: boolean;
   /** Hardware-Profil des Core (S/M/L), z. B. für die 3D-Ansicht (M3.10). */
   profile: string | null;
+  mode: string;
   thinking: boolean;
   activities: Activity[];
   confirms: ConfirmItem[];
@@ -71,6 +72,7 @@ export const initialState: HudState = {
   inputActive: false,
   recording: false,
   profile: null,
+  mode: "normal",
   thinking: false,
   activities: [],
   confirms: [],
@@ -129,6 +131,7 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
       const input = data.input_active as Record<string, unknown> | undefined;
       const recording = data.recording as Record<string, unknown> | undefined;
       const profile = data.profile as Record<string, unknown> | undefined;
+      const mode = data.mode as Record<string, unknown> | undefined;
       return {
         ...state,
         voiceState: voice ? str(voice.state) || null : null,
@@ -141,6 +144,7 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
         inputActive: input?.on === true,
         recording: recording?.on === true,
         profile: profile ? str(profile.name) || null : state.profile,
+        mode: mode ? str(mode.name) || "normal" : "normal",
         level: null,
         confirms: [],
         activities: [],
@@ -168,6 +172,8 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
       return { ...state, recording: data.on === true };
     case "profile":
       return { ...state, profile: str(data.name) || null };
+    case "mode":
+      return { ...state, mode: str(data.name) || "normal" };
     case "thinking":
       return { ...state, thinking: data.active === true };
     case "tool_start": {

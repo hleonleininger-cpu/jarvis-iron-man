@@ -251,6 +251,7 @@ def create_app(
     service: ChatService = build_service(settings, audit, model=model, model_name=model_name)
     watcher = ReminderWatcher(
         settings.mcp_servers, audit, log_dir=settings.data_dir / "logs",
+        quiet=service.reminders_quiet,  # Modus (M6.8): Aufgaben-Erinnerungen warten, kommen später
         **({"poll_seconds": reminder_poll_seconds} if reminder_poll_seconds else {}),
     )  # fmt: skip
 

@@ -237,8 +237,8 @@ def add_data(
     }
 
 
-def take_due_data(now: datetime | None = None) -> dict[str, Any]:
-    due = store().take_due_reminders(now)
+def take_due_data(now: datetime | None = None, nur_timer: bool = False) -> dict[str, Any]:
+    due = store().take_due_reminders(now, only_timers=nur_timer)
     return {
         "ok": True,
         "erinnerungen": [
@@ -661,10 +661,11 @@ def preview_update_note(
 
 
 @mcp.tool()
-def take_due_reminders() -> dict[str, Any]:
-    """Intern für den Core: fällige Erinnerungen abholen (markiert sie als zugestellt). Wird dem
-    Modell nie angeboten."""
-    return take_due_data()
+def take_due_reminders(nur_timer: bool = False) -> dict[str, Any]:
+    """Intern für den Core: fällige Erinnerungen abholen (markiert sie als zugestellt). Mit
+    nur_timer nur Timer und Wecker (ein Modus hält die übrigen zurück). Wird dem Modell nie
+    angeboten."""
+    return take_due_data(None, nur_timer)
 
 
 @mcp.tool()

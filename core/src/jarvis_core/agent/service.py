@@ -4,6 +4,7 @@ import asyncio
 import itertools
 import os
 import re
+import time
 from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
@@ -37,14 +38,14 @@ from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.tools import RunContext
 from pydantic_ai.usage import UsageLimits
 
-from jarvis_core.agent import befehle, cloud, diagnose, planner, subagents
+from jarvis_core.agent import befehle, cloud, diagnose, modi, planner, subagents
 from jarvis_core.agent.confirmation import ConfirmationBroker, ConfirmRequest
 from jarvis_core.agent.recording import FlowRecording, RecordingError
 from jarvis_core.agent.router import DEFAULT_TOOL_MATCH, FAST, choose_tier
 from jarvis_core.agent.sessions import SessionStore
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings
-from jarvis_core.config.settings import CloudConfig
+from jarvis_core.config.settings import CloudConfig, ModeConfig
 from jarvis_core.hardware import detect_hardware, power, recommend
 from jarvis_core.hardware.ollama import check_ollama
 from jarvis_core.mcp_hub import (
@@ -290,6 +291,7 @@ class ChatService:
         subagent_parallel: int = 1,
         status: StatusBus | None = None,
         diagnose_models: dict[str, str] | None = None,
+        modes: dict[str, ModeConfig] | None = None,
     ) -> None:
         # Status-Ereignisse fürs HUD (M3): was gerade läuft, nie Inhalte. Der Hub meldet seine
         # Werkzeugaufrufe auf denselben Bus.
@@ -311,6 +313,10 @@ class ChatService:
         self._tool_match = tool_match
         self.home = home
         self.address = address
+        # Modus (M6.8): nur im Arbeitsspeicher, Standard "normal". Ändert nie Rechte (siehe modi).
+        self._modes = modes or {}
+        self._mode = modi.NORMAL
+        self._mode_until: float | None = None  # Wanduhr wie die Timer; Focus endet mit seinem Timer
         self.context_tokens = context_tokens
         self.hub = hub
         self.broker = broker or ConfirmationBroker()
@@ -336,6 +342,9 @@ class ChatService:
     def _prompt(self) -> str:
         """Systemanweisung der Anfrage; über Sprache gelten zusätzlich die Sprech-Regeln."""
         text = system_prompt(home=self.home, address=self.address)
+        hint = modi.profile(self.mode, self._modes).antwort
+        if hint:
+            text = f"{text}\n{hint}"
         return f"{text}\n{VOICE_STYLE}" if current_channel.get() == "voice" else text
 
     def record_event(self, channel: str, tool: str, risk: str, decision: str, status: str) -> None:
@@ -355,6 +364,32 @@ class ChatService:
         )  # fmt: skip
         self.status.publish("screen_switch", on=on)
         return on
+
+    @property
+    def mode(self) -> str:
+        """Aktiver Modus; ein befristeter (Focus) endet hier, wenn seine Zeit um ist."""
+        if self._mode_until is not None and time.time() >= self._mode_until:
+            self.set_mode(modi.NORMAL)
+        return self._mode
+
+    def set_mode(self, name: str, channel: str = "system", minutes: int | None = None) -> str:
+        """Modus wechseln (M6.8). Nur Einstellungen im Core: Werkzeugangebot (nur enger),
+        Antwortstil, Erinnerungen. Im Audit steht nur, dass gewechselt wurde, nie wohin."""
+        profile = modi.profile(name, self._modes)
+        self._mode = name
+        self._mode_until = time.time() + minutes * 60 if minutes else None
+        self.hub.mode_tools = frozenset(profile.tools) if profile.tools is not None else None
+        self._audit.record_tool_call(
+            channel=channel, model=self.model_name, tool=modi.SWITCH_TOOL,
+            risk="WRITE_LOCAL", decision="ALLOW", status="ok",
+        )  # fmt: skip
+        self.status.publish("mode", name=name)
+        return name
+
+    def reminders_quiet(self) -> bool:
+        """Hält der aktive Modus Erinnerungen zu Aufgaben zurück? (Timer, Warnungen nie.) Der
+        Wächter fragt alle paar Sekunden; dabei endet auch ein abgelaufener Focus."""
+        return modi.profile(self.mode, self._modes).erinnerungen == "stumm"
 
     async def set_recording(self, on: bool, channel: str = "system") -> dict[str, Any] | None:
         """Vormachen (M4.14): Aufnahme starten oder beenden. Start nur, wenn ein Server für Maus
@@ -809,7 +844,7 @@ class ChatService:
 
         now = datetime.now(ZoneInfo("Europe/Berlin"))
         hub = self.hub
-        data = befehle.Data(now=now, home=self.home)
+        data = befehle.Data(now=now, home=self.home, mode=self.mode)
         needs_weather = request.befehl is befehle.Befehl.SUIT_UP and bool(self.home)
         data.system = await asyncio.to_thread(tiles.system_tile)
         if hub.has_read_tool("list_events"):
@@ -832,6 +867,8 @@ class ChatService:
         timers = await self.hub.read_tool("list_timers", {})
         running = [t for t in befehle.timer_list(timers) if t.get("text") == befehle.FOCUS_LABEL]
         if request.befehl is befehle.Befehl.FOCUS_END:
+            if self.mode == "focus":
+                self.set_mode(modi.NORMAL, current_channel.get())
             if not running:
                 return befehle.FOCUS_NONE
             for timer in running:
@@ -844,6 +881,7 @@ class ChatService:
         )
         if not befehle.succeeded(started):
             return befehle.FOCUS_FAILED
+        self.set_mode("focus", current_channel.get(), request.minutes)  # endet mit dem Timer
         return befehle.focus_started(request.minutes)
 
     async def _run_befehl(
@@ -943,6 +981,13 @@ class ChatService:
             if diagnose.is_diagnose_request(message):  # ohne Modell (M4.12)
                 async with self._turn(queue), self.hub:
                     await self._run_diagnose(queue)
+                queue.put_nowait(None)
+                return
+            mode_request = modi.parse_mode(message)
+            if mode_request is not None:  # Modus wechseln, ohne Modell (M6.8)
+                async with self._turn(queue):  # nie mitten in einer laufenden Anfrage
+                    self.set_mode(mode_request.name, current_channel.get())
+                queue.put_nowait(TextDelta(modi.announce(mode_request.name)))
                 queue.put_nowait(None)
                 return
             command = befehle.parse_befehl(message)
@@ -1098,7 +1143,7 @@ def build_service(
         fast=fast, tool_match=settings.router_tool_match,
         cloud_config=settings.cloud, cloud_model=_cloud_model_factory(settings.cloud),
         subagent_parallel=settings.subagent_parallel, status=hub.status or status,
-        diagnose_models=_diagnose_models(name, settings),
+        diagnose_models=_diagnose_models(name, settings), modes=settings.modi,
     )  # fmt: skip
 
 

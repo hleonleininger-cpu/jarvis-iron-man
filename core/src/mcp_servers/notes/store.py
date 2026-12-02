@@ -257,16 +257,22 @@ class NoteStore:
             ).fetchall()
         return [_row(row) for row in rows]
 
-    def take_due_reminders(self, now: datetime | None = None) -> list[Note]:
+    def take_due_reminders(
+        self, now: datetime | None = None, only_timers: bool = False
+    ) -> list[Note]:
         """Fällige, noch nicht zugestellte Erinnerungen offener Einträge; in derselben Transaktion
-        als zugestellt markiert, damit jede genau einmal kommt (auch bei zwei Abholern)."""
+        als zugestellt markiert, damit jede genau einmal kommt (auch bei zwei Abholern). Mit
+        `only_timers` (ein Modus hält Erinnerungen zurück, M6.8) nur Timer und Wecker: die übrigen
+        bleiben unzugestellt in der Datei und kommen nach dem Modus, auch nach einem Neustart."""
         stamp = (now or datetime.now(UTC)).astimezone(UTC).isoformat(timespec="seconds")
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
             rows = conn.execute(
                 f"SELECT {_FIELDS} FROM notes WHERE remind_at IS NOT NULL AND remind_at <= ? "
-                "AND reminded_at IS NULL AND done_at IS NULL ORDER BY remind_at, id",
-                (stamp,),
+                "AND reminded_at IS NULL AND done_at IS NULL"
+                + (" AND kind = ?" if only_timers else "")
+                + " ORDER BY remind_at, id",
+                (stamp, TIMER) if only_timers else (stamp,),
             ).fetchall()
             conn.executemany(
                 "UPDATE notes SET reminded_at = ? WHERE id = ?", [(stamp, row[0]) for row in rows]

@@ -92,8 +92,10 @@ def convert_units(wert: float, von: str, nach: str) -> dict[str, Any]:
 
 
 @mcp.tool()
-def take_warnings() -> dict[str, Any]:
-    """Interne Abfrage für den Core (nicht fürs Modell): neue Systemwarnungen."""
+def take_warnings(nur_timer: bool = False) -> dict[str, Any]:
+    """Interne Abfrage für den Core (nicht fürs Modell): neue Systemwarnungen. `nur_timer` wird
+    ignoriert: Warnungen kommen in jedem Modus sofort (M4.10, M6.8)."""
+    del nur_timer
     return take_warnings_data()
 
 

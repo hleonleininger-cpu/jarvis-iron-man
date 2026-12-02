@@ -98,7 +98,7 @@ Markierungen:
 - [~] M6.5 Aufgabenverwaltung (Priorität, Kategorie, Wiederholung, Verschieben, Ansichten heute/Woche/überfällig; mit Attrappe getestet)
 - [~] M6.6 Gewohnheiten und Routinen tracken (anlegen, abhaken, Serie, Wochenübersicht, Neustart nach Pause; mit Attrappe getestet)
 - [~] M6.7 Befehle: Status, Now, Focus, Suit Up, Arc Reactor (ohne Modell, per Sprache oder /status usw.; HUD-Taste fehlt noch; mit Attrappen getestet)
-- [ ] M6.8 Match Mode, Gym Mode, School Mode
+- [~] M6.8 Match Mode, Gym Mode, School Mode (plus Focus; Modus ändert nie Rechte; Erinnerungen werden zurückgehalten und danach zugestellt; HUD zeigt ihn; mit Attrappen getestet)
 - [ ] M6.9 Zielverfolgung: langfristige Ziele aus Olympus selbstständig vorantreiben
 - [ ] M6.10 Nachrichten diktieren und als Entwurf vorbereiten
 - [ ] M6.11 Musiksteuerung

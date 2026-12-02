@@ -33,11 +33,12 @@ FIELDS: Final[dict[str, frozenset[str]]] = {
     "input_active": frozenset({"on"}),  # Maus und Tastatur werden bedient (M4.7), Rahmen im HUD
     "recording": frozenset({"on"}),  # Vormachen: Aufnahme läuft (M4.14)
     "profile": frozenset({"name"}),  # Hardware-Profil S/M/L (z. B. 3D-Ansicht nur ab M)
+    "mode": frozenset({"name"}),  # aktiver Modus: normal, match, gym, school, focus (M6.8)
 }
 # Arten, deren letzter Stand im Snapshot steht.
 SNAPSHOT_KINDS: Final = (
     "state", "mic", "thinking", "screen_read", "screen_switch", "input_active", "recording",
-    "profile",
+    "profile", "mode",
 )  # fmt: skip
 # Bei vollem Puffer werden zuerst diese Arten verworfen (häufig und ohne bleibende Wirkung).
 DROPPABLE: Final = frozenset({"level", "heartbeat"})

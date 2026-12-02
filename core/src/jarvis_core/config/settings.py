@@ -49,6 +49,20 @@ def is_private_host(host: str) -> bool:
     return ip.is_loopback or ip.is_private or ip in TAILNET
 
 
+class ModeConfig(BaseModel):
+    """Profil eines Modus (M6.8, [modi.match] usw. in jarvis.toml). Ein Modus ändert nie Rechte."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # Zusatz zur Systemanweisung (Stil, Länge); leer = keiner.
+    antwort: str = Field(default="", max_length=300)
+    # Werkzeuge, die im Modus angeboten werden; nur Einschränkung, nie Erweiterung. None = alle.
+    tools: list[str] | None = None
+    # "stumm": Erinnerungen zu Aufgaben werden zurückgehalten und nach dem Modus nachgereicht.
+    # Timer und Warnungen kommen immer sofort.
+    erinnerungen: Literal["alle", "stumm"] = "alle"
+
+
 class McpServerConfig(BaseModel):
     """Ein in jarvis.toml deklarierter MCP-Server (stdio). Nur deklarierte werden gestartet.
 
@@ -279,6 +293,8 @@ class Settings(BaseSettings):
     home_location: str | None = Field(default=None, max_length=80)
     # Wie JARVIS den Nutzer anspricht (Masterauftrag: "Master").
     anrede: str = Field(default="Master", min_length=1, max_length=40)
+    # Modi (M6.8): Einstellungen je Modus; fehlende Modi behalten ihre Vorbelegung.
+    modi: dict[str, ModeConfig] = {}
     # Cloud-Stufe (M1.6, ADR-021): ein abgeschaltetes Gerüst, standardmäßig aus und ohne Anbieter.
     cloud: CloudConfig = CloudConfig()
     # Sprachclient (M2, ADR-023): standardmäßig aus.
@@ -295,6 +311,14 @@ class Settings(BaseSettings):
                 "erlaubt sind 127.0.0.1 oder eine konkrete Tailnet-Adresse."
             )
         return value.strip()
+
+    @field_validator("modi")
+    @classmethod
+    def _known_modes(cls, value: dict[str, ModeConfig]) -> dict[str, ModeConfig]:
+        unknown = sorted(set(value) - {"match", "gym", "school", "focus"})
+        if unknown:
+            raise ValueError(f"Unbekannter Modus {unknown}; erlaubt: match, gym, school, focus.")
+        return value
 
     @field_validator("log_level")
     @classmethod

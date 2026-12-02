@@ -8,7 +8,7 @@ der Wächter läuft (eigener Hub, unabhängig von den Chat-Anfragen).
 
 import asyncio
 import contextlib
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -69,12 +69,17 @@ class ReminderWatcher:
         audit: AuditLog,
         log_dir: Path | None = None,
         poll_seconds: float = POLL_SECONDS,
+        quiet: Callable[[], bool] | None = None,
     ) -> None:
         self._servers = {name: cfg for name, cfg in servers.items() if cfg.reminders}
         self._audit = audit
         self._log_dir = log_dir
         self._poll = poll_seconds
         self._listeners: set[asyncio.Queue[Reminder]] = set()
+        # Modus (M6.8): solange `quiet` wahr ist, holt der Wächter nur Timer ab. Die übrigen
+        # Erinnerungen bleiben unzugestellt beim Server (nichts geht verloren, auch nicht bei
+        # einem Neustart) und kommen nach dem Modus.
+        self._quiet = quiet
 
     @property
     def enabled(self) -> bool:
@@ -110,7 +115,11 @@ class ReminderWatcher:
             if cfg.reminders is None:
                 continue
             data = await hub.call_internal(
-                server, cfg.reminders, RiskClass.WRITE_LOCAL, worth_recording=_delivered
+                server,
+                cfg.reminders,
+                RiskClass.WRITE_LOCAL,
+                worth_recording=_delivered,
+                args={"nur_timer": True} if self._quiet is not None and self._quiet() else None,
             )
             for reminder in parse_reminders(data):
                 log.info("reminder_delivered", server=server, listeners=len(self._listeners))

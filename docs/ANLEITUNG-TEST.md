@@ -528,6 +528,53 @@ spätestens einer Stunde kommt im HUD "Website-Wächter: Tagesschau hat sich ge�
 (Schutz), 9.7 (Quellen) und 9.10 (Meldung kam nach wie vielen Minuten). Fehlermeldungen aus
 Fenster 1 gern mit.
 
+## T10 M6 Leben, Teil 1: Aufgaben, Gewohnheiten, Befehle, Modi (ca. 25 Minuten, am PC)
+
+Neu: Aufgaben mit Priorität, Kategorie und Wiederholung, Gewohnheiten, die Befehle Status, Now,
+Focus, Suit Up und Arc Reactor sowie die Modi Match, Gym, School und Focus. Die neuen Werkzeuge
+müssen einmal in deine `jarvis.toml` (sie wird nicht überschrieben).
+
+1. PowerShell im Ordner `core`, neuen Stand holen: `git pull`.
+2. `core\jarvis.toml` öffnen. Im Block `[mcp_servers.notes]` die Zeile `previews = ...` ersetzen durch:
+
+```toml
+previews = { add_note = "preview_add_note", complete_note = "preview_complete_note", update_note = "preview_update_note" }
+```
+
+   Unter `[mcp_servers.notes.tools]` (nach `complete_note = "WRITE_LOCAL"`) einfügen:
+
+```toml
+update_note = "WRITE_LOCAL"
+add_habit = "WRITE_LOCAL"
+check_habit = "WRITE_LOCAL"
+list_habits = "READ"
+end_habit = "WRITE_LOCAL"
+```
+
+3. `jarvis stop`, dann `jstart`.
+
+**Aufgaben (M6.5).** Sag oder schreib nacheinander:
+- "Erinnere mich an Steuer abgeben, fällig morgen, hohe Priorität, Kategorie Schule."
+- "Leg eine tägliche Aufgabe Zähne putzen an." Hake sie ab: es muss automatisch die nächste für
+  morgen entstehen.
+- "Verschieb Steuer abgeben auf Freitag." (kein Sonderweg: normale Rückfrage-Regeln)
+- "Was ist heute fällig?", "Was ist diese Woche dran?", "Was ist überfällig?"
+
+**Gewohnheiten (M6.6).** "Leg die Gewohnheit Lesen an", "Hak Lesen ab", "Wie läuft meine
+Serie?". Am nächsten Tag nochmal abhaken: die Serie muss 2 sein. Nach zwei Tagen Pause meldet
+JARVIS, dass du wieder angefangen hast.
+
+**Befehle (M6.7).** Jeweils ganze Äußerung: "Status", "Now", "Suit up", "Arc Reactor", "Focus 25".
+Sie antworten sofort und ohne Modell. Wo eine Quelle fehlt (z. B. kein Kalender), muss
+"keine Daten" stehen, nie ein erfundener Wert. "Fokus beenden" bricht den Timer ab.
+
+**Modi (M6.8).** "Match Mode": Antworten sehr kurz, Aufgaben-Erinnerungen kommen erst nach "Modus
+aus" (nicht verloren). Timer und Systemwarnungen kommen weiter sofort. Rückfragen (z. B. beim
+Termin anlegen) müssen im Modus genauso kommen wie sonst. Das HUD zeigt oben "Modus: match".
+"Gym Mode", "School Mode", "Focus Mode" zum Ausprobieren.
+
+Melde Fehler mit der Nummer der Anleitung (T10), dann behebe ich sie zuerst.
+
 ## Mac und iCloud-Kalender: Stolpersteine aus dem ersten Test
 
 **Mac (Apple M1, 8 GB):** Läuft: Server, Browser-Oberfläche, HUD im Browser, Gedächtnis. Läuft

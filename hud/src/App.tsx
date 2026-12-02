@@ -187,6 +187,11 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
         <span className={`link link-${state.connected ? "up" : "down"}`}>
           {state.connected ? "Core verbunden" : (state.problem ?? "Verbinde …")}
         </span>
+        {state.mode !== "normal" ? (
+          <span className="mode-badge" title="Aktiver Modus. Ändert nur Antwortstil und Erinnerungen, nie Rechte.">
+            Modus: {state.mode}
+          </span>
+        ) : null}
         {state.screenSwitch ? (
           <button
             type="button"
