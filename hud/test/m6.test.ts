@@ -19,3 +19,11 @@ describe("M6.8 Modus", () => {
     expect(state.mode).toBe("normal");
   });
 });
+
+describe("M6.4 Neues Gespräch", () => {
+  it("/neu vergisst die Sitzung und meldet es", () => {
+    const state = reducer({ ...initialState, sessionId: "abc" }, { type: "new_session" });
+    expect(state.sessionId).toBeNull();
+    expect(state.messages.at(-1)).toEqual({ role: "info", text: "Neues Gespräch." });
+  });
+});

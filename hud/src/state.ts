@@ -93,6 +93,7 @@ export type Action =
   | { type: "confirm_answered"; id: string }
   | { type: "confirm_failed"; id: string }
   | { type: "notice"; text: string }
+  | { type: "new_session" }
   | { type: "stop_result"; ok: boolean; now: number };
 
 const str = (value: unknown, fallback = ""): string => (typeof value === "string" ? value : fallback);
@@ -266,6 +267,8 @@ export function reducer(state: HudState, action: Action): HudState {
       return { ...state, confirms: state.confirms.filter((c) => c.id !== action.id) };
     case "notice":
       return { ...state, messages: addMessage(state.messages, { role: "info", text: action.text }) };
+    case "new_session":
+      return { ...state, sessionId: null, messages: addMessage(state.messages, { role: "info", text: "Neues Gespräch." }) };
     case "confirm_failed":
       return {
         ...state,

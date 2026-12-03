@@ -94,13 +94,13 @@ Markierungen:
 - [~] M6.1 iCloud-Kalender: lesen (alle Kalender), anlegen, ändern, löschen, immer mit Vorschau und Rückfrage; Serientermine bleiben unangetastet. Ändern und Löschen noch nicht gegen echtes iCloud geprüft
 - [~] M6.2 Notion lesen (bekannte Namen: Mission Control, Academy, Forge, Olympus, Vault; Titan Bible geht über NOTION_DB_<NAME>, ist aber ungetestet; mit Attrappe getestet sind Mission Control und Academy)
 - [~] M6.3 Notion: neue Einträge anlegen mit Rückfrage. Noch nicht gegen echtes Notion geprüft, am besten mit einem Testeintrag
-- [ ] M6.4 Mails lesen, sortieren, Entwürfe schreiben; Senden nur nach Bestätigung
+- [~] M6.4 Mails lesen, sortieren, Entwürfe schreiben; Senden nur nach Bestätigung (iCloud, nur Text; Senden nur Entwurf per ID mit Vorschau, nie per Stimme; Sperre nach gelesener Mail bis /neu; echtes Konto prüft Master, T11)
 - [~] M6.5 Aufgabenverwaltung (Priorität, Kategorie, Wiederholung, Verschieben, Ansichten heute/Woche/überfällig; mit Attrappe getestet)
 - [~] M6.6 Gewohnheiten und Routinen tracken (anlegen, abhaken, Serie, Wochenübersicht, Neustart nach Pause; mit Attrappe getestet)
 - [~] M6.7 Befehle: Status, Now, Focus, Suit Up, Arc Reactor (ohne Modell, per Sprache oder /status usw.; HUD-Taste fehlt noch; mit Attrappen getestet)
 - [~] M6.8 Match Mode, Gym Mode, School Mode (plus Focus; Modus ändert nie Rechte; Erinnerungen werden zurückgehalten und danach zugestellt; HUD zeigt ihn; mit Attrappen getestet)
 - [ ] M6.9 Zielverfolgung: langfristige Ziele aus Olympus selbstständig vorantreiben
-- [~] M6.10 Nachrichten diktieren und als Entwurf vorbereiten (save_message_draft: lokaler Entwurf, nie gesendet; Mail-Ablage folgt mit M6.4)
+- [~] M6.10 Nachrichten diktieren und als Entwurf vorbereiten (save_message_draft: lokaler Entwurf, nie gesendet; als Mail-Entwurf mit create_mail_draft, M6.4)
 - [ ] M6.11 Musiksteuerung
 
 ## M7 – Proaktivität

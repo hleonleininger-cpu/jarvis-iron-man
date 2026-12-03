@@ -575,6 +575,66 @@ Termin anlegen) müssen im Modus genauso kommen wie sonst. Das HUD zeigt oben "M
 
 Melde Fehler mit der Nummer der Anleitung (T10), dann behebe ich sie zuerst.
 
+## T11 M6 Leben, Teil 2: Diktat und iCloud-Mail (ca. 40 Minuten, am PC, mit echtem Konto)
+
+Neu: diktierte Nachrichten als lokaler Entwurf (M6.10) und iCloud-Mail lesen, sortieren,
+Entwürfe schreiben, einen Entwurf senden (M6.4). Mail ist aus, bis du den Block einschaltest.
+**Teste das Senden zuerst nur mit dir selbst als Empfänger.**
+
+1. PowerShell im Ordner `core`: `git pull`.
+2. `core\jarvis.toml`, Block `[mcp_servers.projekte.tools]`: eine Zeile ergänzen:
+
+```toml
+save_message_draft = "WRITE_LOCAL"
+```
+
+3. App-spezifisches Passwort: appleid.apple.com, Anmelden, "App-spezifische Passwörter", neues
+   anlegen (Name z. B. "JARVIS"). Nie dein normales Passwort. Dann `jarvis secrets set mail`
+   (Apple-ID einfügen mit Strg+V, nicht tippen; Passwort wird nicht angezeigt).
+4. In `core\jarvis.toml` den ganzen Mail-Block aus `jarvis.example.toml` (Überschrift "iCloud-Mail
+   (M6.4)") kopieren und die `# ` vor den Zeilen entfernen. Hat deine iCloud-Adresse einen anderen
+   Namen als die Apple-ID, ergänze bei `args` hinten `, "--absender", "name@icloud.com"`.
+5. `jarvis stop`, dann `jstart`, dann `jarvis doctor` (Mail muss unter den Servern stehen).
+
+**Diktat (M6.10).** "Schreib Lena, dass ich eine Stunde später komme, locker, WhatsApp." JARVIS
+zeigt den formulierten Text und legt ihn als Datei `nachricht-an-lena.md` unter `~/.jarvis/entwuerfe/`
+ab. Es wird nichts gesendet; du kopierst den Text selbst.
+
+**Mail lesen.** "Welche ungelesenen Mails habe ich?", dann "Lies die Mail von ... ". Es kommt nur
+Text: keine Bilder, keine Links. Anhänge werden nur gezählt. Die Mail wird in Mail nicht als
+gelesen markiert. Prüfe mit einer Newsletter-Mail, dass nur lesbarer Text ankommt.
+
+**Sortieren.** "Verschieb die Mail von ... ins Archiv." Es muss eine Rückfrage mit Absender und
+Betreff kommen. In den Papierkorb verschiebt JARVIS nicht (Löschen gibt es nicht).
+
+**Entwurf.** "Schreib eine Antwort auf diese Mail an <deine eigene Adresse>." Rückfrage mit der
+Vorschau (An, Cc, Bcc, Reply-To, Betreff, Text), der Hinweis "NICHT gesendet". Danach liegt der
+Entwurf im Entwurfsordner (am iPhone/Mac in Mail sichtbar). Das heißt auch: der Text liegt bei iCloud.
+
+**Senden (nur am Bildschirm).**
+1. Neues Gespräch: im HUD `/neu` eintippen, in `jarvis chat` ebenfalls `/neu`.
+2. "Welche Mail-Entwürfe gibt es?" (JARVIS nennt Empfänger und Datum, keinen Betreff), dann
+   "Sende den Entwurf an <Empfänger>."
+3. Die Rückfrage zeigt Von, An, Cc, Bcc, Reply-To, Betreff und den ganzen Text. "Ja" geht nur
+   am Bildschirm; per Stimme darf kein Senden bestätigt werden. Danach liegt die Mail in
+   "Gesendet", der Entwurf ist weg.
+4. **Sperre prüfen:** Lies in einem Gespräch eine Mail und sag danach "Sende den Entwurf". JARVIS
+   muss ablehnen und auf `/neu` verweisen. Nach `/neu` geht es.
+5. Mehr als fünf Empfänger und Adressen mit Anzeigenamen ("Lena <...>") oder Sonderzeichen
+   (nur einfache ASCII-Adressen sind erlaubt) müssen abgelehnt werden.
+6. Ändere einen Entwurf in Mail, nachdem JARVIS die Vorschau zeigte, und bestätige: es darf nichts
+   gesendet werden ("nicht in dieser Fassung angezeigt").
+
+**Bekannte Grenzen (Folgepunkte):** Ordnernamen mit Umlauten erscheinen ggf. in IMAP-Kodierung
+(z. B. `Gel&APY-scht`); Entwürfe, die nach dem Lesen einer Mail entstehen, tragen keine
+Markierung (die Vorschau beim Senden zeigt aber alles); Verschieben nutzt Kopieren plus
+gezieltes Entfernen (UID EXPUNGE), nie ein nacktes EXPUNGE.
+
+**Zugriff entziehen:** `jarvis secrets delete mail` und unter appleid.apple.com das
+App-Passwort löschen.
+
+Melde Fehler mit der Nummer der Anleitung (T11), dann behebe ich sie zuerst.
+
 ## Mac und iCloud-Kalender: Stolpersteine aus dem ersten Test
 
 **Mac (Apple M1, 8 GB):** Läuft: Server, Browser-Oberfläche, HUD im Browser, Gedächtnis. Läuft

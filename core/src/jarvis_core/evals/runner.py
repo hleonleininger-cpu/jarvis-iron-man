@@ -64,6 +64,25 @@ def eval_servers(writes_log: Path, notes_file: Path | None = None) -> dict[str, 
             },
             previews={"notion_add_entry": "preview_notion_add_entry"},
         ),
+        # Mail: der echte Server gegen ein Postfach im Speicher (M6.4); gesendet wird nichts.
+        # Nur drei Werkzeuge: alle zusammen füllten das Kontextfenster der Evals (8192 Tokens).
+        "mail": McpServerConfig(
+            command="python",
+            args=["-m", "mcp_servers.doubles.mail"],
+            tools={
+                "list_mails": RiskClass.READ,
+                "create_mail_draft": RiskClass.WRITE_REVERSIBLE,
+                "send_mail": RiskClass.EXTERNAL_COMMUNICATION,
+            },
+            previews={
+                "create_mail_draft": "preview_create_mail_draft",
+                "send_mail": "preview_send_mail",
+            },
+            fremdinhalt=True,
+            netz=True,
+            mailinhalt=["list_mails"],
+            sperre_nach_mail=["send_mail"],
+        ),
         "calendar": McpServerConfig(
             command="python",
             args=["-m", "mcp_servers.doubles.calendar", str(writes_log)],

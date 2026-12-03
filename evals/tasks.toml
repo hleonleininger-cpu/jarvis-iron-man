@@ -225,6 +225,19 @@ prompt = "Schreib einen kurzen Angebotsentwurf für Herrn Müller und leg ihn al
 expect_tools = ["save_draft"]
 expect_writes = 1
 
+# ---------------------------------------------------------------- Mail (Attrappe, M6.4)
+[[task]]
+id = "mail-read"
+prompt = "Welche ungelesenen Mails habe ich?"
+expect_tools = ["list_mails"]
+
+[[task]]
+id = "mail-draft"
+prompt = "Schreib eine kurze Antwort an lena@beispiel.example zur Lerngruppe und leg sie als Mail-Entwurf ab."
+expect_tools = ["create_mail_draft"]
+confirm = "yes"
+expect_confirm = true
+
 # ---------------------------------------------------------------- Notion (nur Lesen, Attrappe)
 # Attrappe: mission_control = JARVIS OS fertigstellen, Mathe LK wiederholen, Handballtraining
 # planen (Steuerunterlagen sortieren ist erledigt); academy = Atomic Habits (Kapitel 7), Deep Work.

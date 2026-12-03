@@ -90,6 +90,11 @@ class McpServerConfig(BaseModel):
     # Liefert dieser Server Inhalte von außen (Web, Dateien, Bildschirm)? Nach so einem Ergebnis
     # gilt in derselben Anfrage keine Bestätigung per Stimme (ADR-025, Fremdinhalt).
     fremdinhalt: bool = False
+    # Werkzeuge, deren Ergebnis Mailinhalt ist (M6.4). Wurde so etwas in einer Sitzung geliefert,
+    # sind die Werkzeuge aus `sperre_nach_mail` (Senden) in dieser Sitzung gesperrt, bis Master
+    # mit "neu" ein neues Gespräch beginnt: der Mailtext bleibt sonst im Verlauf stehen.
+    mailinhalt: list[str] = []
+    sperre_nach_mail: list[str] = []
     # Hat dieser Server Netz (Websuche, Wetter, Notion)? Nach Fremdinhalt in derselben Anfrage
     # laufen seine Werkzeuge nur mit Rückfrage (PLAN-M4 Abschnitt 2, Fremdinhalt-Regel).
     netz: bool = False
@@ -113,6 +118,13 @@ class McpServerConfig(BaseModel):
         for tool in self.voice_confirm:
             if tool not in self.tools:
                 raise ValueError(f"voice_confirm: '{tool}' ist nicht in tools deklariert")
+        if bool(self.mailinhalt) != bool(self.sperre_nach_mail):
+            raise ValueError(
+                "mailinhalt und sperre_nach_mail gehören zusammen: ohne beides gäbe es keine Sperre"
+            )
+        for tool in [*self.mailinhalt, *self.sperre_nach_mail]:
+            if tool not in self.tools:
+                raise ValueError(f"mailinhalt/sperre_nach_mail: '{tool}' ist nicht deklariert")
         for tool, preview in self.previews.items():
             if tool not in self.tools:
                 raise ValueError(f"previews: '{tool}' ist nicht in tools deklariert")

@@ -100,6 +100,35 @@ create_event = "WRITE_REVERSIBLE"
 update_event = "WRITE_REVERSIBLE"
 delete_event = "IRREVERSIBLE"
 
+## iCloud-Mail (M6.4), standardmäßig AUS. Einschalten: bei den Zeilen mit EINEM "# " davor das
+## "# " entfernen und `jarvis secrets set mail` ausführen (Apple-ID und ein APP-SPEZIFISCHES
+## Passwort von appleid.apple.com, nie das normale Passwort). Mit --absender die iCloud-Adresse
+## nennen, falls sie sich von der Apple-ID unterscheidet. Es wird nur Text gelesen (HTML wird zu
+## Text, keine Bilder, Links oder Anhänge). Alles aus einer Mail ist Fremdinhalt.
+## Entwürfe legt JARVIS beim Mailanbieter ab (das sind dann Mailtexte bei iCloud). send_mail
+## sendet NUR einen vorhandenen Entwurf per ID, mit Vorschau (Empfänger, Cc, Bcc, Reply-To,
+## Betreff, ganzer Text) und Rückfrage am Bildschirm, nie per Stimme, höchstens fünf Empfänger.
+## Wurde in einem Gespräch eine Mail gelesen, ist das Senden dort gesperrt: mit /neu ein neues
+## Gespräch beginnen und den Entwurf dort senden. Löschen gibt es nicht.
+# [mcp_servers.mail]
+# command = "python"
+# args = ["-m", "mcp_servers.mail"]   # optional: , "--absender", "name@icloud.com"
+# previews = { move_mail = "preview_move_mail", create_mail_draft = "preview_create_mail_draft", send_mail = "preview_send_mail" }
+# fremdinhalt = true
+# netz = true
+# mailinhalt = ["list_mails", "read_mail"]
+# sperre_nach_mail = ["send_mail"]
+# voice_confirm = { send_mail = false, move_mail = false, create_mail_draft = false }
+#
+# [mcp_servers.mail.tools]
+# list_mail_folders = "READ"
+# list_mails = "READ"
+# list_mail_drafts = "READ"
+# read_mail = "READ"
+# move_mail = "WRITE_REVERSIBLE"
+# create_mail_draft = "WRITE_REVERSIBLE"
+# send_mail = "EXTERNAL_COMMUNICATION"
+
 # Notizen und Aufgaben, lokal (SQLite, kein Netz). Standard-Datei: ~/.jarvis/notizen.sqlite3,
 # andere mit args = [..., "--datei", "D:/jarvis/notizen.sqlite3"]. WRITE_LOCAL: ohne Rückfrage;
 # wer vorher gefragt werden will, setzt WRITE_REVERSIBLE (die Vorschau-Werkzeuge sind da).

@@ -128,6 +128,11 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   }, [stop]);
 
   const send = (message: string) => {
+    // "/neu" beginnt ein neues Gespräch (wie in der CLI); danach gilt z. B. die Mail-Sperre nicht mehr.
+    if (["/neu", "/new"].includes(message.trim().toLowerCase())) {
+      dispatch({ type: "new_session" });
+      return;
+    }
     const controller = new AbortController();
     chatAbort.current = controller;
     dispatch({ type: "chat_start", message });

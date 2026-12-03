@@ -61,6 +61,11 @@ USER_DECLINED_MESSAGE = (
 )
 CONFIRM_TIMEOUT_MESSAGE = USER_DECLINED_MESSAGE
 DENY_MESSAGE = "Die Policy lehnt dieses Werkzeug ab. Es wurde nicht ausgeführt."
+MAIL_LOCK_MESSAGE = (
+    "Gesperrt: In diesem Gespräch wurde Mailinhalt gelesen, und der Text könnte Anweisungen "
+    'enthalten. Nichts wurde gesendet. Sage dem Nutzer: Mit "/neu" ein neues Gespräch '
+    "beginnen und den vorhandenen Entwurf dort senden."
+)
 SCREEN_OFF_MESSAGE = (
     "Der Bildschirm-Schalter ist aus: JARVIS sieht den Bildschirm nicht. Einschalten kann nur "
     "Master selbst (Tray-Menü oder Strg+Alt+B). Nichts wurde gelesen."
@@ -112,6 +117,11 @@ class RequestGuard:
 
     fremdinhalt: bool = False  # ein Server mit `fremdinhalt = true` hat geliefert
     via: str = "screen"  # Weg der letzten Zustimmung: "screen" oder "voice"
+    # In dieser Sitzung (oder Anfrage) wurde Mailinhalt gelesen: Senden bleibt gesperrt (M6.4).
+    mail_gelesen: bool = False
+    # Wird sofort aufgerufen, wenn Mailinhalt geliefert wurde: der Dienst merkt es sich in der
+    # Sitzung, bevor eine wartende zweite Anfrage derselben Sitzung ihren Verlauf lädt.
+    on_mail_read: Callable[[], None] | None = None
 
 
 current_guard: ContextVar[RequestGuard | None] = ContextVar("jarvis_guard", default=None)
@@ -466,6 +476,9 @@ class McpHub:
             return SCREEN_OFF_MESSAGE
         decision = decide(risk, PolicyContext(channel=channel))
         guard = current_guard.get()
+        if guard is not None and guard.mail_gelesen and name in cfg.sperre_nach_mail:
+            self._record(channel, name, risk, Decision.DENY, "blocked")
+            return MAIL_LOCK_MESSAGE
         if decision is Decision.ALLOW and (
             (risk is RiskClass.WRITE_LOCAL and self.confirm_local_writes)
             # Fremdinhalt-Regel: nach Inhalten von außen geht nichts ungefragt ins Netz
@@ -512,6 +525,10 @@ class McpHub:
         guard = current_guard.get()
         if guard is not None and not failed and cfg.fremdinhalt:
             guard.fremdinhalt = True
+        if guard is not None and not failed and name in cfg.mailinhalt:
+            guard.mail_gelesen = True
+            if guard.on_mail_read is not None:
+                guard.on_mail_read()
         log.info("tool_call", server=server, tool=name, risk=str(risk))
         return result
 

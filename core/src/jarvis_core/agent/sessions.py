@@ -52,6 +52,7 @@ class _Turn:
 class _Session:
     last_used: float
     turns: list[_Turn] = field(default_factory=lambda: [])
+    mail_read: bool = False  # Mailinhalt steht im Verlauf (M6.4): Senden bleibt gesperrt
 
 
 class SessionStore:
@@ -127,6 +128,22 @@ class SessionStore:
             session.turns.pop(0)
         if session.turns[0].chars > self._max_chars:
             session.turns.clear()  # eine einzelne übergroße Runde nützt dem Modell nicht
+        while len(self._sessions) > self._max_sessions:
+            self._sessions.popitem(last=False)
+
+    def mail_read(self, session_id: str) -> bool:
+        """Wurde in dieser Sitzung Mailinhalt gelesen? "/neu" (clear) beendet die Sperre."""
+        self._expire()
+        session = self._sessions.get(session_id)
+        return session is not None and session.mail_read
+
+    def mark_mail_read(self, session_id: str) -> None:
+        self._expire()
+        session = self._sessions.get(session_id)
+        if session is None:
+            session = self._sessions[session_id] = _Session(self._clock())
+        session.mail_read = True
+        self._touch(session_id, session)
         while len(self._sessions) > self._max_sessions:
             self._sessions.popitem(last=False)
 

@@ -475,7 +475,9 @@ class ChatService:
                 )  # fmt: skip
             )
 
-        guard = RequestGuard()
+        guard = RequestGuard(mail_gelesen=bool(session_id and self.sessions.mail_read(session_id)))
+        if session_id:
+            guard.on_mail_read = lambda: self.sessions.mark_mail_read(session_id)
 
         async def confirmer(tool: str, preview: str, question: str) -> bool:
             risk = "EXTERNAL_COMMUNICATION" if tool == cloud.CLOUD_TOOL else self.hub.risk_of(tool)
@@ -999,6 +1001,11 @@ class ChatService:
                 queue.put_nowait(None)
                 return
             async with self._turn(queue), self.hub:
+                # Erst jetzt, mit dem Lock: eine Anfrage, die hinter einer maillesenden wartete,
+                # sieht deren Markierung (der Verlauf mit dem Mailtext wird erst jetzt geladen).
+                mail_guard = current_guard.get()
+                if mail_guard is not None and session_id and self.sessions.mail_read(session_id):
+                    mail_guard.mail_gelesen = True
                 for failure in self.hub.failures:
                     queue.put_nowait(Notice(failure))
                 team_task = subagents.parse_team_request(message)

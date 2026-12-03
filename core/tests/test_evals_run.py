@@ -41,6 +41,12 @@ ARGS = {
     "add_idea": {"titel": "Lernplan-Vorlage", "kategorie": "produkt"},
     "list_leads": {},
     "save_draft": {"titel": "Angebot Müller", "text": "Entwurf"},
+    "list_mails": {},
+    "create_mail_draft": {
+        "an": "lena@beispiel.example",
+        "betreff": "Lerngruppe",
+        "text": "Ich komme.",
+    },
     "save_message_draft": {"an": "Lena", "text": "Hi Lena, ich komme später."},
     "system_status": {},
     "convert_units": {"wert": 5, "von": "Meilen", "nach": "km"},

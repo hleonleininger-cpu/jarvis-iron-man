@@ -35,6 +35,14 @@ SECRETS: dict[str, SecretSpec] = {
             SecretField("password", "App-spezifisches Passwort", hidden=True),
         ),
     ),
+    # iCloud-Mail (M6.4, IMAP/SMTP): Apple-ID und ein app-spezifisches Passwort.
+    "mail": SecretSpec(
+        "mail",
+        (
+            SecretField("username", "Apple-ID"),
+            SecretField("password", "App-spezifisches Passwort", hidden=True),
+        ),
+    ),
     "notion": SecretSpec(
         "notion", (SecretField("token", "Notion-Integration-Token", hidden=True),)
     ),
