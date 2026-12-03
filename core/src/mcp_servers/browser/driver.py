@@ -3,8 +3,9 @@
 - Jede Anfrage des Browsers (Seite, Bilder, Skripte, neue Fenster) und jeder Schritt einer
   Weiterleitung läuft durch `check`; zeigt eine Adresse ins eigene Netz oder auf diesen Rechner,
   wird sie abgebrochen (netguard, M5.6). Weiterleitungen holt der Handler selbst, weil Playwright
-  `route` sonst nur für die erste Adresse aufruft; WebSockets sind ganz gesperrt. Nicht abgedeckt: ein Namenswechsel nach der Prüfung
-  (DNS-Rebinding), weil der Browser selbst auflöst; deshalb nur Seiten aus dem öffentlichen Netz und kein Dauerprofil.
+  `route` sonst nur für die erste Adresse aufruft; WebSockets sind ganz gesperrt. Nicht
+  abgedeckt: ein Namenswechsel nach der Prüfung (DNS-Rebinding), weil der Browser selbst
+  auflöst; deshalb nur Seiten aus dem öffentlichen Netz und kein Dauerprofil.
 - Kein Login-Profil, keine Downloads, keine Berechtigungen (Kamera, Standort), Dialoge werden
   abgelehnt. Passwortfelder füllt JARVIS nie.
 - Bedient wird über Nummern aus der Elementliste der letzten Ansicht (nicht über frei gewählte
