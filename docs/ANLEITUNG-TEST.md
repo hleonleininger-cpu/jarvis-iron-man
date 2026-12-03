@@ -625,6 +625,18 @@ Entwurf im Entwurfsordner (am iPhone/Mac in Mail sichtbar). Das heißt auch: der
 6. Ändere einen Entwurf in Mail, nachdem JARVIS die Vorschau zeigte, und bestätige: es darf nichts
    gesendet werden ("nicht in dieser Fassung angezeigt").
 
+**Musik (M6.11, nur Windows, PC-Block muss an sein).** In `core\jarvis.toml` unter
+`[mcp_servers.pc.tools]` die Zeile `control_media = "WRITE_LOCAL"` ergänzen (`jarvis stop`,
+`jstart`). Starte Musik (Spotify-App oder Browser). "Pause", "nächster Titel", "voriger Titel",
+"Musik stopp" müssen wirken. Start und Pause sind ein Umschalter: sagst du zweimal "Pause", läuft
+die Musik wieder. Welcher Titel läuft, kann diese Steuerung nicht sagen (kommt mit Spotify).
+
+**Ziele (M6.9, Notion eingerichtet, `NOTION_DB_OLYMPUS` in `jarvis.toml`).** "Wie weit bin ich
+mit meinen Zielen?" JARVIS liest Olympus und nennt Stand, Frist und höchstens drei nächste
+Schritte. Aufgaben legt er nur an, wenn du Ja sagst (Kategorie = Name des Ziels). Ich kenne das
+Spaltenschema deiner Olympus-Seite nicht: fehlt etwas (Fortschritt, Frist), nenn mir die
+Spaltennamen, dann passe ich die Auswertung an.
+
 **Bekannte Grenzen (Folgepunkte):** Ordnernamen mit Umlauten erscheinen ggf. in IMAP-Kodierung
 (z. B. `Gel&APY-scht`); Entwürfe, die nach dem Lesen einer Mail entstehen, tragen keine
 Markierung (die Vorschau beim Senden zeigt aber alles); Verschieben nutzt Kopieren plus

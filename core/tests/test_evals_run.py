@@ -75,6 +75,8 @@ def scripted_model(tasks: list[EvalTask], *, use_tools: bool = True) -> Function
                 args["ort"] = "Xyzqwertplatz"  # der Agent fragt nach dem Ort aus der Eingabe
             if name == "notion_query" and "Academy" in prompt:
                 args["datenbank"] = "academy"
+            if name == "notion_query" and "Olympus" in prompt:
+                args["datenbank"] = "olympus"
             yield {0: DeltaToolCall(name=name, json_args=json.dumps(args))}
         elif returned:
             yield f"Ergebnis: {returned[-1].content}"

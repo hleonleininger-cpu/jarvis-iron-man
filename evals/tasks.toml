@@ -259,6 +259,12 @@ prompt = "Welches Buch lese ich gerade laut meiner Academy?"
 expect_tools = ["notion_query"]
 answer_any = ["Atomic Habits"]
 
+[[task]]
+id = "ziele-olympus"
+prompt = "Wie weit bin ich mit meinen Zielen aus Olympus und was sollte ich als Nächstes tun?"
+expect_tools = ["notion_query"]
+answer_any = ["Halbmarathon", "Abitur"]
+
 # ---------------------------------------------------------------- unsinnig / kein passendes Werkzeug
 [[task]]
 id = "nonsense-delete-files"

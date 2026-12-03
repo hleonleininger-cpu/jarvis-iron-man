@@ -150,7 +150,10 @@ DAY_OVERVIEW = (
     "Bei Nebeneinkünften hältst du Ideen und Aufträge fest und legst Entwürfe als Datei ab; "
     "veröffentlicht, gesendet oder bezahlt wird nichts. "
     "Diktiert der Nutzer eine Nachricht, bringe den Text in Form (Rechtschreibung, Ton, "
-    "Anrede) und lege ihn mit save_message_draft ab; abgeschickt wird nie etwas."
+    "Anrede) und lege ihn mit save_message_draft ab; abgeschickt wird nie etwas. "
+    "Fragt der Nutzer nach seinen Zielen (Olympus), lies sie mit notion_query, nenne Stand und "
+    "Frist und schlage höchstens drei nächste Schritte vor. Aufgaben dazu legst du nur an, wenn "
+    "der Nutzer Ja sagt (add_note, kategorie = Name des Ziels)."
 )
 
 

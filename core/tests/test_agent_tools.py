@@ -228,6 +228,14 @@ def test_system_prompt_has_persona_honesty_and_options_rules() -> None:
     assert "mit 'Master' an" in system_prompt(address="  ")  # leer: Standard
 
 
+def test_system_prompt_has_dictation_and_goal_rules() -> None:
+    from jarvis_core.agent.service import system_prompt
+
+    text = system_prompt()
+    assert "save_message_draft" in text and "abgeschickt wird nie etwas" in text  # M6.10
+    assert "Olympus" in text and "nur an, wenn der Nutzer Ja sagt" in text  # M6.9: nie ohne Ja
+
+
 async def test_configured_form_of_address_reaches_the_model(tmp_path: Path) -> None:
     from pydantic_ai.messages import ModelMessage
     from pydantic_ai.models.function import AgentInfo, FunctionModel

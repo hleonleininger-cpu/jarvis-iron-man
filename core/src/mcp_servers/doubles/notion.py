@@ -71,7 +71,23 @@ ACADEMY_PAGES = [
         _title("Buch", "Deep Work"), _select("Status", "Geplant"),
     ),
 ]  # fmt: skip
-PAGES_BY_NAME = {"mission_control": MISSION_PAGES, "academy": ACADEMY_PAGES}
+OLYMPUS_PAGES = [
+    _page(
+        "33333333-3333-3333-3333-333333333301",
+        _title("Ziel", "Abitur mit Note 1,3 abschließen"), _select("Status", "Aktiv"),
+        _number("Fortschritt", 30), _date("Frist", "2027-06-15"),
+    ),
+    _page(
+        "33333333-3333-3333-3333-333333333302",
+        _title("Ziel", "Halbmarathon laufen"), _select("Status", "Aktiv"),
+        _number("Fortschritt", 55), _date("Frist", "2027-04-10"),
+    ),
+]  # fmt: skip
+PAGES_BY_NAME = {
+    "mission_control": MISSION_PAGES,
+    "academy": ACADEMY_PAGES,
+    "olympus": OLYMPUS_PAGES,
+}
 BLOCKS = [
     {"type": "heading_2", "heading_2": {"rich_text": [{"plain_text": "Ziele"}]}},
     {
