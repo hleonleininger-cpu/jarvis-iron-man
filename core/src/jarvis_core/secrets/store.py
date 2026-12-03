@@ -43,6 +43,15 @@ SECRETS: dict[str, SecretSpec] = {
             SecretField("password", "App-spezifisches Passwort", hidden=True),
         ),
     ),
+    # Spotify (ADR-026): nur das Refresh-Token; angelegt wird es durch `jarvis spotify login`.
+    "spotify": SecretSpec(
+        "spotify",
+        (
+            SecretField(
+                "refresh_token", "Refresh-Token (besser: jarvis spotify login)", hidden=True
+            ),
+        ),
+    ),
     "notion": SecretSpec(
         "notion", (SecretField("token", "Notion-Integration-Token", hidden=True),)
     ),

@@ -33,7 +33,7 @@ der lokalen Mediensteuerung.
   funktioniert auch ohne Konto und wenn Spotify ausfällt oder nicht Premium ist.
 - **Not-Aus und Audit:** Not-Aus sperrt den Server wie alle anderen. Audit je Aufruf mit Befehl und
   Ergebnis, nie mit Suchtext oder Titeln.
-- **Keine neue Abhängigkeit:** Zugriff mit dem vorhandenen `httpx2`. Der Rücksprung-Port öffnet nur
+- **Keine neue Abhängigkeit:** Zugriff mit der Standardbibliothek (`urllib`, wie Notion; Umleitungen werden nie befolgt). Pause, Weiter, Zurück und Lautstärke stehen als WRITE_LOCAL in der Beispielkonfiguration, damit sie ohne Rückfrage gehen (WRITE_REVERSIBLE fragt immer). Der Rücksprung-Port öffnet nur
   kurz auf 127.0.0.1 und nur während der Anmeldung.
 
 ## Konsequenzen

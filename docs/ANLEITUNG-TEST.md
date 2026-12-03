@@ -647,6 +647,42 @@ App-Passwort löschen.
 
 Melde Fehler mit der Nummer der Anleitung (T11), dann behebe ich sie zuerst.
 
+## T12 Spotify (M6.11, ca. 20 Minuten, am PC, mit Premium-Konto)
+
+Nur nötig, wenn du Spotify per Sprache steuern willst. Ohne das geht die lokale Mediensteuerung
+(`control_media`, T11) weiter.
+
+**Einrichten (einmalig):**
+1. Auf `developer.spotify.com/dashboard` mit deinem Spotify-Konto eine App anlegen (Name z. B.
+   `JARVIS`). Als **Redirect URI** genau `http://127.0.0.1:8888/callback` eintragen (nicht
+   `localhost`). Bei "Welche API?" die **Web API** ankreuzen. Speichern.
+2. Die **Client-ID** der App kopieren (ein Client-Secret braucht JARVIS nicht).
+3. Zwei Bedingungen von Spotify (Stand Februar 2026): Entwicklungs-Apps funktionieren nur, wenn
+   der App-Besitzer Premium hat (hast du), und sie erlauben höchstens fünf Nutzer.
+4. In `core/jarvis.toml` den Block `[mcp_servers.spotify]` aus `jarvis.example.toml` übernehmen
+   (ohne die `# `), `SPOTIFY_CLIENT_ID` eintragen.
+5. `jarvis spotify login` ausführen. Der Browser öffnet die Spotify-Anmeldung; nach "Zustimmen"
+   steht dort "JARVIS ist mit Spotify verbunden", im Terminal "Spotify ist verbunden". Ist der
+   Port 8888 belegt: `--port 8899` und dieselbe Adresse mit dem neuen Port in der Spotify-App.
+6. `jarvis stop`, dann wieder starten. `jarvis secrets status` zeigt `spotify: gesetzt`.
+
+**Tests (Spotify muss am PC oder Handy geöffnet sein, einmal kurz einen Titel starten):**
+- "Spiel Mr. Brightside bei Spotify." Erwartung: Vorschau "Spotify spielt track 'Mr. Brightside'
+  von The Killers.", per Stimme "ja" genügt, dann läuft der Titel.
+- "Was läuft gerade?" Erwartung: Titel und Künstler.
+- "Pause", "Weiter", "Zurück", "Lautstärke 30 Prozent" gehen ohne Rückfrage.
+- "Spiel meine Playlist Fokus." Erwartung: sucht Playlists nach dem Namen (nicht nur deine eigenen,
+  der erste Treffer wird gezeigt; ist es die falsche, "nein" sagen).
+- Spotify beenden und "Pause" sagen. Erwartung: Hinweis, ein Gerät zu öffnen.
+
+**Bekannte Grenzen:** Suche liefert höchstens fünf Treffer; gespielt wird immer der erste.
+Dein Zugriff gilt nur für Wiedergabe, nichts in Bibliothek oder Playlists wird verändert.
+
+**Zugriff entziehen:** `jarvis secrets delete spotify` und auf `spotify.com/account/apps`
+JARVIS entfernen.
+
+Melde Fehler mit der Nummer der Anleitung (T12), dann behebe ich sie zuerst.
+
 ## Mac und iCloud-Kalender: Stolpersteine aus dem ersten Test
 
 **Mac (Apple M1, 8 GB):** Läuft: Server, Browser-Oberfläche, HUD im Browser, Gedächtnis. Läuft

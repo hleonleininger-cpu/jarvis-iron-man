@@ -209,6 +209,29 @@ set_project_status = "WRITE_LOCAL"
 save_draft = "WRITE_LOCAL"
 save_message_draft = "WRITE_LOCAL"
 
+# Spotify (ADR-026): nur Wiedergabe steuern, suchen, "was läuft". Keine Bibliothek, keine Playlists.
+# Brauchte vorher: eigene App unter developer.spotify.com, ihre Client-ID hier, dann
+# `jarvis spotify login` (docs/ANLEITUNG-TEST.md, T12). Premium-Konto und ein laufendes
+# Spotify-Gerät sind nötig. Ohne diesen Block bekommt das Modell die Werkzeuge nie; die lokale
+# Mediensteuerung (control_media) geht auch ohne Konto.
+# [mcp_servers.spotify]
+# command = "python"
+# args = ["-m", "mcp_servers.spotify"]
+# env = { SPOTIFY_CLIENT_ID = "<Client-ID>" }
+# previews = { spotify_play = "preview_spotify_play" }
+# netz = true
+# fremdinhalt = true
+# voice_confirm = { spotify_play = true }
+#
+# [mcp_servers.spotify.tools]
+# spotify_search = "READ"
+# spotify_now = "READ"
+# spotify_play = "WRITE_REVERSIBLE"
+# spotify_pause = "WRITE_LOCAL"
+# spotify_next = "WRITE_LOCAL"
+# spotify_previous = "WRITE_LOCAL"
+# spotify_volume = "WRITE_LOCAL"
+
 ## PC-Steuerung (M4, nur auf dem Windows-PC; anderswo sagen die Werkzeuge "nur unter Windows").
 ## Einschalten: bei den Zeilen mit EINEM "# " davor das "# " entfernen. Apps: alle aus dem
 ## Startmenü (auch Store-Apps), PowerShell, cmd, Terminal und Skripte sind immer gesperrt. Dazu

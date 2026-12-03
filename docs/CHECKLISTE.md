@@ -101,7 +101,7 @@ Markierungen:
 - [~] M6.8 Match Mode, Gym Mode, School Mode (plus Focus; Modus ändert nie Rechte; Erinnerungen werden zurückgehalten und danach zugestellt; HUD zeigt ihn; mit Attrappen getestet)
 - [~] M6.9 Zielverfolgung: langfristige Ziele aus Olympus vorantreiben (JARVIS liest Olympus, nennt Stand und höchstens drei nächste Schritte; Aufgaben nur nach Ja, Kategorie = Ziel; das Seitenschema von Olympus ist noch ungetestet)
 - [~] M6.10 Nachrichten diktieren und als Entwurf vorbereiten (save_message_draft: lokaler Entwurf, nie gesendet; als Mail-Entwurf mit create_mail_draft, M6.4)
-- [~] M6.11 Musiksteuerung (lokal über Medientasten: control_media; "was läuft" und Suche kommen mit Spotify, ADR-026)
+- [~] M6.11 Musiksteuerung (lokal über Medientasten: control_media; "was läuft" und Suche über Spotify, ADR-026: spotify_search/play/pause/next/previous/volume/now, Anmeldung `jarvis spotify login`; mit Attrappe getestet, echte Anmeldung nur am PC)
 
 ## M7 – Proaktivität
 - [ ] M7.1 Scheduler für geplante Routinen

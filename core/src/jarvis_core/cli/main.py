@@ -97,6 +97,8 @@ app.add_typer(evals_app, name="evals")
 secrets_app = typer.Typer(help="Zugangsdaten im OS-Schlüsselbund", no_args_is_help=True)
 app.add_typer(secrets_app, name="secrets")
 app.add_typer(tools_app, name="tools")
+spotify_app = typer.Typer(help="Spotify-Anmeldung (ADR-026)", no_args_is_help=True)
+app.add_typer(spotify_app, name="spotify")
 voice_app = typer.Typer(help="Sprachsteuerung (M2)", no_args_is_help=True)
 app.add_typer(voice_app, name="voice")
 
@@ -866,6 +868,24 @@ def tools_list() -> None:
     """Listet verfügbare Werkzeuge mit Risikoklasse."""
     settings = _settings(INTERACTIVE_LOG_LEVEL)
     asyncio.run(_list_tools(settings))
+
+
+@spotify_app.command("login")
+def spotify_login(
+    port: int = typer.Option(8888, "--port", help="Port des Rücksprungs (wie in der Spotify-App)"),
+) -> None:
+    """Meldet JARVIS im Browser bei Spotify an (PKCE; das Passwort sieht JARVIS nie)."""
+    from mcp_servers.spotify.login import LoginError, run_login
+
+    settings = _settings(INTERACTIVE_LOG_LEVEL)
+    config = settings.mcp_servers.get("spotify")
+    client_id = config.env.get("SPOTIFY_CLIENT_ID", "") if config else ""
+    try:
+        run_login(client_id, port)
+    except LoginError as exc:
+        typer.echo(f"Fehler: {exc}", err=True)
+        raise typer.Exit(1) from None
+    typer.echo("Spotify ist verbunden (Refresh-Token im Schlüsselbund).")
 
 
 @secrets_app.command("set")
