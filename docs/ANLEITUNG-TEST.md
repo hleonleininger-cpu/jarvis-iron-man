@@ -683,6 +683,41 @@ JARVIS entfernen.
 
 Melde Fehler mit der Nummer der Anleitung (T12), dann behebe ich sie zuerst.
 
+## T13 Browser steuern (M5.5, ca. 20 Minuten, am PC)
+
+JARVIS öffnet eine Seite in einem **sichtbaren** Chromium-Fenster, liest sie und bedient sie auf
+Zuruf. Das Fenster hat ein frisches, leeres Profil: keine Logins, keine Cookies von dir.
+
+**Einrichten (einmalig):**
+1. Im Ordner `core`: `uv sync` (holt Playwright 1.65.3), dann `jarvis browser setup` (lädt
+   Chromium, einige hundert MB, das ist der einzige Download).
+2. In `core/jarvis.toml` den Block `[mcp_servers.browser]` aus `jarvis.example.toml` übernehmen
+   (ohne die `# `), `jarvis stop`, neu starten.
+
+**Tests:**
+- "Öffne example.com im Browser." Erwartung: Fenster geht auf, JARVIS nennt Titel und die
+  nummerierten Links und Felder.
+- "Klick auf den Link 'More information'." Erwartung: Vorschau mit Beschriftung und Zielseite,
+  Rückfrage (am Bildschirm, nie nur per Stimme, weil der Seitentext von außen kommt), dann
+  wechselt die Seite.
+- "Such bei duckduckgo.com nach Katzen": öffnen, Feld füllen (Vorschau zeigt den Text), danach
+  den Such-Knopf klicken (eigene Rückfrage). Tippen schickt nie ab.
+- "Öffne 192.168.0.1" oder "http://localhost:8080". Erwartung: Abbruch mit Hinweis, das eigene
+  Netz wird nie geöffnet.
+- Auf einer Seite mit Anmeldung: "Tipp mein Passwort ein." Erwartung: Ablehnung, das machst du
+  selbst im Fenster. Dasselbe gilt für Felder, die nach Passwort, PIN, Code oder IBAN aussehen.
+- Auf einer Shop-Seite "Klick auf Jetzt kaufen". Erwartung: Ablehnung, Bezahlen und Kaufen
+  bleiben gesperrt (Knöpfe und Links mit Wörtern wie kaufen, bestellen, bezahlen, Kasse).
+- Nach der Antwort schließt sich das Fenster (der Browser lebt nur so lange wie die Anfrage).
+
+**Bekannte Grenzen:** Die Prüfung ist adressbasiert (jede Anfrage und jede Weiterleitung);
+wechselt ein Name nach der Prüfung ins eigene Netz (DNS-Rebinding), fängt das nur der Browser
+selbst ab. WebSockets sind gesperrt, manche Webanwendungen laufen deshalb nicht. Seiten mit
+Cookie-Bannern oder Captchas musst du im Fenster selbst bedienen. Downloads sind aus. Das
+Wortfilter-Verbot für Kaufen ist eine Hilfe, kein Ersatz für deine Rückfrage.
+
+Melde Fehler mit der Nummer der Anleitung (T13), dann behebe ich sie zuerst.
+
 ## Mac und iCloud-Kalender: Stolpersteine aus dem ersten Test
 
 **Mac (Apple M1, 8 GB):** Läuft: Server, Browser-Oberfläche, HUD im Browser, Gedächtnis. Läuft

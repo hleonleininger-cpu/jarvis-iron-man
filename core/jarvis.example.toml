@@ -232,6 +232,24 @@ save_message_draft = "WRITE_LOCAL"
 # spotify_previous = "WRITE_LOCAL"
 # spotify_volume = "WRITE_LOCAL"
 
+# Browser steuern (M5.5, Playwright): eine Seite im sichtbaren Browser öffnen, lesen, anklicken, in
+# Felder tippen. Einmalig `jarvis browser setup` (lädt Chromium). Frisches, leeres Profil ohne
+# Logins, keine Downloads; Adressen im eigenen Netz sind gesperrt; Passwortfelder füllt JARVIS nie.
+# Klicken und Tippen fragen immer nach. Der Browser schließt sich, wenn die Anfrage zu Ende ist.
+# [mcp_servers.browser]
+# command = "python"
+# args = ["-m", "mcp_servers.browser"]
+# previews = { browser_click = "preview_browser_click", browser_type = "preview_browser_type" }
+# netz = true
+# fremdinhalt = true
+#
+# [mcp_servers.browser.tools]
+# browser_open = "READ"
+# browser_read = "READ"
+# browser_click = "WRITE_REVERSIBLE"
+# browser_type = "WRITE_REVERSIBLE"
+# browser_close = "WRITE_LOCAL"
+
 ## PC-Steuerung (M4, nur auf dem Windows-PC; anderswo sagen die Werkzeuge "nur unter Windows").
 ## Einschalten: bei den Zeilen mit EINEM "# " davor das "# " entfernen. Apps: alle aus dem
 ## Startmenü (auch Store-Apps), PowerShell, cmd, Terminal und Skripte sind immer gesperrt. Dazu

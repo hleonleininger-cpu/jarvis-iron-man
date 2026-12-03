@@ -97,6 +97,8 @@ app.add_typer(evals_app, name="evals")
 secrets_app = typer.Typer(help="Zugangsdaten im OS-Schlüsselbund", no_args_is_help=True)
 app.add_typer(secrets_app, name="secrets")
 app.add_typer(tools_app, name="tools")
+browser_app = typer.Typer(help="Browser-Steuerung (M5.5)", no_args_is_help=True)
+app.add_typer(browser_app, name="browser")
 spotify_app = typer.Typer(help="Spotify-Anmeldung (ADR-026)", no_args_is_help=True)
 app.add_typer(spotify_app, name="spotify")
 voice_app = typer.Typer(help="Sprachsteuerung (M2)", no_args_is_help=True)
@@ -868,6 +870,19 @@ def tools_list() -> None:
     """Listet verfügbare Werkzeuge mit Risikoklasse."""
     settings = _settings(INTERACTIVE_LOG_LEVEL)
     asyncio.run(_list_tools(settings))
+
+
+@browser_app.command("setup")
+def browser_setup() -> None:
+    """Lädt den Chromium für die Browser-Steuerung (einmalig, ausdrücklicher Download)."""
+    typer.echo("Lade Chromium für Playwright (einige hundert MB) ...")
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, "-m", "playwright", "install", "chromium"], check=False
+    )
+    if result.returncode != 0:
+        typer.echo("Fehler: Der Download ist fehlgeschlagen.", err=True)
+        raise typer.Exit(1)
+    typer.echo("Chromium ist bereit. Block [mcp_servers.browser] in jarvis.toml einschalten.")
 
 
 @spotify_app.command("login")

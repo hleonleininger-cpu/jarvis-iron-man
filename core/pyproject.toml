@@ -32,6 +32,9 @@ dependencies = [
     # YouTube-Untertitel (M5.3).
     "pypdf==7.2.0",
     "youtube-transcript-api==1.2.5",
+    # Browser steuern (M5.5), von Master am 2.12. freigegeben; der Browser selbst kommt erst mit
+    # `playwright install chromium` (jarvis browser setup).
+    "playwright==1.65.3",
 ]
 
 [project.optional-dependencies]
