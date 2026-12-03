@@ -10,6 +10,7 @@ from typing import Literal, Protocol, cast
 
 type Position = Literal["links", "rechts", "maximieren", "minimieren", "wiederherstellen"]
 type Volume = Literal["lauter", "leiser", "stumm"]
+type Media = Literal["start_pause", "weiter", "zurueck", "stopp"]
 type Power = Literal["ruhezustand", "herunterfahren", "neustart"]
 
 
@@ -77,6 +78,11 @@ class OsAdapter(Protocol):
         """Hauptlautstärke genau setzen (0 bis 100), hebt Stummschaltung auf."""
         ...
 
+    def media(self, action: Media) -> None:
+        """Medientaste drücken (Wiedergabe/Pause, weiter, zurück, stopp): wirkt auf den Player,
+        der gerade Medientasten hört (Spotify, Browser, VLC). Start/Pause ist ein Umschalter."""
+        ...
+
     def brightness(self, percent: int) -> None:
         """Helligkeit eingebauter Bildschirme (Laptop). Am Desktop: PcError."""
         ...
@@ -129,6 +135,9 @@ class Unsupported:
         raise self._no()
 
     def set_volume_percent(self, percent: int) -> None:
+        raise self._no()
+
+    def media(self, action: Media) -> None:
         raise self._no()
 
     def brightness(self, percent: int) -> None:

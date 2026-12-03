@@ -15,7 +15,15 @@ from datetime import datetime
 
 import psutil
 
-from mcp_servers.pc.adapter import PcError, Position, Power, StartEntry, Volume, parse_start_menu
+from mcp_servers.pc.adapter import (
+    Media,
+    PcError,
+    Position,
+    Power,
+    StartEntry,
+    Volume,
+    parse_start_menu,
+)
 
 _user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
 _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
@@ -26,6 +34,7 @@ SWP_NOZORDER, SWP_NOACTIVATE = 0x0004, 0x0010
 MONITOR_DEFAULTTONEAREST = 2
 KEYEVENTF_KEYUP = 0x0002
 VK_VOLUME = {"stumm": 0xAD, "leiser": 0xAE, "lauter": 0xAF}
+VK_MEDIA = {"weiter": 0xB0, "zurueck": 0xB1, "stopp": 0xB2, "start_pause": 0xB3}
 CF_UNICODETEXT = 13
 GMEM_MOVEABLE = 0x0002
 NO_WINDOW = 0x08000000  # CREATE_NO_WINDOW: kein schwarzes Fenster für PowerShell und shutdown
@@ -236,6 +245,11 @@ class WindowsAdapter:
             _user32.keybd_event(key, 0, 0, 0)
             _user32.keybd_event(key, 0, KEYEVENTF_KEYUP, 0)
             time.sleep(0.01)
+
+    def media(self, action: Media) -> None:
+        key = VK_MEDIA[action]
+        _user32.keybd_event(key, 0, 0, 0)
+        _user32.keybd_event(key, 0, KEYEVENTF_KEYUP, 0)
 
     def set_volume_percent(self, percent: int) -> None:
         try:

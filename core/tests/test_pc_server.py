@@ -15,6 +15,7 @@ from jarvis_core.config.settings import McpServerConfig
 from jarvis_core.policy import RiskClass
 from mcp_servers.pc import server
 from mcp_servers.pc.adapter import (
+    Media,
     PcError,
     Position,
     Power,
@@ -76,6 +77,9 @@ class FakeOs:
 
     def set_volume_percent(self, percent: int) -> None:
         self._log("volume_percent", percent)
+
+    def media(self, action: Media) -> None:
+        self._log("media", action)
 
     def brightness(self, percent: int) -> None:
         self._log("brightness", percent)
@@ -214,6 +218,17 @@ def test_close_and_kill(fake: FakeOs) -> None:
     assert "SOFORT" in server.preview_kill_data("Spotify")["vorschau"]
     assert server.kill_app_data("Spotify")["ok"] is True
     assert ("kill", "Spotify.exe") in fake.calls
+
+
+def test_media_keys_accept_only_known_actions(fake: FakeOs) -> None:
+    assert server.media_data("weiter")["erledigt"] == "Nächster Titel."
+    assert server.media_data("start_pause")["ok"] is True
+    for bad in ("lauter", "", "spotify_oeffnen"):
+        assert server.media_data(bad)["grund"] == "invalid_input"
+    assert [call[:2] for call in fake.calls if call[0] == "media"] == [
+        ("media", "weiter"),
+        ("media", "start_pause"),
+    ]
 
 
 def test_window_volume_brightness_clipboard(fake: FakeOs) -> None:

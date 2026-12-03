@@ -233,6 +233,9 @@ save_message_draft = "WRITE_LOCAL"
 # kill_app = "IRREVERSIBLE"
 # arrange_window = "WRITE_LOCAL"
 # set_volume = "WRITE_LOCAL"
+## Musik über die Medientasten (M6.11): Start/Pause, weiter, zurück, stopp. Ohne Konto, wirkt auf
+## den Player, der Medientasten hört (Spotify-App, Browser, VLC). Welcher Titel läuft, sagt das nicht.
+# control_media = "WRITE_LOCAL"
 # set_brightness = "WRITE_LOCAL"
 # set_clipboard = "WRITE_LOCAL"
 # lock_pc = "WRITE_LOCAL"

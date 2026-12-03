@@ -24,6 +24,7 @@ from typing import Any, get_args
 from mcp.server.mcpserver import MCPServer
 
 from mcp_servers.pc.adapter import (
+    Media,
     OsAdapter,
     PcError,
     Position,
@@ -477,11 +478,33 @@ def kill_app(name: str) -> dict[str, Any]:
     return kill_app_data(name)
 
 
+def media_data(aktion: str) -> dict[str, Any]:
+    allowed = get_args(Media.__value__)
+    if aktion not in allowed:
+        return _fail(f"aktion muss eines von {', '.join(allowed)} sein.")
+    chosen: Media = aktion  # pyright: ignore[reportAssignmentType]
+    labels = {
+        "start_pause": "Wiedergabe umgeschaltet (Start oder Pause).",
+        "weiter": "Nächster Titel.",
+        "zurueck": "Voriger Titel.",
+        "stopp": "Wiedergabe gestoppt.",
+    }
+    return _os(labels[aktion], lambda: adapter().media(chosen))
+
+
 @mcp.tool()
 def arrange_window(position: str) -> dict[str, Any]:
     """Ordnet das Fenster im Vordergrund an: 'links', 'rechts' (Bildschirmhälfte), 'maximieren',
     'minimieren' oder 'wiederherstellen'."""
     return arrange_data(position)
+
+
+@mcp.tool()
+def control_media(aktion: str) -> dict[str, Any]:
+    """Musik und Video steuern über die Medientasten: 'start_pause' (schaltet um), 'weiter',
+    'zurueck', 'stopp'. Wirkt auf den Player, der gerade Medientasten hört. Welcher Titel läuft,
+    kann diese Steuerung nicht sagen."""
+    return media_data(aktion)
 
 
 @mcp.tool()
