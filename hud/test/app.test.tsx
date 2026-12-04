@@ -228,5 +228,13 @@ describe("Sicherheit im Quelltext", () => {
       expect(text, file).not.toMatch(/dangerouslySetInnerHTML|innerHTML|outerHTML|insertAdjacentHTML|\beval\(|new Function/);
     }
   });
-});
 
+  it("feste Befehle (M6.7): jede Taste schickt ihr Befehlswort wie getippt", async () => {
+    render();
+    const labels = ["Status", "Jetzt", "Fokus", "Fokus Ende", "Suit Up", "Arc Reactor"];
+    for (const label of labels) {
+      await act(async () => button(label).click());
+    }
+    expect(transport.chats).toEqual(["/status", "/now", "focus", "focus beenden", "/suitup", "/arcreactor"]);
+  });
+});

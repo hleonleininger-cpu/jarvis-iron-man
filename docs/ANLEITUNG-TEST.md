@@ -255,7 +255,10 @@ ob Overlay und Kürzel wie beschrieben wirken.
 ## T6 PC-Steuerung Block A (M4, ca. 15 Minuten, am PC)
 
 Neu: Systemstatus mit Warnungen, Timer, Wecker, Umrechnungen und die Volldiagnose. Die
-Werkzeuge müssen einmal in deine `jarvis.toml` (sie wird nicht überschrieben).
+Werkzeuge müssen einmal in deine `jarvis.toml` (sie wird nicht überschrieben). Im HUD stehen die festen Befehle
+auch als Tasten über dem Eingabefeld (Status, Jetzt, Fokus, Fokus Ende, Suit Up, Arc Reactor); sie
+wirken wie getippt und laufen ohne Modell. HUD neu bauen: `npm run build` im Ordner `hud` (oder die
+Tauri-App neu starten).
 
 1. PowerShell im Ordner `core`, neuen Stand holen:
 

@@ -47,7 +47,7 @@ Dann hörst du auf. Den nächsten Meilenstein beginnst du erst, wenn Master ihn 
 - Der Not-Aus stoppt alles sofort und funktioniert auch, wenn der Rest hängt.
 - Dateizugriff nur in ausdrücklich erlaubten Ordnern.
 - Secrets stehen im OS-Schlüsselbund und nie im Repo, nie im Log, nie in einer Ausgabe. (Geändert am 15.11.2026 nach Masters Entscheidung; vorher: .env.)
-- Private Daten verlassen den PC nicht. Ins Netz gehen nur Wetter, Websuche, iCloud, Notion und Spotify (nur Wiedergabesteuerung, ADR-026), und das erst, wenn Master sie einschaltet. (Spotify ergänzt am 02.12.2026 nach Masters Entscheidung.)
+- Private Daten verlassen den PC nicht. Ins Netz gehen nur Wetter, Websuche, iCloud, Notion und Spotify (nur Wiedergabesteuerung, ADR-026), und das erst, wenn Master sie einschaltet. Dazu kommt der Browser (M5.5): nur öffentliche Webseiten, nie das eigene Netz, Klicken und Tippen nur mit Bestätigung, nie Passwörter, Kaufen oder Bezahlen. (Spotify ergänzt am 02.12.2026, Browser am 04.12.2026, jeweils nach Masters Entscheidung.)
 - Bildschirm, Mikrofon und Kamera sind für Master jederzeit sichtbar aktiv und sofort abschaltbar.
 - Jarvis erfindet keine Daten. Er sagt offen, wenn er etwas nicht weiß oder nicht abrufen kann, und trennt Live-Daten, Gespeichertes und eigene Schlüsse.
 

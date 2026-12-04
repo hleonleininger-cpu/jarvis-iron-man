@@ -209,3 +209,18 @@ async def test_internal_call_with_args_respects_the_declared_risk(tmp_path: Path
         current_channel.reset(token)
     rows = AuditLog(settings.audit_db_path)
     assert rows.verify_chain().ok
+
+
+def test_hud_command_buttons_are_recognized_commands() -> None:
+    """Die Tasten im HUD (hud/src/components/ChatPanel.tsx) schicken genau diese Wörter."""
+    wanted = {
+        "/status": Befehl.STATUS,
+        "/now": Befehl.NOW,
+        "focus": Befehl.FOCUS,
+        "focus beenden": Befehl.FOCUS_END,
+        "/suitup": Befehl.SUIT_UP,
+        "/arcreactor": Befehl.ARC_REACTOR,
+    }
+    for message, expected in wanted.items():
+        request = befehle.parse_befehl(message)
+        assert request is not None and request.befehl is expected

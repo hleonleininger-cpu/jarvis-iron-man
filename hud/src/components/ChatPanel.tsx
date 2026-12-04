@@ -8,6 +8,16 @@ interface Props {
   onSend: (text: string) => void;
 }
 
+/** Die festen Befehle (M6.7): laufen im Core ohne Modell, dieselben Wörter wie per Tastatur/Stimme. */
+export const QUICK_COMMANDS: ReadonlyArray<{ label: string; message: string }> = [
+  { label: "Status", message: "/status" },
+  { label: "Jetzt", message: "/now" },
+  { label: "Fokus", message: "focus" },
+  { label: "Fokus Ende", message: "focus beenden" },
+  { label: "Suit Up", message: "/suitup" },
+  { label: "Arc Reactor", message: "/arcreactor" },
+];
+
 /** Gespräch mit Jarvis per Tastatur. Antworten von Jarvis mit einfachem Markdown (sicher, ohne HTML). */
 export function ChatPanel({ messages, busy, onSend }: Props) {
   const [text, setText] = useState("");
@@ -35,6 +45,13 @@ export function ChatPanel({ messages, busy, onSend }: Props) {
           </div>
         ))}
         <div ref={end} />
+      </div>
+      <div className="quick" role="group" aria-label="Feste Befehle">
+        {QUICK_COMMANDS.map((command) => (
+          <button key={command.message} type="button" disabled={busy} onClick={() => onSend(command.message)}>
+            {command.label}
+          </button>
+        ))}
       </div>
       <form onSubmit={submit}>
         <input

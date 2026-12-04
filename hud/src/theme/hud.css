@@ -547,6 +547,18 @@ main {
   font-size: 0.85rem;
 }
 
+.chat .quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.chat .quick button {
+  padding: 4px 10px;
+  font-size: 0.8rem;
+}
+
 .chat form {
   display: flex;
   gap: 8px;
