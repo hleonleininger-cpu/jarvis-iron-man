@@ -869,6 +869,27 @@ class ChatService:
             data.weather = await hub.read_tool("get_weather", {"ort": self.home})
         return data
 
+    async def routine_text(self, art: str) -> str | None:
+        """Text einer geplanten Routine (M7) ohne Modell aus den echten Werkzeugdaten. None,
+        wenn gerade eine Anfrage läuft (die Routine kommt beim nächsten Takt dran)."""
+        only = self.hub.servers_for(
+            ("list_events", "list_notes", "list_timers", "list_habits", "get_weather")
+        )
+        token = current_channel.set("system")
+        try:
+            async with self.idle_turn(only) as free:
+                if not free:
+                    return None
+                kind = befehle.Befehl.SUIT_UP if art == "morgen" else befehle.Befehl.NOW
+                data = await self._befehl_data(befehle.Request(kind))
+        finally:
+            current_channel.reset(token)
+        if art == "morgen":
+            return f"Guten Morgen, {self.address}. " + befehle.suit_up_text(data)
+        if art == "abend":
+            return befehle.evening_text(data)
+        return befehle.period_text(data, art)
+
     async def _run_focus(self, request: befehle.Request) -> str:
         """Fokus-Sitzung als Timer "Fokus" (WRITE_LOCAL, über den schmalen internen Aufruf)."""
         timers = await self.hub.read_tool("list_timers", {})

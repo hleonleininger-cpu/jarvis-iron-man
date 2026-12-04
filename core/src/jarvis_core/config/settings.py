@@ -63,6 +63,19 @@ class ModeConfig(BaseModel):
     erinnerungen: Literal["alle", "stumm"] = "alle"
 
 
+class RoutineConfig(BaseModel):
+    """Geplante Routine (M7, [[routinen]] in jarvis.toml)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=40)
+    art: Literal["morgen", "abend", "woche", "monat", "jahr"]
+    zeit: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")  # HH:MM, Europe/Berlin
+    # Wochentage ("mo" bis "so"); leer = Vorgabe der Art (täglich, Woche: Sonntag). Monat und
+    # Jahr laufen am Ersten bzw. am 1. Januar.
+    tage: list[Literal["mo", "di", "mi", "do", "fr", "sa", "so"]] = []
+
+
 class McpServerConfig(BaseModel):
     """Ein in jarvis.toml deklarierter MCP-Server (stdio). Nur deklarierte werden gestartet.
 
@@ -305,6 +318,8 @@ class Settings(BaseSettings):
     home_location: str | None = Field(default=None, max_length=80)
     # Wie JARVIS den Nutzer anspricht (Masterauftrag: "Master").
     anrede: str = Field(default="Master", min_length=1, max_length=40)
+    # Geplante Routinen (M7): Morgenbriefing, Abendrückblick, Wochen-/Monats-/Jahresrückblick.
+    routinen: list[RoutineConfig] = []
     # Modi (M6.8): Einstellungen je Modus; fehlende Modi behalten ihre Vorbelegung.
     modi: dict[str, ModeConfig] = {}
     # Cloud-Stufe (M1.6, ADR-021): ein abgeschaltetes Gerüst, standardmäßig aus und ohne Anbieter.
@@ -323,6 +338,14 @@ class Settings(BaseSettings):
                 "erlaubt sind 127.0.0.1 oder eine konkrete Tailnet-Adresse."
             )
         return value.strip()
+
+    @field_validator("routinen")
+    @classmethod
+    def _unique_routines(cls, value: list[RoutineConfig]) -> list[RoutineConfig]:
+        names = [routine.name for routine in value]
+        if len(set(names)) != len(names):
+            raise ValueError("Jede Routine braucht einen eigenen Namen.")
+        return value
 
     @field_validator("modi")
     @classmethod

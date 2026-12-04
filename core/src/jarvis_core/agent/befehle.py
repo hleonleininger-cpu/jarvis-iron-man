@@ -9,7 +9,7 @@ Daten holt der Dienst über die vorhandenen Werkzeuge (Hub, Policy, Audit).
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
@@ -291,6 +291,66 @@ def suit_up_text(data: Data) -> str:
             f"Systemwarnung: {warnings[0]}." if warnings else "Das System läuft ohne Auffälligkeit."
         )
     return " ".join(sentences[:5])
+
+
+def _events_on(data: Data, day: date) -> list[dict[str, Any]]:
+    return [e for e in data.events or [] if datetime.fromisoformat(str(e["start"])).date() == day]
+
+
+def evening_text(data: Data) -> str:
+    """Abendrückblick (M7.6): offene Aufgaben, offene Gewohnheiten, was morgen ansteht."""
+    sentences: list[str] = []
+    counts = _task_counts(data)
+    if counts is None:
+        sentences.append("Aufgaben: keine Daten.")
+    else:
+        total, late = counts
+        sentences.append(
+            f"{total} offene Aufgabe{'n' if total != 1 else ''}"
+            + (f", davon {late} überfällig." if late else ".")
+        )
+    habits = _open_habits(data)
+    if habits:
+        sentences.append(f"Heute noch offen: {', '.join(habits[:MAX_LISTED])}.")
+    if data.events is None:
+        sentences.append("Morgen: keine Termindaten.")
+    else:
+        tomorrow = _events_on(data, data.now.date() + timedelta(days=1))
+        if tomorrow:
+            first = tomorrow[0]
+            sentences.append(
+                f"Morgen {len(tomorrow)} Termin{'e' if len(tomorrow) != 1 else ''}, zuerst "
+                f"{first['titel']}."
+            )
+        else:
+            sentences.append("Morgen keine Termine.")
+    return "Abendrückblick: " + " ".join(sentences)
+
+
+PERIODS = {"woche": "Wochenrückblick", "monat": "Monatsrückblick", "jahr": "Jahresrückblick"}
+
+
+def period_text(data: Data, art: str) -> str:
+    """Wochen-, Monats- und Jahresrückblick (M7.7). Nur, was die Werkzeuge hergeben: die
+    kommenden sieben Tage und der Stand der Aufgaben; Vergangenes kennt JARVIS hier nicht."""
+    sentences: list[str] = []
+    if data.events is None:
+        sentences.append("Termine: keine Daten.")
+    else:
+        sentences.append(
+            f"In den nächsten sieben Tagen {len(data.events)} "
+            f"Termin{'e' if len(data.events) != 1 else ''}."
+        )
+    counts = _task_counts(data)
+    if counts is None:
+        sentences.append("Aufgaben: keine Daten.")
+    else:
+        total, late = counts
+        sentences.append(
+            f"{total} offene Aufgabe{'n' if total != 1 else ''}"
+            + (f", davon {late} überfällig." if late else ".")
+        )
+    return f"{PERIODS.get(art, 'Rückblick')}: " + " ".join(sentences)
 
 
 def arc_reactor_text(checks: Sequence[Check]) -> str:

@@ -85,6 +85,16 @@ class ReminderWatcher:
     def enabled(self) -> bool:
         return bool(self._servers)
 
+    @property
+    def listening(self) -> bool:
+        return bool(self._listeners)
+
+    def announce(self, text: str) -> None:
+        """Eine Meldung ohne Erinnerung dahinter (Routinen, Warnungen) an alle Zuhörer."""
+        reminder = Reminder(0, text[:MAX_TEXT_LENGTH], "")
+        for queue in list(self._listeners):
+            queue.put_nowait(reminder)
+
     @contextlib.contextmanager
     def listen(self) -> Generator[asyncio.Queue[Reminder]]:
         """Zuhören, solange der with-Block läuft; liefert eine Queue mit Erinnerungen."""

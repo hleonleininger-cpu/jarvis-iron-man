@@ -34,6 +34,7 @@ from jarvis_core.agent import (
 )
 from jarvis_core.agent.confirmation import ConfirmDone, ConfirmRequest
 from jarvis_core.agent.recording import RecordingError
+from jarvis_core.agent.routinen import Routine, RoutineScheduler, RoutineState
 from jarvis_core.agent.tiles import TileService
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings
@@ -257,6 +258,18 @@ def create_app(
 
     tiles = TileService(service)
 
+    async def routine_text(routine: Routine) -> str | None:
+        return await service.routine_text(routine.art)
+
+    scheduler = RoutineScheduler(
+        [Routine(r.name, r.art, r.zeit, tuple(r.tage)) for r in settings.routinen],
+        RoutineState(settings.data_dir / "routinen.json"),
+        routine_text,
+        lambda _routine, text: watcher.announce(text),
+        lambda: watcher.listening,
+        quiet=service.reminders_quiet,
+    )
+
     async def publish_profile() -> None:
         """Hardware-Profil fürs HUD (M3.10), einmal im Hintergrund: die Erkennung startet
         Unterprozesse und gehört nicht in jeden Verbindungsaufbau."""
@@ -268,11 +281,12 @@ def create_app(
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
         task = asyncio.create_task(watcher.run()) if watcher.enabled else None
         profile = asyncio.create_task(publish_profile())
+        routines = asyncio.create_task(scheduler.run()) if scheduler.enabled else None
         try:
             yield
         finally:
             await tiles.close()  # ein Kachel-Abruf hält sonst Werkzeug-Server offen
-            for running in (task, profile):
+            for running in (task, profile, routines):
                 if running is not None:
                     running.cancel()
                     with suppress(asyncio.CancelledError):

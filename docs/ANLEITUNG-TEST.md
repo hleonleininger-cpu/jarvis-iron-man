@@ -721,6 +721,26 @@ Wortfilter-Verbot für Kaufen ist eine Hilfe, kein Ersatz für deine Rückfrage.
 
 Melde Fehler mit der Nummer der Anleitung (T13), dann behebe ich sie zuerst.
 
+## T14 M7 Proaktivität, Teil 1: geplante Routinen (ca. 10 Minuten, am PC)
+
+Was du prüfst: Morgenbriefing, Abendrückblick und Wochenrückblick kommen von selbst, ohne dass du
+etwas fragst. Die Texte entstehen ohne Modell aus deinen echten Daten (Kalender, Aufgaben,
+Gewohnheiten, Wetter).
+
+1. In `core/jarvis.toml` die Beispiele aus `jarvis.example.toml` (Abschnitt "Geplante Routinen")
+   übernehmen. Zum Testen die Uhrzeit auf zwei Minuten nach jetzt stellen, `tage` weglassen.
+2. `jstart`, HUD öffnen. **Erwartet:** zur eingestellten Zeit erscheint eine Meldung im
+   Verlauf ("Guten Morgen, Master. Heute ..."), ohne "Erinnerung:" davor.
+3. Verpasster Lauf: Server beenden (`jarvis stop`), Zeit verstreichen lassen, neu starten und das
+   HUD öffnen. **Erwartet:** die Meldung kommt nachträglich (Morgen bis 12 Stunden, Abend bis 6
+   Stunden, Woche bis 48 Stunden danach). Danach kommt sie nicht noch einmal.
+4. Modus "stumm" (z. B. `focus`) während der Zeit: **Erwartet:** keine Meldung, sie kommt nach dem
+   Modus.
+5. Ohne offenes HUD (niemand hört zu) läuft nichts; die Meldung wartet auf den nächsten Start.
+
+Bekannte Grenze: Der Sprachclient liest die Meldung als "Erinnerung: ..." vor. Wann ein Lauf zuletzt
+war, steht in `data/routinen.json` (nur Name und Zeit). Melde Fehler mit der Nummer (T14).
+
 ## Mac und iCloud-Kalender: Stolpersteine aus dem ersten Test
 
 **Mac (Apple M1, 8 GB):** Läuft: Server, Browser-Oberfläche, HUD im Browser, Gedächtnis. Läuft

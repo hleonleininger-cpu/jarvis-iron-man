@@ -33,6 +33,15 @@ describe("M4.13 Timer und Wecker", () => {
     expect(state.messages.at(-1)?.text).toBe("Warnung: Akku nur noch bei 9 %, bitte laden.");
   });
 
+  it("eine Routine ohne Zeitpunkt (M7) steht ohne Vorsatz da", () => {
+    const state = reducer(initialState, {
+      type: "server",
+      event: { event: "reminder", data: { id: 0, text: "Abendrückblick: 2 offene Aufgaben.", zeitpunkt: "" } } as ServerEvent,
+      now: 1,
+    });
+    expect(state.messages.at(-1)?.text).toBe("Abendrückblick: 2 offene Aufgaben.");
+  });
+
   it("der Alarmton besteht aus mehreren Tönen", () => {
     let started = 0;
     const node = { connect: () => node, start: () => { started += 1; }, stop: () => {}, frequency: { value: 0 }, type: "sine", gain: { setValueAtTime: () => {}, linearRampToValueAtTime: () => {}, exponentialRampToValueAtTime: () => {} } };

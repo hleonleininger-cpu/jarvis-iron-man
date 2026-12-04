@@ -104,13 +104,13 @@ Markierungen:
 - [~] M6.11 Musiksteuerung (lokal über Medientasten: control_media; "was läuft" und Suche über Spotify, ADR-026: spotify_search/play/pause/next/previous/volume/now, Anmeldung `jarvis spotify login`; mit Attrappe getestet, echte Anmeldung nur am PC)
 
 ## M7 – Proaktivität
-- [ ] M7.1 Scheduler für geplante Routinen
-- [ ] M7.2 Verpasste Läufe werden nachgeholt
+- [~] M7.1 Scheduler für geplante Routinen
+- [~] M7.2 Verpasste Läufe werden nachgeholt
 - [ ] M7.3 Routinen dürfen den PC aus dem Energiesparmodus wecken
 - [ ] M7.4 Heartbeat: prüft regelmäßig, ob etwas ansteht, und schweigt sonst; mit Ruhezeiten
-- [ ] M7.5 Morning Briefing
-- [ ] M7.6 Evening Review
-- [ ] M7.7 Weekly, Monthly, Yearly
+- [~] M7.5 Morning Briefing
+- [~] M7.6 Evening Review
+- [~] M7.7 Weekly, Monthly, Yearly
 - [~] M7.8 Erinnerungen (melden sich zur Uhrzeit, solange JARVIS läuft). Countdown zu Klausuren und Spielen fehlt noch
 - [ ] M7.9 Warnungen von sich aus: Termin-Kollision, Deadline, Wetter
 - [ ] M7.10 Mustererkennung: schlägt Routinen aus Masters Verhalten vor

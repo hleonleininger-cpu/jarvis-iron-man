@@ -205,7 +205,9 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
     case "reminder": {
       // Systemwarnungen (M4.10) kommen auf demselben Weg und bringen "Warnung:" schon mit.
       const text = str(data.text);
-      const shown = text.startsWith("Warnung:") ? text : `Erinnerung: ${text}`;
+      // Routinen (M7) haben keinen Zeitpunkt und stehen ebenfalls ohne Vorsatz da.
+      const plain = text.startsWith("Warnung:") || str(data.zeitpunkt) === "";
+      const shown = plain ? text : `Erinnerung: ${text}`;
       return { ...state, remindedAt: now, messages: addMessage(state.messages, { role: "info", text: shown }) };
     }
     default:

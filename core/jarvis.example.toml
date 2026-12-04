@@ -250,6 +250,26 @@ save_message_draft = "WRITE_LOCAL"
 # browser_type = "WRITE_REVERSIBLE"
 # browser_close = "WRITE_LOCAL"
 
+# Geplante Routinen (M7): Morgenbriefing, Abendrückblick, Wochen-/Monats-/Jahresrückblick. Die
+# Meldung erscheint im HUD (und wird vorgelesen), solange JARVIS verbunden ist. Wurde eine Zeit
+# verpasst (Rechner aus, Modus "stumm"), kommt sie nachträglich: Morgen bis 12 Stunden, Abend bis
+# 6 Stunden, Woche/Monat/Jahr bis 48 Stunden danach. Ohne Modell, nur aus echten Daten.
+# [[routinen]]
+# name = "Morgenbriefing"
+# art = "morgen"
+# zeit = "07:30"
+# tage = ["mo", "di", "mi", "do", "fr"]  # leer = täglich
+#
+# [[routinen]]
+# name = "Abendrückblick"
+# art = "abend"
+# zeit = "21:00"
+#
+# [[routinen]]
+# name = "Wochenrückblick"
+# art = "woche"
+# zeit = "18:00"  # Vorgabe: Sonntag
+
 ## PC-Steuerung (M4, nur auf dem Windows-PC; anderswo sagen die Werkzeuge "nur unter Windows").
 ## Einschalten: bei den Zeilen mit EINEM "# " davor das "# " entfernen. Apps: alle aus dem
 ## Startmenü (auch Store-Apps), PowerShell, cmd, Terminal und Skripte sind immer gesperrt. Dazu
