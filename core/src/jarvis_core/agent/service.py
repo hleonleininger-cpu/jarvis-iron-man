@@ -38,7 +38,7 @@ from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.tools import RunContext
 from pydantic_ai.usage import UsageLimits
 
-from jarvis_core.agent import befehle, cloud, diagnose, modi, planner, subagents
+from jarvis_core.agent import befehle, cloud, diagnose, heartbeat, modi, planner, subagents
 from jarvis_core.agent.confirmation import ConfirmationBroker, ConfirmRequest
 from jarvis_core.agent.recording import FlowRecording, RecordingError
 from jarvis_core.agent.router import DEFAULT_TOOL_MATCH, FAST, choose_tier
@@ -57,6 +57,7 @@ from jarvis_core.mcp_hub import (
     safe_tool_name,
 )
 from jarvis_core.mcp_hub.select import Selection, ToolSelector
+from jarvis_core.policy import RiskClass
 from jarvis_core.status import StatusBus
 
 # Kein Werbebanner von Pydantic AI auf stdout/stderr.
@@ -318,6 +319,9 @@ class ChatService:
         self._tool_match = tool_match
         self.home = home
         self.address = address
+        self.wake_locked = False
+        self.last_activity: datetime = datetime.now(ZoneInfo("Europe/Berlin"))
+        self._weather_cache: tuple[datetime, dict[str, Any] | None] | None = None
         # Modus (M6.8): nur im Arbeitsspeicher, Standard "normal". Ändert nie Rechte (siehe modi).
         self._modes = modes or {}
         self._mode = modi.NORMAL
@@ -417,6 +421,7 @@ class ChatService:
         des Service laufen. Im Audit-Log steht nur, dass gestoppt wurde.
         """
         self.stop_count += 1
+        self.wake_locked = True  # kein automatisches Wecken mehr bis zum Neustart (M7.3)
         self.broker.reject_all()
         if self.hub.has_input_servers:  # Maus und Tastatur (M4.7): Marke vor jedem Schritt
             power.write_stop_marker()
@@ -462,6 +467,7 @@ class ChatService:
             )
             yield Notice(EMERGENCY_STOP_MESSAGE)
             return
+        self.last_activity = datetime.now(ZoneInfo("Europe/Berlin"))
         queue: asyncio.Queue[StreamEvent | BaseException | None] = asyncio.Queue()
         usage: list[int | None] = [None]
         routed = [self.model_name]  # das tatsächlich genutzte Modell (Router), für das Audit
@@ -889,6 +895,65 @@ class ChatService:
         if art == "abend":
             return befehle.evening_text(data)
         return befehle.period_text(data, art)
+
+    async def heartbeat_data(self, weather: bool) -> heartbeat.Data | None:
+        """Rohdaten für den Heartbeat (M7.4): Termine der nächsten 36 Stunden, Aufgaben, Wetter
+        (höchstens stündlich neu). None, wenn gerade eine Anfrage läuft."""
+        from jarvis_core.agent import tiles
+
+        wanted = ("list_events", "list_notes") + (("get_weather",) if weather and self.home else ())
+        token = current_channel.set("system")
+        try:
+            async with self.idle_turn(self.hub.servers_for(wanted)) as free:
+                if not free:
+                    return None
+                now = datetime.now(ZoneInfo("Europe/Berlin"))
+                data = heartbeat.Data(now=now, home=self.home)
+                if self.hub.has_read_tool("list_events"):
+                    window = (
+                        f"{now.date().isoformat()}/{(now.date() + timedelta(days=1)).isoformat()}"
+                    )
+                    data.spans = tiles.event_spans(
+                        await self.hub.read_tool("list_events", {"zeitraum": window})
+                    )
+                if self.hub.has_read_tool("list_notes"):
+                    data.tasks = await self.hub.read_tool("list_notes", {})
+                cached = self._weather_cache
+                if weather and self.home and self.hub.has_read_tool("get_weather"):
+                    if cached is None or now - cached[0] >= timedelta(hours=1):
+                        fresh = await self.hub.read_tool("get_weather", {"ort": self.home})
+                        cached = self._weather_cache = (now, fresh)
+                    data.weather = cached[1]
+                return data
+        finally:
+            current_channel.reset(token)
+
+    async def arm_wake(self, when: datetime) -> bool:
+        """PC zu dieser Zeit aus dem Energiesparmodus wecken (M7.3). Nur für Routinen mit
+        `wecken = true` in jarvis.toml (dauerhafte Freigabe), mit fester Zeit aus dem Planer, nie
+        aus Modell oder Fremdinhalt. Läuft über set_wake des pc-Servers; Audit wie bei jedem
+        internen Aufruf (Kanal "system", ohne Zeit und Ergebnis)."""
+        server = self.hub.server_declaring("set_wake")
+        if (
+            server != "pc"
+            or self.hub.risk_of("set_wake") != RiskClass.WRITE_REVERSIBLE
+            or self.wake_locked
+        ):
+            return False
+        token = current_channel.set("system")
+        try:
+            async with self.idle_turn(frozenset({server})) as free:
+                if not free:
+                    return False
+                result = await self.hub.call_internal(
+                    server,
+                    "set_wake",
+                    RiskClass.WRITE_REVERSIBLE,
+                    args={"uhrzeit": f"{when:%Y-%m-%d %H:%M}"},
+                )
+        finally:
+            current_channel.reset(token)
+        return isinstance(result, dict) and result.get("ok") is True  # pyright: ignore[reportUnknownMemberType]
 
     async def _run_focus(self, request: befehle.Request) -> str:
         """Fokus-Sitzung als Timer "Fokus" (WRITE_LOCAL, über den schmalen internen Aufruf)."""

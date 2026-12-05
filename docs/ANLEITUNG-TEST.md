@@ -741,6 +741,38 @@ Gewohnheiten, Wetter).
 Der Sprachclient liest die Meldung ohne "Erinnerung:" vor. Wann ein Lauf zuletzt
 war, steht in `data/routinen.json` (nur Name und Zeit). Melde Fehler mit der Nummer (T14).
 
+## T15 M7 Proaktivität, Teil 2: Heartbeat, Warnungen, Wecken (ca. 15 Minuten, am PC)
+
+Was du prüfst: JARVIS meldet von sich aus Termin-Kollisionen, fällige Aufgaben und Unwetter,
+stupst nach langer Pause an und kann den PC vor einer Routine wecken.
+
+1. In `core/jarvis.toml` den Abschnitt `[heartbeat]` aus `jarvis.example.toml` übernehmen
+   (`aktiv = true`, `ruhe_von`/`ruhe_bis` so setzen, dass jetzt keine Ruhezeit ist), dazu
+   `home_location`. `jstart`, HUD öffnen.
+2. **Kollision:** Zwei überlappende Termine für heute anlegen (z. B. 14:00 bis 15:00 und 14:30 bis
+   16:00). **Erwartet:** innerhalb von 15 Minuten (`minuten`) "Warnung: Zwei Termine überschneiden
+   sich ...", einmal, nicht bei jedem Takt.
+3. **Frist:** Eine Aufgabe mit Fälligkeit heute anlegen. **Erwartet:** "Warnung: Aufgabe ... ist
+   heute fällig."
+4. **Anstupser:** `anstupsen_stunden = 1`, eine Stunde nichts fragen, Aufgabe heute fällig.
+   **Erwartet:** höchstens eine "Kurze Erinnerung" am Tag. Zum schnellen Testen reicht die Prüfung
+   per pytest; echte Wartezeit nur, wenn du magst.
+5. **Ruhezeit und Modus:** `ruhe_von` auf jetzt stellen oder Modus `focus` einschalten.
+   **Erwartet:** keine Meldung, nach der Ruhezeit bzw. dem Modus kommt sie noch.
+6. **Wecken (nur Windows, pc-Server mit `set_wake` in `jarvis.toml`):** Bei einer Routine
+   `wecken = true` setzen, Routinezeit morgen früh. **Erwartet:** im Windows-Aufgabenplaner
+   (Ordner `\JARVIS`) steht die Aufgabe `Wecken` mit der Zeit 10 Minuten vor der Routine. Sie wird
+   nur einmal angelegt; JARVIS ersetzt eine alte Weckzeit durch die nächste. Dann PC in den
+   Energiesparmodus schicken und morgens prüfen, ob er aufwacht und die Meldung kommt. Wenn du die
+   Weckzeit selbst löschst oder im Chat eine andere setzt, setzt JARVIS sie für denselben Termin
+   nicht neu bzw. ersetzt eine fremde Weckzeit durch die nächste Routine (der pc-Server kennt nur
+   eine Weckaufgabe). Der Not-Aus sperrt das automatische Wecken bis zum Neustart. Der PC muss in
+   der Zeitzone Europe/Berlin laufen.
+
+Das Wecken läuft ohne Rückfrage, weil die Zeile `wecken = true` in deiner `jarvis.toml` die
+dauerhafte Freigabe ist. Die Zeit kommt immer aus dem Planer, nie aus dem Modell. Melde Fehler mit
+der Nummer (T15).
+
 ## Mac und iCloud-Kalender: Stolpersteine aus dem ersten Test
 
 **Mac (Apple M1, 8 GB):** Läuft: Server, Browser-Oberfläche, HUD im Browser, Gedächtnis. Läuft

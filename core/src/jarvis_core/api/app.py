@@ -33,6 +33,7 @@ from jarvis_core.agent import (
     is_valid_session_id,
 )
 from jarvis_core.agent.confirmation import ConfirmDone, ConfirmRequest
+from jarvis_core.agent.heartbeat import Heartbeat, HeartbeatState
 from jarvis_core.agent.recording import RecordingError
 from jarvis_core.agent.routinen import Routine, RoutineScheduler, RoutineState
 from jarvis_core.agent.tiles import TileService
@@ -262,12 +263,25 @@ def create_app(
         return await service.routine_text(routine.art)
 
     scheduler = RoutineScheduler(
-        [Routine(r.name, r.art, r.zeit, tuple(r.tage)) for r in settings.routinen],
+        [
+            Routine(r.name, r.art, r.zeit, tuple(r.tage), r.wecken, r.wecken_minuten_vorher)
+            for r in settings.routinen
+        ],
         RoutineState(settings.data_dir / "routinen.json"),
         routine_text,
         lambda _routine, text: watcher.announce(text),
         lambda: watcher.listening,
         quiet=service.reminders_quiet,
+        arm=service.arm_wake if any(r.wecken for r in settings.routinen) else None,
+    )
+    beat = Heartbeat(
+        settings.heartbeat,
+        HeartbeatState(settings.data_dir / "heartbeat.json"),
+        lambda: service.heartbeat_data(settings.heartbeat.wetter),
+        watcher.announce,
+        lambda: watcher.listening,
+        quiet=service.reminders_quiet,
+        last_activity=lambda: service.last_activity,
     )
 
     async def publish_profile() -> None:
@@ -282,11 +296,12 @@ def create_app(
         task = asyncio.create_task(watcher.run()) if watcher.enabled else None
         profile = asyncio.create_task(publish_profile())
         routines = asyncio.create_task(scheduler.run()) if scheduler.enabled else None
+        beating = asyncio.create_task(beat.run()) if beat.enabled else None
         try:
             yield
         finally:
             await tiles.close()  # ein Kachel-Abruf hält sonst Werkzeug-Server offen
-            for running in (task, profile, routines):
+            for running in (task, profile, routines, beating):
                 if running is not None:
                     running.cancel()
                     with suppress(asyncio.CancelledError):

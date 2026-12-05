@@ -259,6 +259,8 @@ save_message_draft = "WRITE_LOCAL"
 # art = "morgen"
 # zeit = "07:30"
 # tage = ["mo", "di", "mi", "do", "fr"]  # leer = täglich
+# wecken = true  # PC 10 Minuten vorher aus dem Energiesparmodus wecken (M7.3, braucht den pc-Server
+# wecken_minuten_vorher = 10  # mit set_wake; diese Zeile ist die dauerhafte Freigabe dafür)
 #
 # [[routinen]]
 # name = "Abendrückblick"
@@ -269,6 +271,16 @@ save_message_draft = "WRITE_LOCAL"
 # name = "Wochenrückblick"
 # art = "woche"
 # zeit = "18:00"  # Vorgabe: Sonntag
+#
+## Heartbeat (M7.4, M7.9, M7.11): prüft alle paar Minuten, ob etwas ansteht, und schweigt sonst.
+## Meldet überschneidende Termine, heute fällige oder überfällige Aufgaben und Unwetter am
+## Wohnort (home_location), je Anlass einmal. In der Ruhezeit und im Modus "stumm" kommt nichts.
+# [heartbeat]
+# aktiv = true
+# minuten = 15
+# ruhe_von = "22:00"
+# ruhe_bis = "07:00"
+# anstupsen_stunden = 4  # 0 = aus: nach so vielen Stunden ohne Anfrage ein Hinweis auf Fälliges
 
 ## PC-Steuerung (M4, nur auf dem Windows-PC; anderswo sagen die Werkzeuge "nur unter Windows").
 ## Einschalten: bei den Zeilen mit EINEM "# " davor das "# " entfernen. Apps: alle aus dem

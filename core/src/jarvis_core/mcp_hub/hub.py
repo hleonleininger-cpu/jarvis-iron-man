@@ -212,6 +212,10 @@ class McpHub:
                 return str(cfg.tools[tool])
         return ""
 
+    def server_declaring(self, tool: str) -> str | None:
+        """Name des Servers, der dieses Werkzeug in jarvis.toml deklariert."""
+        return next((name for name, cfg in self._servers.items() if tool in cfg.tools), None)
+
     def voice_allowed(self, tool: str) -> bool:
         """Darf die Rückfrage zu diesem Werkzeug per Stimme beantwortet werden (ADR-025)?
         Marke `voice_confirm` des Servers, sonst nur WRITE_REVERSIBLE (ADR-023); nie, wenn in

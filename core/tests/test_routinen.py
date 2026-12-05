@@ -210,3 +210,5 @@ def test_example_routinen_block_is_valid_once_uncommented(
     routinen = load_settings().routinen
     assert [r.art for r in routinen] == ["morgen", "abend", "woche"]
     assert routinen[0].tage == ["mo", "di", "mi", "do", "fr"]
+    assert routinen[0].wecken is True
+    assert load_settings().heartbeat.aktiv is True

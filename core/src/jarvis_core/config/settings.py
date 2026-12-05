@@ -74,6 +74,28 @@ class RoutineConfig(BaseModel):
     # Wochentage ("mo" bis "so"); leer = Vorgabe der Art (täglich, Woche: Sonntag). Monat und
     # Jahr laufen am Ersten bzw. am 1. Januar.
     tage: list[Literal["mo", "di", "mi", "do", "fr", "sa", "so"]] = []
+    # M7.3: den PC vor dieser Routine aus dem Energiesparmodus wecken (Windows-Aufgabenplaner,
+    # Werkzeug set_wake des pc-Servers). Diese Zeile ist die dauerhafte Freigabe dafür.
+    wecken: bool = False
+    wecken_minuten_vorher: int = Field(default=10, ge=3, le=60)
+
+
+class HeartbeatConfig(BaseModel):
+    """Heartbeat (M7.4, [heartbeat] in jarvis.toml): prüft regelmäßig, ob etwas ansteht, und
+    schweigt, wenn nichts ist. Standardmäßig aus."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    aktiv: bool = False
+    minuten: int = Field(default=15, ge=5, le=240)
+    # Ruhezeit (Europe/Berlin): in dieser Zeit meldet JARVIS nichts von sich aus.
+    ruhe_von: str = Field(default="22:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    ruhe_bis: str = Field(default="07:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    termine: bool = True  # Warnung bei überschneidenden Terminen (M7.9)
+    fristen: bool = True  # Warnung bei fälligen und überfälligen Aufgaben (M7.9)
+    wetter: bool = True  # Warnung bei Unwetter und Extremtemperaturen am Wohnort (M7.9)
+    # M7.11: nach so vielen Stunden ohne Anfrage ein Anstupser, wenn Aufgaben fällig sind. 0 = aus.
+    anstupsen_stunden: int = Field(default=0, ge=0, le=24)
 
 
 class McpServerConfig(BaseModel):
@@ -320,6 +342,7 @@ class Settings(BaseSettings):
     anrede: str = Field(default="Master", min_length=1, max_length=40)
     # Geplante Routinen (M7): Morgenbriefing, Abendrückblick, Wochen-/Monats-/Jahresrückblick.
     routinen: list[RoutineConfig] = []
+    heartbeat: HeartbeatConfig = HeartbeatConfig()
     # Modi (M6.8): Einstellungen je Modus; fehlende Modi behalten ihre Vorbelegung.
     modi: dict[str, ModeConfig] = {}
     # Cloud-Stufe (M1.6, ADR-021): ein abgeschaltetes Gerüst, standardmäßig aus und ohne Anbieter.
@@ -343,6 +366,8 @@ class Settings(BaseSettings):
     @classmethod
     def _unique_routines(cls, value: list[RoutineConfig]) -> list[RoutineConfig]:
         names = [routine.name for routine in value]
+        if any(name.startswith("_") for name in names):
+            raise ValueError("Routinennamen dürfen nicht mit _ beginnen.")
         if len(set(names)) != len(names):
             raise ValueError("Jede Routine braucht einen eigenen Namen.")
         return value

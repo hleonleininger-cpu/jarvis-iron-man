@@ -108,6 +108,27 @@ def _end_of(entry: dict[str, Any], start: datetime) -> datetime:
     return start + NO_END
 
 
+def event_spans(data: object) -> list[tuple[str, datetime, datetime, bool]]:
+    """Alle Termine einer `list_events`-Antwort als (Titel, Beginn, Ende, ganztägig); leer, wenn
+    die Quelle fehlt oder nicht lesbar war."""
+    result = _as_dict(data)
+    if result is None or result.get("ok") is not True:
+        return []
+    spans: list[tuple[str, datetime, datetime, bool]] = []
+    for entry in _as_list(result.get("termine")):
+        start = _start_of(entry)
+        if start is not None:
+            spans.append(
+                (
+                    _short(entry.get("titel")),
+                    start,
+                    _end_of(entry, start),
+                    entry.get("ganztaegig") is True,
+                )
+            )
+    return spans
+
+
 def events_tile(data: object, now: datetime) -> Tile:
     """Die nächsten Termine, die noch nicht vorbei sind (laufende zählen mit). Je Tag stehen
     Termine mit Uhrzeit vor ganztägigen: Geburtstage oder Urlaube anderer verdrängen sonst den
