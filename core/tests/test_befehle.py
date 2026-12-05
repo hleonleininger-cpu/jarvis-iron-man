@@ -1,0 +1,226 @@
+"""M6.7: feste Befehle ohne Modell (Status, Now, Focus, Suit Up, Arc Reactor)."""
+
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pytest
+from pydantic_ai.models.test import TestModel
+
+from jarvis_core.agent import ChatService, StreamEvent, TextDelta, ToolUsed, befehle, build_service
+from jarvis_core.agent.befehle import Befehl, Check, Data, Request
+from jarvis_core.audit import AuditLog
+from jarvis_core.config import Settings
+from jarvis_core.evals.runner import eval_servers
+
+NOW = datetime(2026, 12, 3, 9, 0, tzinfo=ZoneInfo("Europe/Berlin"))
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("/status", Befehl.STATUS),
+        ("Jarvis, Status!", Befehl.STATUS),
+        ("Hey Jarvis Statusbericht", Befehl.STATUS),
+        ("now", Befehl.NOW),
+        ("Was steht jetzt an?", Befehl.NOW),
+        ("Suit up", Befehl.SUIT_UP),
+        ("/suitup", Befehl.SUIT_UP),
+        ("Jarvis Arc Reactor bitte", Befehl.ARC_REACTOR),
+        ("/arcreactor", Befehl.ARC_REACTOR),
+        ("Fokus beenden", Befehl.FOCUS_END),
+        ("focus stop", Befehl.FOCUS_END),
+    ],
+)
+def test_phrases(text: str, expected: Befehl) -> None:
+    assert befehle.parse_befehl(text) == Request(expected)
+
+
+@pytest.mark.parametrize(
+    ("text", "minutes"),
+    [
+        ("focus", 25),
+        ("Fokus starten", 25),
+        ("Starte den Fokus", 25),
+        ("/focus 45", 45),
+        ("Focus 90 Minuten", 90),
+        ("fokus 999", 180),
+        ("fokus 0", 1),
+    ],
+)
+def test_focus_with_minutes(text: str, minutes: int) -> None:
+    assert befehle.parse_befehl(text) == Request(Befehl.FOCUS, minutes)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Wie ist der Status der Bahn?",
+        "Was ist der Status von Projekt X",
+        "Ich brauche Fokus beim Lernen",
+        "Suit up Anleitung",
+        "/statusbericht2",
+        "Was machen wir jetzt",
+        "",
+    ],
+)
+def test_other_sentences_are_no_commands(text: str) -> None:
+    assert befehle.parse_befehl(text) is None
+
+
+def _data(**kw: object) -> Data:
+    base = Data(
+        now=NOW,
+        system={"ok": True, "cpu": 12, "ram": 41, "akku": {"prozent": 80}, "warnungen": []},
+        events=[
+            {"titel": "Zahnarzt", "start": "2026-12-03T14:00:00+01:00", "ganztaegig": False},
+            {"titel": "Training", "start": "2026-12-04T18:00:00+01:00", "ganztaegig": False},
+        ],
+        tasks={
+            "ok": True,
+            "eintraege": [
+                {"text": "Steuer", "faellig": "2026-12-01", "ueberfaellig": True},
+                {"text": "Milch", "faellig": "2026-12-03"},
+            ],
+        },
+        timers={"ok": True, "timer": [{"text": "Nudeln", "restzeit": "4 Min."}]},
+        habits={"ok": True, "offen_heute": ["Lesen"]},
+        mode="normal",
+        home="Dortmund",
+    )
+    for key, value in kw.items():
+        setattr(base, key, value)
+    return base
+
+
+def test_status_lists_real_values() -> None:
+    text = befehle.status_text(_data())
+    assert "- System: CPU 12 %, RAM 41 %, Akku 80 %" in text
+    assert "- Termine: 14:00 Zahnarzt; 04.12. 18:00 Training" in text
+    assert "- Aufgaben: 2 offen, 1 überfällig" in text
+    assert "- Timer: Nudeln (4 Min.)" in text
+    assert "- Gewohnheiten offen: Lesen" in text and "- Modus: normal" in text
+
+
+def test_missing_sources_say_no_data_instead_of_inventing() -> None:
+    text = befehle.status_text(
+        _data(system=None, events=None, tasks=None, timers=None, habits=None)
+    )
+    assert text.count("keine Daten") == 5
+    assert befehle.now_text(_data(events=None, tasks=None, habits=None)).startswith("Dazu fehlen")
+    suit = befehle.suit_up_text(_data(events=None, tasks=None, habits=None, system=None))
+    assert "Termine: keine Daten." in suit and "Aufgaben: keine Daten." in suit
+
+
+def test_now_priority_order() -> None:
+    running = _data(
+        events=[{"titel": "Vorlesung", "start": "2026-12-03T08:30:00+01:00", "ganztaegig": False}]
+    )
+    assert befehle.now_text(running) == "Jetzt läuft: Vorlesung."
+    assert befehle.now_text(_data()) == "Überfällig: Steuer."
+    no_late = _data(tasks={"ok": True, "eintraege": [{"text": "Milch", "faellig": "2026-12-03"}]})
+    assert befehle.now_text(no_late) == "Als Nächstes: Zahnarzt um 14:00."
+    later = _data(
+        tasks={"ok": True, "eintraege": [{"text": "Milch", "faellig": "2026-12-03"}]},
+        events=[{"titel": "Training", "start": "2026-12-05T18:00:00+01:00"}],
+    )
+    assert befehle.now_text(later) == "Heute fällig: Milch."
+    only_habit = _data(tasks={"ok": True, "eintraege": []}, events=[])
+    assert befehle.now_text(only_habit) == "Heute noch offen: Lesen."
+    nothing = _data(tasks={"ok": True, "eintraege": []}, events=[], habits={"ok": True})
+    assert befehle.now_text(nothing) == "Gerade steht nichts an."
+
+
+def test_suit_up_has_at_most_five_sentences() -> None:
+    weather = {"ok": True, "temperatur_c": 7.5, "zustand": "bewölkt"}
+    text = befehle.suit_up_text(_data(weather=weather))
+    assert text.startswith("Wetter in Dortmund: 7.5 Grad, bewölkt.")
+    assert "Heute 1 Termin, zuerst Zahnarzt (14:00)." in text
+    assert "2 offene Aufgaben, davon 1 überfällig." in text
+    assert "Gewohnheiten offen: Lesen." in text
+    assert text.count(". ") + 1 <= 5
+
+
+def test_arc_reactor_is_one_short_sentence() -> None:
+    assert "stabil" in befehle.arc_reactor_text([Check("CPU", True, "ok")])
+    bad = befehle.arc_reactor_text(
+        [Check("Ollama", False, "nicht erreichbar"), Check("Netz", False, "weg")]
+    )
+    assert bad.startswith("Arc Reactor instabil: Ollama, nicht erreichbar.")
+    assert "Dazu 1 weitere" in bad and "\n" not in bad
+
+
+async def _reply(service: ChatService, text: str) -> tuple[str, list[StreamEvent]]:
+    events = [e async for e in service.stream(text, channel="cli")]
+    return "".join(e.text for e in events if isinstance(e, TextDelta)), events
+
+
+@pytest.mark.anyio
+async def test_commands_run_without_the_model_and_focus_uses_the_timer(tmp_path: Path) -> None:
+    servers = eval_servers(tmp_path / "w.jsonl", tmp_path / "n.sqlite3")
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        mcp_servers={"notes": servers["notes"], "system": servers["system"]},
+        ollama_base_url="http://127.0.0.1:9/v1",
+    )
+    model = TestModel(call_tools=["list_notes"], custom_output_text="MODELL")
+    service = build_service(settings, AuditLog(settings.audit_db_path), model, "test")
+
+    status, events = await _reply(service, "/status")
+    assert "MODELL" not in status and not any(isinstance(e, ToolUsed) for e in events)
+    assert "- System: CPU" in status and "- Aufgaben: keine offenen" in status
+    assert "- Termine: keine Daten" in status  # kein Kalender-Server eingerichtet
+
+    started, _ = await _reply(service, "Fokus 30")
+    assert started.startswith("Fokus läuft: 30 Minuten")
+    assert "Fokus (" in (await _reply(service, "status"))[0]
+    assert (await _reply(service, "focus"))[0] == befehle.FOCUS_RUNNING
+
+    assert (await _reply(service, "Fokus beenden"))[0] == befehle.FOCUS_ENDED
+    assert (await _reply(service, "Fokus beenden"))[0] == befehle.FOCUS_NONE
+    assert "- Timer: keine laufenden" in (await _reply(service, "status"))[0]
+
+    assert (await _reply(service, "now"))[0] == "Gerade steht nichts an."
+    assert "Systemwarnung" in (await _reply(service, "suit up"))[0] or (
+        "ohne Auffälligkeit" in (await _reply(service, "suit up"))[0]
+    )
+
+
+@pytest.mark.anyio
+async def test_internal_call_with_args_respects_the_declared_risk(tmp_path: Path) -> None:
+    from jarvis_core.mcp_hub import current_channel
+    from jarvis_core.policy import RiskClass
+
+    servers = eval_servers(tmp_path / "w.jsonl", tmp_path / "n.sqlite3")
+    notes = servers["notes"]
+    notes.tools["add_note"] = RiskClass.WRITE_REVERSIBLE  # braucht Rückfrage: nie "intern"
+    settings = Settings(data_dir=tmp_path / "data", mcp_servers={"notes": notes})
+    service = build_service(settings, AuditLog(settings.audit_db_path), TestModel(), "test")
+    token = current_channel.set("cli")
+    try:
+        async with service.hub:
+            assert await service.hub.call_internal_args("add_note", {"text": "x"}) is None
+            assert await service.hub.call_internal_args("gibt_es_nicht", {}) is None
+            added = await service.hub.call_internal_args("set_timer", {"minuten": 5})
+            assert added["ok"] is True
+            service.hub.confirm_local_writes = True
+            assert await service.hub.call_internal_args("set_timer", {"minuten": 5}) is None
+    finally:
+        current_channel.reset(token)
+    rows = AuditLog(settings.audit_db_path)
+    assert rows.verify_chain().ok
+
+
+def test_hud_command_buttons_are_recognized_commands() -> None:
+    """Die Tasten im HUD (hud/src/components/ChatPanel.tsx) schicken genau diese Wörter."""
+    wanted = {
+        "/status": Befehl.STATUS,
+        "/now": Befehl.NOW,
+        "focus": Befehl.FOCUS,
+        "focus beenden": Befehl.FOCUS_END,
+        "/suitup": Befehl.SUIT_UP,
+        "/arcreactor": Befehl.ARC_REACTOR,
+    }
+    for message, expected in wanted.items():
+        request = befehle.parse_befehl(message)
+        assert request is not None and request.befehl is expected
