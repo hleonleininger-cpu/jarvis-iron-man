@@ -143,6 +143,17 @@ class AuditLog:
             finally:
                 conn.close()
 
+    def user_tool_calls(self, since: datetime) -> list[tuple[datetime, str]]:
+        """Werkzeugaufrufe, die der Nutzer selbst ausgelöst hat (Kanäle api, voice, cli), seit
+        `since`: nur Zeitpunkt und Werkzeugname, nie Inhalte (Mustererkennung, M7.10)."""
+        with closing(self._connect()) as conn:
+            rows = conn.execute(
+                "SELECT ts, tool FROM audit WHERE tool IS NOT NULL AND status = 'ok' "
+                "AND channel IN ('api', 'voice', 'cli') AND ts >= ? ORDER BY id",
+                (since.astimezone(UTC).isoformat(timespec="milliseconds"),),
+            ).fetchall()
+        return [(datetime.fromisoformat(str(ts)), str(tool)) for ts, tool in rows]
+
     def verify_chain(self) -> VerifyResult:
         """Prüft die Kette von vorn; meldet die erste ungültige Zeile."""
         conn = self._connect()

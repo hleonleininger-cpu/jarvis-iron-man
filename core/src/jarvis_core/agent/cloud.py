@@ -18,7 +18,7 @@ CLOUD_TOOL = "cloud_model"  # Name des Audit-Eintrags (kein Werkzeug des Modells
 CLOUD_PREFIX = "/cloud"
 # Kanäle ohne Cloud: Evals (beantworten Rückfragen selbst) und Sprache (fremdes Audio kann Befehle
 # tragen, ADR-021).
-NO_CLOUD_CHANNELS = frozenset({"eval", "voice"})
+NO_CLOUD_CHANNELS = frozenset({"eval", "voice", "nacht"})
 CLOUD_SECRET = "cloud_api_key"  # Name im Schlüsselbund; Feld "token"
 
 # Die einzige Anweisung, die eine Cloud-Anfrage trägt. Absichtlich ohne Datum, Ort, Anrede.

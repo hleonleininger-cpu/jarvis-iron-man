@@ -13,7 +13,7 @@ import json
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -214,6 +214,7 @@ class Heartbeat:
         listening: Callable[[], bool],
         quiet: Callable[[], bool] = lambda: False,
         last_activity: Callable[[], datetime | None] = lambda: None,
+        patterns: Callable[[datetime], list[Finding]] | None = None,
         now: Callable[[], datetime] = lambda: datetime.now(TZ),
     ) -> None:
         self._config = config
@@ -223,6 +224,8 @@ class Heartbeat:
         self._listening = listening
         self._quiet = quiet
         self._last_activity = last_activity
+        self._patterns = patterns
+        self._patterns_day: date | None = None
         self._now = now
 
     @property
@@ -259,6 +262,9 @@ class Heartbeat:
         pushed = nudge(data, cfg.anstupsen_stunden, self._last_activity())
         if pushed is not None:
             findings.append(pushed)
+        if cfg.muster and self._patterns is not None and self._patterns_day != data.now.date():
+            self._patterns_day = data.now.date()  # einmal am Tag genügt
+            findings += self._patterns(data.now)
         sent = 0
         for finding in findings:
             if self._state.seen(finding.key):

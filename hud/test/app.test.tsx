@@ -231,10 +231,10 @@ describe("Sicherheit im Quelltext", () => {
 
   it("feste Befehle (M6.7): jede Taste schickt ihr Befehlswort wie getippt", async () => {
     render();
-    const labels = ["Status", "Jetzt", "Fokus", "Fokus Ende", "Suit Up", "Arc Reactor"];
+    const labels = ["Status", "Jetzt", "Fokus", "Fokus Ende", "Suit Up", "Arc Reactor", "Countdown"];
     for (const label of labels) {
       await act(async () => button(label).click());
     }
-    expect(transport.chats).toEqual(["/status", "/now", "focus", "focus beenden", "/suitup", "/arcreactor"]);
+    expect(transport.chats).toEqual(["/status", "/now", "focus", "focus beenden", "/suitup", "/arcreactor", "/countdown"]);
   });
 });

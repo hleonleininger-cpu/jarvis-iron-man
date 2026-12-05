@@ -16,6 +16,8 @@ data_dir = "data"
 # Nachdenken (Thinking) der Modelle: Standard aus (schnell). true = langsamer, bei schweren Fragen besser.
 # model_thinking = false
 # home_location = "Dortmund"  # Wohnort: gilt, wenn eine Frage keinen Ort nennt (z. B. Wetter)
+# Stichworte für den Befehl "Countdown" (M7.8): Termine mit einem dieser Wörter im Titel.
+# countdown_stichworte = ["klausur", "prüfung", "abgabe", "spiel", "match", "turnier"]
 log_level = "INFO"
 # Gesprächsverlauf je Sitzung (nur im Arbeitsspeicher). 0 Runden schaltet ihn ab.
 history_max_turns = 10
@@ -281,6 +283,16 @@ save_message_draft = "WRITE_LOCAL"
 # ruhe_von = "22:00"
 # ruhe_bis = "07:00"
 # anstupsen_stunden = 4  # 0 = aus: nach so vielen Stunden ohne Anfrage ein Hinweis auf Fälliges
+# muster = true  # schlägt eine Routine vor, wenn du dieselbe Übersicht regelmäßig abrufst (M7.10)
+#
+## Nachtschicht (M7.12): Aufträge mit "Nachtschicht: <Auftrag>" vormerken, JARVIS erledigt sie im
+## Zeitfenster ohne dich und berichtet morgens ("Nachtbericht"). Unbeaufsichtigt: Rückfragen
+## werden mit Nein beantwortet, es laufen nur Werkzeuge ohne Rückfrage (lesen, lokal notieren).
+# [nachtschicht]
+# aktiv = true
+# start = "23:00"
+# ende = "06:00"
+# server = ["notes", "memory", "projekte"]  # nur deren Werkzeuge laufen nachts, nie Netz-Server
 
 ## PC-Steuerung (M4, nur auf dem Windows-PC; anderswo sagen die Werkzeuge "nur unter Windows").
 ## Einschalten: bei den Zeilen mit EINEM "# " davor das "# " entfernen. Apps: alle aus dem

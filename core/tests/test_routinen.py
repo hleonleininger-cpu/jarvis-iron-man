@@ -212,3 +212,4 @@ def test_example_routinen_block_is_valid_once_uncommented(
     assert routinen[0].tage == ["mo", "di", "mi", "do", "fr"]
     assert routinen[0].wecken is True
     assert load_settings().heartbeat.aktiv is True
+    assert load_settings().nachtschicht.aktiv is True

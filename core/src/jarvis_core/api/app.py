@@ -8,6 +8,7 @@ import json
 import time
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager, suppress
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
@@ -33,7 +34,9 @@ from jarvis_core.agent import (
     is_valid_session_id,
 )
 from jarvis_core.agent.confirmation import ConfirmDone, ConfirmRequest
-from jarvis_core.agent.heartbeat import Heartbeat, HeartbeatState
+from jarvis_core.agent.heartbeat import Finding, Heartbeat, HeartbeatState
+from jarvis_core.agent.muster import WINDOW_DAYS, find_patterns, suggestion
+from jarvis_core.agent.nachtschicht import NightShift
 from jarvis_core.agent.recording import RecordingError
 from jarvis_core.agent.routinen import Routine, RoutineScheduler, RoutineState
 from jarvis_core.agent.tiles import TileService
@@ -262,17 +265,34 @@ def create_app(
     async def routine_text(routine: Routine) -> str | None:
         return await service.routine_text(routine.art)
 
+    scheduler_routines = [
+        Routine(r.name, r.art, r.zeit, tuple(r.tage), r.wecken, r.wecken_minuten_vorher)
+        for r in settings.routinen
+    ]
     scheduler = RoutineScheduler(
-        [
-            Routine(r.name, r.art, r.zeit, tuple(r.tage), r.wecken, r.wecken_minuten_vorher)
-            for r in settings.routinen
-        ],
+        scheduler_routines,
         RoutineState(settings.data_dir / "routinen.json"),
         routine_text,
         lambda _routine, text: watcher.announce(text),
         lambda: watcher.listening,
         quiet=service.reminders_quiet,
         arm=service.arm_wake if any(r.wecken for r in settings.routinen) else None,
+    )
+
+    def pattern_findings(now: datetime) -> list[Finding]:
+        """Routinen-Vorschläge aus dem Verhalten (M7.10), nur aus Zeitpunkt und Werkzeugname."""
+        calls = audit.user_tool_calls(now - timedelta(days=WINDOW_DAYS))
+        return [
+            Finding(key, suggestion(text, hour, days))
+            for key, text, hour, days in find_patterns(calls, now, scheduler_routines)
+        ]
+
+    night = NightShift(
+        settings.nachtschicht,
+        service.night,
+        service.night_job,
+        watcher.announce,
+        lambda: watcher.listening,
     )
     beat = Heartbeat(
         settings.heartbeat,
@@ -282,6 +302,7 @@ def create_app(
         lambda: watcher.listening,
         quiet=service.reminders_quiet,
         last_activity=lambda: service.last_activity,
+        patterns=pattern_findings,
     )
 
     async def publish_profile() -> None:
@@ -297,11 +318,12 @@ def create_app(
         profile = asyncio.create_task(publish_profile())
         routines = asyncio.create_task(scheduler.run()) if scheduler.enabled else None
         beating = asyncio.create_task(beat.run()) if beat.enabled else None
+        nights = asyncio.create_task(night.run()) if night.enabled else None
         try:
             yield
         finally:
             await tiles.close()  # ein Kachel-Abruf hält sonst Werkzeug-Server offen
-            for running in (task, profile, routines, beating):
+            for running in (task, profile, routines, beating, nights):
                 if running is not None:
                     running.cancel()
                     with suppress(asyncio.CancelledError):

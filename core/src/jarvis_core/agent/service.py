@@ -6,9 +6,10 @@ import os
 import re
 import time
 from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable
-from contextlib import asynccontextmanager, suppress
+from contextlib import aclosing, asynccontextmanager, suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -38,7 +39,16 @@ from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.tools import RunContext
 from pydantic_ai.usage import UsageLimits
 
-from jarvis_core.agent import befehle, cloud, diagnose, heartbeat, modi, planner, subagents
+from jarvis_core.agent import (
+    befehle,
+    cloud,
+    diagnose,
+    heartbeat,
+    modi,
+    nachtschicht,
+    planner,
+    subagents,
+)
 from jarvis_core.agent.confirmation import ConfirmationBroker, ConfirmRequest
 from jarvis_core.agent.recording import FlowRecording, RecordingError
 from jarvis_core.agent.router import DEFAULT_TOOL_MATCH, FAST, choose_tier
@@ -121,6 +131,14 @@ VOICE_STYLE = (
 )
 FOLLOW_UP_CHARS = 80  # kürzere Fragen gelten als Folgefrage zur vorigen
 EMERGENCY_STOP_MESSAGE = "Not-Aus: Die Anfrage wurde abgebrochen."
+NIGHT_COMMANDS = frozenset(
+    {
+        befehle.Befehl.NIGHT_ADD,
+        befehle.Befehl.NIGHT_LIST,
+        befehle.Befehl.NIGHT_CLEAR,
+        befehle.Befehl.NIGHT_REPORT,
+    }
+)
 EMERGENCY_STOP_TOOL = "emergency_stop"  # Name des Audit-Eintrags (kein Werkzeug des Modells)
 RECORDING_TOOL = "recording"  # Audit-Eintrag der Aufnahme (M4.14), ohne Inhalt
 SCREEN_SWITCH_TOOL = "screen_switch"  # Audit-Eintrag des Bildschirm-Schalters (M4.8)
@@ -289,6 +307,8 @@ class ChatService:
         home: str | None = None,
         context_tokens: int = 4096,
         address: str = DEFAULT_ADDRESS,
+        countdown_words: tuple[str, ...] = befehle.COUNTDOWN_WORDS,
+        night_file: Path | None = None,
         selector: ToolSelector | None = None,
         fast: tuple[Model, str] | None = None,
         tool_match: float = DEFAULT_TOOL_MATCH,
@@ -319,6 +339,8 @@ class ChatService:
         self._tool_match = tool_match
         self.home = home
         self.address = address
+        self.night = nachtschicht.NightQueue(night_file)
+        self.countdown_words = countdown_words
         self.wake_locked = False
         self.last_activity: datetime = datetime.now(ZoneInfo("Europe/Berlin"))
         self._weather_cache: tuple[datetime, dict[str, Any] | None] | None = None
@@ -861,10 +883,15 @@ class ChatService:
         needs_weather = request.befehl is befehle.Befehl.SUIT_UP and bool(self.home)
         data.system = await asyncio.to_thread(tiles.system_tile)
         if hub.has_read_tool("list_events"):
-            window = f"{now.date().isoformat()}/{(now.date() + timedelta(days=6)).isoformat()}"
+            countdown = request.befehl is befehle.Befehl.COUNTDOWN
+            days = befehle.COUNTDOWN_DAYS if countdown else 6
+            window = f"{now.date().isoformat()}/{(now.date() + timedelta(days=days)).isoformat()}"
             raw = await hub.read_tool("list_events", {"zeitraum": window})
-            tile = tiles.events_tile(raw, now)
-            data.events = tile["eintraege"] if tile.get("ok") else None
+            if countdown:
+                data.spans = tiles.event_spans(raw) if tiles.events_tile(raw, now)["ok"] else None
+            else:
+                tile = tiles.events_tile(raw, now)
+                data.events = tile["eintraege"] if tile.get("ok") else None
         if hub.has_read_tool("list_notes"):
             data.tasks = await hub.read_tool("list_notes", {})
         if hub.has_read_tool("list_timers"):
@@ -874,6 +901,55 @@ class ChatService:
         if needs_weather and hub.has_read_tool("get_weather"):
             data.weather = await hub.read_tool("get_weather", {"ort": self.home})
         return data
+
+    def _run_night(self, request: befehle.Request) -> str:
+        """Nachtschicht-Befehle (M7.12): vormerken, anzeigen, leeren, Bericht lesen."""
+        kind, queue = request.befehl, self.night
+        if kind is befehle.Befehl.NIGHT_ADD:
+            if current_channel.get() == "voice":  # ohne Sprecherprüfung nie per Stimme
+                return "Aufträge für die Nacht nehme ich nur per Tastatur an."
+            job = queue.add(request.text)
+            if job is None:
+                return f"Die Nachtschicht ist voll (höchstens {nachtschicht.MAX_JOBS} Aufträge)."
+            return (
+                f"Vorgemerkt: {job.text}. {len(queue.jobs)} Auftrag/Aufträge für die Nacht. "
+                "Rückfragen beantworte ich dann mit Nein, es laufen nur Werkzeuge ohne Rückfrage."
+            )
+        if kind is befehle.Befehl.NIGHT_CLEAR:
+            return f"Nachtschicht geleert ({queue.clear()} Aufträge)."
+        if kind is befehle.Befehl.NIGHT_REPORT:
+            queue.mark_seen()
+            return queue.report_text()
+        return queue.list_text()
+
+    async def night_job(self, text: str) -> tuple[str, str] | None:
+        """Einen Nachtschicht-Auftrag unbeaufsichtigt ausführen (M7.12). Rückfragen werden
+        automatisch mit Nein beantwortet. None, wenn gerade eine Anfrage läuft oder wartet."""
+        if self._run_lock.locked() or self._waiting:
+            return None
+        answer: list[str] = []
+        stop = self.stop_count
+        status = "ok"
+        try:
+            async with asyncio.timeout(nachtschicht.JOB_SECONDS):
+                async with aclosing(self.stream(text, channel="nacht")) as events:
+                    async for event in events:
+                        if isinstance(event, TextDelta):
+                            answer.append(event.text)
+                        elif isinstance(event, ConfirmRequested):
+                            self.broker.resolve(event.id, False)
+                            status = "Rückfrage verneint"
+                        if self._waiting > 1:  # eine echte Anfrage wartet: sie geht vor
+                            status = "unterbrochen"
+                            break
+        except TimeoutError:
+            status = "Zeitüberschreitung"
+        except Exception as exc:  # Modell aus, überlastet ...: nie endlos wiederholen
+            log.warning("night_job_failed", error=type(exc).__name__)
+            status = "Fehler"
+        if self.stop_count != stop:
+            status = "Not-Aus"
+        return status, "".join(answer).strip()
 
     async def routine_text(self, art: str) -> str | None:
         """Text einer geplanten Routine (M7) ohne Modell aus den echten Werkzeugdaten. None,
@@ -986,14 +1062,18 @@ class ChatService:
             text = befehle.arc_reactor_text(await self._diagnose_checks())
         elif kind in (befehle.Befehl.FOCUS, befehle.Befehl.FOCUS_END):
             text = await self._run_focus(request)
+        elif kind in NIGHT_COMMANDS:
+            text = self._run_night(request)
         else:
             data = await self._befehl_data(request)
-            build = {
-                befehle.Befehl.STATUS: befehle.status_text,
-                befehle.Befehl.NOW: befehle.now_text,
-                befehle.Befehl.SUIT_UP: befehle.suit_up_text,
-            }[kind]
-            text = build(data)
+            if kind is befehle.Befehl.COUNTDOWN:
+                text = befehle.countdown_text(data, self.countdown_words)
+            else:
+                text = {
+                    befehle.Befehl.STATUS: befehle.status_text,
+                    befehle.Befehl.NOW: befehle.now_text,
+                    befehle.Befehl.SUIT_UP: befehle.suit_up_text,
+                }[kind](data)
         queue.put_nowait(TextDelta(text))
 
     def _result_budget(
@@ -1233,11 +1313,15 @@ def build_service(
     hub = hub or McpHub(
         settings.mcp_servers, audit, name, log_dir=settings.data_dir / "logs", status=status
     )
+    hub.night_servers = frozenset(settings.nachtschicht.server)
     sessions = SessionStore(settings.history_max_turns, settings.history_max_chars)
     return ChatService(
         model, name, settings.ollama_base_url, audit, hub, sessions=sessions,
         home=settings.home_location, context_tokens=settings.context_tokens,
-        address=settings.anrede, selector=selector or _tool_selector(settings),
+        address=settings.anrede,
+        countdown_words=tuple(settings.countdown_stichworte),
+        night_file=settings.data_dir / "nachtschicht.json",
+        selector=selector or _tool_selector(settings),
         fast=fast, tool_match=settings.router_tool_match,
         cloud_config=settings.cloud, cloud_model=_cloud_model_factory(settings.cloud),
         subagent_parallel=settings.subagent_parallel, status=hub.status or status,

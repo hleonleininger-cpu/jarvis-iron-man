@@ -29,6 +29,7 @@ from jarvis_core.status import MAX_TEXT, StatusBus
 log = structlog.get_logger("jarvis.mcp")
 
 # Kanal der laufenden Anfrage ("cli", "api"); wird vom Agent gesetzt.
+NIGHT_CHANNEL = "nacht"  # unbeaufsichtigte Nachtschicht-Aufträge (M7.12)
 current_channel: ContextVar[str] = ContextVar("jarvis_channel", default="cli")
 # Ergebnisse des laufenden Werkzeugaufrufs (für das Status-Ereignis `tool_end`, M3.8).
 _call_outcomes: ContextVar[list[str] | None] = ContextVar("jarvis_call_outcomes", default=None)
@@ -182,6 +183,9 @@ class McpHub:
         self.tool_timeout = TOOL_TIMEOUT_SECONDS
         # Nur diese Server starten (HUD-Kacheln, M3.6); None = alle. Gilt für einen Lauf.
         self.only: frozenset[str] | None = None
+        # Nachtschicht (M7.12): im Kanal "nacht" laufen nur lesende und lokal schreibende
+        # Werkzeuge dieser Server; alles andere wird abgelehnt (nicht erst gefragt).
+        self.night_servers: frozenset[str] = frozenset()
 
     @property
     def has_input_servers(self) -> bool:
@@ -475,6 +479,14 @@ class McpHub:
             )
             return DENY_MESSAGE
         cfg = self._servers[server]
+        if channel == NIGHT_CHANNEL and (
+            server not in self.night_servers
+            or risk not in (RiskClass.READ, RiskClass.WRITE_LOCAL)
+            or cfg.netz
+            or cfg.requires
+        ):
+            self._record(channel, name, risk, Decision.DENY, "blocked")
+            return DENY_MESSAGE
         if cfg.requires == "screen" and not self.screen_enabled:
             self._record(channel, name, risk, Decision.DENY, "blocked")
             return SCREEN_OFF_MESSAGE

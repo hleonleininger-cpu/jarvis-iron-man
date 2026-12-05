@@ -16,6 +16,7 @@ export const QUICK_COMMANDS: ReadonlyArray<{ label: string; message: string }> =
   { label: "Fokus Ende", message: "focus beenden" },
   { label: "Suit Up", message: "/suitup" },
   { label: "Arc Reactor", message: "/arcreactor" },
+  { label: "Countdown", message: "/countdown" },
 ];
 
 /** Gespräch mit Jarvis per Tastatur. Antworten von Jarvis mit einfachem Markdown (sicher, ohne HTML). */

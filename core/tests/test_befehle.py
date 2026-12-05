@@ -220,7 +220,51 @@ def test_hud_command_buttons_are_recognized_commands() -> None:
         "focus beenden": Befehl.FOCUS_END,
         "/suitup": Befehl.SUIT_UP,
         "/arcreactor": Befehl.ARC_REACTOR,
+        "/countdown": Befehl.COUNTDOWN,
     }
     for message, expected in wanted.items():
         request = befehle.parse_befehl(message)
         assert request is not None and request.befehl is expected
+
+
+def test_countdown_lists_matching_events_with_days() -> None:
+    tz = ZoneInfo("Europe/Berlin")
+    spans = [
+        (
+            "Mathe-Klausur",
+            datetime(2026, 12, 17, 9, 0, tzinfo=tz),
+            datetime(2026, 12, 17, 11, 0, tzinfo=tz),
+            False,
+        ),
+        (
+            "Zahnarzt",
+            datetime(2026, 12, 4, 9, 0, tzinfo=tz),
+            datetime(2026, 12, 4, 10, 0, tzinfo=tz),
+            False,
+        ),
+        (
+            "Heimspiel",
+            datetime(2026, 12, 4, 15, 0, tzinfo=tz),
+            datetime(2026, 12, 4, 17, 0, tzinfo=tz),
+            False,
+        ),
+        (
+            "Spiel gestern",
+            datetime(2026, 12, 2, 15, 0, tzinfo=tz),
+            datetime(2026, 12, 2, 17, 0, tzinfo=tz),
+            False,
+        ),
+    ]
+    text = befehle.countdown_text(Data(now=NOW, spans=spans))
+    assert text == (
+        "Countdown:\n- Heimspiel: morgen (04.12.)\n- Mathe-Klausur: in 14 Tagen (17.12.)"
+    )
+    assert "Zahnarzt" not in text and "gestern" not in text
+    assert "keine Termindaten" in befehle.countdown_text(Data(now=NOW))
+    assert "nichts Passendes" in befehle.countdown_text(Data(now=NOW, spans=[]))
+
+
+def test_countdown_phrase_is_a_command() -> None:
+    assert befehle.parse_befehl("/countdown") == Request(Befehl.COUNTDOWN)
+    assert befehle.parse_befehl("Countdown") == Request(Befehl.COUNTDOWN)
+    assert befehle.parse_befehl("Der Countdown läuft schon") is None

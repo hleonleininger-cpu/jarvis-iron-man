@@ -111,11 +111,11 @@ Markierungen:
 - [~] M7.5 Morning Briefing
 - [~] M7.6 Evening Review
 - [~] M7.7 Weekly, Monthly, Yearly
-- [~] M7.8 Erinnerungen (melden sich zur Uhrzeit, solange JARVIS läuft). Countdown zu Klausuren und Spielen fehlt noch
+- [~] M7.8 Erinnerungen (melden sich zur Uhrzeit, solange JARVIS läuft); Countdown zu Klausuren und Spielen per Befehl "Countdown" (Stichworte in `countdown_stichworte`)
 - [~] M7.9 Warnungen von sich aus: Termin-Kollision, Deadline, Wetter
-- [ ] M7.10 Mustererkennung: schlägt Routinen aus Masters Verhalten vor
+- [~] M7.10 Mustererkennung: schlägt Routinen aus Masters Verhalten vor
 - [~] M7.11 Anstupser bei Untätigkeit
-- [ ] M7.12 Nachtschicht: Aufträge über Nacht, Bericht am Morgen
+- [~] M7.12 Nachtschicht: Aufträge über Nacht, Bericht am Morgen
 
 ## M8 – iPhone und Kanäle
 - [ ] M8.1 Web-Oberfläche als PWA auf dem Home-Bildschirm (Bestand: handytaugliches Layout, aber kein Manifest und kein Home-Bildschirm-Icon)

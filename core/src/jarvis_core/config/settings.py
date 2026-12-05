@@ -80,6 +80,21 @@ class RoutineConfig(BaseModel):
     wecken_minuten_vorher: int = Field(default=10, ge=3, le=60)
 
 
+class NightConfig(BaseModel):
+    """Nachtschicht (M7.12, [nachtschicht] in jarvis.toml): Aufträge über Nacht, Bericht am Morgen.
+    Standardmäßig aus. Läuft unbeaufsichtigt: Rückfragen werden mit Nein beantwortet."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    aktiv: bool = False
+    start: str = Field(default="23:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    ende: str = Field(default="06:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    # Server, deren lesende und lokal schreibende Werkzeuge nachts laufen dürfen. Nie Server mit
+    # Netz (Kalender, Web, Mail ...) oder Bildschirm: Fremdinhalt könnte sonst unbeaufsichtigt
+    # etwas auslösen.
+    server: list[str] = ["notes", "memory", "projekte"]
+
+
 class HeartbeatConfig(BaseModel):
     """Heartbeat (M7.4, [heartbeat] in jarvis.toml): prüft regelmäßig, ob etwas ansteht, und
     schweigt, wenn nichts ist. Standardmäßig aus."""
@@ -96,6 +111,9 @@ class HeartbeatConfig(BaseModel):
     wetter: bool = True  # Warnung bei Unwetter und Extremtemperaturen am Wohnort (M7.9)
     # M7.11: nach so vielen Stunden ohne Anfrage ein Anstupser, wenn Aufgaben fällig sind. 0 = aus.
     anstupsen_stunden: int = Field(default=0, ge=0, le=24)
+    # M7.10: schlägt eine Routine vor, wenn du dieselbe Übersicht an mindestens vier der letzten
+    # 14 Tage um dieselbe Zeit abrufst. Nur Werkzeugname und Uhrzeit, nie Inhalte.
+    muster: bool = True
 
 
 class McpServerConfig(BaseModel):
@@ -343,6 +361,9 @@ class Settings(BaseSettings):
     # Geplante Routinen (M7): Morgenbriefing, Abendrückblick, Wochen-/Monats-/Jahresrückblick.
     routinen: list[RoutineConfig] = []
     heartbeat: HeartbeatConfig = HeartbeatConfig()
+    nachtschicht: NightConfig = NightConfig()
+    # Stichworte für den Befehl "Countdown" (M7.8): Termine mit einem dieser Wörter im Titel.
+    countdown_stichworte: list[str] = ["klausur", "prüfung", "abgabe", "spiel", "match", "turnier"]
     # Modi (M6.8): Einstellungen je Modus; fehlende Modi behalten ihre Vorbelegung.
     modi: dict[str, ModeConfig] = {}
     # Cloud-Stufe (M1.6, ADR-021): ein abgeschaltetes Gerüst, standardmäßig aus und ohne Anbieter.

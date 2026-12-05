@@ -773,6 +773,31 @@ Das Wecken läuft ohne Rückfrage, weil die Zeile `wecken = true` in deiner `jar
 dauerhafte Freigabe ist. Die Zeit kommt immer aus dem Planer, nie aus dem Modell. Melde Fehler mit
 der Nummer (T15).
 
+## T16 M7 Proaktivität, Teil 3: Countdown, Vorschläge, Nachtschicht (ca. 20 Minuten, am PC)
+
+1. **Countdown (M7.8):** Einen Kalendertermin "Mathe-Klausur" in 10 Tagen anlegen. Im HUD die Taste
+   "Countdown" drücken (oder "Countdown" tippen). **Erwartet:** "Countdown: - Mathe-Klausur: in 10
+   Tagen (...)". Termine ohne Stichwort (Zahnarzt) fehlen; die Stichworte stehen in
+   `countdown_stichworte`.
+2. **Vorschlag (M7.10):** Braucht mehrere Tage: Ruf an vier Tagen um dieselbe Stunde (vormittags
+   oder abends) deine Termine oder Aufgaben ab (Befehl "Suit up" oder Frage im Chat). **Erwartet:**
+   danach (Heartbeat läuft) einmal "Mir fällt auf: Du rufst deine Termine an 4 der letzten 14 Tage
+   gegen 08:00 Uhr ab ... [[routinen]] ...". Eintragen musst du die Routine selbst. Gibt es schon
+   eine Routine der Art in der Nähe, kommt kein Vorschlag. Ausschalten: `muster = false`.
+3. **Nachtschicht (M7.12):** `[nachtschicht]` mit `aktiv = true` einschalten, `start` auf wenige
+   Minuten nach jetzt und `ende` auf eine Stunde später stellen (zum Testen). "Nachtschicht:
+   Fasse meine offenen Aufgaben zusammen" tippen, dann "Nachtschicht" (zeigt die Warteschlange).
+   Im Zeitfenster arbeitet JARVIS den Auftrag ab, ohne dass du etwas tust. Danach (außerhalb des
+   Fensters, HUD offen) meldet sich "Nachtbericht: 1 von 1 Aufträgen erledigt". "Nachtbericht"
+   zeigt die Antwort. **Prüfe:** Ein Auftrag, der eine Rückfrage braucht (z. B. "Schick eine Mail"),
+   wird nicht ausgeführt und steht als "nicht erledigt (Rückfrage verneint)" im Bericht. Nachts laufen
+   nur Werkzeuge der Server aus `server = ["notes", "memory", "projekte"]` (nie Kalender, Web, Mail,
+   Browser, PC-Steuerung); alles andere wird abgelehnt. Vormerken geht nicht per Stimme. Läuft
+   gerade eine Anfrage von dir, wartet die Nachtschicht.
+
+Der Zustand liegt in `data/nachtschicht.json` (Aufträge, Berichte, lokal, nicht im Audit). Der
+Not-Aus bricht einen laufenden Nachtauftrag ab. Melde Fehler mit der Nummer (T16).
+
 ## Mac und iCloud-Kalender: Stolpersteine aus dem ersten Test
 
 **Mac (Apple M1, 8 GB):** Läuft: Server, Browser-Oberfläche, HUD im Browser, Gedächtnis. Läuft

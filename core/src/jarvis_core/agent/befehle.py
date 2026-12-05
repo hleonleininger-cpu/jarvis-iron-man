@@ -29,6 +29,11 @@ class Befehl(StrEnum):
     FOCUS_END = "focus_end"
     SUIT_UP = "suit_up"
     ARC_REACTOR = "arc_reactor"
+    COUNTDOWN = "countdown"
+    NIGHT_ADD = "nacht_neu"
+    NIGHT_LIST = "nacht_liste"
+    NIGHT_CLEAR = "nacht_leeren"
+    NIGHT_REPORT = "nacht_bericht"
 
 
 _PHRASES: dict[str, Befehl] = {
@@ -45,6 +50,14 @@ _PHRASES: dict[str, Befehl] = {
     "/suitup": Befehl.SUIT_UP,
     "suit up": Befehl.SUIT_UP,
     "suitup": Befehl.SUIT_UP,
+    "/nachtschicht": Befehl.NIGHT_LIST,
+    "nachtschicht": Befehl.NIGHT_LIST,
+    "nachtschicht leeren": Befehl.NIGHT_CLEAR,
+    "/nachtbericht": Befehl.NIGHT_REPORT,
+    "nachtbericht": Befehl.NIGHT_REPORT,
+    "/countdown": Befehl.COUNTDOWN,
+    "countdown": Befehl.COUNTDOWN,
+    "countdowns": Befehl.COUNTDOWN,
     "/arcreactor": Befehl.ARC_REACTOR,
     "arc reactor": Befehl.ARC_REACTOR,
     "arcreactor": Befehl.ARC_REACTOR,
@@ -62,10 +75,14 @@ _FOCUS = re.compile(
 )
 
 
+_NIGHT_ADD = re.compile(r"^\s*/?nachtschicht\s*:\s*(\S.*)$", re.IGNORECASE | re.DOTALL)
+
+
 @dataclass(frozen=True)
 class Request:
     befehl: Befehl
     minutes: int = FOCUS_DEFAULT_MINUTES  # nur bei Focus
+    text: str = ""  # nur bei "Nachtschicht: <Auftrag>"
 
 
 def _focus(minutes: str | None) -> Request:
@@ -76,6 +93,9 @@ def _focus(minutes: str | None) -> Request:
 def parse_befehl(message: str) -> Request | None:
     """Der Befehl, wenn die GANZE Nachricht einer ist. "Wie ist der Status der Bahn?" ist keiner.
     Mit "/" darf ein Zusatz folgen ("/focus 45")."""
+    job = _NIGHT_ADD.match(message)
+    if job is not None:
+        return Request(Befehl.NIGHT_ADD, text=job.group(1).strip())
     text = normalized(message)
     if text in ("/focus", "/fokus"):
         parts = message.split()
@@ -100,6 +120,7 @@ class Data:
     weather: dict[str, Any] | None = None  # Ergebnis von get_weather
     mode: str = "normal"
     home: str | None = None
+    spans: list[tuple[str, datetime, datetime, bool]] | None = None  # alle Termine (Countdown)
 
 
 def _list(value: object) -> list[dict[str, Any]]:
@@ -351,6 +372,34 @@ def period_text(data: Data, art: str) -> str:
             + (f", davon {late} überfällig." if late else ".")
         )
     return f"{PERIODS.get(art, 'Rückblick')}: " + " ".join(sentences)
+
+
+COUNTDOWN_WORDS = ("klausur", "prüfung", "pruefung", "abgabe", "spiel", "match", "turnier")
+COUNTDOWN_DAYS = 90
+MAX_COUNTDOWNS = 5
+
+
+def countdown_text(data: Data, words: Sequence[str] = COUNTDOWN_WORDS) -> str:
+    """Countdown (M7.8): Tage bis zu den nächsten Terminen, deren Titel eines der Stichworte
+    enthält (Klausuren, Spiele ...), aus dem Kalender der nächsten 90 Tage."""
+    if data.spans is None:
+        return "Countdown: keine Termindaten."
+    needles = [w.casefold() for w in words if w.strip()]
+    today = data.now.date()
+    hits = sorted(
+        (start, title)
+        for title, start, _end, _whole in data.spans
+        if start.date() >= today and any(n in title.casefold() for n in needles)
+    )
+    if not hits:
+        return f"Countdown: In den nächsten {COUNTDOWN_DAYS} Tagen steht nichts Passendes an."
+    lines: list[str] = []
+    for start, title in hits[:MAX_COUNTDOWNS]:
+        days = (start.date() - today).days
+        when = "heute" if days == 0 else "morgen" if days == 1 else f"in {days} Tagen"
+        lines.append(f"- {title}: {when} ({start:%d.%m.})")
+    more = len(hits) - MAX_COUNTDOWNS
+    return "Countdown:\n" + "\n".join(lines) + (f"\nDazu {more} weitere." if more > 0 else "")
 
 
 def arc_reactor_text(checks: Sequence[Check]) -> str:
