@@ -738,7 +738,7 @@ Gewohnheiten, Wetter).
    Modus.
 5. Ohne offenes HUD (niemand hört zu) läuft nichts; die Meldung wartet auf den nächsten Start.
 
-Bekannte Grenze: Der Sprachclient liest die Meldung als "Erinnerung: ..." vor. Wann ein Lauf zuletzt
+Der Sprachclient liest die Meldung ohne "Erinnerung:" vor. Wann ein Lauf zuletzt
 war, steht in `data/routinen.json` (nur Name und Zeit). Melde Fehler mit der Nummer (T14).
 
 ## Mac und iCloud-Kalender: Stolpersteine aus dem ersten Test
