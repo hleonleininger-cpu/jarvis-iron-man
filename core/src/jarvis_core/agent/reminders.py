@@ -8,6 +8,8 @@ der Wächter läuft (eigener Hub, unabhängig von den Chat-Anfragen).
 
 import asyncio
 import contextlib
+import time
+from collections import deque
 from collections.abc import Callable, Generator
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,6 +27,8 @@ log = structlog.get_logger("jarvis.reminders")
 POLL_SECONDS = 5.0  # Timer (M4.13) sollen höchstens wenige Sekunden zu spät klingeln
 RETRY_SECONDS = 60.0  # nach einem Fehler (Server abgestürzt, Datei gesperrt)
 MAX_TEXT_LENGTH = 300
+RECENT_MAX = 50  # Meldungen, die ein Kurzbefehl (M8.4) noch nachträglich abholen kann
+REMOTE_SECONDS = 600.0  # so lange gilt ein Handy als Zuhörer, nachdem es zuletzt nachgefragt hat
 
 
 @dataclass(frozen=True)
@@ -80,6 +84,11 @@ class ReminderWatcher:
         # Erinnerungen bleiben unzugestellt beim Server (nichts geht verloren, auch nicht bei
         # einem Neustart) und kommen nach dem Modus.
         self._quiet = quiet
+        # Meldungsprotokoll für Geräte ohne offene Verbindung (M8.4): das iPhone fragt per
+        # Kurzbefehl nach `nach=<id>`. Kein Push über fremde Server (ADR-003), nur lokal.
+        self._recent: deque[tuple[int, Reminder]] = deque(maxlen=RECENT_MAX)
+        self._counter = 0
+        self._remote_seen = float("-inf")
 
     @property
     def enabled(self) -> bool:
@@ -87,13 +96,25 @@ class ReminderWatcher:
 
     @property
     def listening(self) -> bool:
-        return bool(self._listeners)
+        return bool(self._listeners) or time.monotonic() - self._remote_seen < REMOTE_SECONDS
+
+    def touch_remote(self) -> None:
+        """Ein Handy hat nachgefragt: Erinnerungen und Routinen laufen weiter, auch ohne HUD."""
+        self._remote_seen = time.monotonic()
+
+    def recent(self, after: int) -> tuple[int, list[tuple[int, Reminder]]]:
+        """Meldungen mit größerer Nummer als `after`; dazu die höchste vergebene Nummer."""
+        return self._counter, [(n, r) for n, r in self._recent if n > after]
+
+    def _deliver(self, reminder: Reminder) -> None:
+        self._counter += 1
+        self._recent.append((self._counter, reminder))
+        for queue in list(self._listeners):
+            queue.put_nowait(reminder)
 
     def announce(self, text: str) -> None:
         """Eine Meldung ohne Erinnerung dahinter (Routinen, Warnungen) an alle Zuhörer."""
-        reminder = Reminder(0, text[:MAX_TEXT_LENGTH], "")
-        for queue in list(self._listeners):
-            queue.put_nowait(reminder)
+        self._deliver(Reminder(0, text[:MAX_TEXT_LENGTH], ""))
 
     @contextlib.contextmanager
     def listen(self) -> Generator[asyncio.Queue[Reminder]]:
@@ -111,7 +132,7 @@ class ReminderWatcher:
             try:
                 async with McpHub(self._servers, self._audit, "-", log_dir=self._log_dir) as hub:
                     while True:
-                        if self._listeners:
+                        if self.listening:
                             await self._poll_once(hub)
                         await asyncio.sleep(self._poll)
             except asyncio.CancelledError:
@@ -133,5 +154,4 @@ class ReminderWatcher:
             )
             for reminder in parse_reminders(data):
                 log.info("reminder_delivered", server=server, listeners=len(self._listeners))
-                for queue in list(self._listeners):
-                    queue.put_nowait(reminder)
+                self._deliver(reminder)

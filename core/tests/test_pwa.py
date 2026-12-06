@@ -142,3 +142,46 @@ def test_ask_denies_confirmations_and_says_where_to_confirm(tmp_path: Path) -> N
     assert body["bestaetigung_noetig"] is True
     assert "Bestätigung" in body["antwort"]
     assert not (tmp_path / "writes.log").exists()  # nichts wurde geschrieben
+
+
+# ----------------------------------------------------------- M8.4 Meldungen für Kurzbefehle
+def test_meldungen_lists_new_announcements_and_counts_the_phone_as_listener(
+    settings: Settings,
+) -> None:
+    app = create_app(settings, TestModel(custom_output_text="ok"), "test", api_token="geheim")
+    client = TestClient(app, base_url=f"http://{settings.host}")
+    auth = {"Authorization": "Bearer geheim"}
+    assert client.get("/v1/meldungen").status_code == 401
+    first = client.get("/v1/meldungen", headers=auth).json()
+    assert first == {"stand": 0, "meldungen": []}
+    watcher = app.state.watcher
+    assert watcher.listening  # das Handy hat gerade nachgefragt
+    watcher.announce("Guten Morgen, Master.")
+    watcher.announce("Warnung: Regen um 15 Uhr.")
+    body = client.get("/v1/meldungen?nach=0", headers=auth).json()
+    assert body["stand"] == 2
+    assert [m["text"] for m in body["meldungen"]] == [
+        "Guten Morgen, Master.",
+        "Warnung: Regen um 15 Uhr.",
+    ]
+    assert [m["warnung"] for m in body["meldungen"]] == [False, True]
+    assert client.get("/v1/meldungen?nach=2", headers=auth).json()["meldungen"] == []
+    assert client.get("/v1/meldungen?nach=1", headers=auth).json()["meldungen"][0]["nr"] == 2
+
+
+def test_recent_log_is_bounded_and_listening_expires() -> None:
+    import time
+
+    from jarvis_core.agent.reminders import RECENT_MAX, ReminderWatcher
+    from jarvis_core.audit import AuditLog
+
+    watcher = ReminderWatcher({}, AuditLog(Path(":memory:")))
+    assert not watcher.listening
+    watcher.touch_remote()
+    assert watcher.listening
+    watcher._remote_seen = time.monotonic() - 3600  # pyright: ignore[reportPrivateUsage]
+    assert not watcher.listening
+    for i in range(RECENT_MAX + 10):
+        watcher.announce(f"m{i}")
+    stand, items = watcher.recent(0)
+    assert stand == RECENT_MAX + 10 and len(items) == RECENT_MAX and items[0][0] == 11

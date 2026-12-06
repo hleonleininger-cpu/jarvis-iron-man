@@ -364,6 +364,7 @@ def create_app(
 
     app = FastAPI(title="JARVIS Core", version=__version__, lifespan=lifespan)
     app.state.service = service  # für Tests und Werkzeuge, die den laufenden Service brauchen
+    app.state.watcher = watcher
     # Nur Anfragen an die eigene Adresse annehmen: sonst könnte eine fremde Webseite per
     # DNS-Rebinding im Browser des Nutzers mit dem Core sprechen (ADR-003).
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts(settings.host))
@@ -487,6 +488,27 @@ def create_app(
         if needs_confirm:
             text = f"{text}\n{ASK_NEEDS_CONFIRM}".strip()
         return {"antwort": text, "session_id": session_id, "bestaetigung_noetig": needs_confirm}
+
+    @app.get("/v1/meldungen", dependencies=guarded)
+    async def meldungen(nach: int = 0) -> dict[str, object]:  # pyright: ignore[reportUnusedFunction]
+        """Für einen iPhone-Kurzbefehl (M8.4, Ersatz für Push ohne fremden Server): liefert die
+        Meldungen (Erinnerungen, Routinen, Warnungen) seit der Nummer `nach`. Der Kurzbefehl merkt
+        sich `stand` und zeigt jede neue Meldung als lokale Mitteilung. Wer nachfragt, gilt
+        zehn Minuten als Zuhörer, damit Erinnerungen auch ohne offenes HUD zugestellt werden."""
+        watcher.touch_remote()
+        stand, items = watcher.recent(max(nach, 0))
+        return {
+            "stand": stand,
+            "meldungen": [
+                {
+                    "nr": n,
+                    "text": r.text,
+                    "zeitpunkt": r.when,
+                    "warnung": r.text.startswith("Warnung:"),
+                }
+                for n, r in items
+            ],
+        }
 
     @app.post("/v1/confirm/{request_id}", dependencies=guarded)
     async def confirm(request_id: str, answer: ConfirmAnswer) -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
