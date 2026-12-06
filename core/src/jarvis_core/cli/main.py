@@ -95,6 +95,7 @@ evals_app = typer.Typer(
     help="Eval-Harness: Zuverlässigkeit der Werkzeugwahl messen", no_args_is_help=True
 )
 app.add_typer(evals_app, name="evals")
+evals_app.command("verlauf")(selfcare_cli.evals_history)
 secrets_app = typer.Typer(help="Zugangsdaten im OS-Schlüsselbund", no_args_is_help=True)
 app.add_typer(secrets_app, name="secrets")
 app.add_typer(tools_app, name="tools")
@@ -1054,3 +1055,4 @@ def evals_run(
     typer.echo(format_table(report))
     path = save_report(report, base / "results")
     typer.echo(f"\nErgebnisdatei: {path}")
+    typer.echo(f"Verlauf (M13.5): {selfcare_cli.record_eval(settings, report)}")

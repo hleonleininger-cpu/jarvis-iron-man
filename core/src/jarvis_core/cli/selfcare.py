@@ -11,6 +11,7 @@ import typer
 
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings, config_path
+from jarvis_core.evals import Report, verlauf
 from jarvis_core.selfcare import backup
 
 backup_app = typer.Typer(help="Backups (M13.3)", no_args_is_help=True)
@@ -112,3 +113,24 @@ def backup_restore(
         raise _fail(str(exc)) from None
     audit_note(settings, "backup_restore", "WRITE_REVERSIBLE", "ok")
     typer.echo(f"{len(restored)} Dateien wiederhergestellt aus {path.name}.")
+
+
+# ------------------------------------------------------------------ M13.5 Messsystem
+def history_path(settings: Settings) -> Path:
+    return settings.data_dir / "evals-verlauf.jsonl"
+
+
+def record_eval(settings: Settings, report: Report) -> Path:
+    """Hängt den Lauf an den Verlauf an (nur Zahlen) und gibt die Datei zurück."""
+    from jarvis_core import __version__
+
+    path = history_path(settings)
+    verlauf.append(path, verlauf.entry_from_report(report, __version__, verlauf.git_commit(
+        Path(__file__).resolve().parents[3]
+    )))  # fmt: skip
+    return path
+
+
+def evals_history() -> None:
+    """Zeigt den Verlauf der Messungen je Version und Modell (Änderung zum vorigen Lauf)."""
+    typer.echo(verlauf.format_history(verlauf.load(history_path(_settings()))))
