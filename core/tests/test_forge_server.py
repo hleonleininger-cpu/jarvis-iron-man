@@ -102,4 +102,11 @@ def test_example_config_wires_forge_with_confirmation_for_tests() -> None:
         "git_log",
         "git_diff",
         "build_status",
+        "list_skills",
+        "show_skill",
     }
+    assert forge["previews"] == {
+        "test_skill": "preview_test_skill",
+        "activate_skill": "preview_activate_skill",
+    }
+    assert forge["tools"]["activate_skill"] == "WRITE_REVERSIBLE"

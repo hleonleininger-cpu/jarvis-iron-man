@@ -852,6 +852,15 @@ Melde Fehler mit der Nummer (T19). Nicht Teil von M8: Telegram (M8.8).
 6. "Wie steht es um nichtda?" **Erwartet:** Hinweis, welche Projekte eingerichtet sind; nie ein
    Pfad aus deinem Mund.
 
+7. **Neue Fähigkeit (M10.2):** "Schreib dir eine Fähigkeit, die eine Zahl verdoppelt." **Erwartet:**
+   Jarvis legt einen Vorschlag an (`propose_skill`, Ordner `~/.jarvis/faehigkeiten/<name>/`) und zeigt
+   dir den Quelltext. "Teste sie." **Erwartet:** Rückfrage mit Quelltext und Tests als Vorschau;
+   nach "Ja" das Ergebnis. **Wichtig:** Die Tests laufen ohne Sandbox mit deinen Rechten. Antworte
+   nur Ja, wenn du den Quelltext gelesen hast. "Gib sie frei." **Erwartet:** ein Block für
+   `jarvis.toml`. Ohne bestandene Tests (oder nach einer Änderung des Quelltexts) verweigert Jarvis
+   die Freigabe. Den Block trägst du selbst ein, dann Core neu starten; Jarvis ändert `jarvis.toml`
+   nie und startet die Fähigkeit nie.
+
 Git wird nur gelesen. Kein Commit, Push oder Checkout, kein Netz. Melde Fehler mit der Nummer (T20).
 
 ## Mac und iCloud-Kalender: Stolpersteine aus dem ersten Test

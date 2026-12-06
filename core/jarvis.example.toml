@@ -228,6 +228,18 @@ git_log = "READ"
 git_diff = "READ"
 run_tests = "WRITE_REVERSIBLE"
 build_status = "READ"
+# Neue Fähigkeiten (M10.2): Jarvis schreibt Vorschläge nach ~/.jarvis/faehigkeiten/, du liest sie
+# (show_skill), die Tests laufen nach deiner Rückfrage, die Freigabe liefert nur einen Block für
+# diese Datei. Eintragen und Core-Neustart machst du selbst; Jarvis ändert jarvis.toml nie.
+propose_skill = "WRITE_LOCAL"
+list_skills = "READ"
+show_skill = "READ"
+test_skill = "WRITE_REVERSIBLE"
+activate_skill = "WRITE_REVERSIBLE"
+
+[mcp_servers.forge.previews]
+test_skill = "preview_test_skill"
+activate_skill = "preview_activate_skill"
 
 # Spotify (ADR-026): nur Wiedergabe steuern, suchen, "was läuft". Keine Bibliothek, keine Playlists.
 # Brauchte vorher: eigene App unter developer.spotify.com, ihre Client-ID hier, dann

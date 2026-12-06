@@ -21,8 +21,11 @@ from zoneinfo import ZoneInfo
 
 from mcp.server.mcpserver import MCPServer
 
+from mcp_servers.forge import skills
+
 TZ = ZoneInfo("Europe/Berlin")
 DEFAULT_STAND = Path.home() / ".jarvis" / "forge.json"
+DEFAULT_SKILLS = Path.home() / ".jarvis" / "faehigkeiten"
 GIT_SECONDS = 20
 TEST_SECONDS = 600
 MAX_COMMITS = 20
@@ -35,6 +38,7 @@ mcp = MCPServer("forge", log_level="WARNING")
 _repos: dict[str, Path] = {}
 _tests: dict[str, list[str]] = {}
 _stand_file: Path = DEFAULT_STAND
+_skills_dir: Path = DEFAULT_SKILLS
 
 
 def _fail(message: str, reason: str = "invalid_input") -> dict[str, Any]:
@@ -234,6 +238,52 @@ def build_status(projekt: str) -> dict[str, Any]:
     return build_status_data(projekt)
 
 
+@mcp.tool()
+def propose_skill(
+    name: str, beschreibung: str, code: str, tests: str, werkzeuge: dict[str, str]
+) -> dict[str, Any]:
+    """Legt eine neue Fähigkeit als Vorschlag ab (Quelltext eines MCP-Servers, Tests, Werkzeuge mit
+    Risikoklasse READ, WRITE_LOCAL oder WRITE_REVERSIBLE). Es läuft nichts, nichts wird geladen."""
+    return skills.propose(_skills_dir, name, beschreibung, code, tests, werkzeuge)
+
+
+@mcp.tool()
+def list_skills() -> dict[str, Any]:
+    """Zeigt die Vorschläge für neue Fähigkeiten und ob ihre Tests bestanden sind."""
+    return skills.list_skills(_skills_dir)
+
+
+@mcp.tool()
+def show_skill(name: str) -> dict[str, Any]:
+    """Liest Quelltext und Tests eines Vorschlags, damit Master ihn prüfen kann."""
+    return skills.show(_skills_dir, name)
+
+
+@mcp.tool()
+def preview_test_skill(name: str) -> dict[str, Any]:
+    """Interne Vorschau für test_skill (führt nichts aus)."""
+    return skills.preview_test(_skills_dir, name)
+
+
+@mcp.tool()
+def test_skill(name: str) -> dict[str, Any]:
+    """Führt die Tests eines Vorschlags aus (nach Rückfrage; der Code läuft mit Masters Rechten)."""
+    return skills.test_skill(_skills_dir, name)
+
+
+@mcp.tool()
+def preview_activate_skill(name: str) -> dict[str, Any]:
+    """Interne Vorschau für activate_skill (ändert nichts)."""
+    return skills.preview_activate(_skills_dir, name)
+
+
+@mcp.tool()
+def activate_skill(name: str) -> dict[str, Any]:
+    """Gibt einen getesteten Vorschlag frei und liefert den Eintrag für jarvis.toml. Ändert
+    jarvis.toml nie selbst und startet nichts."""
+    return skills.activate(_skills_dir, name)
+
+
 def _pairs(values: list[str], what: str) -> dict[str, str]:
     result: dict[str, str] = {}
     for value in values:
@@ -245,12 +295,16 @@ def _pairs(values: list[str], what: str) -> dict[str, str]:
 
 
 def main() -> None:
-    global _repos, _tests, _stand_file
+    global _repos, _tests, _stand_file, _skills_dir
     parser = argparse.ArgumentParser(prog="mcp_servers.forge")
     parser.add_argument("--repo", action="append", default=[], help="name=ordner")
     parser.add_argument("--test", action="append", default=[], help="name=befehl")
     parser.add_argument("--stand", type=Path, default=DEFAULT_STAND, help="JSON-Datei")
+    parser.add_argument(
+        "--faehigkeiten", type=Path, default=DEFAULT_SKILLS, help="Vorschlagsordner"
+    )
     args = parser.parse_args()
+    _skills_dir = args.faehigkeiten.expanduser()
     _repos = {n: Path(p).expanduser() for n, p in _pairs(args.repo, "--repo").items()}
     _tests = {
         n: shlex.split(c, posix=sys.platform != "win32")
