@@ -402,9 +402,11 @@ class Settings(BaseSettings):
     @field_validator("modi")
     @classmethod
     def _known_modes(cls, value: dict[str, ModeConfig]) -> dict[str, ModeConfig]:
-        unknown = sorted(set(value) - {"match", "gym", "school", "focus"})
+        unknown = sorted(set(value) - {"match", "gym", "school", "focus", "erklaeren"})
         if unknown:
-            raise ValueError(f"Unbekannter Modus {unknown}; erlaubt: match, gym, school, focus.")
+            raise ValueError(
+                f"Unbekannter Modus {unknown}; erlaubt: match, gym, school, focus, erklaeren."
+            )
         return value
 
     @field_validator("log_level")

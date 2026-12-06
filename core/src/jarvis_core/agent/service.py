@@ -898,6 +898,8 @@ class ChatService:
             data.timers = await hub.read_tool("list_timers", {})
         if hub.has_read_tool("list_habits"):
             data.habits = await hub.read_tool("list_habits", {})
+        if request.befehl is befehle.Befehl.LERNSTAND and hub.has_read_tool("lern_status"):
+            data.academy = await hub.read_tool("lern_status", {})
         if needs_weather and hub.has_read_tool("get_weather"):
             data.weather = await hub.read_tool("get_weather", {"ort": self.home})
         return data
@@ -1073,6 +1075,7 @@ class ChatService:
                     befehle.Befehl.STATUS: befehle.status_text,
                     befehle.Befehl.NOW: befehle.now_text,
                     befehle.Befehl.SUIT_UP: befehle.suit_up_text,
+                    befehle.Befehl.LERNSTAND: befehle.lernstand_text,
                 }[kind](data)
         queue.put_nowait(TextDelta(text))
 

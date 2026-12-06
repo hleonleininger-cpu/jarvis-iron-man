@@ -1,4 +1,4 @@
-"""Modi (M6.8): Match, Gym, School, Focus. Ein Modus ändert nur Einstellungen im Core.
+"""Modi (M6.8, M9.4): Match, Gym, School, Focus, Erklären. Ändern nur Einstellungen im Core.
 
 Nie Rechte und nie den PC: Rückfragen, Bestätigungen, Not-Aus und Warnungen laufen unverändert.
 Ein Modus darf die Werkzeugauswahl nur einschränken, nie erweitern, die Antworten kürzer oder
@@ -13,7 +13,7 @@ from jarvis_core.agent.diagnose import normalized
 from jarvis_core.config.settings import ModeConfig
 
 NORMAL: Final = "normal"
-MODES: Final = ("match", "gym", "school", "focus")
+MODES: Final = ("match", "gym", "school", "focus", "erklaeren")
 
 # Vorbelegung; in jarvis.toml unter [modi.match] usw. änderbar.
 DEFAULTS: Final[dict[str, ModeConfig]] = {
@@ -37,6 +37,14 @@ DEFAULTS: Final[dict[str, ModeConfig]] = {
         antwort="Fokus-Modus: nur Wichtiges, höchstens zwei Sätze, keine Abschweifungen.",
         erinnerungen="stumm",
     ),
+    # Erklärmodus (M9.4): nur der Stil ändert sich, kein Werkzeug und kein Recht.
+    "erklaeren": ModeConfig(
+        antwort=(
+            "Erklärmodus: erkläre immer nur einen kleinen Schritt mit einem Beispiel, stelle dann "
+            "eine kurze Verständnisfrage und warte auf Masters Antwort. Nichts erfinden: Unklares "
+            "offen sagen."
+        ),
+    ),
 }
 
 _NAMES: Final = {
@@ -54,6 +62,13 @@ _NAMES: Final = {
     "fokus modus": "focus",
     "focus modus": "focus",
     "fokusmodus": "focus",
+    "erklaermodus": "erklaeren",
+    "erklaer modus": "erklaeren",
+    "erklaer mode": "erklaeren",
+    "erklärmodus": "erklaeren",
+    "erklär modus": "erklaeren",
+    "erklär mode": "erklaeren",
+    "explain mode": "erklaeren",
 }
 _OFF: Final = frozenset(
     {
@@ -68,6 +83,7 @@ _OFF: Final = frozenset(
         "beende modus",
     }
 )
+LABELS: Final = {"erklaeren": "Erklär"}  # Anzeigename, wo er vom Schlüssel abweicht
 SWITCH_TOOL: Final = "mode_switch"  # Name im Audit; nie der Modus-Inhalt
 
 
@@ -106,4 +122,6 @@ def profile(name: str, overrides: dict[str, ModeConfig]) -> ModeConfig:
 
 
 def announce(name: str) -> str:
-    return "Normalmodus." if name == NORMAL else f"{name.capitalize()}-Modus ist aktiv."
+    if name == NORMAL:
+        return "Normalmodus."
+    return f"{LABELS.get(name, name.capitalize())}-Modus ist aktiv."
