@@ -839,6 +839,62 @@ curl -s -o /dev/null -w "Antwort: %{http_code}\n" -u "$AID:$APW" -X PROPFIND -H 
   `args = ["-m", "mcp_servers.calendar", "--kalender", "Privat"]`, dann `jarvis stop` und
   `jstart`. Geteilte Kalender (z. B. "Familie") nicht als Ziel nehmen: andere sehen die Einträge.
 
+## T18 M13 Selbstpflege: Backup, Messverlauf, Fehleranalyse, Wächter, Wiederaufbau, Updates (ca. 40 Minuten, am PC)
+
+Alles im Ordner `core`. Die Beispiele nehmen `uv run jarvis ...`.
+
+**1. Backup (M13.3)**
+1. `uv run jarvis backup jetzt`. Erwartet: "Backup angelegt: ... Wiederherstellungstest bestanden".
+2. `uv run jarvis backup liste` zeigt die Datei. Standardordner ist `<data_dir>/backups`.
+3. `uv run jarvis backup pruefen` spielt das Backup in einen Wegwerf-Ordner ein und prüft es.
+4. Öffne die Zip-Datei (Rechtsklick, Entpacken) und suche nach Passwörtern oder Tokens: in
+   `config/jarvis.toml` müssen Zugangsdaten als `"<entfernt>"` stehen, und es gibt keine Dateien aus
+   dem Schlüsselbund.
+5. Automatisch: in `jarvis.toml` den Block `[backup]` aus `jarvis.example.toml` einschalten
+   (`aktiv = true`, `ordner` am besten auf einem anderen Laufwerk), `jarvis stop`, `jarvis serve`.
+   Nach rund 30 Minuten (und danach alle 24 Stunden) liegt ein neues Backup da. War der PC aus, wird
+   es beim nächsten Start nachgeholt.
+6. Wiederherstellen (Probe): `jarvis stop`, dann
+   `uv run jarvis backup wiederherstellen --ueberschreiben`. Die alten Dateien liegen danach als
+   `<name>.vorher` daneben. Ohne `--ueberschreiben` bricht der Befehl ab, wenn schon etwas da ist.
+
+**2. Messverlauf (M13.5)** (braucht Ollama mit dem Modell)
+1. `uv run jarvis evals run --runs 1` (dauert einige Minuten).
+2. `uv run jarvis evals verlauf` zeigt Zeit, Version, Commit, Modell, Erfolgsquote und die Änderung
+   zum vorigen Lauf desselben Modells. Aufgaben, die schlechter wurden, stehen rechts.
+3. Die Datei `data/evals-verlauf.jsonl` enthält nur Zahlen, keine Fragen oder Antworten.
+
+**3. Fehleranalyse (M13.6)**
+1. Nutze JARVIS einige Tage normal. `uv run jarvis analyse --tage 7`.
+2. Erwartet: Zahl der Werkzeugaufrufe, Werkzeuge mit Fehlern oder Blockaden, Fehlerarten aus den
+   Server-Logs und Vorschläge. Es erscheinen nie Gesprächsinhalte.
+
+**4. Wächter (M13.9)**
+1. In `jarvis.toml` den Block `[waechter]` einschalten, `jarvis serve`, HUD offen lassen.
+2. Starte etwas, das die CPU lange auslastet (z. B. ein großes Spiel oder ein Videorendering) und
+   warte rund 15 Minuten. Erwartet: eine Meldung mit dem Namen des Programms, einmal am Tag.
+3. In der Ruhezeit (Standard 22:00 bis 07:00) und im Modus "stumm" bleibt der Wächter still.
+
+**5. Wiederaufbau (M13.4)**
+1. Probelauf ohne Änderung: `uv run jarvis wiederaufbau --pruefen --backup <Backup-Ordner>`.
+2. Der echte Test braucht einen frischen PC oder einen leeren Benutzer: `scripts\wiederaufbau.ps1
+   -Backup D:\jarvis-backups` (Windows) startet erst eine Prüfung auf git, uv und Ollama und nennt
+   fehlende Programme mit dem Installationsbefehl. Danach klont es, richtet Python ein, spielt das
+   Backup ein, lädt fehlende Modelle und listet, welche Zugangsdaten du mit `jarvis secrets set ...`
+   neu eintragen musst.
+3. Zum Schluss `jarvis doctor`.
+
+**6. Updates (M13.8)**
+1. `uv run jarvis updates`. Erwartet: Liste veralteter Python-Pakete und Ollama-Modelle und der
+   Satz "Es wurde nichts installiert oder geladen."
+2. Das ist der einzige Befehl mit Internetzugriff in diesem Block (PyPI und registry.ollama.ai,
+   nur Namen). Aktualisieren machst du bewusst selbst (siehe Ausgabe).
+
+**Häufigste Fehler:**
+- `backup wiederherstellen` meldet "gibt es schon": mit `--ueberschreiben` wiederholen.
+- `updates` meldet "Prüfung nicht möglich": kein Netz oder `uv` nicht im Pfad.
+- `wiederaufbau` meldet "Ollama läuft nicht": Ollama starten und den Befehl wiederholen.
+
 ## Wenn etwas hängt
 
 - Alles stoppen: `uv run jarvis stop` (im Ordner `core`).

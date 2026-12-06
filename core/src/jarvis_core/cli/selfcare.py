@@ -12,7 +12,7 @@ import typer
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings, config_path
 from jarvis_core.evals import Report, verlauf
-from jarvis_core.selfcare import backup, fehler, wiederaufbau
+from jarvis_core.selfcare import backup, fehler, updates, wiederaufbau
 
 backup_app = typer.Typer(help="Backups (M13.3)", no_args_is_help=True)
 
@@ -210,3 +210,26 @@ def rebuild_command(
         typer.echo(f"[{'ok' if step.ok else '!!'}] {step.name}: {step.detail}")
     audit_note(settings, "wiederaufbau", "WRITE_REVERSIBLE", "dry" if dry_run else "ok")
     typer.echo("\nDanach: `jarvis doctor` prüft alles, `jarvis serve` startet JARVIS.")
+
+
+# ------------------------------------------------------------------ M13.8 Updates
+def updates_command(
+    only: str = typer.Option("alles", "--nur", help="pakete, modelle oder alles"),
+) -> None:
+    """Prüft, ob Python-Pakete und Ollama-Modelle veraltet sind. Meldet nur, installiert nichts.
+    Fragt PyPI und die Ollama-Registry im Internet ab (ADR-027); es gehen nur Namen raus."""
+    import sys
+
+    if only not in {"pakete", "modelle", "alles"}:
+        raise _fail("--nur erwartet pakete, modelle oder alles.")
+    settings = _settings()
+    packages = models = None
+    unknown: list[str] = []
+    if only in {"pakete", "alles"}:
+        packages = updates.outdated_packages(Path(__file__).resolve().parents[3], sys.executable)
+    if only in {"modelle", "alles"}:
+        installed = updates.local_models(settings.ollama_base_url)
+        if installed is not None:
+            models, unknown = updates.outdated_models(installed)
+    typer.echo(updates.format_report(packages, models, unknown))
+    audit_note(settings, "updates_check", "READ", "ok")

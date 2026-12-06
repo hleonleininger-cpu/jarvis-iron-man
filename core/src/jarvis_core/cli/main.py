@@ -108,6 +108,7 @@ app.add_typer(voice_app, name="voice")
 app.add_typer(selfcare_cli.backup_app, name="backup")
 app.command("analyse")(selfcare_cli.analyse_command)
 app.command("wiederaufbau")(selfcare_cli.rebuild_command)
+app.command("updates")(selfcare_cli.updates_command)
 
 
 @voice_app.command("status")
