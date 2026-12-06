@@ -261,6 +261,16 @@ save_message_draft = "WRITE_LOCAL"
 # intervall_stunden = 24
 # behalten = 14
 
+# PC-Wächter (M13.9): meldet dauerhaft hohe CPU-Last (mit Prozessname), einen Prozess mit sehr
+# viel Arbeitsspeicher und eine ungültige Audit-Kette. Volle Platte, RAM, Akku, Hitze meldet schon
+# der Server system. Nur Namen und Zahlen, in der Ruhezeit still.
+# [waechter]
+# aktiv = true
+# minuten = 5
+# cpu_prozent = 90
+# cpu_messungen = 3        # so oft hintereinander über der Schwelle
+# prozess_ram_gb = 4.0
+
 
 # Geplante Routinen (M7): Morgenbriefing, Abendrückblick, Wochen-/Monats-/Jahresrückblick. Die
 # Meldung erscheint im HUD (und wird vorgelesen), solange JARVIS verbunden ist. Wurde eine Zeit

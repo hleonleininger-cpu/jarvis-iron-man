@@ -41,6 +41,7 @@ from jarvis_core.agent.nachtschicht import NightShift
 from jarvis_core.agent.recording import RecordingError
 from jarvis_core.agent.routinen import Routine, RoutineScheduler, RoutineState
 from jarvis_core.agent.tiles import TileService
+from jarvis_core.agent.waechter import PcWatchdog, take_sample
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings, config_path
 from jarvis_core.hardware import detect_hardware, recommend
@@ -318,6 +319,16 @@ def create_app(
         watcher.announce,
     )  # fmt: skip
 
+    guard = PcWatchdog(
+        settings.waechter,
+        HeartbeatState(settings.data_dir / "pcwaechter.json"),
+        lambda: take_sample(settings.waechter.prozess_ram_gb),
+        lambda: audit.verify_chain().ok,
+        watcher.announce,
+        lambda: watcher.listening,
+        quiet=service.reminders_quiet,
+    )
+
     async def publish_profile() -> None:
         """Hardware-Profil fürs HUD (M3.10), einmal im Hintergrund: die Erkennung startet
         Unterprozesse und gehört nicht in jeden Verbindungsaufbau."""
@@ -332,12 +343,13 @@ def create_app(
         routines = asyncio.create_task(scheduler.run()) if scheduler.enabled else None
         beating = asyncio.create_task(beat.run()) if beat.enabled else None
         nights = asyncio.create_task(night.run()) if night.enabled else None
+        guarding = asyncio.create_task(guard.run()) if guard.enabled else None
         saving = asyncio.create_task(backups.run()) if backups.enabled else None
         try:
             yield
         finally:
             await tiles.close()  # ein Kachel-Abruf hält sonst Werkzeug-Server offen
-            for running in (task, profile, routines, beating, nights, saving):
+            for running in (task, profile, routines, beating, nights, saving, guarding):
                 if running is not None:
                     running.cancel()
                     with suppress(asyncio.CancelledError):
