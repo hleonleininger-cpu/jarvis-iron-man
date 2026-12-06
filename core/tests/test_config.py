@@ -4,6 +4,8 @@ import pytest
 from pydantic import ValidationError
 
 from jarvis_core.config import Settings
+from jarvis_core.config.settings import McpServerConfig
+from jarvis_core.policy import RiskClass
 
 
 def test_defaults_bind_localhost_only() -> None:
@@ -637,3 +639,11 @@ def test_example_pc_sections_are_valid_once_uncommented(tmp_path: Path) -> None:
     assert web.netz and web.fremdinhalt and web.reminders == "take_updates"
     assert web.tools["research"] == "READ" and web.tools["save_report"] == "WRITE_LOCAL"
     assert "take_updates" not in web.tools
+
+
+def test_tool_timeout_must_be_positive_and_bounded() -> None:
+    tools = {"x": RiskClass.READ}
+    assert McpServerConfig(command="python", tools=tools, tool_timeout=900).tool_timeout == 900
+    for bad in (0, -1, 99999):
+        with pytest.raises(ValueError):
+            McpServerConfig(command="python", tools=tools, tool_timeout=bad)

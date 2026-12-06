@@ -3,20 +3,28 @@
 Ablauf mit Masters Hand an jeder Stelle:
 1. `propose_skill` legt Quelltext und Tests als Vorschlag ab. Nichts läuft, nichts wird geladen.
 2. `show_skill` zeigt Master den Quelltext.
-3. `test_skill` führt die Tests des Vorschlags aus, erst nach Rückfrage mit dem Quelltext als
-   Vorschau. Es gibt keine Sandbox: der Code läuft mit Masters Rechten. Deshalb gilt: nur freigeben,
-   was Master gelesen hat.
-4. `activate_skill` verlangt bestandene Tests für genau diesen Quelltext (Prüfsumme) und liefert den
-   Block für `jarvis.toml`. JARVIS ändert `jarvis.toml` nie selbst und startet die Fähigkeit nie;
-   Master trägt den Block ein und startet den Core neu. Erst dann gibt es die neuen Werkzeuge.
+3. `test_skill` führt die Tests des Vorschlags aus, erst nach Rückfrage mit dem vollständigen
+   Quelltext als Vorschau. Es gibt keine Sandbox: der Code läuft mit Masters Rechten. Deshalb gilt:
+   nur freigeben, was Master gelesen hat. Ändert ein Testlauf den Ordner (Quelltext, Beschreibung,
+   neue Dateien), gilt er als durchgefallen.
+4. `activate_skill` verlangt bestandene Tests für genau diesen Stand (Prüfsumme über alle Dateien),
+   kopiert ihn in einen eigenen Ordner `_freigegeben/<name>/` und liefert den Block für
+   `jarvis.toml`, der auf diese Kopie zeigt. JARVIS ändert `jarvis.toml` nie selbst und startet die
+   Fähigkeit nie; Master trägt den Block ein und startet den Core neu.
+
+Die Prüfung auf `jarvis_core`-Importe ist ein Hinweis, keine Sicherung (Umgehungen sind möglich).
 """
 
 import hashlib
 import json
 import os
 import re
+import shutil
+import stat
 import subprocess
 import sys
+import tempfile
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -25,12 +33,18 @@ TOOL_NAME = re.compile(r"[a-z][a-z0-9_]{1,40}")
 ALLOWED_RISKS = ("READ", "WRITE_LOCAL", "WRITE_REVERSIBLE")  # nie Geld, nie Nachrichten nach außen
 MAX_CODE = 20_000
 MAX_TOOLS = 10
-MAX_PREVIEW = 6_000
 TEST_SECONDS = 120
 TAIL_CHARS = 1_500
 BAD_IMPORT = re.compile(r"^\s*(from|import)\s+jarvis_core\b", re.MULTILINE)
 STATE = "geprueft.json"
 SERVER, TESTS, NOTE = "server.py", "test_server.py", "BESCHREIBUNG.txt"
+HASHED = (SERVER, TESTS, NOTE)  # Prüfsumme über alles, was zum Vorschlag gehört
+ALLOWED_FILES = {*HASHED, STATE}
+APPROVED = "_freigegeben"
+IMPORTS_SERVER = re.compile(r"^\s*(from\s+server\s+import|import\s+server\b)", re.MULTILINE)
+PASSED = re.compile(r"(\d+) passed")
+NOT_CLEAN = re.compile(r"\d+ (skipped|error|errors|xfailed|deselected)")
+ENV_KEYS = ("PATH", "SYSTEMROOT", "TEMP", "TMP", "HOME", "USERPROFILE", "PATHEXT", "LANG")
 
 
 def _fail(message: str, reason: str = "invalid_input") -> dict[str, Any]:
@@ -46,10 +60,32 @@ def _dir(base: Path, name: str) -> Path | dict[str, Any]:
     return base / cleaned
 
 
-def _fingerprint(folder: Path) -> str:
-    digest = hashlib.sha256()
-    for file in (SERVER, TESTS):
-        digest.update((folder / file).read_bytes())
+def minimal_env() -> dict[str, str]:
+    """Kleine Positivliste statt der ganzen Umgebung (unter Windows braucht Python SYSTEMROOT)."""
+    return {key: os.environ[key] for key in ENV_KEYS if key in os.environ}
+
+
+def _hidden_chars(text: str) -> bool:
+    """Steuer- und Format-Zeichen (auch Bidi, "Trojan Source") außer Zeilenumbruch und Tabulator."""
+    return any(unicodedata.category(ch) in ("Cc", "Cf") and ch not in "\n\r\t" for ch in text)
+
+
+def _unexpected(folder: Path) -> list[str]:
+    """Alles im Ordner, was nicht zum Vorschlag gehört (Dateien, Unterordner, Symlinks)."""
+    return sorted(p.name for p in folder.iterdir() if p.name not in ALLOWED_FILES or p.is_symlink())
+
+
+def _fingerprint(folder: Path) -> str | None:
+    """Prüfsumme über den ganzen Vorschlag; None bei fehlenden oder fremden Dateien im Ordner."""
+    try:
+        if _unexpected(folder):
+            return None
+        digest = hashlib.sha256()
+        for file in HASHED:
+            digest.update(file.encode())
+            digest.update((folder / file).read_bytes())
+    except OSError:
+        return None
     return digest.hexdigest()
 
 
@@ -65,6 +101,12 @@ def propose(
         return _fail("Quelltext und Tests sind beide nötig (kein Vorschlag ohne Tests).")
     if len(code) > MAX_CODE or len(tests) > MAX_CODE:
         return _fail(f"Quelltext und Tests dürfen je höchstens {MAX_CODE} Zeichen lang sein.")
+    if _hidden_chars(code) or _hidden_chars(tests):
+        return _fail(
+            "Quelltext und Tests dürfen keine Steuer- oder unsichtbaren Zeichen enthalten."
+        )
+    if not IMPORTS_SERVER.search(tests):
+        return _fail("Die Tests müssen den Quelltext importieren (from server import ...).")
     if BAD_IMPORT.search(code) or BAD_IMPORT.search(tests):
         return _fail(
             "Fähigkeiten laufen als eigener Prozess und importieren nichts aus jarvis_core."
@@ -146,12 +188,21 @@ def preview_test(base: Path, name: str) -> dict[str, Any]:
     folder = _existing(base, name)
     if isinstance(folder, dict):
         return folder
-    code = (folder / SERVER).read_text(encoding="utf-8")[:MAX_PREVIEW]
-    tests = (folder / TESTS).read_text(encoding="utf-8")[:MAX_PREVIEW]
+    try:
+        code = (folder / SERVER).read_text(encoding="utf-8")
+        tests = (folder / TESTS).read_text(encoding="utf-8")
+    except OSError:
+        return _fail("Der Vorschlag ist unvollständig.", "broken")
+    extra = _unexpected(folder)
+    if extra:
+        return _fail(f"Unerwartete Einträge im Vorschlagsordner: {', '.join(extra)}.", "unexpected")
+    declared = _valid_tools(_meta(folder).get("werkzeuge")) or {}
+    tools = ", ".join(f"{tool} ({risk})" for tool, risk in declared.items())
     return {
         "ok": True,
         "vorschau": f"Tests der Fähigkeit '{folder.name}' ausführen. Der Code läuft mit deinen "
-        f"Rechten.\n--- Quelltext ---\n{code}\n--- Tests ---\n{tests}",
+        f"Rechten.\nWerkzeuge: {tools}\n--- Quelltext (vollständig) ---\n{code}\n"
+        f"--- Tests (vollständig) ---\n{tests}",
         "frage": "Tests ausführen?",
     }
 
@@ -164,34 +215,81 @@ def _state(folder: Path) -> dict[str, Any] | None:
     return data if isinstance(data, dict) else None  # pyright: ignore[reportUnknownVariableType]
 
 
+def _is_tested(folder: Path, state: dict[str, Any] | None) -> bool:
+    current = _fingerprint(folder)
+    return bool(state and current and state.get("pruefsumme") == current)
+
+
+def _run_pytest(folder: Path) -> tuple[bool, str]:
+    with tempfile.TemporaryDirectory() as scratch:
+        ini = Path(scratch) / "pytest.ini"
+        ini.write_text("[pytest]\n", encoding="utf-8")
+        env = {
+            **minimal_env(),
+            "PYTHONPATH": str(folder),
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
+        }
+        try:
+            done = subprocess.run(  # noqa: S603 - fester Aufruf, Rückfrage mit Quelltext ging voraus
+                [
+                    sys.executable,
+                    "-m",
+                    "pytest",
+                    "-q",
+                    "-p",
+                    "no:cacheprovider",
+                    "-c",
+                    str(ini),
+                    "--rootdir",
+                    str(folder),
+                    "--confcutdir",
+                    str(folder),
+                    "-o",
+                    "addopts=",
+                    TESTS,
+                ],  # fmt: skip
+                cwd=folder,
+                env=env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=TEST_SECONDS,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            return False, f"Abgebrochen nach {TEST_SECONDS} Sekunden."
+        except OSError as exc:
+            return False, f"Testlauf nicht startbar ({type(exc).__name__})."
+    output = f"{done.stdout}\n{done.stderr}"
+    lines = [ln for ln in output.splitlines() if ln.strip()]
+    text = "\n".join(lines[-10:])[-TAIL_CHARS:]
+    last = lines[-1] if lines else ""
+    clean = bool(PASSED.search(last)) and not NOT_CLEAN.search(last)
+    return done.returncode == 0 and clean, text
+
+
 def test_skill(base: Path, name: str) -> dict[str, Any]:
     folder = _existing(base, name)
     if isinstance(folder, dict):
         return folder
-    env = {
-        "PATH": os.environ.get("PATH", ""),
-        "PYTHONPATH": str(folder),
-        "PYTHONDONTWRITEBYTECODE": "1",
-    }
-    try:
-        done = subprocess.run(  # noqa: S603 - fester Aufruf, Rückfrage mit Quelltext ging voraus
-            [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", TESTS],
-            cwd=folder,
-            env=env,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=TEST_SECONDS,
-            check=False,
+    before = _fingerprint(folder)
+    if before is None:
+        return _fail("Der Vorschlagsordner ist unvollständig oder enthält Fremdes.", "unexpected")
+    passed, tail = _run_pytest(folder)
+    after = _fingerprint(folder)
+    if after != before:
+        passed = False
+        tail = (
+            "Der Testlauf hat den Vorschlag verändert (Dateien, Quelltext). Gilt als durchgefallen."
         )
-        passed, output = done.returncode == 0, f"{done.stdout}\n{done.stderr}"
-    except subprocess.TimeoutExpired:
-        passed, output = False, f"Abgebrochen nach {TEST_SECONDS} Sekunden."
-    tail = "\n".join([ln for ln in output.splitlines() if ln.strip()][-10:])[-TAIL_CHARS:]
-    (folder / STATE).write_text(
-        json.dumps({"bestanden": passed, "pruefsumme": _fingerprint(folder)}), encoding="utf-8"
-    )
+    try:
+        (folder / STATE).write_text(
+            json.dumps({"bestanden": passed, "pruefsumme": before}), encoding="utf-8"
+        )
+    except OSError:
+        return _fail("Das Ergebnis konnte nicht gespeichert werden.", "write_failed")
     return {"ok": True, "bestanden": passed, "ende": tail}
 
 
@@ -201,31 +299,53 @@ def preview_activate(base: Path, name: str) -> dict[str, Any]:
         return folder
     return {
         "ok": True,
-        "vorschau": f"Fähigkeit '{folder.name}' freigeben. Das liefert nur den Eintrag für "
-        "jarvis.toml; eingetragen und gestartet wird erst, wenn du es selbst tust.",
+        "vorschau": f"Fähigkeit '{folder.name}' freigeben. Das kopiert den getesteten Stand und "
+        "liefert nur den Eintrag für jarvis.toml; eingetragen und gestartet wird erst, wenn du "
+        "es selbst tust.",
         "frage": "Freigeben?",
     }
+
+
+def _valid_tools(tools: object) -> dict[str, str] | None:
+    if not isinstance(tools, dict) or not 1 <= len(tools) <= MAX_TOOLS:  # pyright: ignore[reportUnknownArgumentType]
+        return None
+    checked: dict[str, str] = {}
+    for tool, risk in tools.items():  # pyright: ignore[reportUnknownVariableType]
+        if not (isinstance(tool, str) and isinstance(risk, str)):
+            return None
+        if not TOOL_NAME.fullmatch(tool) or risk not in ALLOWED_RISKS:
+            return None
+        checked[tool] = risk
+    return checked
 
 
 def activate(base: Path, name: str) -> dict[str, Any]:
     folder = _existing(base, name)
     if isinstance(folder, dict):
         return folder
-    state = _state(folder)
-    if (
-        state is None
-        or not state.get("bestanden")
-        or state.get("pruefsumme") != _fingerprint(folder)
-    ):
+    if not _is_tested(folder, _state(folder)) or not (_state(folder) or {}).get("bestanden"):
         return _fail(
             "Die Tests sind für diesen Stand noch nicht bestanden (test_skill zuerst).",
             "not_tested",
         )
-    tools: dict[str, str] = _meta(folder).get("werkzeuge") or {}
+    tools = _valid_tools(_meta(folder).get("werkzeuge"))
+    if tools is None:
+        return _fail("Die Werkzeugliste des Vorschlags ist ungültig.", "invalid_tools")
+    target = base / APPROVED / folder.name
+    try:
+        if target.exists():
+            shutil.rmtree(target)
+        target.mkdir(parents=True)
+        shutil.copyfile(folder / SERVER, target / SERVER)
+        (target / SERVER).chmod(stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)
+    except OSError:
+        return _fail("Der getestete Stand konnte nicht kopiert werden.", "write_failed")
+    digest = hashlib.sha256((target / SERVER).read_bytes()).hexdigest()
     lines = [
+        f"# Fähigkeit {folder.name}, freigegebener Stand, SHA-256 {digest}",
         f"[mcp_servers.{folder.name}]",
         'command = "python"',
-        f'args = ["{(folder / SERVER).as_posix()}"]',
+        f"args = [{json.dumps('-I')}, {json.dumps((target / SERVER).as_posix())}]",
         "",
         f"[mcp_servers.{folder.name}.tools]",
         *(f'{tool} = "{risk}"' for tool, risk in tools.items()),

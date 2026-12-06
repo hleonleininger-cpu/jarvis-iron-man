@@ -221,6 +221,9 @@ save_message_draft = "WRITE_LOCAL"
 [mcp_servers.forge]
 command = "python"
 args = ["-m", "mcp_servers.forge"]
+tool_timeout = 900  # Testläufe dauern länger als die 90 Sekunden, die sonst für Werkzeuge gelten
+# Fremden Code ausführen und freigeben nie per Stimme bestätigen: erst lesen, dann am PC Ja sagen.
+voice_confirm = { test_skill = false, activate_skill = false, run_tests = false }
 
 [mcp_servers.forge.tools]
 git_status = "READ"

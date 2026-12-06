@@ -59,24 +59,35 @@ def _repo(projekt: str) -> Path | dict[str, Any]:
 def _git(path: Path, *args: str) -> tuple[int, str]:
     try:
         done = subprocess.run(  # noqa: S603 - feste Argumente, kein Shell
-            ["git", "-C", str(path), *args],  # noqa: S607
+            [
+                "git",
+                "-C",
+                str(path),
+                "-c",
+                "core.fsmonitor=false",
+                "-c",
+                "core.hooksPath=/dev/null",
+                "-c",
+                "core.pager=cat",
+                "--no-pager",
+                *args,
+            ],  # noqa: S607  # fmt: skip
             capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
             timeout=GIT_SECONDS,
-            env={"GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0", "PATH": _path()},
+            env={
+                **skills.minimal_env(),
+                "GIT_TERMINAL_PROMPT": "0",
+                "GIT_OPTIONAL_LOCKS": "0",
+                "GIT_CEILING_DIRECTORIES": str(path.parent),
+            },
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         return 1, f"{type(exc).__name__}"
     return done.returncode, (done.stdout if done.returncode == 0 else done.stderr).strip()
-
-
-def _path() -> str:
-    import os
-
-    return os.environ.get("PATH", "")
 
 
 def git_status_data(projekt: str) -> dict[str, Any]:
@@ -118,7 +129,13 @@ def git_diff_data(projekt: str, zusammenfassung: bool = True) -> dict[str, Any]:
     repo = _repo(projekt)
     if isinstance(repo, dict):
         return repo
-    args = ["diff", "HEAD", "--stat"] if zusammenfassung else ["diff", "HEAD", "--unified=3"]
+    args = [
+        "diff",
+        "HEAD",
+        "--no-ext-diff",
+        "--no-textconv",
+        *(["--stat"] if zusammenfassung else ["--unified=3"]),
+    ]
     code, out = _git(repo, *args)
     if code != 0:
         return _fail("Git konnte die Änderungen nicht lesen.", "git_failed")
@@ -162,6 +179,7 @@ def run_tests_data(projekt: str) -> dict[str, Any]:
         done = subprocess.run(  # noqa: S603 - Befehl stammt aus der Konfiguration, kein Shell
             command,
             cwd=repo,
+            env=skills.minimal_env(),
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -290,7 +308,10 @@ def _pairs(values: list[str], what: str) -> dict[str, str]:
         name, sep, rest = value.partition("=")
         if not sep or not name.strip() or not rest.strip():
             sys.exit(f"{what}: erwartet name=wert, bekam '{value}'.")
-        result[name.strip().lower()] = rest.strip()
+        key = name.strip().lower()
+        if key in result:
+            sys.exit(f"{what}: der Name '{key}' kommt doppelt vor.")
+        result[key] = rest.strip()
     return result
 
 

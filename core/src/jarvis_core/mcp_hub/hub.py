@@ -525,7 +525,9 @@ class McpHub:
         if status is not None:
             status.publish(shown, on=True)
         try:
-            result: Any = await asyncio.wait_for(call_tool(name, args), self.tool_timeout)
+            result: Any = await asyncio.wait_for(
+                call_tool(name, args), cfg.tool_timeout or self.tool_timeout
+            )
         except TimeoutError:
             self._record(channel, name, risk, decision, "timeout")
             log.warning("tool_timeout", server=server, tool=name)

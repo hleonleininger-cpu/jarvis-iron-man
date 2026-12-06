@@ -110,3 +110,33 @@ def test_example_config_wires_forge_with_confirmation_for_tests() -> None:
         "activate_skill": "preview_activate_skill",
     }
     assert forge["tools"]["activate_skill"] == "WRITE_REVERSIBLE"
+
+
+def test_git_runs_without_repo_hooks_or_external_diff(repo: Path) -> None:
+    marker = repo.parent / "hook-ran"
+    hook = repo / ".git" / "hooks" / "post-checkout"
+    hook.write_text(f"#!/bin/sh\ntouch {marker}\n", encoding="utf-8")
+    hook.chmod(0o755)
+    _git(repo, "config", "core.fsmonitor", f"touch {marker}; echo")
+    (repo / "a.txt").write_text("geändert\n", encoding="utf-8")
+    assert server.git_status_data("proj")["ok"]
+    assert server.git_diff_data("proj")["ok"]
+    assert not marker.exists()  # weder fsmonitor noch Hook wurden ausgeführt
+
+
+def test_example_config_has_a_longer_timeout_and_no_voice_confirmation_for_foreign_code() -> None:
+    import tomllib
+
+    text = (Path(__file__).parent.parent / "jarvis.example.toml").read_text(encoding="utf-8")
+    forge = tomllib.loads(text)["mcp_servers"]["forge"]
+    assert forge["tool_timeout"] >= 600
+    assert forge["voice_confirm"] == {
+        "test_skill": False,
+        "activate_skill": False,
+        "run_tests": False,
+    }
+
+
+def test_duplicate_names_in_the_arguments_are_refused() -> None:
+    with pytest.raises(SystemExit):
+        server._pairs(["a=/x", "A=/y"], "--repo")  # pyright: ignore[reportPrivateUsage]

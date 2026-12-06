@@ -858,7 +858,9 @@ Melde Fehler mit der Nummer (T19). Nicht Teil von M8: Telegram (M8.8).
    nach "Ja" das Ergebnis. **Wichtig:** Die Tests laufen ohne Sandbox mit deinen Rechten. Antworte
    nur Ja, wenn du den Quelltext gelesen hast. "Gib sie frei." **Erwartet:** ein Block für
    `jarvis.toml`. Ohne bestandene Tests (oder nach einer Änderung des Quelltexts) verweigert Jarvis
-   die Freigabe. Den Block trägst du selbst ein, dann Core neu starten; Jarvis ändert `jarvis.toml`
+   die Freigabe. Die Freigabe kopiert den getesteten Stand nach `_freigegeben/<name>/` (der Block
+   zeigt dorthin und startet mit `-I`). Ändert ein Testlauf den Vorschlag, gilt er als durchgefallen.
+   Ja zu Tests und Freigabe gibst du nur am PC (per Stimme geht es nicht). Den Block trägst du selbst ein, dann Core neu starten; Jarvis ändert `jarvis.toml`
    nie und startet die Fähigkeit nie.
 
 Git wird nur gelesen. Kein Commit, Push oder Checkout, kein Netz. Melde Fehler mit der Nummer (T20).

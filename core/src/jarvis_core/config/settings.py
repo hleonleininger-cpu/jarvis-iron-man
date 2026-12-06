@@ -140,6 +140,9 @@ class McpServerConfig(BaseModel):
     # Ohne Eintrag gilt die Risikoklasse: nur WRITE_REVERSIBLE (ADR-023). `true` erlaubt es auch
     # für IRREVERSIBLE (dann mit "Ja, ausführen"), `false` verbietet es auch für WRITE_REVERSIBLE.
     voice_confirm: dict[str, bool] = {}
+    # Optional: Zeitgrenze je Werkzeugaufruf in Sekunden (Standard des Hubs: 90). Für Werkzeuge, die
+    # legitim lange laufen, etwa Testläufe (M10.1).
+    tool_timeout: float | None = Field(default=None, gt=0, le=1800)
     # Liefert dieser Server Inhalte von außen (Web, Dateien, Bildschirm)? Nach so einem Ergebnis
     # gilt in derselben Anfrage keine Bestätigung per Stimme (ADR-025, Fremdinhalt).
     fremdinhalt: bool = False
