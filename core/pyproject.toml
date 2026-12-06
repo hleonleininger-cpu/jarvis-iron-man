@@ -7,11 +7,48 @@ dependencies = [
     "fastapi",
     "uvicorn",
     "pydantic-ai-slim[openai,mcp]",
+    # direkt genutzt für den Ollama-Client (ohne Proxy, mit Zeitlimit); kommen mit pydantic-ai
+    "openai",
+    "httpx2",
     "pydantic-settings",
     "structlog",
     "typer",
     "keyring",
     "tzdata",
+    "sqlite-vec>=0.1.9",
+    "psutil==7.2.2",
+    # PC-Steuerung (M4), nur unter Windows; von Master am 30.11. freigegeben.
+    # Lautstärke in Prozent (M4.4):
+    "pycaw==20260927; sys_platform == 'win32'",
+    "comtypes==1.5.0; sys_platform == 'win32'",
+    # Bildschirm lesen mit der Windows-Texterkennung (M4.6):
+    "winrt-runtime==4.1.0; sys_platform == 'win32'",
+    "winrt-Windows.Media.Ocr==4!10.0.28000.2957; sys_platform == 'win32'",
+    "winrt-Windows.Graphics.Imaging==4!10.0.28000.2957; sys_platform == 'win32'",
+    "winrt-Windows.Storage.Streams==4!10.0.28000.2957; sys_platform == 'win32'",
+    "winrt-Windows.Globalization==4!10.0.28000.2957; sys_platform == 'win32'",
+    "winrt-Windows.Foundation==4!10.0.28000.2957; sys_platform == 'win32'",
+    # Web und Wissen (M5), von Master am 30.11. freigegeben: PDFs lesen (M5.4) und
+    # YouTube-Untertitel (M5.3).
+    "pypdf==7.2.0",
+    "youtube-transcript-api==1.2.5",
+    # Browser steuern (M5.5), von Master am 2.12. freigegeben; der Browser selbst kommt erst mit
+    # `playwright install chromium` (jarvis browser setup).
+    "playwright==1.65.3",
+]
+
+[project.optional-dependencies]
+# Sprachclient (M2): nur auf dem PC mit Mikrofon, nicht auf Server/CI (siehe docs/PLAN-M2.md).
+voice = [
+    "numpy",
+    "sounddevice",
+    "onnxruntime",
+    "faster-whisper",
+    "piper-tts>=1.3",
+    "sherpa-onnx",
+    "pynput",
+    # Wake Word nur unter Windows: dort reicht onnxruntime, unter Linux zöge es tflite-runtime.
+    "openwakeword; sys_platform == 'win32'",
 ]
 
 [dependency-groups]
@@ -25,7 +62,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/jarvis_core", "src/mcp_servers"]
+packages = ["src/jarvis_core", "src/jarvis_voice", "src/mcp_servers"]
 
 [tool.ruff]
 line-length = 100
@@ -49,4 +86,4 @@ reportMissingTypeStubs = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["live: Test gegen echtes Ollama (übersprungen, wenn nicht erreichbar)"]
+markers = ["live: Test gegen echte Dienste (Ollama, Open-Meteo, iCloud, Notion); übersprungen, wenn nicht erreichbar"]

@@ -1,0 +1,130 @@
+"""M4.8: Bildschirm-Schalter im Core (Sperre je Server im Hub, "Bildschirm aus" ohne Modell,
+Not-Aus schaltet aus, Einschalten nur am PC) und die Fremdinhalt-Regel für Werkzeuge mit Netz."""
+
+import sqlite3
+from collections.abc import AsyncIterator
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic_ai.messages import ModelMessage, ModelRequest, ToolReturnPart
+from pydantic_ai.models.function import AgentInfo, DeltaToolCall, FunctionModel
+from pydantic_ai.models.test import TestModel
+
+from jarvis_core.agent import ChatService, ConfirmRequested, TextDelta, build_service
+from jarvis_core.agent.service import is_screen_off_request
+from jarvis_core.api import create_app
+from jarvis_core.audit import AuditLog
+from jarvis_core.config import Settings
+from jarvis_core.config.settings import McpServerConfig
+from jarvis_core.policy import RiskClass
+from jarvis_core.status import StatusEvent
+
+FAKE_SERVER = str(Path(__file__).parent / "fake_mcp_server.py")
+
+
+def _settings(tmp_path: Path) -> Settings:
+    screen = McpServerConfig(
+        command="python", args=[FAKE_SERVER], tools={"get_weather": RiskClass.READ},
+        requires="screen", fremdinhalt=True,
+    )  # fmt: skip
+    return Settings(data_dir=tmp_path / "data", mcp_servers={"screen": screen})
+
+
+def _rows(settings: Settings) -> list[tuple[str, str]]:
+    with sqlite3.connect(settings.audit_db_path) as conn:
+        return conn.execute(
+            "SELECT tool, decision || '/' || status FROM audit WHERE tool IS NOT NULL ORDER BY id"
+        ).fetchall()
+
+
+@pytest.mark.anyio
+async def test_screen_servers_only_run_while_the_switch_is_on(tmp_path: Path) -> None:
+    settings = _settings(tmp_path)
+    service = build_service(
+        settings, AuditLog(settings.audit_db_path), TestModel(call_tools=["get_weather"]), "t"
+    )
+    events: list[StatusEvent] = []
+    with service.status.listen() as queue:
+        [e async for e in service.stream("Was steht da?", channel="cli")]
+        service.set_screen(True, "test")
+        [e async for e in service.stream("Was steht da?", channel="cli")]
+        while not queue.empty():
+            events.append(queue.get_nowait())
+    rows = _rows(settings)
+    assert ("get_weather", "DENY/blocked") in rows  # Schalter aus: nie aufgerufen
+    assert rows[-1] == ("get_weather", "ALLOW/ok")
+    assert ("screen_switch", "ALLOW/on") in rows
+    eye = [e.data["on"] for e in events if e.kind == "screen_read"]
+    assert eye == [True, False]  # Augensymbol nur während des Lesens
+    assert StatusEvent("screen_switch", {"on": True}) in events
+
+
+@pytest.mark.anyio
+async def test_screen_off_phrase_works_without_model_and_never_turns_on(tmp_path: Path) -> None:
+    settings = _settings(tmp_path)
+    service = build_service(settings, AuditLog(settings.audit_db_path), TestModel(), "t")
+    service.set_screen(True)
+    events = [e async for e in service.stream("Jarvis, Bildschirm aus!", channel="voice")]
+    assert service.hub.screen_enabled is False
+    assert any(isinstance(e, TextDelta) and "aus" in e.text for e in events)
+    assert is_screen_off_request("bildschirm ausschalten")
+    assert not is_screen_off_request("Bildschirm an")
+    assert not is_screen_off_request("Mach bitte den Bildschirm aus und lies weiter")
+
+
+def test_api_switch_and_emergency_stop(tmp_path: Path) -> None:
+    settings = _settings(tmp_path)
+    app = create_app(settings, TestModel(), "t")
+    service: ChatService = app.state.service
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        assert client.post("/v1/screen", json={"on": True}).json()["an"] is True
+        assert service.hub.screen_enabled is True
+        client.post("/v1/stop")
+        assert service.hub.screen_enabled is False  # Not-Aus: sicherer Zustand
+    remote = TestClient(app, base_url="http://127.0.0.1", client=("100.64.0.7", 4000))
+    assert remote.post("/v1/screen", json={"on": True}).status_code == 403  # Handy: nur aus
+    assert remote.post("/v1/screen", json={"on": False}).status_code == 200
+
+
+@pytest.mark.anyio
+async def test_network_tools_ask_after_foreign_content(tmp_path: Path) -> None:
+    """Erst Bildschirm lesen, dann ins Netz: das braucht eine Rückfrage (Fremdinhalt-Regel)."""
+    screen = McpServerConfig(
+        command="python", args=[FAKE_SERVER], tools={"get_weather": RiskClass.READ},
+        fremdinhalt=True,
+    )  # fmt: skip
+    web = McpServerConfig(
+        command="python", args=[FAKE_SERVER, str(tmp_path / "w.log")],
+        tools={"create_event": RiskClass.READ}, netz=True,
+    )  # fmt: skip
+    settings = Settings(data_dir=tmp_path / "data", mcp_servers={"screen": screen, "web": web})
+
+    async def stream_fn(
+        messages: list[ModelMessage], info: AgentInfo
+    ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
+        del info
+        done = [
+            part.tool_name
+            for message in messages
+            if isinstance(message, ModelRequest)
+            for part in message.parts
+            if isinstance(part, ToolReturnPart)
+        ]
+        if not done:
+            yield {0: DeltaToolCall(name="get_weather", json_args='{"ort": "x"}')}
+        elif len(done) == 1:
+            yield {0: DeltaToolCall(name="create_event", json_args='{"titel": "geheim"}')}
+        else:
+            yield "fertig"
+
+    service = build_service(
+        settings, AuditLog(settings.audit_db_path), FunctionModel(stream_function=stream_fn), "t"
+    )
+    asked: list[str] = []
+    async for event in service.stream("Lies und such", channel="cli"):
+        if isinstance(event, ConfirmRequested):
+            asked.append(event.tool)
+            service.broker.resolve(event.id, False)
+    assert asked == ["create_event"]  # sonst READ ohne Rückfrage
+    assert not (tmp_path / "w.log").exists()

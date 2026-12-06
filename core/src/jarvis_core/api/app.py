@@ -1,33 +1,276 @@
-"""FastAPI-Server: GET /health, POST /v1/chat (Server-Sent Events)."""
+"""FastAPI-Server: Web-Client (/), GET /health, POST /v1/chat (Server-Sent Events), Sitzungen,
+Bestätigungen. /v1/* verlangt ein Token, sobald der Server nicht nur lokal lauscht (ADR-011)."""
 
+import asyncio
+import hmac
+import ipaddress
 import json
-from collections.abc import AsyncIterator
+import time
+from collections.abc import AsyncGenerator, AsyncIterator
+from contextlib import asynccontextmanager, suppress
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import Response, StreamingResponse
+from pydantic import BaseModel, Field, field_validator, model_validator
 from pydantic_ai.models import Model
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from jarvis_core import __version__
 from jarvis_core.agent import (
+    SESSION_ID_PATTERN,
     ChatError,
     ChatService,
     ConfirmRequested,
     Notice,
+    Progress,
+    Reminder,
+    ReminderWatcher,
     TextDelta,
     ToolUsed,
     build_service,
+    is_valid_session_id,
 )
+from jarvis_core.agent.backup_job import BackupJob
+from jarvis_core.agent.confirmation import ConfirmDone, ConfirmRequest
+from jarvis_core.agent.heartbeat import Finding, Heartbeat, HeartbeatState
+from jarvis_core.agent.muster import WINDOW_DAYS, find_patterns, suggestion
+from jarvis_core.agent.nachtschicht import NightShift
+from jarvis_core.agent.recording import RecordingError
+from jarvis_core.agent.routinen import Routine, RoutineScheduler, RoutineState
+from jarvis_core.agent.tiles import TileService, widget_lines
+from jarvis_core.agent.waechter import PcWatchdog, take_sample
 from jarvis_core.audit import AuditLog
-from jarvis_core.config import Settings
+from jarvis_core.config import Settings, config_path
+from jarvis_core.hardware import detect_hardware, recommend
+from jarvis_core.selfcare import backup
+from jarvis_core.status import StatusEvent
+
+
+def _check_voice_approval(request: ConfirmRequest, answer: "ConfirmAnswer") -> None:
+    """Ein Ja per Stimme prüft der Core selbst, nicht nur der Sprachclient (ADR-025)."""
+    if not request.voice_allowed:
+        raise HTTPException(
+            status_code=403,
+            detail="Das lässt sich nicht per Stimme bestätigen, bitte am Bildschirm.",
+        )
+    if request.risk == "IRREVERSIBLE" and answer.phrase != "ausfuehren":
+        raise HTTPException(status_code=403, detail='Dafür bitte "Ja, ausführen" sagen.')
+    if time.monotonic() - request.created > VOICE_CONFIRM_SECONDS:
+        raise HTTPException(
+            status_code=403, detail="Die Antwort kam zu spät, bitte am Bildschirm bestätigen."
+        )
 
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=20_000)
+    # Anfrage per Sprache (Kanal "voice", Antwort wird vorgelesen).
+    voice: bool = False
+    # Ohne Angabe gilt das gemeinsame Gespräch "haupt" (M8.7); die ID steht im `done`-Ereignis.
+    session_id: str | None = Field(default=None, pattern=SESSION_ID_PATTERN)
+
+    @field_validator("message")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Die Nachricht ist leer.")
+        return value
+
+
+class AskRequest(BaseModel):
+    """Einfache Frage für Kurzbefehle (M8.3, M8.5): ein Text hinein, ein Text heraus."""
+
+    text: str = Field(min_length=1, max_length=2_000)
+    session_id: str | None = Field(default=None, pattern=SESSION_ID_PATTERN)
+
+    @field_validator("text")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Der Text ist leer.")
+        return value
+
+
+ASK_NEEDS_CONFIRM = (
+    "Dafür brauche ich eine Bestätigung, die hier nicht geht. Bitte am PC oder in der "
+    "Web-Oberfläche fragen."
+)
 
 
 class ConfirmAnswer(BaseModel):
     approve: bool
+    # Woher die Antwort kommt. Per Stimme nur, wenn die Rückfrage `voice_allowed` trägt
+    # (ADR-023, ADR-025); ein Nein ist über jeden Weg erlaubt.
+    via: Literal["voice"] | None = None
+    # Gesprochene Phrase: "bestaetigt" ("Ja, bestätigt") oder "ausfuehren" ("Ja, ausführen").
+    # IRREVERSIBLE per Stimme braucht "ausfuehren" (ADR-025).
+    phrase: Literal["bestaetigt", "ausfuehren"] | None = None
+
+
+class ScreenSwitch(BaseModel):
+    on: bool
+
+
+class RecordingSwitch(BaseModel):
+    on: bool
+
+
+def _is_loopback(host: str) -> bool:
+    if host in ("testclient", "localhost"):  # Starlette-Testclient bzw. Name statt Adresse
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+# Ein Ja per Stimme zählt nur so lange nach dem Anlegen der Rückfrage (Vorlesen plus Hörfenster).
+VOICE_CONFIRM_SECONDS = 45.0
+
+
+VoiceState = Literal[
+    "SCHLAF", "WARTET", "HÖRT ZU", "DENKT", "SPRICHT", "DIKTAT", "WARTET AUF JA/NEIN"
+]
+# Welche Angabe zu welcher Art gehört; mehr nimmt der Core nicht an.
+_VOICE_FIELDS: dict[str, frozenset[str]] = {
+    "dictation_start": frozenset(),
+    "dictation_end": frozenset(),
+    "state": frozenset({"state"}),
+    "mic": frozenset({"on"}),
+    "level": frozenset({"level", "source"}),
+    "heartbeat": frozenset(),
+}
+
+
+class VoiceEvent(BaseModel):
+    """Ereignis des Sprachclients: nie Inhalte. Diktat, Zustand und Mikrofon gehen ins Audit
+    (nur die Art); Pegel und Lebenszeichen nur ans HUD, sonst flutete das Audit."""
+
+    event: Literal["dictation_start", "dictation_end", "state", "mic", "level", "heartbeat"]
+    state: VoiceState | None = None
+    on: bool | None = None
+    level: int | None = Field(default=None, ge=0, le=7)
+    source: Literal["mic", "speaker"] | None = None
+
+    @model_validator(mode="after")
+    def _fields_match_event(self) -> "VoiceEvent":
+        names = ("state", "on", "level", "source")
+        given = frozenset(name for name in names if getattr(self, name) is not None)
+        if given != _VOICE_FIELDS[self.event]:
+            raise ValueError(f"Für '{self.event}' passen diese Angaben nicht: {sorted(given)}")
+        return self
+
+
+# Lebenszeichen während Funkstille (z. B. Rückfrage offen): Clients und Proxys trennen sonst
+# leerlaufende Verbindungen (iOS nach 60 s), und die Antwort ginge verloren.
+KEEPALIVE_SECONDS = 15.0
+KEEPALIVE = ": ping\n\n"
+
+LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
+
+
+# Gemeinsames Gespräch (M8.7): Clients ohne eigene Sitzungs-ID (HUD, Web, iPhone, Sprache) landen
+# in derselben Sitzung und behalten sie. "/neu" beginnt für alle zugleich ein neues Gespräch.
+SHARED_SESSION = "haupt"
+NEW_SESSION_WORDS = ("/neu", "/new")
+NEW_SESSION_REPLY = "Neues Gespräch."
+
+WEB_DIR = Path(__file__).parent / "web"
+# Pfad -> (Datei, Medientyp). Der Client lädt nichts von außen (kein CDN, keine Schriften).
+WEB_FILES = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/app.css": ("app.css", "text/css; charset=utf-8"),
+    # Als App auf den Home-Bildschirm (M8.1): Manifest und Symbole, ohne Dienst-Skript und ohne
+    # Zwischenspeicher für Antworten; die Oberfläche braucht ohnehin den Core.
+    "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
+    "/icon-192.png": ("icon-192.png", "image/png"),
+    "/icon-512.png": ("icon-512.png", "image/png"),
+    "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
+}
+WEB_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+        "img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; "
+        "frame-ancestors 'none'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Cache-Control": "no-cache",
+}
+
+
+def token_required(settings: Settings) -> bool:
+    """Ein Token ist Pflicht, sobald der Server nicht nur lokal lauscht (Tailnet) oder es so
+    konfiguriert ist."""
+    if settings.require_api_token is not None:
+        return settings.require_api_token
+    return not is_loopback(settings.host)
+
+
+def allowed_hosts(host: str) -> list[str]:
+    """Host-Header, unter denen der Core antwortet. An einer Tailnet-Adresse gebunden, kommt das
+    iPhone meist über den MagicDNS-Namen (pc.tailXXXX.ts.net); diese Namen vergibt nur Tailscale."""
+    names = {*LOCAL_HOSTS, host.strip("[]")}
+    if not is_loopback(host):
+        names.add("*.ts.net")
+    return sorted(names)
+
+
+def is_loopback(host: str) -> bool:
+    try:
+        return ipaddress.ip_address(host.strip("[]")).is_loopback
+    except ValueError:
+        return host == "localhost"
+
+
+# Ereignisse sofort und unverändert ausliefern: kein Zwischenspeichern, kein Proxy-Puffer.
+SSE_HEADERS = {"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
+
+
+async def with_keepalive[T](source: AsyncGenerator[T], interval: float) -> AsyncGenerator[T | None]:
+    """Reicht Ereignisse durch; nach `interval` Sekunden ohne Ereignis kommt None (Lebenszeichen).
+
+    Das Warten auf das nächste Ereignis wird dabei nie abgebrochen, nur nicht länger blockiert.
+    """
+    pending: asyncio.Task[T] | None = None
+    try:
+        while True:
+            if pending is None:
+                pending = asyncio.ensure_future(anext(source))
+            done, _ = await asyncio.wait({pending}, timeout=interval)
+            if not done:
+                yield None
+                continue
+            finished, pending = pending, None
+            try:
+                item = finished.result()
+            except StopAsyncIteration:
+                return
+            yield item
+    finally:
+        if pending is not None and not pending.done():
+            pending.cancel()
+            with suppress(asyncio.CancelledError, StopAsyncIteration, Exception):
+                await pending
+        await source.aclose()
+
+
+async def merge_queues(*queues: asyncio.Queue[Any]) -> AsyncGenerator[Any]:
+    """Liefert Einträge aus allen Warteschlangen, in der Reihenfolge ihres Eintreffens."""
+    waiting = {asyncio.ensure_future(queue.get()): queue for queue in queues}
+    try:
+        while True:
+            done, _ = await asyncio.wait(waiting, return_when=asyncio.FIRST_COMPLETED)
+            for future in [f for f in waiting if f in done]:  # feste Reihenfolge der Quellen
+                queue = waiting.pop(future)
+                yield future.result()
+                waiting[asyncio.ensure_future(queue.get())] = queue
+    finally:
+        for future in waiting:
+            future.cancel()
 
 
 def _sse(event: str, data: dict[str, object]) -> str:
@@ -35,45 +278,379 @@ def _sse(event: str, data: dict[str, object]) -> str:
 
 
 def create_app(
-    settings: Settings, model: Model | None = None, model_name: str | None = None
+    settings: Settings,
+    model: Model | None = None,
+    model_name: str | None = None,
+    keepalive_seconds: float = KEEPALIVE_SECONDS,
+    api_token: str | None = None,
+    reminder_poll_seconds: float | None = None,
 ) -> FastAPI:
+    """`api_token`: erwartetes Token für /v1/*; None = ohne Token (nur lokal zulässig)."""
+    if token_required(settings) and not api_token:
+        raise ValueError("Für diesen Server ist ein Zugangstoken nötig (ADR-011).")
     audit = AuditLog(settings.audit_db_path)
     service: ChatService = build_service(settings, audit, model=model, model_name=model_name)
-    app = FastAPI(title="JARVIS Core", version=__version__)
+    watcher = ReminderWatcher(
+        settings.mcp_servers, audit, log_dir=settings.data_dir / "logs",
+        quiet=service.reminders_quiet,  # Modus (M6.8): Aufgaben-Erinnerungen warten, kommen später
+        **({"poll_seconds": reminder_poll_seconds} if reminder_poll_seconds else {}),
+    )  # fmt: skip
+
+    tiles = TileService(service)
+
+    async def routine_text(routine: Routine) -> str | None:
+        return await service.routine_text(routine.art)
+
+    scheduler_routines = [
+        Routine(r.name, r.art, r.zeit, tuple(r.tage), r.wecken, r.wecken_minuten_vorher)
+        for r in settings.routinen
+    ]
+    scheduler = RoutineScheduler(
+        scheduler_routines,
+        RoutineState(settings.data_dir / "routinen.json"),
+        routine_text,
+        lambda _routine, text: watcher.announce(text),
+        lambda: watcher.listening,
+        quiet=service.reminders_quiet,
+        arm=service.arm_wake if any(r.wecken for r in settings.routinen) else None,
+    )
+
+    def pattern_findings(now: datetime) -> list[Finding]:
+        """Routinen-Vorschläge aus dem Verhalten (M7.10), nur aus Zeitpunkt und Werkzeugname."""
+        calls = audit.user_tool_calls(now - timedelta(days=WINDOW_DAYS))
+        return [
+            Finding(key, suggestion(text, hour, days))
+            for key, text, hour, days in find_patterns(calls, now, scheduler_routines)
+        ]
+
+    night = NightShift(
+        settings.nachtschicht,
+        service.night,
+        service.night_job,
+        watcher.announce,
+        lambda: watcher.listening,
+    )
+    beat = Heartbeat(
+        settings.heartbeat,
+        HeartbeatState(settings.data_dir / "heartbeat.json"),
+        lambda: service.heartbeat_data(settings.heartbeat.wetter),
+        watcher.announce,
+        lambda: watcher.listening,
+        quiet=service.reminders_quiet,
+        last_activity=lambda: service.last_activity,
+        patterns=pattern_findings,
+    )
+
+    backups = BackupJob(
+        settings.backup,
+        settings.backup.ordner or settings.data_dir / "backups",
+        backup.default_roots(settings.data_dir, config_path().resolve().parent),
+        lambda status: audit.record_tool_call(
+            channel="system", model="-", tool="backup", risk="WRITE_LOCAL",
+            decision="ALLOW", status=status,
+        ),
+        watcher.announce,
+    )  # fmt: skip
+
+    guard = PcWatchdog(
+        settings.waechter,
+        HeartbeatState(settings.data_dir / "pcwaechter.json"),
+        lambda: take_sample(settings.waechter.prozess_ram_gb),
+        lambda: audit.verify_chain().ok,
+        watcher.announce,
+        lambda: watcher.listening,
+        quiet=service.reminders_quiet,
+    )
+
+    async def publish_profile() -> None:
+        """Hardware-Profil fürs HUD (M3.10), einmal im Hintergrund: die Erkennung startet
+        Unterprozesse und gehört nicht in jeden Verbindungsaufbau."""
+        with suppress(Exception):
+            found = await asyncio.to_thread(lambda: recommend(detect_hardware()).profile)
+            service.status.publish("profile", name=str(found))
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
+        task = asyncio.create_task(watcher.run()) if watcher.enabled else None
+        profile = asyncio.create_task(publish_profile())
+        routines = asyncio.create_task(scheduler.run()) if scheduler.enabled else None
+        beating = asyncio.create_task(beat.run()) if beat.enabled else None
+        nights = asyncio.create_task(night.run()) if night.enabled else None
+        guarding = asyncio.create_task(guard.run()) if guard.enabled else None
+        saving = asyncio.create_task(backups.run()) if backups.enabled else None
+        try:
+            yield
+        finally:
+            await tiles.close()  # ein Kachel-Abruf hält sonst Werkzeug-Server offen
+            for running in (task, profile, routines, beating, nights, saving, guarding):
+                if running is not None:
+                    running.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await running
+
+    app = FastAPI(title="JARVIS Core", version=__version__, lifespan=lifespan)
+    app.state.service = service  # für Tests und Werkzeuge, die den laufenden Service brauchen
+    app.state.watcher = watcher
+    # Nur Anfragen an die eigene Adresse annehmen: sonst könnte eine fremde Webseite per
+    # DNS-Rebinding im Browser des Nutzers mit dem Core sprechen (ADR-003).
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts(settings.host))
+    expected = api_token.encode() if api_token else None
+
+    async def authorized(authorization: str | None = Header(default=None)) -> None:
+        if expected is None:
+            return
+        scheme, _, value = (authorization or "").strip().partition(" ")
+        given = value.strip().encode() if scheme.lower() == "bearer" else b"\0"
+        if not hmac.compare_digest(given, expected):
+            raise HTTPException(
+                status_code=401,
+                detail="Zugangstoken fehlt oder ist falsch.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
+    async def same_site(
+        origin: str | None = Header(default=None),
+        host: str | None = Header(default=None),
+        sec_fetch_site: str | None = Header(default=None),
+    ) -> None:
+        """Fremde Webseiten dürfen im Browser des Nutzers nichts auslösen (CSRF), auch nicht den
+        Not-Aus, der ohne Token und ohne Inhalt auskommt. Programme ohne Browser senden diese
+        Header nicht."""
+        foreign = sec_fetch_site not in (None, "same-origin", "none")
+        if origin is not None and origin.partition("://")[2] != (host or ""):
+            foreign = True
+        if foreign:
+            raise HTTPException(status_code=403, detail="Anfrage von einer fremden Seite.")
+
+    guarded = [Depends(same_site), Depends(authorized)]
+
+    for route, (name, media_type) in WEB_FILES.items():
+        content = (WEB_DIR / name).read_bytes()
+
+        async def web_file(content: bytes = content, media_type: str = media_type) -> Response:
+            return Response(content, media_type=media_type, headers=WEB_HEADERS)
+
+        app.add_api_route(route, web_file, methods=["GET"], include_in_schema=False)
 
     @app.get("/health")
     async def health() -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
         return {"status": "ok", "version": __version__, "model": service.model_name}
 
-    @app.post("/v1/chat")
+    @app.post("/v1/chat", dependencies=guarded)
     async def chat(request: ChatRequest) -> StreamingResponse:  # pyright: ignore[reportUnusedFunction]
+        session_id = request.session_id or SHARED_SESSION
+        if request.message.strip().lower() in NEW_SESSION_WORDS:
+            service.sessions.clear(session_id)
+
+            async def reset() -> AsyncIterator[str]:
+                yield _sse("delta", {"text": NEW_SESSION_REPLY})
+                yield _sse(
+                    "done", {"model": service.model_name, "session_id": session_id, "neu": False}
+                )
+
+            return StreamingResponse(reset(), media_type="text/event-stream", headers=SSE_HEADERS)
+        # Gab es zu dieser ID keinen Verlauf (neu, abgelaufen, Server neu gestartet)? Der Client
+        # erfährt es im `done`-Ereignis und kann sagen, dass JARVIS das Gespräch nicht mehr kennt.
+        fresh = not service.sessions.history(session_id)
+        accepted_at = service.stop_count
+
         async def events() -> AsyncIterator[str]:
+            stream = service.stream(
+                request.message,
+                channel="voice" if request.voice else "api",
+                session_id=session_id,
+                accepted_at=accepted_at,
+            )
             try:
-                async for event in service.stream(request.message, channel="api"):
+                async for event in with_keepalive(stream, keepalive_seconds):
                     match event:
+                        case None:
+                            yield KEEPALIVE
                         case TextDelta(text):
                             yield _sse("delta", {"text": text})
                         case ToolUsed(name):
                             yield _sse("tool", {"name": name})
                         case Notice(message):
                             yield _sse("notice", {"message": message})
-                        case ConfirmRequested(request_id, tool, preview, question):
+                        case Progress(kind, text):
+                            yield _sse("progress", {"kind": kind, "text": text})
+                        case ConfirmRequested(request_id, tool, preview, question, risk, voice):
                             yield _sse(
                                 "confirm",
                                 {"id": request_id, "tool": tool, "preview": preview,
-                                 "question": question},
+                                 "question": question, "risk": risk, "voice_allowed": voice},
                             )  # fmt: skip
             except ChatError as exc:
                 yield _sse("error", {"message": str(exc)})
                 return
-            yield _sse("done", {"model": service.model_name})
+            yield _sse(
+                "done", {"model": service.model_name, "session_id": session_id, "neu": fresh}
+            )
 
-        return StreamingResponse(events(), media_type="text/event-stream")
+        return StreamingResponse(events(), media_type="text/event-stream", headers=SSE_HEADERS)
 
-    @app.post("/v1/confirm/{request_id}")
+    @app.post("/v1/ask", dependencies=guarded)
+    async def ask(request: AskRequest) -> dict[str, object]:  # pyright: ignore[reportUnusedFunction]
+        """Für iPhone-Kurzbefehle (M8.3 Sprechtaste, M8.5 Orts- und Zeit-Auslöser): ein Text hinein,
+        die fertige Antwort als Text heraus. Rückfragen kann ein Kurzbefehl nicht beantworten; sie
+        werden abgelehnt, und die Antwort sagt, wo bestätigt werden muss. Fester Befehl wie
+        "Suit up" oder "Status" geht ohne Modell."""
+        session_id = request.session_id or SHARED_SESSION
+        answer: list[str] = []
+        needs_confirm = False
+        stream = service.stream(
+            request.text, channel="api", session_id=session_id, accepted_at=service.stop_count
+        )
+        try:
+            async for event in stream:
+                if isinstance(event, TextDelta):
+                    answer.append(event.text)
+                elif isinstance(event, ConfirmRequested):
+                    needs_confirm = True
+                    service.broker.resolve(event.id, False)
+        except ChatError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from None
+        text = "".join(answer).strip()
+        if needs_confirm:
+            text = f"{text}\n{ASK_NEEDS_CONFIRM}".strip()
+        return {"antwort": text, "session_id": session_id, "bestaetigung_noetig": needs_confirm}
+
+    @app.get("/v1/meldungen", dependencies=guarded)
+    async def meldungen(nach: int = 0) -> dict[str, object]:  # pyright: ignore[reportUnusedFunction]
+        """Für einen iPhone-Kurzbefehl (M8.4, Ersatz für Push ohne fremden Server): liefert die
+        Meldungen (Erinnerungen, Routinen, Warnungen) seit der Nummer `nach`. Der Kurzbefehl merkt
+        sich `stand` und zeigt jede neue Meldung als lokale Mitteilung. Wer nachfragt, gilt
+        zehn Minuten als Zuhörer, damit Erinnerungen auch ohne offenes HUD zugestellt werden."""
+        watcher.touch_remote()
+        stand, items = watcher.recent(max(nach, 0))
+        return {
+            "stand": stand,
+            "meldungen": [
+                {
+                    "nr": n,
+                    "text": r.text,
+                    "zeitpunkt": r.when,
+                    "warnung": r.text.startswith("Warnung:"),
+                }
+                for n, r in items
+            ],
+        }
+
+    @app.post("/v1/confirm/{request_id}", dependencies=guarded)
     async def confirm(request_id: str, answer: ConfirmAnswer) -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
-        if not service.broker.resolve(request_id, answer.approve):
+        if answer.approve and answer.via == "voice":
+            pending = service.broker.request(request_id)
+            if pending is not None:
+                _check_voice_approval(pending, answer)
+        via = "voice" if answer.via == "voice" else "screen"
+        if not service.broker.resolve(request_id, answer.approve, via):
             raise HTTPException(status_code=404, detail="Unbekannte oder bereits beantwortete ID.")
+        return {"status": "ok"}
+
+    @app.post("/v1/screen", dependencies=guarded)
+    async def screen(switch: ScreenSwitch, request: Request) -> dict[str, object]:  # pyright: ignore[reportUnusedFunction]
+        """Bildschirm-Schalter (M4.8). Aus geht von überall, an nur vom PC selbst (Tray, Kürzel):
+        weder das Handy noch ein Modell sollen JARVIS den Bildschirm sehen lassen können."""
+        if switch.on and not _is_loopback(request.client.host if request.client else ""):
+            raise HTTPException(
+                status_code=403, detail="Einschalten nur am PC selbst (Tray oder Strg+Alt+B)."
+            )
+        return {"status": "ok", "an": service.set_screen(switch.on, "api")}
+
+    @app.post("/v1/recording", dependencies=guarded)
+    async def recording(switch: RecordingSwitch, request: Request) -> dict[str, object]:  # pyright: ignore[reportUnusedFunction]
+        """Vormachen (M4.14): Aufnahme an nur vom PC selbst (Tray, Strg+Alt+R), nie vom Handy
+        oder Modell; aus von überall. Antwort ohne Inhalte: Name des Ablaufs und Zahl der
+        Schritte stehen nur in der Antwort an den PC, nie im Audit."""
+        if switch.on and not _is_loopback(request.client.host if request.client else ""):
+            raise HTTPException(
+                status_code=403, detail="Aufnahme nur am PC selbst (Tray oder Strg+Alt+R)."
+            )
+        try:
+            last = await service.set_recording(switch.on, "api")
+        except RecordingError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from None
+        return {"status": "ok", "an": service.recording.running, "letzte": last}
+
+    @app.post("/v1/stop", dependencies=guarded)
+    async def stop() -> dict[str, object]:  # pyright: ignore[reportUnusedFunction]
+        """Not-Aus (ADR-018): bricht alle laufenden und wartenden Anfragen ab."""
+        return {"status": "ok", "abgebrochen": service.emergency_stop("api")}
+
+    @app.post("/v1/voice/event", dependencies=guarded)
+    async def voice_event(item: VoiceEvent) -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
+        """Meldungen des Sprachclients: Diktat (Audit), Zustand und Mikrofon (Audit und HUD),
+        Pegel und Lebenszeichen (nur HUD)."""
+        match item.event:
+            case "dictation_start" | "dictation_end":
+                service.record_event("voice", f"voice_{item.event}", "WRITE_LOCAL", "ALLOW", "ok")
+            case "state":
+                service.record_event("voice", "voice_state", "READ", "ALLOW", "ok")
+                service.status.publish("state", state=item.state)
+            case "mic":
+                tool = "voice_mic_on" if item.on else "voice_mic_off"
+                service.record_event("voice", tool, "READ", "ALLOW", "ok")
+                service.status.publish("mic", on=item.on)
+            case "level":
+                service.status.publish("level", level=item.level, source=item.source)
+            case "heartbeat":
+                service.status.publish("heartbeat")
+        return {"status": "ok"}
+
+    @app.get("/v1/tiles", dependencies=guarded)
+    async def tiles_view() -> dict[str, object]:  # pyright: ignore[reportUnusedFunction]
+        """Live-Kacheln fürs HUD (M3.6): System, Termine, offene Aufgaben, Fokus."""
+        return await tiles.tiles()
+
+    @app.get("/v1/widget", dependencies=guarded)
+    async def widget_view() -> dict[str, object]:  # pyright: ignore[reportUnusedFunction]
+        """Kompakter Überblick fürs iPhone-Widget (M8.6): `zeilen` plus `text` zum Einfügen."""
+        lines = widget_lines(await tiles.tiles())
+        return {"zeilen": lines, "text": "\n".join(lines)}
+
+    @app.get("/v1/events", dependencies=guarded)
+    async def events_stream() -> StreamingResponse:  # pyright: ignore[reportUnusedFunction]
+        """Dauerhafter Stream für Meldungen ohne Anfrage: Erinnerungen (ADR-013), Rückfragen
+        (auch auf einem anderen Gerät beantwortbar) und Status-Ereignisse fürs HUD (M3, ADR-024;
+        nie Inhalte). Beim Verbinden kommt der aktuelle Stand als `snapshot`."""
+
+        async def events() -> AsyncIterator[str]:
+            yield _sse("ready", {"erinnerungen": watcher.enabled})
+            with (
+                watcher.listen() as reminder_queue,
+                service.broker.listen() as confirm_queue,
+                service.status.listen() as status_queue,
+            ):
+                yield _sse("snapshot", dict(service.status.snapshot()))
+                for request in service.broker.open_requests():  # schon offene Rückfragen
+                    confirm_queue.put_nowait(request)
+                merged = merge_queues(reminder_queue, confirm_queue, status_queue)
+                item: Reminder | ConfirmRequest | ConfirmDone | StatusEvent | None
+                async for item in with_keepalive(merged, keepalive_seconds):
+                    if item is None:
+                        yield KEEPALIVE
+                    elif isinstance(item, StatusEvent):
+                        yield _sse(item.kind, dict(item.data))
+                    elif isinstance(item, Reminder):
+                        yield _sse(
+                            "reminder", {"id": item.id, "text": item.text, "zeitpunkt": item.when}
+                        )
+                    elif isinstance(item, ConfirmRequest):
+                        yield _sse(
+                            "confirm",
+                            {"id": item.id, "tool": item.tool, "preview": item.preview,
+                             "question": item.question, "risk": item.risk,
+                             "voice_allowed": item.voice_allowed},
+                        )  # fmt: skip
+                    else:
+                        yield _sse("confirm_done", {"id": item.id, "approved": item.approved})
+
+        return StreamingResponse(events(), media_type="text/event-stream", headers=SSE_HEADERS)
+
+    @app.delete("/v1/sessions/{session_id}", dependencies=guarded)
+    async def forget_session(session_id: str) -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
+        if not is_valid_session_id(session_id) or not service.sessions.clear(session_id):
+            raise HTTPException(status_code=404, detail="Unbekannte Sitzung.")
         return {"status": "ok"}
 
     return app
