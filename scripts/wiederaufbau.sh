@@ -5,6 +5,7 @@
 set -euo pipefail
 
 BACKUP="${1:-}"
+[ -z "$BACKUP" ] || BACKUP="$(realpath "$BACKUP")"   # vor dem Ordnerwechsel absolut machen
 REPO="${JARVIS_REPO:-https://github.com/hleonleininger-cpu/jarvis-iron-man.git}"
 ZIEL="${JARVIS_ZIEL:-$HOME/jarvis-iron-man}"
 

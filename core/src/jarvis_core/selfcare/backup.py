@@ -14,6 +14,7 @@ import os
 import re
 import sqlite3
 import tempfile
+import tomllib
 import zipfile
 from dataclasses import dataclass
 from datetime import datetime
@@ -42,14 +43,11 @@ ITEMS: dict[str, tuple[str, ...]] = {
     "data": ("audit.sqlite3", "routinen.json", "heartbeat.json", "nachtschicht.json"),
     "config": ("jarvis.toml",),
 }
-_SECRET_NAME = re.compile(r"token|secret|passw|api[_-]?key|credential", re.IGNORECASE)
-# name = "wert" mit geheim klingendem Namen (auch in Inline-Tabellen); Zahlen und true/false
-# bleiben, damit z. B. `require_api_token = true` gültig bleibt.
-_SECRET_VALUE = re.compile(
-    r"""(\b[\w-]*(?:token|secret|passw\w*|api[_-]?key|credential\w*)[\w-]*\s*=\s*)"""
-    r"""("(?:[^"\\\n]|\\.)*"|'[^'\n]*')""",
+_SECRET_NAME = re.compile(
+    r"token|secret|passw|api[_-]?key|credential|private|(^|[_-])(key|pat|auth)($|[_-])",
     re.IGNORECASE,
 )
+REDACTED = "<entfernt>"
 
 
 class BackupError(Exception):
@@ -70,9 +68,49 @@ class VerifyResult:
     problems: list[str]
 
 
+def _secret_values(node: object, secret_key: bool = False) -> set[str]:
+    """Alle Zeichenketten, die nach Zugangsdaten aussehen (Schlüsselname, auch in Listen)."""
+    found: set[str] = set()
+    if isinstance(node, str):
+        if secret_key and node:
+            found.add(node)
+        # `--token=abc` und "--api-key", "abc" in Argumentlisten
+        if "=" in node and _SECRET_NAME.search(node.split("=", 1)[0]) and node.split("=", 1)[1]:
+            found.add(node.split("=", 1)[1])
+    elif isinstance(node, dict):
+        for key, value in node.items():  # pyright: ignore[reportUnknownVariableType]
+            found |= _secret_values(value, secret_key or bool(_SECRET_NAME.search(str(key))))  # pyright: ignore[reportUnknownArgumentType]
+    elif isinstance(node, list):
+        items: list[object] = list(node)  # pyright: ignore[reportUnknownArgumentType]
+        for index, item in enumerate(items):
+            flag = (
+                index > 0
+                and isinstance(items[index - 1], str)
+                and str(items[index - 1]).startswith("-")
+                and bool(_SECRET_NAME.search(str(items[index - 1])))
+            )
+            found |= _secret_values(item, secret_key or flag)
+    return found
+
+
 def scrub_config(text: str) -> str:
-    """Schwärzt geheim klingende Zeichenketten in jarvis.toml."""
-    return _SECRET_VALUE.sub(lambda m: f'{m.group(1)}"<entfernt>"', text)
+    """Schwärzt Zugangsdaten in jarvis.toml: die Datei wird gelesen (TOML), jede Zeichenkette hinter
+    einem geheim klingenden Namen (auch zitiert, mehrzeilig, in Listen und `env`) im Text ersetzt.
+    Lässt sich das nicht sicher tun, wird die Datei nicht gesichert."""
+    try:
+        tree = tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        raise BackupError("jarvis.toml ist kein gültiges TOML; sie wird nicht gesichert.") from None
+    secrets = sorted(_secret_values(tree), key=len, reverse=True)
+    for value in secrets:
+        text = text.replace(value, REDACTED)
+    try:
+        tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        raise BackupError("Die Schwärzung von jarvis.toml ist nicht sicher möglich.") from None
+    if any(value in text for value in secrets if value != REDACTED):
+        raise BackupError("Zugangsdaten in jarvis.toml nicht sicher schwärzbar; nicht gesichert.")
+    return text
 
 
 def _sqlite_snapshot(source: Path, target: Path) -> None:
@@ -120,6 +158,7 @@ def _hash_file(path: Path) -> tuple[str, int]:
 def create_backup(dest: Path, roots: dict[str, Path], now: datetime) -> BackupResult:
     """Legt `dest/jarvis-backup-<Zeit>.zip` an. Schreibt erst in eine .tmp-Datei."""
     entries = _collect(roots)
+    temp: Path | None = None
     if not entries:
         raise BackupError("Es gibt nichts zu sichern (keine Daten gefunden).")
     try:
@@ -131,11 +170,13 @@ def create_backup(dest: Path, roots: dict[str, Path], now: datetime) -> BackupRe
         while target.exists():
             counter += 1
             target = dest / f"{NAME_PREFIX}{now:%Y%m%d-%H%M%S}-{counter}.zip"
-        temp = target.with_suffix(".tmp")
+        handle, temp_name = tempfile.mkstemp(prefix=".jarvis-backup-", suffix=".tmp", dir=dest)
+        temp = Path(temp_name)  # exklusiv angelegt, nur für den Besitzer lesbar (0600)
         manifest: dict[str, dict[str, object]] = {}
         with (
             tempfile.TemporaryDirectory(prefix="jarvis-backup-") as work,
-            zipfile.ZipFile(temp, "w", zipfile.ZIP_DEFLATED) as archive,
+            os.fdopen(handle, "wb") as raw_file,
+            zipfile.ZipFile(raw_file, "w", zipfile.ZIP_DEFLATED) as archive,
         ):
             for index, (name, path) in enumerate(entries):
                 staged = path
@@ -163,7 +204,15 @@ def create_backup(dest: Path, roots: dict[str, Path], now: datetime) -> BackupRe
             )
         temp.replace(target)
     except (OSError, sqlite3.Error, UnicodeDecodeError) as exc:
+        if temp is not None:
+            with contextlib.suppress(OSError):
+                temp.unlink(missing_ok=True)
         raise BackupError(f"Backup fehlgeschlagen ({type(exc).__name__}).") from None
+    except BackupError:
+        if temp is not None:
+            with contextlib.suppress(OSError):
+                temp.unlink(missing_ok=True)
+        raise
     return BackupResult(target, len(manifest), target.stat().st_size)
 
 
@@ -212,18 +261,30 @@ def _read_manifest(archive: zipfile.ZipFile) -> dict[str, dict[str, object]]:
     return result
 
 
+def _allowed_name(name: str) -> bool:
+    """Nur Namen, die `ITEMS` vorsieht: genau die Datei oder etwas unter einem Ordner-Eintrag."""
+    return any(
+        name == f"{root}/{item}" or name.startswith(f"{root}/{item}/")
+        for root, items in ITEMS.items()
+        for item in items
+    )
+
+
 def _target_for(name: str, roots: dict[str, Path]) -> Path:
-    """Zielpfad eines Zip-Eintrags; lehnt alles ab, was aus den Wurzeln herausführt."""
+    """Zielpfad eines Zip-Eintrags; lehnt alles ab, was aus den Wurzeln oder aus `ITEMS` führt."""
     root, _, rel = name.partition("/")
     posix = PurePosixPath(rel)
     if (
         root not in roots
         or not rel
+        or str(posix) != rel  # `//`, `/./` oder Schrägstrich am Ende: kein zweiter Weg zum Ziel
         or "\\" in rel
         or posix.is_absolute()
         or ".." in posix.parts
         or ":" in rel
         or "." in posix.parts
+        or any(part != part.rstrip(". ") for part in posix.parts)  # Windows kürzt "a." zu "a"
+        or not _allowed_name(name)
     ):
         raise BackupError(f"Unzulässiger Pfad im Backup: {name[:80]!r}")
     base = roots[root].resolve()
@@ -247,6 +308,7 @@ def restore_backup(
             if set(members) - set(manifest) - {MANIFEST}:
                 raise BackupError("Das Backup enthält Dateien, die nicht im Verzeichnis stehen.")
             total = 0
+            seen: set[str] = set()
             for name, info in manifest.items():
                 size, digest = info.get("size"), info.get("sha256")
                 if name not in members or not isinstance(size, int) or not isinstance(digest, str):
@@ -255,6 +317,10 @@ def restore_backup(
                 if total > MAX_TOTAL_BYTES or members[name].file_size != size:
                     raise BackupError("Das Backup ist größer als erwartet; abgebrochen.")
                 target = _target_for(name, roots)
+                key = os.path.normcase(str(target))  # Windows: A.md und a.md sind dieselbe Datei
+                if key in seen:
+                    raise BackupError(f"Das Backup nennt dieselbe Datei doppelt: {name[:80]!r}")
+                seen.add(key)
                 if target.exists() and not overwrite:
                     raise BackupError(
                         f"{target} gibt es schon. Mit --ueberschreiben wird die alte Datei "
@@ -267,7 +333,11 @@ def restore_backup(
                 staged.append((name, target, temp))
                 digest = hashlib.sha256()
                 written = 0
-                with archive.open(name) as src, temp.open("wb") as dst:
+                temp.unlink(
+                    missing_ok=True
+                )  # ein alter oder untergeschobener Link wird nie verfolgt
+                flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+                with archive.open(name) as src, os.fdopen(os.open(temp, flags, 0o600), "wb") as dst:
                     while chunk := src.read(CHUNK):
                         written += len(chunk)
                         if written > int(str(info["size"])):
@@ -276,10 +346,19 @@ def restore_backup(
                         dst.write(chunk)
                 if written != info["size"] or digest.hexdigest() != info["sha256"]:
                     raise BackupError(f"Prüfsumme stimmt nicht: {name[:80]!r}. Nichts geändert.")
-        for _, target, temp in staged:
-            if target.exists():
-                _keep_old(target)
-            temp.replace(target)
+        done: list[tuple[Path, Path | None]] = []
+        try:
+            for _, target, temp in staged:
+                kept = _keep_old(target) if target.exists() else None
+                done.append((target, kept))
+                temp.replace(target)
+        except OSError:
+            for target, kept in reversed(done):  # alles zurück: nie halb wiederhergestellt
+                with contextlib.suppress(OSError):
+                    target.unlink(missing_ok=True)
+                    if kept is not None:
+                        os.replace(kept, target)
+            raise
     except (zipfile.BadZipFile, OSError) as exc:
         raise BackupError(f"Wiederherstellung nicht möglich ({type(exc).__name__}).") from None
     finally:
@@ -289,12 +368,22 @@ def restore_backup(
     return [name for name, _, _ in staged]
 
 
-def _keep_old(target: Path) -> None:
-    for path in (target, *(target.with_name(target.name + s) for s in ("-wal", "-shm"))):
-        if path.exists():
-            old = path.with_name(path.name + OLD_SUFFIX)
-            old.unlink(missing_ok=True)
-            os.replace(path, old)
+def _keep_old(target: Path) -> Path:
+    """Verschiebt Vorhandenes nach <name>.vorher (nie über ein älteres .vorher hinweg: dann
+    <name>.vorher-2 usw.). Gibt den neuen Ort der Hauptdatei zurück; -wal/-shm gehen mit."""
+    suffix, counter = OLD_SUFFIX, 1
+    while any(
+        (target.with_name(target.name + side + suffix)).exists() for side in ("", "-wal", "-shm")
+    ):
+        counter += 1
+        suffix = f"{OLD_SUFFIX}-{counter}"
+    for side in ("-wal", "-shm"):
+        sidecar = target.with_name(target.name + side)
+        if sidecar.exists():
+            os.replace(sidecar, sidecar.with_name(sidecar.name + suffix))
+    kept = target.with_name(target.name + suffix)
+    os.replace(target, kept)
+    return kept
 
 
 def verify_backup(archive_path: Path) -> VerifyResult:

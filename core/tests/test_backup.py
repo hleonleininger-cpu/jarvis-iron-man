@@ -190,3 +190,131 @@ def test_cli_backup_now_list_verify_restore(
     assert runner.invoke(app, ["backup", "wiederherstellen"]).exit_code == 1  # existiert schon
     done = runner.invoke(app, ["backup", "wiederherstellen", "--ueberschreiben"])
     assert done.exit_code == 0 and (home / ".jarvis" / "notizen.sqlite3.vorher").exists()
+
+
+# ------------------------------------------------------------- Funde der Sicherheitsprüfung
+def _forge(path: Path, files: dict[str, bytes]) -> Path:
+    import hashlib
+    import json
+
+    manifest = {
+        n: {"sha256": hashlib.sha256(b).hexdigest(), "size": len(b)} for n, b in files.items()
+    }
+    with zipfile.ZipFile(path, "w") as archive:
+        for name, data in files.items():
+            archive.writestr(name, data)
+        archive.writestr(
+            backup.MANIFEST, json.dumps({"version": backup.FORMAT_VERSION, "files": manifest})
+        )
+    return path
+
+
+@pytest.mark.parametrize("name", [
+    "config/src/jarvis_core/__init__.py",  # nicht in ITEMS
+    "home/andere.txt",
+    "home/journal//a.md",
+    "home/journal/./a.md",
+    "home/journal/a.md.",
+    "home/journal/a .",
+])  # fmt: skip
+def test_forged_names_outside_items_or_unnormalised_are_rejected(
+    roots: dict[str, Path], tmp_path: Path, name: str
+) -> None:
+    forged = _forge(tmp_path / "f.zip", {name: b"x"})
+    with pytest.raises(backup.BackupError, match="Unzulässiger Pfad"):
+        backup.restore_backup(forged, roots, overwrite=True)
+
+
+def test_duplicate_targets_are_rejected(roots: dict[str, Path], tmp_path: Path) -> None:
+    forged = _forge(tmp_path / "f.zip", {"home/journal/a.md": b"1", "home/journal/A.md": b"2"})
+    import os
+
+    if os.path.normcase("A") == "A":  # nur unter Windows sind beide dieselbe Datei
+        backup.restore_backup(forged, {**roots, "home": tmp_path / "x"})
+    else:
+        with pytest.raises(backup.BackupError, match="doppelt"):
+            backup.restore_backup(forged, roots)
+
+
+def test_symlink_at_temp_name_is_not_followed(roots: dict[str, Path], tmp_path: Path) -> None:
+    outside = tmp_path / "aussen.txt"
+    outside.write_text("unberührt", encoding="utf-8")
+    link = roots["data"] / "routinen.json.neu"
+    try:
+        link.symlink_to(outside)
+    except OSError:
+        pytest.skip("Symlinks nicht erlaubt")
+    good = backup.create_backup(tmp_path / "out", roots, NOW).path
+    backup.restore_backup(good, roots, overwrite=True)
+    assert outside.read_text(encoding="utf-8") == "unberührt"
+
+
+def test_second_overwrite_keeps_first_vorher(roots: dict[str, Path], tmp_path: Path) -> None:
+    good = backup.create_backup(tmp_path / "out", roots, NOW).path
+    target = roots["data"] / "routinen.json"
+    target.write_text("ORIGINAL", encoding="utf-8")
+    backup.restore_backup(good, roots, overwrite=True)
+    backup.restore_backup(good, roots, overwrite=True)
+    kept = {p.read_text(encoding="utf-8") for p in roots["data"].glob("routinen.json.vorher*")}
+    assert "ORIGINAL" in kept
+
+
+def test_failed_restore_rolls_back_everything(
+    roots: dict[str, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    good = backup.create_backup(tmp_path / "out", roots, NOW).path
+    (roots["data"] / "routinen.json").write_text("ALT", encoding="utf-8")
+    real = Path.replace
+    calls: list[int] = []
+
+    def flaky(self: Path, target: str | Path) -> Path:
+        calls.append(1)
+        if len(calls) == 3:
+            raise PermissionError("gesperrt")
+        return real(self, target)
+
+    monkeypatch.setattr(Path, "replace", flaky)
+    with pytest.raises(backup.BackupError):
+        backup.restore_backup(good, roots, overwrite=True)
+    monkeypatch.undo()
+    assert (roots["data"] / "routinen.json").read_text(encoding="utf-8") == "ALT"
+    assert (roots["home"] / "notizen.sqlite3").is_file()
+
+
+def test_scrub_covers_multiline_quoted_keys_arrays_and_env() -> None:
+    text = (
+        'api_token = """geheim1"""\n"notion_token" = "geheim2"\n'
+        'name = "ok"\n'
+        '[mcp_servers.x]\ncommand = "python"\nargs = ["--api-key", "geheim3", "--token=geheim4"]\n'
+        'env = { GH_PAT = "geheim5", OPENAI_KEY = "geheim6", CLIENT_ID = "offen" }\n'
+        '[mcp_servers.x.tools]\nt = "READ"\n'
+    )
+    out = backup.scrub_config(text)
+    assert not any(f"geheim{i}" in out for i in range(1, 7))
+    assert 'name = "ok"' in out and "offen" in out
+    import tomllib
+
+    assert tomllib.loads(out)["name"] == "ok"
+
+
+def test_unparseable_config_is_not_backed_up(roots: dict[str, Path], tmp_path: Path) -> None:
+    (roots["config"] / "jarvis.toml").write_text("das ist [ kein toml", encoding="utf-8")
+    with pytest.raises(backup.BackupError, match="kein gültiges TOML"):
+        backup.create_backup(tmp_path / "out", roots, NOW)
+    assert not list((tmp_path / "out").glob("*"))  # auch keine Reste
+
+
+def test_failed_check_removes_the_new_backup(roots: dict[str, Path], tmp_path: Path) -> None:
+    dest = tmp_path / "out"
+    job = BackupJob(
+        BackupConfig(aktiv=True), dest, roots, lambda s: None, lambda m: None, lambda: NOW
+    )
+    import jarvis_core.agent.backup_job as module
+
+    original = module.backup.verify_backup
+    module.backup.verify_backup = lambda _p: backup.VerifyResult(False, 0, ["kaputt"])  # type: ignore[assignment]
+    try:
+        assert job.tick() is None
+    finally:
+        module.backup.verify_backup = original  # type: ignore[assignment]
+    assert backup.list_backups(dest) == []

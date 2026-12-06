@@ -64,6 +64,7 @@ class BackupJob:
             self._fail(str(exc))
             return None
         if not check.ok:
+            result.path.unlink(missing_ok=True)  # ein kaputtes Backup gilt nie als "neuestes"
             self._fail("Das neue Backup besteht den Wiederherstellungstest nicht.")
             return None
         backup.rotate(self._dest, self._config.behalten)

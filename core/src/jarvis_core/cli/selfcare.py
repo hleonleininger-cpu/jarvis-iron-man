@@ -56,6 +56,7 @@ def backup_now() -> None:
         audit_note(settings, "backup", "WRITE_LOCAL", "failed")
         raise _fail(str(exc)) from None
     if not check.ok:
+        result.path.unlink(missing_ok=True)  # ein kaputtes Backup gilt nie als "neuestes"
         audit_note(settings, "backup", "WRITE_LOCAL", "failed")
         raise _fail("Wiederherstellungstest fehlgeschlagen: " + "; ".join(check.problems))
     removed = backup.rotate(dest, settings.backup.behalten)
@@ -208,8 +209,17 @@ def rebuild_command(
         ))  # fmt: skip
     for step in steps:
         typer.echo(f"[{'ok' if step.ok else '!!'}] {step.name}: {step.detail}")
-    audit_note(settings, "wiederaufbau", "WRITE_REVERSIBLE", "dry" if dry_run else "ok")
+    # Fehlende Zugangsdaten und "kein Backup angegeben" sind Hinweise, keine Fehlschläge.
+    problems = [
+        s
+        for s in steps
+        if not s.ok and s.name != "Backup" and not s.name.startswith("Zugangsdaten")
+    ]
+    status = "dry" if dry_run else ("failed" if problems else "ok")
+    audit_note(settings, "wiederaufbau", "WRITE_REVERSIBLE", status)
     typer.echo("\nDanach: `jarvis doctor` prüft alles, `jarvis serve` startet JARVIS.")
+    if problems:
+        raise typer.Exit(1)
 
 
 # ------------------------------------------------------------------ M13.8 Updates

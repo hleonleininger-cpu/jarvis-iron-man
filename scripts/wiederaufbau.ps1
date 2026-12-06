@@ -19,10 +19,13 @@ if ($fehlt.Count -gt 0) {
     exit 1
 }
 
-if (-not (Test-Path "$Ziel\.git")) { git clone $Repo $Ziel }
+if ($Backup -ne "") { $Backup = (Resolve-Path $Backup).Path }   # vor dem Ordnerwechsel absolut machen
+if (-not (Test-Path "$Ziel\.git")) { git clone $Repo $Ziel; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
 Set-Location "$Ziel\core"
 uv sync --locked
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
 $cliArgs = @("run", "jarvis", "wiederaufbau")
 if ($Backup -ne "") { $cliArgs += @("--backup", $Backup) }
-& uv @args
+& uv @cliArgs
+exit $LASTEXITCODE
