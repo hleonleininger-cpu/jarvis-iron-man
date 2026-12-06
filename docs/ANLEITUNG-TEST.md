@@ -798,6 +798,43 @@ der Nummer (T15).
 Der Zustand liegt in `data/nachtschicht.json` (Aufträge, Berichte, lokal, nicht im Audit). Der
 Not-Aus bricht einen laufenden Nachtauftrag ab. Melde Fehler mit der Nummer (T16).
 
+## T19 M8 iPhone: App, Kurzbefehle, Meldungen, Widget (ca. 30 Minuten, mit iPhone im Tailnet)
+
+Voraussetzung: Core läuft, das iPhone ist im Tailscale-Netz, `host` in `jarvis.toml` ist die
+Tailnet-Adresse des PCs und ein Token ist gesetzt (M8.2). Unten steht `PC` für `http://<Adresse>:<Port>`
+und `TOKEN` für dein Token.
+
+1. **App auf dem Home-Bildschirm (M8.1):** In Safari `PC` öffnen, Teilen, "Zum Home-Bildschirm".
+   **Erwartet:** Symbol mit dem Jarvis-Ring, Start ohne Safari-Leiste. Wird das Symbol grau, hat
+   Safari das Manifest nicht geholt: Seite neu laden und noch einmal hinzufügen.
+2. **Gemeinsames Gespräch (M8.7):** Am PC im HUD "Merk dir für dieses Gespräch: das Passwort-Wort
+   ist Blaubeere" tippen. Auf dem iPhone in der App fragen: "Was war das Wort?" **Erwartet:**
+   Blaubeere. "/neu" (an einem der Geräte) beginnt für alle ein neues Gespräch.
+3. **Sprechtaste (M8.3):** Kurzbefehle-App, neuer Kurzbefehl: "Text diktieren" -> "Inhalte von URL
+   abrufen" (`PC/v1/ask`, Methode POST, Kopfzeile `Authorization: Bearer TOKEN`, Anfragetext JSON,
+   Feld `text` = diktierter Text) -> "Wert für Schlüssel `antwort` abrufen" -> "Text sprechen".
+   In Einstellungen, Aktionstaste, "Kurzbefehl" diesen wählen. **Erwartet:** Taste halten, Frage
+   sprechen, Antwort wird vorgelesen. Braucht die Frage eine Rückfrage (z. B. Mail senden), sagt
+   Jarvis, dass du am PC bestätigen sollst; es wird nichts ausgeführt.
+4. **Orts- und Zeit-Auslöser (M8.5):** Gleicher Kurzbefehl, aber mit festem Text statt Diktat, z. B.
+   "Suit up". Dann Automation: "Ankunft" (Zuhause) oder "Tageszeit" (7:30) -> Kurzbefehl ausführen.
+   **Erwartet:** Beim Eintreffen bzw. zur Zeit kommt die Antwort (Vorlesen oder Mitteilung). Feste
+   Befehle (Suit up, Status, Countdown) laufen ohne Modell und sind sofort da.
+5. **Meldungen als Mitteilung (M8.4):** Kurzbefehl: "Inhalte von URL abrufen" (`PC/v1/meldungen?nach=N`
+   mit Token) -> für jedes Element in `meldungen` "Mitteilung anzeigen" (`text`). `stand` merkt sich
+   der Kurzbefehl in einer Datei (Kurzbefehle-Datei "Stand.txt") für den nächsten Aufruf. Als
+   Automation alle 15 Minuten ausführen lassen (Tageszeit, wiederholt; iOS erlaubt kein festes
+   Intervall, notfalls mehrere Zeiten). Eine Erinnerung am PC anlegen ("Erinner mich in 5 Minuten
+   an Wäsche"). **Erwartet:** beim nächsten Lauf kommt die Mitteilung. **Grenze:** Das ist kein
+   echter Push (der liefe über Apple-Server, ADR-003 verbietet das); iOS führt Automationen nicht
+   sekundengenau aus. Wer nachfragt, gilt zehn Minuten als Zuhörer, damit Erinnerungen und Routinen
+   auch ohne offenes HUD zugestellt werden.
+6. **Widget (M8.6):** Scriptable (kostenlose App) oder Kurzbefehl-Widget: `PC/v1/widget` mit Token
+   abrufen, Feld `text` anzeigen. **Erwartet:** Zeilen wie "Termin: 15:10 Zahnarzt", "Offene
+   Aufgaben: 3", "PC: CPU 23 %, RAM 61 %". Ohne Daten steht "Keine Daten.".
+
+Melde Fehler mit der Nummer (T19). Nicht Teil von M8: Telegram (M8.8).
+
 ## Mac und iCloud-Kalender: Stolpersteine aus dem ersten Test
 
 **Mac (Apple M1, 8 GB):** Läuft: Server, Browser-Oberfläche, HUD im Browser, Gedächtnis. Läuft

@@ -118,13 +118,13 @@ Markierungen:
 - [~] M7.12 Nachtschicht: Aufträge über Nacht, Bericht am Morgen
 
 ## M8 – iPhone und Kanäle
-- [ ] M8.1 Web-Oberfläche als PWA auf dem Home-Bildschirm (Bestand: handytaugliches Layout, aber kein Manifest und kein Home-Bildschirm-Icon)
+- [~] M8.1 Web-Oberfläche als PWA auf dem Home-Bildschirm (Manifest, Symbole, iOS-Meta; Beleg: api/web/manifest.webmanifest, tests/test_pwa.py. Nicht auf einem iPhone geprüft, T19)
 - [~] M8.2 Zugriff nur im Tailscale-Netz (Server bindet nur an localhost/private/Tailnet-Adressen, Token-Pflicht außerhalb von localhost, Host-Prüfung; Beleg: config/settings.py is_private_host, tests/test_web_and_token.py. Nicht mit echtem Tailscale geprüft)
-- [ ] M8.3 Kurzbefehl auf der Aktionstaste als Sprechtaste
-- [ ] M8.4 Push-Nachrichten
-- [ ] M8.5 Orts- und Zeit-Auslöser über Kurzbefehle
-- [ ] M8.6 Homescreen-Widget
-- [ ] M8.7 Gleicher Gesprächskontext auf PC und iPhone
+- [~] M8.3 Kurzbefehl auf der Aktionstaste als Sprechtaste (POST /v1/ask: Text hinein, Antwort heraus, Rückfragen abgelehnt; Beleg: api/app.py, tests/test_pwa.py. Kurzbefehl selbst nur als Anleitung, T19)
+- [~] M8.4 Push-Nachrichten (ohne fremden Push-Server wegen ADR-003: GET /v1/meldungen, Kurzbefehl zeigt lokale Mitteilung; Beleg: agent/reminders.py, tests/test_pwa.py. Kein echter Push, T19)
+- [~] M8.5 Orts- und Zeit-Auslöser über Kurzbefehle (iOS-Automationen rufen /v1/ask mit festem Befehl; Anleitung T19, nicht auf einem iPhone geprüft)
+- [~] M8.6 Homescreen-Widget (GET /v1/widget: Kurztext aus den Kacheln; Beleg: agent/tiles.py widget_lines, tests/test_pwa.py. Anzeige per Scriptable/Kurzbefehl, T19)
+- [~] M8.7 Gleicher Gesprächskontext auf PC und iPhone (Sitzung "haupt" für Web, HUD, API; /neu für alle; Beleg: api/app.py, tests/test_pwa.py, hud/test/app.test.tsx)
 - [ ] M8.8 Messenger-Kanal, z. B. Telegram (optional, braucht Masters Freigabe)
 
 ## M9 – Academy
