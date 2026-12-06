@@ -12,7 +12,7 @@ import typer
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings, config_path
 from jarvis_core.evals import Report, verlauf
-from jarvis_core.selfcare import backup, fehler
+from jarvis_core.selfcare import backup, fehler, wiederaufbau
 
 backup_app = typer.Typer(help="Backups (M13.3)", no_args_is_help=True)
 
@@ -150,3 +150,63 @@ def analyse_command(
         AuditLog(path).outcomes(since), fehler.read_logs(settings.data_dir / "logs"), days
     )
     typer.echo(fehler.format_analysis(result, fehler.suggestions(result)))
+
+
+# ------------------------------------------------------------------ M13.4 Wiederaufbau
+def _pull_model(model: str) -> bool:
+    """`ollama pull` ohne Shell; der Name wurde vorher geprüft."""
+    import subprocess
+
+    try:
+        return subprocess.run(["ollama", "pull", model], check=False, timeout=7200).returncode == 0  # noqa: S603, S607
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def rebuild_command(
+    source: Path | None = typer.Option(
+        None, "--backup", help="Backup-Datei oder Ordner mit Backups"
+    ),
+    overwrite: bool = typer.Option(False, "--ueberschreiben", help="Vorhandenes ersetzen"),
+    dry_run: bool = typer.Option(False, "--pruefen", help="Nur prüfen, nichts ändern"),
+    no_models: bool = typer.Option(False, "--ohne-modelle", help="Keine Modelle laden"),
+) -> None:
+    """Baut JARVIS auf einem neuen PC auf (nach Klonen und `uv sync`): Backup einspielen, Modelle
+    laden, offene Zugangsdaten nennen. Installiert keine Programme und setzt keine Zugangsdaten."""
+    from jarvis_core.cli.main import EXAMPLE_CONFIG
+    from jarvis_core.hardware import check_ollama
+    from jarvis_core.secrets import SECRETS, secret_state
+
+    settings = _settings()
+    roots = backup_roots(settings)
+    config_file = config_path().resolve()
+
+    def wanted() -> list[str]:
+        if no_models:
+            return []
+        fresh = _settings() if config_file.is_file() else settings
+        names = [fresh.model, fresh.model_fast, fresh.model_strong]
+        if fresh.tool_select_limit:
+            names.append(fresh.embed_model)
+        return [n for n in names if n]
+
+    def installed() -> list[str] | None:
+        status = check_ollama(settings.ollama_base_url)
+        return status.models if status.running else None
+
+    steps = wiederaufbau.rebuild(
+        source=source, roots=roots, config_file=config_file, example=EXAMPLE_CONFIG,
+        wanted_models=wanted, installed_models=installed, pull=_pull_model,
+        secret_state=secret_state, secret_names=sorted(SECRETS),
+        overwrite=overwrite, dry_run=dry_run,
+    )  # fmt: skip
+    if not dry_run and config_file.is_file() and _settings().data_dir != settings.data_dir:
+        steps.append(wiederaufbau.Step(
+            "data_dir", False,
+            f"jarvis.toml nennt {_settings().data_dir}, die Daten liegen in {settings.data_dir}: "
+            "Ordner verschieben oder data_dir anpassen",
+        ))  # fmt: skip
+    for step in steps:
+        typer.echo(f"[{'ok' if step.ok else '!!'}] {step.name}: {step.detail}")
+    audit_note(settings, "wiederaufbau", "WRITE_REVERSIBLE", "dry" if dry_run else "ok")
+    typer.echo("\nDanach: `jarvis doctor` prüft alles, `jarvis serve` startet JARVIS.")
