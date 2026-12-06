@@ -313,7 +313,7 @@ def preview_claude_task(projekt: str, auftrag: str) -> dict[str, Any]:
     if isinstance(repo, dict):
         return repo
     name = projekt.strip().lower()
-    return claude_tasks.preview(name, auftrag.strip(), _claude_tools.get(name, []))
+    return claude_tasks.preview(name, auftrag, _claude_tools.get(name, []))
 
 
 @mcp.tool()

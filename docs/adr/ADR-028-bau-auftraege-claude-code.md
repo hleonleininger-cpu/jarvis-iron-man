@@ -14,10 +14,20 @@ zuverlässigen, getesteten Code. Claude Code (Masters Abo) kann es, läuft aber 
   ausgeschlossen (`voice_confirm = false`).
 - Nur Projekte aus der Konfiguration. Die Arbeit läuft in einem eigenen Git-Worktree auf dem
   Zweig `jarvis/<id>`; Masters Arbeitsordner und Zweig bleiben unberührt.
-- Claude Code läuft nicht-interaktiv mit einer festen Werkzeugliste (lesen, schreiben, lokal
-  committen, je Projekt eingetragene Test-Befehle). Gesperrt: Push, Web, curl, wget.
+- Claude Code läuft nicht-interaktiv (Auftrag über stdin) mit fester Werkzeugliste: lesen und
+  schreiben nur im Arbeitsordner, `git status`, dazu die je Projekt eingetragenen Testbefehle.
+  Gesperrt: Push, Web, curl, wget, `git add/commit/config`, Schreiben in `.git` und `.claude`.
+  Das Ergebnis committet der Läufer nach dem Lauf selbst, ohne Hooks des Projekts.
+- **Grenze, ehrlich:** Ein erlaubter Testbefehl führt Code aus, den Claude vorher geschrieben hat,
+  und kann damit alles tun (auch Netz und Push). Die Werkzeugliste ist daher keine Sandbox. Ohne
+  eingetragenen Testbefehl kann Claude nichts ausführen. Die Rückfrage sagt das ausdrücklich.
+  Ob Claude Code die Pfadregeln wie beschrieben anwendet, ist nicht von uns geprüft.
+- Klasse `EXTERNAL_COMMUNICATION` (Daten verlassen den PC), nie per Stimme bestätigbar.
+  Der Server gilt als Fremdinhalt (Ausgabe des Laufs ist nicht vertrauenswürdig).
 - Nach dem Lauf prüft Master das Ergebnis; Push und Veröffentlichung (z. B. Vercel) macht er selbst.
-- Zeitgrenze eine Stunde; `claude_stop` bricht ab. Audit: Werkzeugname und Klasse, nie der Text.
+- Zeitgrenze eine Stunde; `claude_stop` beendet Claude samt Nachfahren. Auftragstext und Ausgabe
+  liegen mit Rechten nur für Master unter `~/.jarvis/claude-auftraege/` und werden nicht
+  automatisch gelöscht (Ausgabe kann Dateiinhalte enthalten). Audit: Werkzeugname und Klasse, nie der Text.
 - Nachtschicht, Routinen und Heartbeat dürfen `claude_task` nie auslösen (Server `forge` steht
   nicht in `nachtschicht.server`).
 

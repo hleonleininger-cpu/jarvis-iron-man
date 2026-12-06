@@ -97,6 +97,8 @@ def test_example_config_wires_forge_with_confirmation_for_tests() -> None:
     forge = tomllib.loads(text)["mcp_servers"]["forge"]
     assert forge["args"][:2] == ["-m", "mcp_servers.forge"]
     assert forge["tools"]["run_tests"] == "WRITE_REVERSIBLE"
+    assert forge["tools"]["claude_task"] == "EXTERNAL_COMMUNICATION"
+    assert forge["fremdinhalt"] is True
     assert {k for k, v in forge["tools"].items() if v == "READ"} == {
         "git_status",
         "git_log",

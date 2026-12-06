@@ -65,7 +65,7 @@ def minimal_env() -> dict[str, str]:
     return {key: os.environ[key] for key in ENV_KEYS if key in os.environ}
 
 
-def _hidden_chars(text: str) -> bool:
+def hidden_chars(text: str) -> bool:
     """Steuer- und Format-Zeichen (auch Bidi, "Trojan Source") außer Zeilenumbruch und Tabulator."""
     return any(unicodedata.category(ch) in ("Cc", "Cf") and ch not in "\n\r\t" for ch in text)
 
@@ -101,7 +101,7 @@ def propose(
         return _fail("Quelltext und Tests sind beide nötig (kein Vorschlag ohne Tests).")
     if len(code) > MAX_CODE or len(tests) > MAX_CODE:
         return _fail(f"Quelltext und Tests dürfen je höchstens {MAX_CODE} Zeichen lang sein.")
-    if _hidden_chars(code) or _hidden_chars(tests):
+    if hidden_chars(code) or hidden_chars(tests):
         return _fail(
             "Quelltext und Tests dürfen keine Steuer- oder unsichtbaren Zeichen enthalten."
         )

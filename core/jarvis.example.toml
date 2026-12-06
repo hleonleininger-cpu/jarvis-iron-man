@@ -221,6 +221,7 @@ save_message_draft = "WRITE_LOCAL"
 [mcp_servers.forge]
 command = "python"
 args = ["-m", "mcp_servers.forge"]
+fremdinhalt = true  # Ausgaben von Bau-Aufträgen sind Fremdinhalt (keine Stimm-Bestätigung danach)
 tool_timeout = 900  # Testläufe dauern länger als die 90 Sekunden, die sonst für Werkzeuge gelten
 # Fremden Code ausführen und freigeben nie per Stimme bestätigen: erst lesen, dann am PC Ja sagen.
 voice_confirm = { test_skill = false, activate_skill = false, run_tests = false, claude_task = false }
@@ -243,7 +244,7 @@ activate_skill = "WRITE_REVERSIBLE"
 # startet Claude Code (dein Abo, Cloud: Auftrag und Projektcode gehen an Anthropic) im Hintergrund,
 # in eigenem Zweig und Ordner, ohne Push und Netz. Einrichten: args um "--claude-befehl", "claude"
 # und je Projekt "--claude-erlaubt", "jarvis=Bash(uv run pytest:*);Bash(npm test:*)" erweitern.
-claude_task = "WRITE_REVERSIBLE"
+claude_task = "EXTERNAL_COMMUNICATION"  # Daten verlassen den PC: nie per Stimme, immer Rückfrage
 claude_status = "READ"
 claude_stop = "WRITE_REVERSIBLE"
 

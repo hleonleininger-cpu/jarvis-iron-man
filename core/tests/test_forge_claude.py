@@ -11,10 +11,11 @@ import pytest
 from mcp_servers.forge import claude_tasks, server
 
 FAKE = """\
-import sys, pathlib
+import os, sys, pathlib
 args = sys.argv[1:]
-pathlib.Path('gebaut.txt').write_text('Seite\\n' + args[args.index('-p') + 1])
+pathlib.Path('gebaut.txt').write_text('Seite\\n' + sys.stdin.read())
 pathlib.Path('args.txt').write_text('\\n'.join(args))
+pathlib.Path('env.txt').write_text(os.environ.get('PYTHONPATH', ''))
 print('fertig gebaut')
 sys.exit(int(pathlib.Path(__file__).with_name('code.txt').read_text()))
 """
@@ -56,9 +57,9 @@ def _wait(task_id: str) -> dict[str, Any]:
 
 
 def test_preview_shows_the_full_task_the_cloud_notice_and_the_tools(setup: Path) -> None:
-    shown = server.preview_claude_task("proj", "Baue eine Seite " + "x" * 5000)
-    assert "Anthropic" in shown["vorschau"] and "x" * 5000 in shown["vorschau"]
-    assert "Bash(npm test:*)" in shown["vorschau"] and "kein Push" in shown["vorschau"]
+    shown = server.preview_claude_task("proj", "Baue eine Seite " + "x" * 3000)
+    assert "Anthropic" in shown["vorschau"] and "x" * 3000 in shown["vorschau"]
+    assert "Bash(npm test:*)" in shown["vorschau"] and "Push und Netz sind" in shown["vorschau"]
 
 
 def test_task_runs_in_its_own_worktree_and_branch_and_reports_the_result(setup: Path) -> None:
@@ -69,6 +70,12 @@ def test_task_runs_in_its_own_worktree_and_branch_and_reports_the_result(setup: 
     assert state["geaendert"] >= 1 and "fertig gebaut" in state["ausgabe_ende"]
     work = Path(str(state["ordner"]))
     assert (work / "gebaut.txt").read_text(encoding="utf-8").endswith("Baue eine Seite")
+    assert (work / "env.txt").read_text(encoding="utf-8") == ""  # kein PYTHONPATH für Claude
+    assert "Baue eine Seite" not in (work / "args.txt").read_text(encoding="utf-8")  # nur stdin
+    log = subprocess.run(
+        ["git", "-C", str(work), "log", "--format=%s", "-1"], capture_output=True, text=True
+    ).stdout
+    assert "Jarvis Bau-Auftrag" in log  # der Läufer hat das Ergebnis festgehalten
     assert not (setup / "gebaut.txt").exists()  # Masters Ordner bleibt unberührt
     branch = subprocess.run(
         ["git", "-C", str(setup), "branch", "--show-current"], capture_output=True, text=True
@@ -78,6 +85,8 @@ def test_task_runs_in_its_own_worktree_and_branch_and_reports_the_result(setup: 
     assert "acceptEdits" in args and "Bash(git push:*)" in ",".join(args)  # gesperrt
     allowed = args[args.index("--allowedTools") + 1]
     assert "Bash(npm test:*)" in allowed and "Bash(git push" not in allowed
+    assert "git commit" not in allowed and "git add" not in allowed and "git diff" not in allowed
+    assert "Edit(./**)" in allowed and "--strict-mcp-config" in args
 
 
 def test_failing_run_is_reported_and_status_without_id_shows_the_last_task(
@@ -102,18 +111,93 @@ def test_input_checks(setup: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert not (server._tasks_dir).exists() or not any(server._tasks_dir.iterdir())  # pyright: ignore[reportPrivateUsage]
 
 
-def test_stop_ends_a_running_task(
+def test_stop_ends_claude_and_its_children(
     setup: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    import psutil
+
+    pidfile = tmp_path / "kind.pid"
     slow = tmp_path / "slow.py"
-    slow.write_text("import time\ntime.sleep(60)\n", encoding="utf-8")
+    slow.write_text(
+        "import subprocess, sys, time, pathlib\n"
+        "kid = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+        f"pathlib.Path({str(pidfile)!r}).write_text(str(kid.pid))\n"
+        "time.sleep(60)\n",
+        encoding="utf-8",
+    )
     monkeypatch.setattr(server, "_claude_command", [sys.executable, str(slow)])
     task_id = server.claude_task("proj", "Langsam")["auftrag_id"]
-    for _ in range(50):
-        if claude_tasks.status(server._tasks_dir, task_id).get("zustand") == "laeuft":  # pyright: ignore[reportPrivateUsage]
+    for _ in range(100):
+        if pidfile.exists() and pidfile.read_text(encoding="utf-8"):
             break
         time.sleep(0.1)
-    time.sleep(0.5)
+    kid = int(pidfile.read_text(encoding="utf-8"))
+    assert psutil.pid_exists(kid)
     assert server.claude_stop(task_id)["ok"] is True
+    for _ in range(50):
+        if not psutil.pid_exists(kid):
+            break
+        time.sleep(0.1)
+    assert not psutil.pid_exists(kid)  # keine verwaisten Nachfahren
     assert claude_tasks.status(server._tasks_dir, task_id)["zustand"] == "gestoppt"  # pyright: ignore[reportPrivateUsage]
     assert server.claude_stop(task_id)["grund"] == "not_running"
+
+
+def test_a_task_with_a_leading_dash_goes_through_stdin(setup: Path) -> None:
+    task_id = server.claude_task("proj", "- eine Aufzählung\n--version")["auftrag_id"]
+    state = _wait(task_id)
+    assert state["zustand"] == "fertig"
+    text = (Path(str(state["ordner"])) / "gebaut.txt").read_text(encoding="utf-8")
+    assert "--version" in text
+
+
+def test_hidden_characters_are_refused_in_preview_and_start(setup: Path) -> None:
+    for bad in ("a\rb", "a\u202eb", "a\u200bb"):
+        assert server.preview_claude_task("proj", bad)["ok"] is False
+        assert server.claude_task("proj", bad)["ok"] is False
+
+
+def test_preview_is_honest_about_test_commands(
+    setup: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert "ACHTUNG" in server.preview_claude_task("proj", "Baue")["vorschau"]
+    monkeypatch.setattr(server, "_claude_tools", {})
+    assert "nichts ausführen" in server.preview_claude_task("proj", "Baue")["vorschau"]
+
+
+def test_a_dead_runner_is_reported_as_aborted_and_a_recycled_pid_is_not_killed(setup: Path) -> None:
+    task_id = server.claude_task("proj", "Baue")["auftrag_id"]
+    _wait(task_id)
+    folder = server._tasks_dir / task_id  # pyright: ignore[reportPrivateUsage]
+    folder_status = folder / "status.json"
+    import json
+    import os
+
+    folder_status.write_text(
+        json.dumps(
+            {"zustand": "laeuft", "start": time.time() - 100, "pid": os.getpid(), "pid_zeit": 1.0}
+        ),
+        encoding="utf-8",
+    )  # PID lebt, aber die Startzeit passt nicht: ein anderer Prozess
+    assert claude_tasks.status(server._tasks_dir, task_id)["zustand"] == "abgebrochen"  # pyright: ignore[reportPrivateUsage]
+    assert server.claude_stop(task_id)["grund"] == "not_running"  # tötet nichts Fremdes
+
+
+def test_private_files_and_cleanup_after_a_failed_worktree(
+    setup: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    task_id = server.claude_task("proj", "Baue")["auftrag_id"]
+    _wait(task_id)
+    folder = server._tasks_dir / task_id  # pyright: ignore[reportPrivateUsage]
+    if sys.platform != "win32":
+        assert (folder / "auftrag.json").stat().st_mode & 0o077 == 0
+        assert (folder / "ausgabe.txt").stat().st_mode & 0o077 == 0
+        assert folder.stat().st_mode & 0o077 == 0
+
+    def fake_git(_repo: Path, *args: str) -> tuple[int, str]:
+        return (1, "kaputt") if "worktree" in args else (0, "")
+
+    monkeypatch.setattr(claude_tasks, "_git", fake_git)
+    before = {p.name for p in server._tasks_dir.iterdir()}  # pyright: ignore[reportPrivateUsage]
+    assert server.claude_task("proj", "Nochmal")["grund"] == "git_failed"
+    assert {p.name for p in server._tasks_dir.iterdir()} == before  # pyright: ignore[reportPrivateUsage]

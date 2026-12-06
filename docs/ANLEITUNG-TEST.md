@@ -867,7 +867,7 @@ Melde Fehler mit der Nummer (T19). Nicht Teil von M8: Telegram (M8.8).
    Terminal), in `jarvis.toml` stehen `--claude-befehl claude` und der Testbefehl des Projekts.
    "Bau mir im Projekt jarvis ... " (am besten erst etwas Kleines, z. B. eine Textdatei oder eine
    Seite in einem Testprojekt). **Erwartet:** Rückfrage mit dem vollständigen Auftragstext und dem
-   Hinweis auf die Cloud. Nur am PC bestätigen. Danach "Wie weit ist der Auftrag?" (`claude_status`).
+   Hinweis auf die Cloud (und, falls ein Testbefehl erlaubt ist, auf dessen Risiko). Nur am PC bestätigen. Danach "Wie weit ist der Auftrag?" (`claude_status`).
    **Erwartet:** läuft, dann fertig mit Ausgabe und Zahl geänderter Dateien. Das Ergebnis liegt im
    Ordner `~/.jarvis/claude-auftraege/<id>/arbeit` auf dem Zweig `jarvis/<id>`; dein Projektordner
    bleibt unberührt. Ansehen, dann selbst pushen oder verwerfen (`git worktree remove`). "Brich den
