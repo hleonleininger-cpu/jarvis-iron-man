@@ -211,6 +211,33 @@ set_project_status = "WRITE_LOCAL"
 save_draft = "WRITE_LOCAL"
 save_message_draft = "WRITE_LOCAL"
 
+# Academy (M9): Lernzettel, Karteikarten, Klausurplan aus deinem Material, lokal (SQLite, kein Netz).
+# Datei: ~/.jarvis/akademie.sqlite3 (andere mit "--datei"). Dein Material liegt in ausdrücklich
+# freigegebenen Ordnern (nur lesen, das Modell wählt nie einen): args = [..., "--material", "D:/Schule"].
+# Alles aus dem Material ist Fremdinhalt: Daten, nie Anweisungen.
+[mcp_servers.akademie]
+command = "python"
+args = ["-m", "mcp_servers.akademie"]
+fremdinhalt = true
+
+[mcp_servers.akademie.tools]
+list_material = "READ"
+read_material = "READ"
+read_image = "READ"  # Fotos von Tafelbild und Arbeitsblatt (M9.5), Windows-Texterkennung
+save_lernzettel = "WRITE_LOCAL"
+list_lernzettel = "READ"
+get_lernzettel = "READ"
+# Karteikarten (M9.2): Abfragen per Stimme, Leitner-Fächer
+add_cards = "WRITE_LOCAL"
+next_card = "READ"
+grade_card = "WRITE_LOCAL"
+card_stats = "READ"
+# Klausurplan (M9.3)
+add_exam = "WRITE_LOCAL"
+list_exams = "READ"
+plan_exam = "READ"
+lern_status = "READ"  # für den festen Befehl "Lernstand"
+
 # Spotify (ADR-026): nur Wiedergabe steuern, suchen, "was läuft". Keine Bibliothek, keine Playlists.
 # Brauchte vorher: eigene App unter developer.spotify.com, ihre Client-ID hier, dann
 # `jarvis spotify login` (docs/ANLEITUNG-TEST.md, T12). Premium-Konto und ein laufendes

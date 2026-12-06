@@ -128,11 +128,11 @@ Markierungen:
 - [ ] M8.8 Messenger-Kanal, z. B. Telegram (optional, braucht Masters Freigabe)
 
 ## M9 – Academy
-- [ ] M9.1 Lernzettel aus Masters Material
-- [ ] M9.2 Abfragen per Stimme und Karteikarten
-- [ ] M9.3 Klausurplan mit Lernphasen
-- [ ] M9.4 Erklärmodus Schritt für Schritt
-- [ ] M9.5 Tafelbilder und Arbeitsblätter abfotografieren und auswerten
+- [~] M9.1 Lernzettel aus Masters Material (Beleg: mcp_servers/akademie/, tests/test_akademie_server.py, Test T17)
+- [~] M9.2 Abfragen per Stimme und Karteikarten
+- [~] M9.3 Klausurplan mit Lernphasen
+- [~] M9.4 Erklärmodus Schritt für Schritt
+- [~] M9.5 Tafelbilder und Arbeitsblätter abfotografieren und auswerten
 
 ## M10 – Forge
 - [ ] M10.1 Git, Tests, Code-Review, Build-Status per Sprache

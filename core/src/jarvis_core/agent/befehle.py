@@ -30,6 +30,7 @@ class Befehl(StrEnum):
     SUIT_UP = "suit_up"
     ARC_REACTOR = "arc_reactor"
     COUNTDOWN = "countdown"
+    LERNSTAND = "lernstand"
     NIGHT_ADD = "nacht_neu"
     NIGHT_LIST = "nacht_liste"
     NIGHT_CLEAR = "nacht_leeren"
@@ -58,6 +59,11 @@ _PHRASES: dict[str, Befehl] = {
     "/countdown": Befehl.COUNTDOWN,
     "countdown": Befehl.COUNTDOWN,
     "countdowns": Befehl.COUNTDOWN,
+    "/lernstand": Befehl.LERNSTAND,
+    "lernstand": Befehl.LERNSTAND,
+    "/lernen": Befehl.LERNSTAND,
+    "was muss ich lernen": Befehl.LERNSTAND,
+    "was steht beim lernen an": Befehl.LERNSTAND,
     "/arcreactor": Befehl.ARC_REACTOR,
     "arc reactor": Befehl.ARC_REACTOR,
     "arcreactor": Befehl.ARC_REACTOR,
@@ -118,6 +124,7 @@ class Data:
     timers: dict[str, Any] | None = None  # Ergebnis von list_timers
     habits: dict[str, Any] | None = None  # Ergebnis von list_habits
     weather: dict[str, Any] | None = None  # Ergebnis von get_weather
+    academy: dict[str, Any] | None = None  # Ergebnis von lern_status (M9.3)
     mode: str = "normal"
     home: str | None = None
     spans: list[tuple[str, datetime, datetime, bool]] | None = None  # alle Termine (Countdown)
@@ -400,6 +407,27 @@ def countdown_text(data: Data, words: Sequence[str] = COUNTDOWN_WORDS) -> str:
         lines.append(f"- {title}: {when} ({start:%d.%m.})")
     more = len(hits) - MAX_COUNTDOWNS
     return "Countdown:\n" + "\n".join(lines) + (f"\nDazu {more} weitere." if more > 0 else "")
+
+
+def lernstand_text(data: Data) -> str:
+    """Lernstand (M9.3): fällige Karteikarten je Fach und die nächste Klausur."""
+    status = _ok(data.academy)
+    if status is None:
+        return "Lernstand: keine Daten (Academy-Server nicht eingerichtet)."
+    due = status.get("faellig_gesamt", 0)
+    if due:
+        subjects = ", ".join(f"{f['fach']} {f['faellig']}" for f in _list(status.get("faecher")))
+        cards = f"{due} Karteikarten fällig ({subjects})."
+    else:
+        cards = "Keine Karteikarten fällig."
+    exams = _list([status.get("naechste_klausur")])  # eine Klausur oder keine
+    if not exams:
+        return f"Lernstand: {cards} Keine Klausur eingetragen."
+    exam = exams[0]
+    days = int(exam["tage_bis"])
+    when = "heute" if days == 0 else "morgen" if days == 1 else f"in {days} Tagen"
+    day = date.fromisoformat(str(exam["datum"]))
+    return f"Lernstand: {cards} Nächste Klausur: {exam['fach']} {when} ({day:%d.%m.})."
 
 
 def arc_reactor_text(checks: Sequence[Check]) -> str:
