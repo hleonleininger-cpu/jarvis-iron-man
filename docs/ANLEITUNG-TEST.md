@@ -835,6 +835,25 @@ und `TOKEN` für dein Token.
 
 Melde Fehler mit der Nummer (T19). Nicht Teil von M8: Telegram (M8.8).
 
+## T20 M10.1 Forge: Git, Tests, Review per Sprache (ca. 10 Minuten, am PC)
+
+1. In `jarvis.toml` den Block `[mcp_servers.forge]` aus der Vorlage übernehmen und die
+   `args`-Zeile mit deinem Projekt ergänzen (`--repo jarvis=D:/dev/jarvis-iron-man`, dazu
+   `--test jarvis=<Testbefehl>`). Core neu starten.
+2. "Wie steht es um jarvis?" **Erwartet:** Zweig, Zahl geänderter Dateien, Ergebnis des letzten
+   Testlaufs (oder "noch keiner").
+3. "Zeig die letzten fünf Commits von jarvis." **Erwartet:** Kennung, Datum, Titel.
+4. Eine Datei ändern, dann "Schau dir meine Änderungen an und sag, was dir auffällt." **Erwartet:**
+   Jarvis liest den Diff (gekürzt bei sehr großen Änderungen) und schreibt ein Review als
+   Einschätzung. Die Qualität hängt vom Modell ab.
+5. "Lass die Tests von jarvis laufen." **Erwartet:** Rückfrage mit dem Hinweis auf den Testlauf,
+   nach "Ja" das Ergebnis (bestanden oder durchgefallen, letzte Zeilen, Dauer). Danach zeigt
+   "Wie steht es um jarvis?" dieses Ergebnis.
+6. "Wie steht es um nichtda?" **Erwartet:** Hinweis, welche Projekte eingerichtet sind; nie ein
+   Pfad aus deinem Mund.
+
+Git wird nur gelesen. Kein Commit, Push oder Checkout, kein Netz. Melde Fehler mit der Nummer (T20).
+
 ## Mac und iCloud-Kalender: Stolpersteine aus dem ersten Test
 
 **Mac (Apple M1, 8 GB):** Läuft: Server, Browser-Oberfläche, HUD im Browser, Gedächtnis. Läuft

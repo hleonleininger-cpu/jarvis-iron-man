@@ -135,7 +135,7 @@ Markierungen:
 - [ ] M9.5 Tafelbilder und Arbeitsblätter abfotografieren und auswerten
 
 ## M10 – Forge
-- [ ] M10.1 Git, Tests, Code-Review, Build-Status per Sprache
+- [~] M10.1 Git, Tests, Code-Review, Build-Status per Sprache (Server mcp_servers/forge: git_status, git_log, git_diff, run_tests mit Rückfrage, build_status; nur eingetragene Projekte, kein Commit/Push; Beleg: tests/test_forge_server.py. Mit echtem Modell nicht geprüft, T20)
 - [ ] M10.2 Jarvis schreibt sich neue Fähigkeiten selbst (mit Tests und Masters Freigabe)
 - [ ] M10.3 Iron Legion: mehrere Agenten parallel, mehrere Geräte-Knoten (Windows, macOS)
 - [ ] M10.4 Claude-Code-Sitzungen per Sprache starten (braucht ein Claude-Abo)

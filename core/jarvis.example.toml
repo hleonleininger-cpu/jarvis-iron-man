@@ -211,6 +211,24 @@ set_project_status = "WRITE_LOCAL"
 save_draft = "WRITE_LOCAL"
 save_message_draft = "WRITE_LOCAL"
 
+# Forge (M10.1): Git, Tests, Code-Review und Build-Stand per Sprache für deine Projekte. Nur Projekte,
+# die du hier einträgst, mit Namen: "Wie steht es um jarvis?", "Lass die Tests von jarvis laufen",
+# "Schau dir meine Änderungen an". Git wird nur gelesen (kein Commit, Push oder Checkout). Der
+# Testbefehl läuft nach deiner Rückfrage im Projektordner ohne Shell. Ohne Einträge sagt Jarvis,
+# dass nichts eingerichtet ist. Beispiel für die args-Zeile (bei Bedarf entkommentieren):
+# args = ["-m", "mcp_servers.forge", "--repo", "jarvis=D:/dev/jarvis-iron-man",
+#         "--test", "jarvis=uv run --directory D:/dev/jarvis-iron-man/core pytest -m \"not live\" -q"]
+[mcp_servers.forge]
+command = "python"
+args = ["-m", "mcp_servers.forge"]
+
+[mcp_servers.forge.tools]
+git_status = "READ"
+git_log = "READ"
+git_diff = "READ"
+run_tests = "WRITE_REVERSIBLE"
+build_status = "READ"
+
 # Spotify (ADR-026): nur Wiedergabe steuern, suchen, "was läuft". Keine Bibliothek, keine Playlists.
 # Brauchte vorher: eigene App unter developer.spotify.com, ihre Client-ID hier, dann
 # `jarvis spotify login` (docs/ANLEITUNG-TEST.md, T12). Premium-Konto und ein laufendes
