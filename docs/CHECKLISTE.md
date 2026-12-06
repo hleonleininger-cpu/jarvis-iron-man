@@ -138,7 +138,7 @@ Markierungen:
 - [~] M10.1 Git, Tests, Code-Review, Build-Status per Sprache (Server mcp_servers/forge: git_status, git_log, git_diff, run_tests mit Rückfrage, build_status; nur eingetragene Projekte, kein Commit/Push; Beleg: tests/test_forge_server.py. Mit echtem Modell nicht geprüft, T20)
 - [~] M10.2 Jarvis schreibt sich neue Fähigkeiten selbst (mit Tests und Masters Freigabe) (propose_skill, show_skill, test_skill nach Rückfrage mit Quelltext, activate_skill nur bei bestandenen Tests für genau diesen Quelltext, liefert nur den jarvis.toml-Block; keine Sandbox; Beleg: mcp_servers/forge/skills.py, tests/test_forge_skills.py, T20)
 - [ ] M10.3 Iron Legion: mehrere Agenten parallel, mehrere Geräte-Knoten (Windows, macOS)
-- [ ] M10.4 Claude-Code-Sitzungen per Sprache starten (braucht ein Claude-Abo)
+- [~] M10.4 Claude-Code-Sitzungen per Sprache starten (braucht ein Claude-Abo) (claude_task nach Rückfrage mit vollem Auftrag, eigener Worktree und Zweig jarvis/<id>, kein Push und Netz, claude_status, claude_stop; ADR-028 vorgeschlagen; Beleg: mcp_servers/forge/claude_tasks.py, tests/test_forge_claude.py. Mit echtem Claude Code nicht geprüft, T20)
 
 ## M11 – Sehen
 - [ ] M11.1 Webcam: Anwesenheit erkennen

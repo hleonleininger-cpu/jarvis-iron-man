@@ -863,7 +863,18 @@ Melde Fehler mit der Nummer (T19). Nicht Teil von M8: Telegram (M8.8).
    Ja zu Tests und Freigabe gibst du nur am PC (per Stimme geht es nicht). Den Block trägst du selbst ein, dann Core neu starten; Jarvis ändert `jarvis.toml`
    nie und startet die Fähigkeit nie.
 
-Git wird nur gelesen. Kein Commit, Push oder Checkout, kein Netz. Melde Fehler mit der Nummer (T20).
+8. **Bau-Auftrag (M10.4):** Voraussetzung: Claude Code ist installiert und angemeldet (`claude` im
+   Terminal), in `jarvis.toml` stehen `--claude-befehl claude` und der Testbefehl des Projekts.
+   "Bau mir im Projekt jarvis ... " (am besten erst etwas Kleines, z. B. eine Textdatei oder eine
+   Seite in einem Testprojekt). **Erwartet:** Rückfrage mit dem vollständigen Auftragstext und dem
+   Hinweis auf die Cloud. Nur am PC bestätigen. Danach "Wie weit ist der Auftrag?" (`claude_status`).
+   **Erwartet:** läuft, dann fertig mit Ausgabe und Zahl geänderter Dateien. Das Ergebnis liegt im
+   Ordner `~/.jarvis/claude-auftraege/<id>/arbeit` auf dem Zweig `jarvis/<id>`; dein Projektordner
+   bleibt unberührt. Ansehen, dann selbst pushen oder verwerfen (`git worktree remove`). "Brich den
+   Auftrag ab" stoppt ihn. **Prüfe:** Es darf nichts gepusht werden und kein Netzzugriff stattfinden.
+
+Git wird nur gelesen (außer in Bau-Aufträgen, dort nur lokal im eigenen Zweig). Kein Push, kein Checkout
+in deinem Ordner. Melde Fehler mit der Nummer (T20).
 
 ## T17 M9 Academy: Lernzettel, Karteikarten, Klausurplan, Erklärmodus, Fotos (ca. 30 Minuten, am PC)
 

@@ -223,7 +223,7 @@ command = "python"
 args = ["-m", "mcp_servers.forge"]
 tool_timeout = 900  # Testläufe dauern länger als die 90 Sekunden, die sonst für Werkzeuge gelten
 # Fremden Code ausführen und freigeben nie per Stimme bestätigen: erst lesen, dann am PC Ja sagen.
-voice_confirm = { test_skill = false, activate_skill = false, run_tests = false }
+voice_confirm = { test_skill = false, activate_skill = false, run_tests = false, claude_task = false }
 
 [mcp_servers.forge.tools]
 git_status = "READ"
@@ -239,10 +239,18 @@ list_skills = "READ"
 show_skill = "READ"
 test_skill = "WRITE_REVERSIBLE"
 activate_skill = "WRITE_REVERSIBLE"
+# Bau-Aufträge (M10.4, ADR-028): "Bau mir eine Seite mit X". Nach Rückfrage mit dem vollen Auftrag
+# startet Claude Code (dein Abo, Cloud: Auftrag und Projektcode gehen an Anthropic) im Hintergrund,
+# in eigenem Zweig und Ordner, ohne Push und Netz. Einrichten: args um "--claude-befehl", "claude"
+# und je Projekt "--claude-erlaubt", "jarvis=Bash(uv run pytest:*);Bash(npm test:*)" erweitern.
+claude_task = "WRITE_REVERSIBLE"
+claude_status = "READ"
+claude_stop = "WRITE_REVERSIBLE"
 
 [mcp_servers.forge.previews]
 test_skill = "preview_test_skill"
 activate_skill = "preview_activate_skill"
+claude_task = "preview_claude_task"
 
 # Academy (M9): Lernzettel, Karteikarten, Klausurplan aus deinem Material, lokal (SQLite, kein Netz).
 # Datei: ~/.jarvis/akademie.sqlite3 (andere mit "--datei"). Dein Material liegt in ausdrücklich

@@ -21,11 +21,12 @@ from zoneinfo import ZoneInfo
 
 from mcp.server.mcpserver import MCPServer
 
-from mcp_servers.forge import skills
+from mcp_servers.forge import claude_tasks, skills
 
 TZ = ZoneInfo("Europe/Berlin")
 DEFAULT_STAND = Path.home() / ".jarvis" / "forge.json"
 DEFAULT_SKILLS = Path.home() / ".jarvis" / "faehigkeiten"
+DEFAULT_TASKS = Path.home() / ".jarvis" / "claude-auftraege"
 GIT_SECONDS = 20
 TEST_SECONDS = 600
 MAX_COMMITS = 20
@@ -39,6 +40,9 @@ _repos: dict[str, Path] = {}
 _tests: dict[str, list[str]] = {}
 _stand_file: Path = DEFAULT_STAND
 _skills_dir: Path = DEFAULT_SKILLS
+_tasks_dir: Path = DEFAULT_TASKS
+_claude_command: list[str] = []
+_claude_tools: dict[str, list[str]] = {}
 
 
 def _fail(message: str, reason: str = "invalid_input") -> dict[str, Any]:
@@ -302,6 +306,42 @@ def activate_skill(name: str) -> dict[str, Any]:
     return skills.activate(_skills_dir, name)
 
 
+@mcp.tool()
+def preview_claude_task(projekt: str, auftrag: str) -> dict[str, Any]:
+    """Interne Vorschau für claude_task (startet nichts)."""
+    repo = _repo(projekt)
+    if isinstance(repo, dict):
+        return repo
+    name = projekt.strip().lower()
+    return claude_tasks.preview(name, auftrag.strip(), _claude_tools.get(name, []))
+
+
+@mcp.tool()
+def claude_task(projekt: str, auftrag: str) -> dict[str, Any]:
+    """Beauftragt Claude Code, in einem eingerichteten Projekt etwas zu bauen (Seite, Funktion,
+    Korrektur). Nach Rückfrage; Arbeit in eigenem Zweig, kein Push. Stand mit claude_status."""
+    repo = _repo(projekt)
+    if isinstance(repo, dict):
+        return repo
+    name = projekt.strip().lower()
+    return claude_tasks.start(
+        _tasks_dir, repo, name, auftrag, _claude_command, _claude_tools.get(name, [])
+    )
+
+
+@mcp.tool()
+def claude_status(auftrag_id: str | None = None) -> dict[str, Any]:
+    """Stand eines Bau-Auftrags (läuft, fertig, fehlgeschlagen) mit Ausgabe und geänderten Dateien.
+    Ohne Nummer der letzte Auftrag."""
+    return claude_tasks.status(_tasks_dir, auftrag_id)
+
+
+@mcp.tool()
+def claude_stop(auftrag_id: str) -> dict[str, Any]:
+    """Bricht einen laufenden Bau-Auftrag ab."""
+    return claude_tasks.stop(_tasks_dir, auftrag_id)
+
+
 def _pairs(values: list[str], what: str) -> dict[str, str]:
     result: dict[str, str] = {}
     for value in values:
@@ -316,7 +356,7 @@ def _pairs(values: list[str], what: str) -> dict[str, str]:
 
 
 def main() -> None:
-    global _repos, _tests, _stand_file, _skills_dir
+    global _repos, _tests, _stand_file, _skills_dir, _tasks_dir, _claude_command, _claude_tools
     parser = argparse.ArgumentParser(prog="mcp_servers.forge")
     parser.add_argument("--repo", action="append", default=[], help="name=ordner")
     parser.add_argument("--test", action="append", default=[], help="name=befehl")
@@ -324,7 +364,16 @@ def main() -> None:
     parser.add_argument(
         "--faehigkeiten", type=Path, default=DEFAULT_SKILLS, help="Vorschlagsordner"
     )
+    parser.add_argument("--claude-befehl", default="", help="Aufruf von Claude Code, z. B. claude")
+    parser.add_argument("--claude-erlaubt", action="append", default=[], help="name=Werkzeug,...")
+    parser.add_argument("--claude-ordner", type=Path, default=DEFAULT_TASKS, help="Auftragsordner")
     args = parser.parse_args()
+    _claude_command = claude_tasks.parse_command(args.claude_befehl) if args.claude_befehl else []
+    _claude_tools = {
+        n: [t.strip() for t in v.split(";") if t.strip()]
+        for n, v in _pairs(args.claude_erlaubt, "--claude-erlaubt").items()
+    }
+    _tasks_dir = args.claude_ordner.expanduser()
     _skills_dir = args.faehigkeiten.expanduser()
     _repos = {n: Path(p).expanduser() for n, p in _pairs(args.repo, "--repo").items()}
     _tests = {

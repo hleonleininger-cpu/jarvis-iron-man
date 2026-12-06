@@ -104,10 +104,12 @@ def test_example_config_wires_forge_with_confirmation_for_tests() -> None:
         "build_status",
         "list_skills",
         "show_skill",
+        "claude_status",
     }
     assert forge["previews"] == {
         "test_skill": "preview_test_skill",
         "activate_skill": "preview_activate_skill",
+        "claude_task": "preview_claude_task",
     }
     assert forge["tools"]["activate_skill"] == "WRITE_REVERSIBLE"
 
@@ -134,6 +136,7 @@ def test_example_config_has_a_longer_timeout_and_no_voice_confirmation_for_forei
         "test_skill": False,
         "activate_skill": False,
         "run_tests": False,
+        "claude_task": False,
     }
 
 
