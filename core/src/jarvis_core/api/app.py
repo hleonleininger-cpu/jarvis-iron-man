@@ -65,7 +65,7 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=20_000)
     # Anfrage per Sprache (Kanal "voice", Antwort wird vorgelesen).
     voice: bool = False
-    # Ohne Angabe beginnt ein neues Gespräch; die ID steht im `done`-Ereignis.
+    # Ohne Angabe gilt das gemeinsame Gespräch "haupt" (M8.7); die ID steht im `done`-Ereignis.
     session_id: str | None = Field(default=None, pattern=SESSION_ID_PATTERN)
 
     @field_validator("message")
@@ -74,6 +74,26 @@ class ChatRequest(BaseModel):
         if not value.strip():
             raise ValueError("Die Nachricht ist leer.")
         return value
+
+
+class AskRequest(BaseModel):
+    """Einfache Frage für Kurzbefehle (M8.3, M8.5): ein Text hinein, ein Text heraus."""
+
+    text: str = Field(min_length=1, max_length=2_000)
+    session_id: str | None = Field(default=None, pattern=SESSION_ID_PATTERN)
+
+    @field_validator("text")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Der Text ist leer.")
+        return value
+
+
+ASK_NEEDS_CONFIRM = (
+    "Dafür brauche ich eine Bestätigung, die hier nicht geht. Bitte am PC oder in der "
+    "Web-Oberfläche fragen."
+)
 
 
 class ConfirmAnswer(BaseModel):
@@ -441,6 +461,32 @@ def create_app(
             )
 
         return StreamingResponse(events(), media_type="text/event-stream", headers=SSE_HEADERS)
+
+    @app.post("/v1/ask", dependencies=guarded)
+    async def ask(request: AskRequest) -> dict[str, object]:  # pyright: ignore[reportUnusedFunction]
+        """Für iPhone-Kurzbefehle (M8.3 Sprechtaste, M8.5 Orts- und Zeit-Auslöser): ein Text hinein,
+        die fertige Antwort als Text heraus. Rückfragen kann ein Kurzbefehl nicht beantworten; sie
+        werden abgelehnt, und die Antwort sagt, wo bestätigt werden muss. Fester Befehl wie
+        "Suit up" oder "Status" geht ohne Modell."""
+        session_id = request.session_id or SHARED_SESSION
+        answer: list[str] = []
+        needs_confirm = False
+        stream = service.stream(
+            request.text, channel="api", session_id=session_id, accepted_at=service.stop_count
+        )
+        try:
+            async for event in stream:
+                if isinstance(event, TextDelta):
+                    answer.append(event.text)
+                elif isinstance(event, ConfirmRequested):
+                    needs_confirm = True
+                    service.broker.resolve(event.id, False)
+        except ChatError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from None
+        text = "".join(answer).strip()
+        if needs_confirm:
+            text = f"{text}\n{ASK_NEEDS_CONFIRM}".strip()
+        return {"antwort": text, "session_id": session_id, "bestaetigung_noetig": needs_confirm}
 
     @app.post("/v1/confirm/{request_id}", dependencies=guarded)
     async def confirm(request_id: str, answer: ConfirmAnswer) -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]

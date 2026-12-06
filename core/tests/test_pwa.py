@@ -3,12 +3,15 @@
 import json
 import re
 import struct
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 from pydantic_ai.models.test import TestModel
 
 from jarvis_core.api import create_app
 from jarvis_core.config import Settings
+from jarvis_core.config.settings import McpServerConfig
+from jarvis_core.policy import RiskClass
 
 
 def _client(settings: Settings) -> TestClient:
@@ -92,3 +95,50 @@ def test_own_session_ids_stay_separate(settings: Settings) -> None:
     _say(client, "A", "eigene")
     assert app.state.service.sessions.history("eigene")
     assert app.state.service.sessions.history("haupt") == []
+
+
+# ------------------------------------------------------- M8.3 / M8.5 Kurzbefehle: /v1/ask
+def test_ask_returns_the_answer_as_plain_text(settings: Settings) -> None:
+    app = create_app(settings, TestModel(custom_output_text="Guten Tag, Master."), "test")
+    client = TestClient(app, base_url=f"http://{settings.host}")
+    body = client.post("/v1/ask", json={"text": "Hallo"}).json()
+    assert body == {
+        "antwort": "Guten Tag, Master.",
+        "session_id": "haupt",
+        "bestaetigung_noetig": False,
+    }
+    assert app.state.service.sessions.history("haupt")  # gleiches Gespräch wie HUD und Web
+
+
+def test_ask_runs_fixed_commands_without_the_model(settings: Settings) -> None:
+    app = create_app(settings, TestModel(custom_output_text="MODELL"), "test")
+    client = TestClient(app, base_url=f"http://{settings.host}")
+    answer = client.post("/v1/ask", json={"text": "/countdown"}).json()["antwort"]
+    assert answer.startswith("Countdown:") and "MODELL" not in answer
+
+
+def test_ask_needs_a_token_off_loopback_and_validates_input(settings: Settings) -> None:
+    app = create_app(settings, TestModel(custom_output_text="ok"), "test", api_token="geheim")
+    client = TestClient(app, base_url=f"http://{settings.host}")
+    assert client.post("/v1/ask", json={"text": "Hallo"}).status_code == 401
+    auth = {"Authorization": "Bearer geheim"}
+    assert client.post("/v1/ask", json={"text": "Hallo"}, headers=auth).status_code == 200
+    assert client.post("/v1/ask", json={"text": "  "}, headers=auth).status_code == 422
+    assert client.post("/v1/ask", json={}, headers=auth).status_code == 422
+
+
+def test_ask_denies_confirmations_and_says_where_to_confirm(tmp_path: Path) -> None:
+    fake = str(Path(__file__).parent / "fake_mcp_server.py")
+    cfg = McpServerConfig(
+        command="python",
+        args=[fake, str(tmp_path / "writes.log")],
+        tools={"create_event": RiskClass.WRITE_REVERSIBLE},
+        previews={"create_event": "preview_create_event"},
+    )
+    settings = Settings(data_dir=tmp_path / "data", mcp_servers={"cal": cfg})
+    model = TestModel(call_tools=["create_event"], custom_output_text="Erledigt.")
+    client = TestClient(create_app(settings, model, "test"), base_url=f"http://{settings.host}")
+    body = client.post("/v1/ask", json={"text": "Lege einen Termin an"}).json()
+    assert body["bestaetigung_noetig"] is True
+    assert "Bestätigung" in body["antwort"]
+    assert not (tmp_path / "writes.log").exists()  # nichts wurde geschrieben
