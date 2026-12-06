@@ -110,7 +110,8 @@ def test_mark_can_forbid_voice_for_reversible_tools(tmp_path: Path) -> None:
 def test_late_voice_answer_is_refused_by_the_core(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(api_module, "VOICE_CONFIRM_SECONDS", 0.0)
+    # Negativ statt 0,0: unter Windows ist die Uhr grob, "null Sekunden vergangen" wäre möglich
+    monkeypatch.setattr(api_module, "VOICE_CONFIRM_SECONDS", -1.0)
     client, _settings_, broker = _client(tmp_path, RiskClass.WRITE_REVERSIBLE)
     thread = _chat_in_thread(client)
     request = _wait_for_open(broker)
