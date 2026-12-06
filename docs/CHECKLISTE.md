@@ -155,13 +155,13 @@ Markierungen:
 ## M13 – Sicherheit und Selbstpflege
 - [~] M13.1 Policy-Engine vollständig: Riskantes nur mit Bestätigung (Beleg: policy/engine.py, tests/test_policy.py, tests/test_confirm_flow.py; jedes Werkzeug braucht eine deklarierte Risikoklasse)
 - [~] M13.2 Private Daten bleiben lokal, Audit-Log ohne Inhalte
-- [ ] M13.3 Automatische Backups
-- [ ] M13.4 Wiederaufbau auf einem neuen PC mit einem Befehl
-- [ ] M13.5 Messsystem: feste Testfragen zeigen, ob Jarvis mit jeder Version besser wird
-- [ ] M13.6 Eigene Fehlerlogs auswerten und Verbesserungen vorschlagen
+- [~] M13.3 Automatische Backups
+- [~] M13.4 Wiederaufbau auf einem neuen PC mit einem Befehl
+- [~] M13.5 Messsystem: feste Testfragen zeigen, ob Jarvis mit jeder Version besser wird
+- [~] M13.6 Eigene Fehlerlogs auswerten und Verbesserungen vorschlagen
 - [ ] M13.7 Lernen aus Masters Korrekturen
-- [ ] M13.8 Updates für Modelle und Abhängigkeiten
-- [ ] M13.9 Wächter für den PC: meldet Auffälliges
+- [~] M13.8 Updates für Modelle und Abhängigkeiten
+- [~] M13.9 Wächter für den PC: meldet Auffälliges
 
 ## Zusätzlich vorhanden (nicht in der ursprünglichen Liste)
 - [~] N1 Notizen, lokal gespeichert, ohne Rückfrage

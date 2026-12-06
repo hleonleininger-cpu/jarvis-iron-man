@@ -39,6 +39,7 @@ from jarvis_core.agent import (
 )
 from jarvis_core.audit import AuditError, AuditLog
 from jarvis_core.cli import autostart as autostart_task
+from jarvis_core.cli import selfcare as selfcare_cli
 from jarvis_core.config import (
     ConfigFileMissing,
     Settings,
@@ -94,6 +95,7 @@ evals_app = typer.Typer(
     help="Eval-Harness: Zuverlässigkeit der Werkzeugwahl messen", no_args_is_help=True
 )
 app.add_typer(evals_app, name="evals")
+evals_app.command("verlauf")(selfcare_cli.evals_history)
 secrets_app = typer.Typer(help="Zugangsdaten im OS-Schlüsselbund", no_args_is_help=True)
 app.add_typer(secrets_app, name="secrets")
 app.add_typer(tools_app, name="tools")
@@ -103,6 +105,10 @@ spotify_app = typer.Typer(help="Spotify-Anmeldung (ADR-026)", no_args_is_help=Tr
 app.add_typer(spotify_app, name="spotify")
 voice_app = typer.Typer(help="Sprachsteuerung (M2)", no_args_is_help=True)
 app.add_typer(voice_app, name="voice")
+app.add_typer(selfcare_cli.backup_app, name="backup")
+app.command("analyse")(selfcare_cli.analyse_command)
+app.command("wiederaufbau")(selfcare_cli.rebuild_command)
+app.command("updates")(selfcare_cli.updates_command)
 
 
 @voice_app.command("status")
@@ -1052,3 +1058,4 @@ def evals_run(
     typer.echo(format_table(report))
     path = save_report(report, base / "results")
     typer.echo(f"\nErgebnisdatei: {path}")
+    typer.echo(f"Verlauf (M13.5): {selfcare_cli.record_eval(settings, report)}")
