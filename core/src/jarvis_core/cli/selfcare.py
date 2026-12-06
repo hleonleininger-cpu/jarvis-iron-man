@@ -4,7 +4,7 @@ Die Einstellungen kommen aus cli.main (erst beim Aufruf importiert, sonst Import
 """
 
 import contextlib
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import typer
@@ -12,7 +12,7 @@ import typer
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings, config_path
 from jarvis_core.evals import Report, verlauf
-from jarvis_core.selfcare import backup
+from jarvis_core.selfcare import backup, fehler
 
 backup_app = typer.Typer(help="Backups (M13.3)", no_args_is_help=True)
 
@@ -134,3 +134,19 @@ def record_eval(settings: Settings, report: Report) -> Path:
 def evals_history() -> None:
     """Zeigt den Verlauf der Messungen je Version und Modell (Änderung zum vorigen Lauf)."""
     typer.echo(verlauf.format_history(verlauf.load(history_path(_settings()))))
+
+
+# ------------------------------------------------------------------ M13.6 Fehlerauswertung
+def analyse_command(
+    days: int = typer.Option(7, "--tage", min=1, max=365, help="Zeitraum in Tagen"),
+) -> None:
+    """Wertet Audit- und Server-Logs aus (nur Zahlen und Fehlerarten), schlägt Besserung vor."""
+    settings = _settings()
+    path = settings.audit_db_path
+    if not path.is_file():
+        raise _fail(f"Kein Audit-Log unter {path.resolve()}.")
+    since = datetime.now().astimezone() - timedelta(days=days)
+    result = fehler.analyse(
+        AuditLog(path).outcomes(since), fehler.read_logs(settings.data_dir / "logs"), days
+    )
+    typer.echo(fehler.format_analysis(result, fehler.suggestions(result)))

@@ -154,6 +154,17 @@ class AuditLog:
             ).fetchall()
         return [(datetime.fromisoformat(str(ts)), str(tool)) for ts, tool in rows]
 
+    def outcomes(self, since: datetime) -> list[tuple[str | None, str, int]]:
+        """Anzahl je (Werkzeug oder None für Chat, Status) seit `since`: nur Zahlen (M13.6)."""
+        with closing(self._connect()) as conn:
+            rows = conn.execute(
+                "SELECT tool, status, COUNT(*) FROM audit WHERE ts >= ? GROUP BY tool, status",
+                (since.astimezone(UTC).isoformat(timespec="milliseconds"),),
+            ).fetchall()
+        return [
+            (None if tool is None else str(tool), str(status), int(n)) for tool, status, n in rows
+        ]
+
     def verify_chain(self) -> VerifyResult:
         """Prüft die Kette von vorn; meldet die erste ungültige Zeile."""
         conn = self._connect()
