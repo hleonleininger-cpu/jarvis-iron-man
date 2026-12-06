@@ -183,6 +183,35 @@ def tasks_tile(data: object) -> Tile:
     }
 
 
+def widget_lines(tiles: dict[str, Any]) -> list[str]:
+    """Kurzfassung der Kacheln für ein Widget auf dem Home-Bildschirm (M8.6): wenige Zeilen
+    Klartext, damit ein Kurzbefehl oder Scriptable sie ohne weiteres Umbauen anzeigen kann."""
+    lines: list[str] = []
+    events = _as_dict(tiles.get("termine")) or {}
+    if events.get("ok"):
+        entries = _as_list(events.get("eintraege"))
+        if entries:
+            first = entries[0]
+            start = str(first.get("start") or "")
+            clock = (
+                "" if first.get("ganztaegig") else f" {start[11:16]}" if len(start) >= 16 else ""
+            )
+            lines.append(f"Termin:{clock} {_short(first.get('titel'))}")
+        else:
+            lines.append("Keine Termine heute.")
+    tasks = _as_dict(tiles.get("missionen")) or {}
+    if tasks.get("ok"):
+        count = tasks.get("anzahl")
+        lines.append(f"Offene Aufgaben: {count if isinstance(count, int) else 0}")
+        overdue = [e for e in _as_list(tasks.get("eintraege")) if e.get("ueberfaellig")]
+        if overdue:
+            lines.append(f"Überfällig: {_short(overdue[0].get('text'))}")
+    system = _as_dict(tiles.get("system")) or {}
+    if system.get("ok"):
+        lines.append(f"PC: CPU {system.get('cpu')} %, RAM {system.get('ram')} %")
+    return lines or ["Keine Daten."]
+
+
 class TileService:
     def __init__(
         self,

@@ -185,3 +185,40 @@ def test_recent_log_is_bounded_and_listening_expires() -> None:
         watcher.announce(f"m{i}")
     stand, items = watcher.recent(0)
     assert stand == RECENT_MAX + 10 and len(items) == RECENT_MAX and items[0][0] == 11
+
+
+# ------------------------------------------------------------------ M8.6 Widget
+def test_widget_lines_summarize_the_tiles_in_plain_text() -> None:
+    from jarvis_core.agent.tiles import widget_lines
+
+    tiles = {
+        "system": {"ok": True, "cpu": 23, "ram": 61, "akku": None},
+        "termine": {
+            "ok": True,
+            "eintraege": [
+                {"titel": "Zahnarzt", "start": "2026-11-21T15:10:00+01:00", "ganztaegig": False}
+            ],
+        },
+        "missionen": {
+            "ok": True,
+            "anzahl": 3,
+            "eintraege": [{"text": "Steuer", "faellig": "2026-11-20", "ueberfaellig": True}],
+        },
+        "fokus": {"ok": False, "grund": "x"},
+    }
+    assert widget_lines(tiles) == [
+        "Termin: 15:10 Zahnarzt",
+        "Offene Aufgaben: 3",
+        "Überfällig: Steuer",
+        "PC: CPU 23 %, RAM 61 %",
+    ]
+    assert widget_lines({"termine": {"ok": True, "eintraege": []}}) == ["Keine Termine heute."]
+    assert widget_lines({"termine": {"ok": False}}) == ["Keine Daten."]
+
+
+def test_widget_endpoint_needs_the_token_and_returns_text(settings: Settings) -> None:
+    app = create_app(settings, TestModel(custom_output_text="ok"), "test", api_token="geheim")
+    client = TestClient(app, base_url=f"http://{settings.host}")
+    assert client.get("/v1/widget").status_code == 401
+    body = client.get("/v1/widget", headers={"Authorization": "Bearer geheim"}).json()
+    assert body["text"] == "\n".join(body["zeilen"]) and body["zeilen"]

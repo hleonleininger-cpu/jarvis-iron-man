@@ -39,7 +39,7 @@ from jarvis_core.agent.muster import WINDOW_DAYS, find_patterns, suggestion
 from jarvis_core.agent.nachtschicht import NightShift
 from jarvis_core.agent.recording import RecordingError
 from jarvis_core.agent.routinen import Routine, RoutineScheduler, RoutineState
-from jarvis_core.agent.tiles import TileService
+from jarvis_core.agent.tiles import TileService, widget_lines
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings
 from jarvis_core.hardware import detect_hardware, recommend
@@ -575,6 +575,12 @@ def create_app(
     async def tiles_view() -> dict[str, object]:  # pyright: ignore[reportUnusedFunction]
         """Live-Kacheln fürs HUD (M3.6): System, Termine, offene Aufgaben, Fokus."""
         return await tiles.tiles()
+
+    @app.get("/v1/widget", dependencies=guarded)
+    async def widget_view() -> dict[str, object]:  # pyright: ignore[reportUnusedFunction]
+        """Kompakter Überblick fürs iPhone-Widget (M8.6): `zeilen` plus `text` zum Einfügen."""
+        lines = widget_lines(await tiles.tiles())
+        return {"zeilen": lines, "text": "\n".join(lines)}
 
     @app.get("/v1/events", dependencies=guarded)
     async def events_stream() -> StreamingResponse:  # pyright: ignore[reportUnusedFunction]
