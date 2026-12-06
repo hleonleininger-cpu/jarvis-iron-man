@@ -39,6 +39,7 @@ from jarvis_core.agent import (
 )
 from jarvis_core.audit import AuditError, AuditLog
 from jarvis_core.cli import autostart as autostart_task
+from jarvis_core.cli import selfcare as selfcare_cli
 from jarvis_core.config import (
     ConfigFileMissing,
     Settings,
@@ -103,6 +104,7 @@ spotify_app = typer.Typer(help="Spotify-Anmeldung (ADR-026)", no_args_is_help=Tr
 app.add_typer(spotify_app, name="spotify")
 voice_app = typer.Typer(help="Sprachsteuerung (M2)", no_args_is_help=True)
 app.add_typer(voice_app, name="voice")
+app.add_typer(selfcare_cli.backup_app, name="backup")
 
 
 @voice_app.command("status")

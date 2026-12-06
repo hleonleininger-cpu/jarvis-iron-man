@@ -431,3 +431,12 @@ save_message_draft = "WRITE_LOCAL"
 # # Anlegen braucht in Notion die Integrationsberechtigung "Inhalte einfügen". Wer nur lesen will,
 # # lässt die Zeile weg: dann bekommt das Modell das Werkzeug nie.
 # notion_add_entry = "WRITE_REVERSIBLE"
+
+# Automatische Backups (M13.3): Gedächtnis, Notizen, Projekte, Journal, Audit-Log und jarvis.toml
+# (ohne Zugangsdaten) als Zip mit Prüfsummen, nur lokal. Nach jedem Backup läuft ein
+# Wiederherstellungstest. Von Hand: `jarvis backup jetzt|liste|pruefen|wiederherstellen`.
+# [backup]
+# aktiv = true
+# ordner = "D:/jarvis-backups"   # besser ein anderes Laufwerk; ohne Angabe <data_dir>/backups
+# intervall_stunden = 24
+# behalten = 14

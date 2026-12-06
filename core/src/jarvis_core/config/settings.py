@@ -14,6 +14,7 @@ from pydantic_settings import (
     TomlConfigSettingsSource,
 )
 
+from jarvis_core.config.selfcare import BackupConfig, WatchdogConfig
 from jarvis_core.policy import RiskClass
 
 # Wildcard-Adressen würden den Server in jedem Netz erreichbar machen (ADR-003).
@@ -362,6 +363,8 @@ class Settings(BaseSettings):
     routinen: list[RoutineConfig] = []
     heartbeat: HeartbeatConfig = HeartbeatConfig()
     nachtschicht: NightConfig = NightConfig()
+    backup: BackupConfig = BackupConfig()  # M13.3
+    waechter: WatchdogConfig = WatchdogConfig()  # M13.9
     # Stichworte für den Befehl "Countdown" (M7.8): Termine mit einem dieser Wörter im Titel.
     countdown_stichworte: list[str] = ["klausur", "prüfung", "abgabe", "spiel", "match", "turnier"]
     # Modi (M6.8): Einstellungen je Modus; fehlende Modi behalten ihre Vorbelegung.
