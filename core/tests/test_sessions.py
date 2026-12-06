@@ -218,16 +218,22 @@ def test_api_returns_session_id_and_continues_it(settings: Settings) -> None:
         create_app(settings, FunctionModel(stream_function=recorder.stream), "test"),
         base_url="http://127.0.0.1",
     )
-    first = _post(client, {"message": "Ich heiße Leon."})
+    first = _post(client, {"message": "Ich heiße Leon.", "session_id": "a" * 32})
     session_id = first[-1][1]["session_id"]
-    assert first[-1][0] == "done" and len(session_id) == 32
+    assert first[-1][0] == "done" and session_id == "a" * 32
 
     second = _post(client, {"message": "Wie heiße ich?", "session_id": session_id})
     assert second[-1][1]["session_id"] == session_id
     assert recorder.calls[1] == ["Ich heiße Leon.", "Wie heiße ich?"]
 
-    _post(client, {"message": "Neu"})
+    _post(client, {"message": "Neu", "session_id": "b" * 32})  # andere ID, anderes Gespräch
     assert recorder.calls[2] == ["Neu"]
+
+    # Ohne ID gilt das gemeinsame Gespräch "haupt" (M8.7)
+    shared = _post(client, {"message": "Eins"})
+    assert shared[-1][1]["session_id"] == "haupt"
+    _post(client, {"message": "Zwei"})
+    assert recorder.calls[4] == ["Eins", "Zwei"]
 
 
 def test_api_accepts_client_chosen_session_id(settings: Settings) -> None:
