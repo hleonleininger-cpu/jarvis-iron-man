@@ -131,6 +131,8 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
     // "/neu" beginnt ein neues Gespräch (wie in der CLI); danach gilt z. B. die Mail-Sperre nicht mehr.
     if (["/neu", "/new"].includes(message.trim().toLowerCase())) {
       dispatch({ type: "new_session" });
+      // Der Core vergisst das gemeinsame Gespräch (M8.7), damit alle Geräte neu beginnen.
+      void transport.chat("/neu", state.sessionId, () => {}, new AbortController().signal).catch(() => {});
       return;
     }
     const controller = new AbortController();

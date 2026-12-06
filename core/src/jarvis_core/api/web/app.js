@@ -292,7 +292,7 @@ input.addEventListener("keydown", (keyEvent) => {
 });
 
 document.getElementById("reset").addEventListener("click", () => {
-  const previous = sessionId;
+  const previous = sessionId || "haupt"; // gemeinsames Gespräch (M8.7), auch von anderem Gerät
   sessionId = null;
   log.replaceChildren();
   element("div", "info", "Neues Gespräch.");

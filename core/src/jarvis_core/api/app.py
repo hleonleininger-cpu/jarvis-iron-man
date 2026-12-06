@@ -148,6 +148,12 @@ KEEPALIVE = ": ping\n\n"
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
 
 
+# Gemeinsames Gespräch (M8.7): Clients ohne eigene Sitzungs-ID (HUD, Web, iPhone, Sprache) landen
+# in derselben Sitzung und behalten sie. "/neu" beginnt für alle zugleich ein neues Gespräch.
+SHARED_SESSION = "haupt"
+NEW_SESSION_WORDS = ("/neu", "/new")
+NEW_SESSION_REPLY = "Neues Gespräch."
+
 WEB_DIR = Path(__file__).parent / "web"
 # Pfad -> (Datei, Medientyp). Der Client lädt nichts von außen (kein CDN, keine Schriften).
 WEB_FILES = {
@@ -164,7 +170,8 @@ WEB_FILES = {
 WEB_HEADERS = {
     "Content-Security-Policy": (
         "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
-        "img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+        "img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; "
+        "frame-ancestors 'none'"
     ),
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
@@ -384,7 +391,17 @@ def create_app(
 
     @app.post("/v1/chat", dependencies=guarded)
     async def chat(request: ChatRequest) -> StreamingResponse:  # pyright: ignore[reportUnusedFunction]
-        session_id = request.session_id or service.sessions.new_id()
+        session_id = request.session_id or SHARED_SESSION
+        if request.message.strip().lower() in NEW_SESSION_WORDS:
+            service.sessions.clear(session_id)
+
+            async def reset() -> AsyncIterator[str]:
+                yield _sse("delta", {"text": NEW_SESSION_REPLY})
+                yield _sse(
+                    "done", {"model": service.model_name, "session_id": session_id, "neu": False}
+                )
+
+            return StreamingResponse(reset(), media_type="text/event-stream", headers=SSE_HEADERS)
         # Gab es zu dieser ID keinen Verlauf (neu, abgelaufen, Server neu gestartet)? Der Client
         # erfährt es im `done`-Ereignis und kann sagen, dass JARVIS das Gespräch nicht mehr kennt.
         fresh = not service.sessions.history(session_id)

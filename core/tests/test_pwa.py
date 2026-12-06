@@ -55,3 +55,40 @@ def test_manifest_and_icons_need_no_token_but_api_does(settings: Settings) -> No
     assert client.get("/manifest.webmanifest").status_code == 200  # Safari sendet kein Token
     assert client.get("/icon-192.png").status_code == 200
     assert client.get("/v1/tiles").status_code == 401
+
+
+# ------------------------------------------------------------ M8.7 gemeinsames Gespräch
+def _say(client: TestClient, message: str, session_id: str | None = None) -> list[str]:
+    body = {"message": message, **({"session_id": session_id} if session_id else {})}
+    with client.stream("POST", "/v1/chat", json=body) as response:
+        return [line for line in response.iter_lines() if line.startswith("data:")]
+
+
+def test_clients_without_id_share_one_conversation(settings: Settings) -> None:
+    app = create_app(settings, TestModel(custom_output_text="Hallo"), "test")
+    pc = TestClient(app, base_url=f"http://{settings.host}")
+    phone = TestClient(app, base_url=f"http://{settings.host}")
+    done = _say(pc, "Merk dir: ich mag Tee")[-1]
+    assert '"session_id": "haupt"' in done and '"neu": true' in done
+    done = _say(phone, "Und jetzt?")[-1]
+    assert '"neu": false' in done  # das iPhone sieht das Gespräch vom PC
+    assert len(app.state.service.sessions.history("haupt")) == 4
+
+
+def test_slash_neu_forgets_the_shared_conversation_for_everyone(settings: Settings) -> None:
+    app = create_app(settings, TestModel(custom_output_text="Hallo"), "test")
+    client = TestClient(app, base_url=f"http://{settings.host}")
+    _say(client, "Hallo")
+    assert app.state.service.sessions.history("haupt")
+    lines = _say(client, "/neu")
+    assert "Neues Gespräch." in lines[0]
+    assert app.state.service.sessions.history("haupt") == []
+    assert '"neu": true' in _say(client, "Hallo")[-1]  # wieder frisch, nichts Altes im Verlauf
+
+
+def test_own_session_ids_stay_separate(settings: Settings) -> None:
+    app = create_app(settings, TestModel(custom_output_text="Hallo"), "test")
+    client = TestClient(app, base_url=f"http://{settings.host}")
+    _say(client, "A", "eigene")
+    assert app.state.service.sessions.history("eigene")
+    assert app.state.service.sessions.history("haupt") == []

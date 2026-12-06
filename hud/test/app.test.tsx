@@ -229,6 +229,19 @@ describe("Sicherheit im Quelltext", () => {
     }
   });
 
+  it("/neu beginnt ein neues Gespräch und sagt es dem Core (M8.7: gemeinsames Gespräch)", async () => {
+    render();
+    const input = container.querySelector('input[aria-label="Nachricht an Jarvis"]') as HTMLInputElement;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      setter?.call(input, "/neu");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => button("Senden").click());
+    expect(transport.chats).toEqual(["/neu"]);
+    expect(container.textContent).toContain("Neues Gespräch.");
+  });
+
   it("feste Befehle (M6.7): jede Taste schickt ihr Befehlswort wie getippt", async () => {
     render();
     const labels = ["Status", "Jetzt", "Fokus", "Fokus Ende", "Suit Up", "Arc Reactor", "Countdown"];
