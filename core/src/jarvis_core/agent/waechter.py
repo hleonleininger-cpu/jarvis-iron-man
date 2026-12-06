@@ -118,8 +118,8 @@ class PcWatchdog:
                 findings.append(
                     Finding(
                         f"audit:{today}",
-                        "Warnung: Die Prüfkette des Audit-Logs ist ungültig. Jemand oder etwas "
-                        "hat es verändert. `jarvis audit verify` nennt die erste fehlerhafte Zeile.",
+                        "Warnung: Die Prüfkette des Audit-Logs ist ungültig, es wurde verändert. "
+                        "`jarvis audit verify` nennt die erste fehlerhafte Zeile.",
                     )
                 )
         sent = 0
