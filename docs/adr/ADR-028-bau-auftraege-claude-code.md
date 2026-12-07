@@ -1,6 +1,6 @@
 # ADR-028: Bau-Aufträge an Claude Code (M10.4)
 
-**Status:** vorgeschlagen (Master entscheidet). Berührt ADR-003 ("keine Cloud-Modelle") und
+**Status:** angenommen (Master, 7.12.2026). Berührt ADR-003 ("keine Cloud-Modelle") und
 MASTERAUFTRAG Abschnitt 6.
 
 ## Kontext
