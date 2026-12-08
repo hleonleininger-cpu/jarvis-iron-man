@@ -554,13 +554,19 @@ list_habits = "READ"
 end_habit = "WRITE_LOCAL"
 ```
 
+   Für "Focus 25" und Timer müssen außerdem in `[mcp_servers.notes.tools]` diese vier Zeilen stehen
+   (aus T6, Vorlage `jarvis.example.toml`): `set_timer = "WRITE_LOCAL"`, `set_alarm = "WRITE_LOCAL"`,
+   `list_timers = "READ"`, `cancel_timer = "WRITE_LOCAL"`. Fehlen sie, antwortet "Focus 25" mit
+   "Timer-Werkzeug nicht verfügbar".
+
 3. `jarvis stop`, dann `jstart`.
 
 **Aufgaben (M6.5).** Sag oder schreib nacheinander:
 - "Erinnere mich an Steuer abgeben, fällig morgen, hohe Priorität, Kategorie Schule."
 - "Leg eine tägliche Aufgabe Zähne putzen an." Hake sie ab: es muss automatisch die nächste für
   morgen entstehen.
-- "Verschieb Steuer abgeben auf Freitag." (kein Sonderweg: normale Rückfrage-Regeln)
+- "Verschieb Steuer abgeben auf Freitag." (`update_note` ist `WRITE_LOCAL`: es kommt keine Rückfrage;
+  das Datum rechnet der Code aus, "Freitag" ist der nächste Freitag nach heute)
 - "Was ist heute fällig?", "Was ist diese Woche dran?", "Was ist überfällig?"
 
 **Gewohnheiten (M6.6).** "Leg die Gewohnheit Lesen an", "Hak Lesen ab", "Wie läuft meine

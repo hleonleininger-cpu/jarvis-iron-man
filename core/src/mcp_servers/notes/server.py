@@ -6,6 +6,7 @@ add_note und complete_note schreiben sofort; die Bestätigung erzwingt der Core 
 """
 
 import argparse
+import re
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
@@ -58,13 +59,43 @@ def _parse_text(text: str) -> str:
     return cleaned
 
 
-def _parse_due(faellig: str | None) -> date | None:
+WEEKDAY_NAMES = {
+    "montag": 0, "dienstag": 1, "mittwoch": 2, "donnerstag": 3,
+    "freitag": 4, "samstag": 5, "sonnabend": 5, "sonntag": 6,
+}  # fmt: skip
+MAX_DAYS_AHEAD = 366
+
+
+def _relative_due(text: str, today: date) -> date | None:
+    """'heute', 'morgen', 'übermorgen', ein Wochentag (der nächste danach) oder 'in N Tagen':
+    der Code rechnet, damit ein kleines Modell keine Wochentage ausrechnen muss."""
+    word = text.casefold().strip().replace("ü", "ue")
+    for prefix in ("am ", "naechsten ", "nächsten ", "kommenden "):
+        word = word.removeprefix(prefix)
+    if word == "heute":
+        return today
+    if word in ("morgen", "uebermorgen"):
+        return today + timedelta(days=1 if word == "morgen" else 2)
+    if word in WEEKDAY_NAMES:
+        return today + timedelta(days=(WEEKDAY_NAMES[word] - today.weekday() - 1) % 7 + 1)
+    match = re.fullmatch(r"in (\d{1,3}) tagen?", word)
+    if match and 0 < int(match.group(1)) <= MAX_DAYS_AHEAD:
+        return today + timedelta(days=int(match.group(1)))
+    return None
+
+
+def _parse_due(faellig: str | None, today: date | None = None) -> date | None:
     if faellig is None or not faellig.strip():
         return None
     try:
         due = date.fromisoformat(faellig.strip()[:10])
     except ValueError:
-        raise ValueError(f"Ungültiges Datum '{faellig}'. Erwartet JJJJ-MM-TT.") from None
+        relative = _relative_due(faellig, today or datetime.now(TZ).date())
+        if relative is None:
+            raise ValueError(
+                f"Ungültiges Datum '{faellig}'. Erwartet JJJJ-MM-TT, 'morgen' oder einen Wochentag."
+            ) from None
+        due = relative
     if not FIRST_YEAR <= due.year <= LAST_YEAR:
         raise ValueError(f"Das Datum {due:%Y-%m-%d} ist nicht plausibel.")
     return due
@@ -187,7 +218,7 @@ def _parse_all(
     current = now or datetime.now(TZ)
     return _Fields(
         _parse_text(text),
-        _parse_due(faellig),
+        _parse_due(faellig, current.astimezone(TZ).date()),
         _parse_reminder(erinnern_um, current),
         _parse_priority(prioritaet) or NORMAL_PRIORITY,
         _parse_category(kategorie),
@@ -314,14 +345,35 @@ def complete_data(id: int, now: datetime | None = None) -> dict[str, Any]:
     return result
 
 
+def _resolve(id: int | None, suche: str | None) -> Note | dict[str, Any]:
+    """Die Aufgabe über ihre Nummer oder, einfacher für ein Modell, über ihren Text finden."""
+    if id is not None:
+        return _find(id)
+    needle = (suche or "").strip().casefold()
+    if not needle:
+        return _fail("Gib die Nummer (id) oder einen Suchtext (suche) der Aufgabe an.")
+    hits = [n for n in store().entries(include_done=False) if needle in n.text.casefold()]
+    if not hits:
+        return _fail(f"Keine offene Aufgabe mit '{suche}'.", "not_found")
+    if len(hits) > 1:
+        listed = "; ".join(f"{n.id}: {n.text}" for n in hits[:5])
+        return _fail(f"Mehrere Treffer, nimm die Nummer: {listed}", "ambiguous")
+    return hits[0]
+
+
 def _parse_update(
-    id: int, faellig: str | None, prioritaet: str | None, kategorie: str | None
+    id: int | None,
+    faellig: str | None,
+    prioritaet: str | None,
+    kategorie: str | None,
+    suche: str | None = None,
+    now: datetime | None = None,
 ) -> tuple[Note, date | None, int | None, str | None] | dict[str, Any]:
-    found = _find(id)
+    found = _resolve(id, suche)
     if isinstance(found, dict):
         return found
     try:
-        due = _parse_due(faellig)
+        due = _parse_due(faellig, (now or datetime.now(TZ)).astimezone(TZ).date())
         priority = _parse_priority(prioritaet)
         category = (_parse_category(kategorie) or "") if kategorie is not None else None
     except ValueError as exc:
@@ -332,9 +384,14 @@ def _parse_update(
 
 
 def preview_update_data(
-    id: int, faellig: str | None = None, prioritaet: str | None = None, kategorie: str | None = None
+    id: int | None = None,
+    faellig: str | None = None,
+    prioritaet: str | None = None,
+    kategorie: str | None = None,
+    suche: str | None = None,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
-    parsed = _parse_update(id, faellig, prioritaet, kategorie)
+    parsed = _parse_update(id, faellig, prioritaet, kategorie, suche, now)
     if isinstance(parsed, dict):
         return parsed
     found, due, priority, _category = parsed
@@ -353,18 +410,23 @@ def preview_update_data(
 
 
 def update_data(
-    id: int, faellig: str | None = None, prioritaet: str | None = None, kategorie: str | None = None
+    id: int | None = None,
+    faellig: str | None = None,
+    prioritaet: str | None = None,
+    kategorie: str | None = None,
+    suche: str | None = None,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
-    parsed = _parse_update(id, faellig, prioritaet, kategorie)
+    parsed = _parse_update(id, faellig, prioritaet, kategorie, suche, now)
     if isinstance(parsed, dict):
         return parsed
     found, due, priority, category = parsed
-    changed = store().update(id, due, priority, category)
+    changed = store().update(found.id, due, priority, category)
     assert changed is not None
     return {
         "ok": True,
         "geaendert": found.text,
-        "id": id,
+        "id": found.id,
         **_note_dict(changed, datetime.now(TZ).date()),
     }
 
@@ -602,13 +664,12 @@ def add_note(
     wiederholung: str | None = None,
 ) -> dict[str, Any]:
     """Merkt sich eine Notiz oder Aufgabe des Nutzers (lokal gespeichert). Nennt der Nutzer einen
-    Zeitpunkt ("morgen", "Freitag", "nächste Woche"), setze faellig IMMER als Datum 'JJJJ-MM-TT',
-    sonst wird keine Fälligkeit gespeichert. erinnern_um optional als 'JJJJ-MM-TTTHH:MM'
+    Zeitpunkt ("morgen", "Freitag"), setze faellig IMMER ('JJJJ-MM-TT', 'morgen' oder ein
+    Wochentag), sonst wird keine Fälligkeit gespeichert. erinnern_um optional als 'JJJJ-MM-TTTHH:MM'
     (Europe/Berlin): dann meldet JARVIS sich zu diesem Zeitpunkt ("Erinnere mich um 18 Uhr an
     ..."). prioritaet optional 'niedrig', 'normal' oder 'hoch'. kategorie optional (Projekt oder
     Ziel). wiederholung optional
-    'taeglich' oder 'woechentlich': beim Abhaken entsteht die nächste Aufgabe. Relative Angaben
-    vorher in konkrete Daten umrechnen."""
+    'taeglich' oder 'woechentlich': beim Abhaken entsteht die nächste Aufgabe."""
     return add_data(text, faellig, erinnern_um, None, prioritaet, kategorie, wiederholung)
 
 
@@ -628,15 +689,17 @@ def list_notes(
 
 @mcp.tool()
 def update_note(
-    id: int,
+    id: int | None = None,
     faellig: str | None = None,
     prioritaet: str | None = None,
     kategorie: str | None = None,
+    suche: str | None = None,
 ) -> dict[str, Any]:
-    """Verschiebt eine Aufgabe (neues faellig 'JJJJ-MM-TT') oder ändert Priorität ('niedrig',
-    'normal', 'hoch') bzw. Kategorie (leer = keine) (id aus list_notes). Direkt aufrufen: die
-    Bestätigung holt das System selbst beim Nutzer ein."""
-    return update_data(id, faellig, prioritaet, kategorie)
+    """Verschiebt eine Aufgabe (neues faellig: 'JJJJ-MM-TT', 'morgen' oder ein Wochentag wie
+    'Freitag') oder ändert Priorität ('niedrig', 'normal', 'hoch') bzw. Kategorie (leer = keine).
+    Die Aufgabe nennst du entweder mit suche (Text der Aufgabe, z. B. 'Zahnarzt') oder mit id aus
+    list_notes. Direkt aufrufen: die Bestätigung holt das System selbst beim Nutzer ein."""
+    return update_data(id, faellig, prioritaet, kategorie, suche)
 
 
 @mcp.tool()
@@ -656,10 +719,14 @@ def preview_add_note(
 
 @mcp.tool()
 def preview_update_note(
-    id: int, faellig: str | None = None, prioritaet: str | None = None, kategorie: str | None = None
+    id: int | None = None,
+    faellig: str | None = None,
+    prioritaet: str | None = None,
+    kategorie: str | None = None,
+    suche: str | None = None,
 ) -> dict[str, Any]:
     """Interne Vorschau für update_note (schreibt nichts)."""
-    return preview_update_data(id, faellig, prioritaet, kategorie)
+    return preview_update_data(id, faellig, prioritaet, kategorie, suche)
 
 
 @mcp.tool()

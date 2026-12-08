@@ -58,7 +58,7 @@ def test_filter_is_case_insensitive(store: NoteStore) -> None:
     [
         ("   ", None, "braucht einen Text"),
         ("x" * 1001, None, "höchstens 1000"),
-        ("Milch", "morgen", "Ungültiges Datum"),
+        ("Milch", "irgendwann", "Ungültiges Datum"),
         ("Milch", "9999-12-31", "nicht plausibel"),
     ],
 )
@@ -303,3 +303,41 @@ def test_habit_limit(store: NoteStore) -> None:
     for number in range(server.MAX_HABITS):
         assert server.add_habit_data(f"Gewohnheit {number}")["ok"]
     assert server.add_habit_data("Eine zu viel")["grund"] == "too_many"
+
+
+def test_relative_due_dates_are_resolved_in_code(store: NoteStore) -> None:
+    """NOW ist Donnerstag, der 12.11.2026: das Modell muss keine Wochentage ausrechnen."""
+    cases = {
+        "heute": "2026-11-12",
+        "morgen": "2026-11-13",
+        "Übermorgen": "2026-11-14",
+        "Freitag": "2026-11-13",
+        "am Montag": "2026-11-16",
+        "nächsten Donnerstag": "2026-11-19",  # heute ist Donnerstag: der nächste, nicht heute
+        "in 3 Tagen": "2026-11-15",
+        "2026-12-01": "2026-12-01",
+    }
+    for text, expected in cases.items():
+        result = server.add_data("Test", text, None, NOW)
+        assert result["ok"], text
+        assert store.get(result["id"]).due.isoformat() == expected, text  # type: ignore[union-attr]
+    bad = server.add_data("Test", "irgendwann", None, NOW)
+    assert bad["ok"] is False and "Wochentag" in bad["fehler"]
+    assert server.add_data("Test", "in 999 Tagen", None, NOW)["ok"] is False
+
+
+def test_update_note_finds_the_task_by_text(store: NoteStore) -> None:
+    first = server.add_data("Zahnarzt anrufen", "2026-11-20", None, NOW)
+    server.add_data("Steuer abgeben", None, None, NOW)
+    moved = server.update_data(faellig="Freitag", suche="zahnarzt", now=NOW)
+    assert moved["ok"] and moved["id"] == first["id"]
+    assert store.get(first["id"]).due.isoformat() == "2026-11-13"  # type: ignore[union-attr]
+    preview = server.preview_update_data(faellig="Montag", suche="Zahnarzt", now=NOW)
+    assert preview["ok"] and "16.11.2026" in preview["vorschau"]
+    assert store.get(first["id"]).due.isoformat() == "2026-11-13"  # type: ignore[union-attr]
+
+    assert server.update_data(faellig="morgen", suche="gibt es nicht")["grund"] == "not_found"
+    assert server.update_data(faellig="morgen")["ok"] is False  # weder id noch suche
+    server.add_data("Zahnarzt Termin", None, None, NOW)
+    ambiguous = server.update_data(faellig="morgen", suche="Zahnarzt")
+    assert ambiguous["grund"] == "ambiguous" and "Zahnarzt Termin" in ambiguous["fehler"]
