@@ -35,6 +35,9 @@ class Befehl(StrEnum):
     NIGHT_LIST = "nacht_liste"
     NIGHT_CLEAR = "nacht_leeren"
     NIGHT_REPORT = "nacht_bericht"
+    TASKS_TODAY = "aufgaben_heute"
+    TASKS_WEEK = "aufgaben_woche"
+    TASKS_LATE = "aufgaben_ueberfaellig"
 
 
 _PHRASES: dict[str, Befehl] = {
@@ -67,6 +70,25 @@ _PHRASES: dict[str, Befehl] = {
     "/arcreactor": Befehl.ARC_REACTOR,
     "arc reactor": Befehl.ARC_REACTOR,
     "arcreactor": Befehl.ARC_REACTOR,
+    "was ist heute fällig": Befehl.TASKS_TODAY,
+    "was ist heute dran": Befehl.TASKS_TODAY,
+    "welche aufgaben sind heute fällig": Befehl.TASKS_TODAY,
+    "aufgaben heute": Befehl.TASKS_TODAY,
+    "heute fällig": Befehl.TASKS_TODAY,
+    "/heute": Befehl.TASKS_TODAY,
+    "was ist diese woche fällig": Befehl.TASKS_WEEK,
+    "was ist diese woche dran": Befehl.TASKS_WEEK,
+    "welche aufgaben sind diese woche fällig": Befehl.TASKS_WEEK,
+    "aufgaben diese woche": Befehl.TASKS_WEEK,
+    "diese woche fällig": Befehl.TASKS_WEEK,
+    "/woche": Befehl.TASKS_WEEK,
+    "was ist überfällig": Befehl.TASKS_LATE,
+    "welche aufgaben sind überfällig": Befehl.TASKS_LATE,
+    "überfällige aufgaben": Befehl.TASKS_LATE,
+    "aufgaben überfällig": Befehl.TASKS_LATE,
+    "überfällig": Befehl.TASKS_LATE,
+    "/überfällig": Befehl.TASKS_LATE,
+    "/ueberfaellig": Befehl.TASKS_LATE,
     "focus beenden": Befehl.FOCUS_END,
     "fokus beenden": Befehl.FOCUS_END,
     "focus stop": Befehl.FOCUS_END,
@@ -76,6 +98,14 @@ _PHRASES: dict[str, Befehl] = {
     "beende den fokus": Befehl.FOCUS_END,
     "beende focus": Befehl.FOCUS_END,
 }
+# Aufgabenansichten: Befehl -> (Ansicht für list_notes, Überschrift, Text ohne Treffer). Feste
+# Befehle statt Modell, weil ein kleines Modell list_notes nicht zuverlässig aufruft (T10).
+TASK_VIEWS: dict[Befehl, tuple[str, str, str]] = {
+    Befehl.TASKS_TODAY: ("heute", "Heute fällig", "Heute ist nichts fällig."),
+    Befehl.TASKS_WEEK: ("woche", "Diese Woche fällig", "Diese Woche ist nichts fällig."),
+    Befehl.TASKS_LATE: ("ueberfaellig", "Überfällig", "Nichts ist überfällig."),
+}
+MAX_TASKS_LISTED = 8
 _FOCUS = re.compile(
     r"^(?:fo[ck]us|starte (?:den )?fo[ck]us|fo[ck]us starten)(?: (\d{1,3}))?(?: min(?:uten)?)?$"
 )
@@ -448,3 +478,31 @@ FOCUS_RUNNING = "Ein Fokus läuft schon. Beenden mit 'Fokus beenden'."
 FOCUS_NONE = "Es läuft kein Fokus."
 FOCUS_ENDED = "Fokus beendet."
 FOCUS_FAILED = "Den Fokus-Timer konnte ich nicht stellen (Timer-Werkzeug nicht verfügbar)."
+
+
+def tasks_text(kind: Befehl, result: object) -> str:
+    """Die Aufgaben einer Ansicht (heute, Woche, überfällig) aus der Antwort von list_notes."""
+    _view, title, empty = TASK_VIEWS[kind]
+    tasks = _ok(result if isinstance(result, dict) else None)  # pyright: ignore[reportUnknownArgumentType]
+    if tasks is None:
+        return f"{title}: {NO_DATA}."
+    entries = _list(tasks.get("eintraege"))
+    if not entries:
+        return empty
+    lines: list[str] = []
+    for entry in entries[:MAX_TASKS_LISTED]:
+        due = (
+            date.fromisoformat(str(entry["faellig"])).strftime("%d.%m.")
+            if "faellig" in entry
+            else ""
+        )
+        extras = [due] if due else []
+        if entry.get("ueberfaellig"):
+            extras.append("überfällig")
+        if "prioritaet" in entry:
+            extras.append(f"Priorität {entry['prioritaet']}")
+        lines.append(f"- {entry['text']}" + (f" ({', '.join(extras)})" if extras else ""))
+    more = len(entries) - MAX_TASKS_LISTED
+    if more > 0:
+        lines.append(f"… und {more} weitere")
+    return "\n".join([f"{title} ({len(entries)}):", *lines])

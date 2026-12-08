@@ -1,6 +1,6 @@
 """M6.7: feste Befehle ohne Modell (Status, Now, Focus, Suit Up, Arc Reactor)."""
 
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -12,6 +12,7 @@ from jarvis_core.agent.befehle import Befehl, Check, Data, Request
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings
 from jarvis_core.evals.runner import eval_servers
+from mcp_servers.notes.store import NoteStore
 
 NOW = datetime(2026, 12, 3, 9, 0, tzinfo=ZoneInfo("Europe/Berlin"))
 
@@ -268,3 +269,63 @@ def test_countdown_phrase_is_a_command() -> None:
     assert befehle.parse_befehl("/countdown") == Request(Befehl.COUNTDOWN)
     assert befehle.parse_befehl("Countdown") == Request(Befehl.COUNTDOWN)
     assert befehle.parse_befehl("Der Countdown läuft schon") is None
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Was ist heute fällig?", Befehl.TASKS_TODAY),
+        ("Jarvis, aufgaben heute", Befehl.TASKS_TODAY),
+        ("Was ist diese Woche dran?", Befehl.TASKS_WEEK),
+        ("/woche", Befehl.TASKS_WEEK),
+        ("Was ist überfällig?", Befehl.TASKS_LATE),
+        ("/ueberfaellig", Befehl.TASKS_LATE),
+    ],
+)
+def test_task_view_phrases(text: str, expected: Befehl) -> None:
+    assert befehle.parse_befehl(text) == Request(expected)
+    assert befehle.parse_befehl("Was ist heute fällig, wenn ich morgen verreise?") is None
+
+
+def test_task_views_list_real_entries_or_say_nothing_is_due() -> None:
+    assert befehle.tasks_text(Befehl.TASKS_TODAY, {"ok": True, "eintraege": []}) == (
+        "Heute ist nichts fällig."
+    )
+    assert befehle.tasks_text(Befehl.TASKS_LATE, None) == "Überfällig: keine Daten."
+    listed = befehle.tasks_text(
+        Befehl.TASKS_WEEK,
+        {
+            "ok": True,
+            "eintraege": [
+                {"text": "Zahnarzt anrufen", "faellig": "2026-12-11", "prioritaet": "hoch"},
+                {"text": "Steuer", "faellig": "2026-12-01", "ueberfaellig": True},
+                {"text": "Ohne Datum"},
+            ],
+        },
+    )
+    assert listed.splitlines() == [
+        "Diese Woche fällig (3):",
+        "- Zahnarzt anrufen (11.12., Priorität hoch)",
+        "- Steuer (01.12., überfällig)",
+        "- Ohne Datum",
+    ]
+
+
+@pytest.mark.anyio
+async def test_task_view_commands_read_the_notes_without_the_model(tmp_path: Path) -> None:
+    servers = eval_servers(tmp_path / "w.jsonl", tmp_path / "n.sqlite3")
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        mcp_servers={"notes": servers["notes"]},
+        ollama_base_url="http://127.0.0.1:9/v1",
+    )
+    model = TestModel(call_tools=[], custom_output_text="MODELL")
+    service = build_service(settings, AuditLog(settings.audit_db_path), model, "test")
+    reply, events = await _reply(service, "Was ist überfällig?")
+    assert reply == "Nichts ist überfällig." and not any(isinstance(e, ToolUsed) for e in events)
+    assert (await _reply(service, "Was ist heute fällig?"))[0] == "Heute ist nichts fällig."
+    assert "MODELL" not in (await _reply(service, "was ist diese woche dran"))[0]
+
+    NoteStore(tmp_path / "n.sqlite3").add("Zahnarzt anrufen", date(2026, 1, 5))
+    late = (await _reply(service, "Was ist überfällig?"))[0]
+    assert late == "Überfällig (1):\n- Zahnarzt anrufen (05.01., überfällig)"

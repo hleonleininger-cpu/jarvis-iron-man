@@ -576,6 +576,7 @@ tool_select_always = ["add_note", "list_notes", "update_note", "complete_note"]
 - "Verschieb Steuer abgeben auf Freitag." (`update_note` ist `WRITE_LOCAL`: es kommt keine Rückfrage;
   das Datum rechnet der Code aus, "Freitag" ist der nächste Freitag nach heute)
 - "Was ist heute fällig?", "Was ist diese Woche dran?", "Was ist überfällig?"
+  (feste Befehle ohne Modell: Antwort sofort und nur aus den echten Aufgaben, auch "/heute", "/woche", "/überfällig")
 
 **Gewohnheiten (M6.6).** "Leg die Gewohnheit Lesen an", "Hak Lesen ab", "Wie läuft meine
 Serie?". Am nächsten Tag nochmal abhaken: die Serie muss 2 sein. Nach zwei Tagen Pause meldet

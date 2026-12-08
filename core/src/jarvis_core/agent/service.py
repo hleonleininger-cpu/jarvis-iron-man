@@ -1066,6 +1066,14 @@ class ChatService:
             text = await self._run_focus(request)
         elif kind in NIGHT_COMMANDS:
             text = self._run_night(request)
+        elif kind in befehle.TASK_VIEWS:
+            view = befehle.TASK_VIEWS[kind][0]
+            listed = (
+                await self.hub.read_tool("list_notes", {"ansicht": view})
+                if self.hub.has_read_tool("list_notes")
+                else None
+            )
+            text = befehle.tasks_text(kind, listed)
         else:
             data = await self._befehl_data(request)
             if kind is befehle.Befehl.COUNTDOWN:
