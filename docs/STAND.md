@@ -67,3 +67,5 @@ Stand 6.12. abends (Hauptsession): Alle Pflichtnummern für "fertig" sind gebaut
 Entscheidungen von Master (7.12.2026): ADR-027 (Update-Prüfung nur auf Befehl bei PyPI und Ollama-Registry) und ADR-028 (Bau-Aufträge an Claude Code nach Rückfrage am PC) sind angenommen. M13.7 wird erst nach seinen Tests (T10 bis T20) gebaut.
 
 Vorgemerkt (7.12., Master): HUD-Design nach Vorlage (Screenshot IMG_9960): leuchtende Partikelkugel in Rot/Pink, die auf den Audiopegel reagiert (three.js, Punktwolke statt Drahtgitterring), wählbares Farbschema statt nur Cyan, Tablet-Layout mit Ring in der Mitte und Bedienelementen unten. Wird erst nach Masters Tests (T10 bis T20) gebaut, als eigener Meilenstein, den Master dann nennt bzw. in der Checkliste anlegt. Bis dahin baut die Nachtschicht nichts davon.
+
+Entscheidungen von Master (8.12.2026): Tests T10 bis T20 laufen schrittweise nebenbei, Fehler meldet er einzeln (gehen vor). HUD-Design: Farbschema Rot/Pink und Cyan umschaltbar (Standard später festlegen). M13.7 wird nach grünen Tests direkt gebaut. Disziplin-App wird nach den Tests eingebunden.
