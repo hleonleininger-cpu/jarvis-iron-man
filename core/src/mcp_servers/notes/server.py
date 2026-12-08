@@ -601,9 +601,10 @@ def add_note(
     kategorie: str | None = None,
     wiederholung: str | None = None,
 ) -> dict[str, Any]:
-    """Merkt sich eine Notiz oder Aufgabe des Nutzers (lokal gespeichert). faellig optional als
-    Datum 'JJJJ-MM-TT'. erinnern_um optional als 'JJJJ-MM-TTTHH:MM' (Europe/Berlin): dann meldet
-    JARVIS sich zu diesem Zeitpunkt ("Erinnere mich um 18 Uhr an ..."). prioritaet optional
+    """Merkt sich eine Notiz oder Aufgabe des Nutzers (lokal gespeichert). Nennt der Nutzer einen
+    Zeitpunkt ("morgen", "Freitag", "nächste Woche"), setze faellig IMMER als Datum 'JJJJ-MM-TT',
+    sonst wird keine Fälligkeit gespeichert. erinnern_um optional als 'JJJJ-MM-TTTHH:MM'
+    (Europe/Berlin): dann meldet JARVIS sich zu diesem Zeitpunkt ("Erinnere mich um 18 Uhr an ..."). prioritaet optional
     'niedrig', 'normal' oder 'hoch'. kategorie optional (Projekt oder Ziel). wiederholung optional
     'taeglich' oder 'woechentlich': beim Abhaken entsteht die nächste Aufgabe. Relative Angaben
     vorher in konkrete Daten umrechnen."""
