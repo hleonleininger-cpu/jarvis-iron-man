@@ -83,7 +83,11 @@ def registry_digest(model: str, timeout: float = 10.0) -> str | None:
     )  # fmt: skip
     try:
         with urllib.request.urlopen(request, timeout=timeout) as resp:  # noqa: S310
-            digest = resp.headers.get("Docker-Content-Digest", "")
+            # Die Ollama-Registry nennt den Digest im eigenen Header (geprüft 12/2026), andere
+            # Docker-Registries im Standard-Header.
+            digest = resp.headers.get("Docker-Content-Digest") or resp.headers.get(
+                "Ollama-Content-Digest", ""
+            )
     except (urllib.error.URLError, OSError, TimeoutError):
         return None
     return digest.removeprefix("sha256:") or None
@@ -107,11 +111,19 @@ def outdated_models(
 
 
 def format_report(
-    packages: list[Update] | None, models: list[Update] | None, unknown: list[str]
+    packages: list[Update] | None,
+    models: list[Update] | None,
+    unknown: list[str],
+    checked: int | None = None,
 ) -> str:
+    """`checked`: Zahl der installierten Modelle; so heißt es nie "alles aktuell", wenn keines
+    prüfbar war."""
     lines: list[str] = []
     if packages is None:
-        lines.append("Python-Pakete: Prüfung nicht möglich (uv fehlt oder kein Netz).")
+        lines.append(
+            "Python-Pakete: Prüfung nicht möglich "
+            "(uv fehlt, kein Netz oder Zeitüberschreitung; nochmal versuchen)."
+        )
     elif packages:
         lines.append(f"Python-Pakete mit neuerer Version ({len(packages)}):")
         lines += [f"  {u.name}: {u.current} -> {u.latest}" for u in packages]
@@ -126,6 +138,10 @@ def format_report(
         lines.append(f"Modelle mit neuerer Fassung ({len(models)}):")
         lines += [f"  {u.name}: {u.current} -> {u.latest}" for u in models]
         lines.append("  Laden mit `ollama pull <Name>`; danach `jarvis evals run` vergleichen.")
+    elif checked is not None and unknown and len(unknown) >= checked:
+        lines.append("Modelle: keines ließ sich prüfen.")
+    elif unknown:
+        lines.append("Modelle: alle prüfbaren sind aktuell.")
     else:
         lines.append("Modelle: alles aktuell.")
     if unknown:

@@ -235,11 +235,13 @@ def updates_command(
     settings = _settings()
     packages = models = None
     unknown: list[str] = []
+    checked: int | None = None
     if only in {"pakete", "alles"}:
         packages = updates.outdated_packages(Path(__file__).resolve().parents[3], sys.executable)
     if only in {"modelle", "alles"}:
         installed = updates.local_models(settings.ollama_base_url)
         if installed is not None:
             models, unknown = updates.outdated_models(installed)
-    typer.echo(updates.format_report(packages, models, unknown))
+            checked = len(installed)
+    typer.echo(updates.format_report(packages, models, unknown, checked))
     audit_note(settings, "updates_check", "READ", "ok")

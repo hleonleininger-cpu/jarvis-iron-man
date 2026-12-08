@@ -64,7 +64,7 @@ def test_packages_parse_uv_json(monkeypatch: pytest.MonkeyPatch, tmp_path: Path)
 
 
 def test_report_says_nothing_was_installed() -> None:
-    text = updates.format_report([updates.Update("paket", "x", "1", "2")], [], ["m"])
+    text = updates.format_report([updates.Update("paket", "x", "1", "2")], [], [], 1)
     assert "x: 1 -> 2" in text and "Modelle: alles aktuell" in text
     assert "Es wurde nichts installiert" in text
     assert "nicht möglich" in updates.format_report(None, None, [])
@@ -93,3 +93,36 @@ def test_cli_updates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert result.exit_code == 0, result.output
     assert "m:1: aaaaaaaaaaaa -> bbbbbbbbbbbb" in result.output
     assert CliRunner().invoke(app, ["updates", "--nur", "x"]).exit_code == 1
+
+
+def test_report_never_says_all_current_when_models_were_not_checkable() -> None:
+    nothing = updates.format_report([], [], ["a", "b"], 2)
+    assert (
+        "Modelle: keines ließ sich prüfen." in nothing
+        and "alles aktuell" not in (nothing.split("Modelle:")[1].splitlines()[0])
+    )
+    some = updates.format_report([], [], ["b"], 2)
+    assert "Modelle: alle prüfbaren sind aktuell." in some
+
+
+def test_registry_digest_reads_the_ollama_header(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Response:
+        def __init__(self, headers: dict[str, str]) -> None:
+            self.headers = headers
+
+        def __enter__(self) -> "Response":
+            return self
+
+        def __exit__(self, *_a: object) -> None:
+            return None
+
+    def ollama(*_a: object, **_k: object) -> Response:
+        return Response({"Ollama-Content-Digest": "sha256:" + "a" * 64})
+
+    def docker(*_a: object, **_k: object) -> Response:
+        return Response({"Docker-Content-Digest": "sha256:" + "b" * 64})
+
+    monkeypatch.setattr(updates.urllib.request, "urlopen", ollama)
+    assert updates.registry_digest("qwen2.5:7b") == "a" * 64
+    monkeypatch.setattr(updates.urllib.request, "urlopen", docker)
+    assert updates.registry_digest("qwen2.5:7b") == "b" * 64
