@@ -554,6 +554,14 @@ list_habits = "READ"
 end_habit = "WRITE_LOCAL"
 ```
 
+   Steht oben in der `jarvis.toml` eine Zeile `tool_select_limit = ...` (Werkzeugauswahl), füge
+   direkt darunter ein, sonst bekommt das kleine Modell die Notiz-Werkzeuge bei kurzen Aufträgen
+   nicht angeboten (es erfindet dann Antworten):
+
+```toml
+tool_select_always = ["add_note", "list_notes", "update_note", "complete_note"]
+```
+
    Für "Focus 25" und Timer müssen außerdem in `[mcp_servers.notes.tools]` diese vier Zeilen stehen
    (aus T6, Vorlage `jarvis.example.toml`): `set_timer = "WRITE_LOCAL"`, `set_alarm = "WRITE_LOCAL"`,
    `list_timers = "READ"`, `cancel_timer = "WRITE_LOCAL"`. Fehlen sie, antwortet "Focus 25" mit

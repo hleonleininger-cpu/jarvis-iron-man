@@ -38,16 +38,19 @@ def cosine(a: Sequence[float], b: Sequence[float]) -> float:
 
 
 class ToolSelector:
-    """Bewertet Werkzeuge gegen die Anfrage. `limit` 0 = alle behalten (nur bewerten)."""
+    """Bewertet Werkzeuge gegen die Anfrage. `limit` 0 = alle behalten (nur bewerten); `always`
+    nennt Werkzeuge, die zusätzlich zu den besten immer angeboten werden."""
 
     def __init__(
         self,
         embedder: Embedder,
         limit: int,
         clock: Callable[[], float] = time.monotonic,
+        always: Sequence[str] = (),
     ) -> None:
         self._embedder = embedder
         self._limit = limit
+        self._always = frozenset(always)
         self._clock = clock
         self._cache: dict[tuple[str, str], list[float]] = {}  # (Name, Beschreibung) -> Vektor
         self._blocked_until = 0.0
@@ -75,4 +78,5 @@ class ToolSelector:
             key=lambda pair: (-pair[0], pair[1]),
         )
         keep = scored if self._limit <= 0 else scored[: self._limit]
-        return Selection(frozenset(name for _, name in keep), scored[0][0])
+        names = frozenset(name for _, name in keep) | (self._always & {i.name for i in infos})
+        return Selection(names, scored[0][0])

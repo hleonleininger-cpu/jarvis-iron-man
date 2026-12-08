@@ -341,3 +341,11 @@ def test_update_note_finds_the_task_by_text(store: NoteStore) -> None:
     server.add_data("Zahnarzt Termin", None, None, NOW)
     ambiguous = server.update_data(faellig="morgen", suche="Zahnarzt")
     assert ambiguous["grund"] == "ambiguous" and "Zahnarzt Termin" in ambiguous["fehler"]
+
+
+def test_list_view_accepts_umlauts_and_this_week(store: NoteStore) -> None:
+    server.add_data("Steuer abgeben", "2026-11-10", None, NOW)
+    for name in ("überfällig", "Überfällig", "ueberfaellig"):
+        result = server.list_data(now=NOW, ansicht=name)
+        assert result["ok"] and [e["text"] for e in result["eintraege"]] == ["Steuer abgeben"], name
+    assert server.list_data(now=NOW, ansicht="diese Woche")["ok"]

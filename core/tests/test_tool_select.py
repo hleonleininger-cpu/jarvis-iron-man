@@ -146,3 +146,10 @@ async def test_follow_up_uses_previous_question(tmp_path: Path) -> None:
         pass
     assert queries[0] == "Wie ist das Wetter?"
     assert queries[1].startswith("Wie ist das Wetter?") and queries[1].endswith("und morgen?")
+
+
+async def test_always_offered_tools_are_added_to_the_best_matches() -> None:
+    selector = ToolSelector(fake_embed, limit=1, always=["add_note", "gibt_es_nicht"])
+    selection = await selector.choose(INFOS, "Wie wird das Wetter?")
+    assert selection is not None
+    assert selection.names == {"get_weather", "add_note"}  # unbekannte Namen stören nicht

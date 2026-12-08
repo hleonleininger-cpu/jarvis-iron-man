@@ -357,6 +357,9 @@ class Settings(BaseSettings):
     # Werkzeugauswahl (M1.4): so viele der passendsten Werkzeuge bekommt das Modell je Anfrage.
     # 0 = alle anbieten. Braucht das Embedding-Modell von Ollama; ohne es werden alle angeboten.
     tool_select_limit: int = Field(default=0, ge=0, le=100)
+    # Werkzeuge, die die Auswahl IMMER mit anbietet (zusätzlich zu den passendsten), z. B. die
+    # Notiz-Werkzeuge: ein kleines Modell findet sie sonst bei kurzen Aufträgen nicht.
+    tool_select_always: list[str] = Field(default_factory=list, max_length=50)
     embed_model: str = Field(default="nomic-embed-text", min_length=1, max_length=80)
     # Wohnort für Fragen ohne Ortsangabe (z. B. "Wie ist das Wetter?"), etwa "Dortmund".
     home_location: str | None = Field(default=None, max_length=80)

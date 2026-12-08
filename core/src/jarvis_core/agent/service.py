@@ -1271,7 +1271,7 @@ def _tool_selector(settings: Settings) -> ToolSelector | None:
     from mcp_servers.memory.embed import make_embedder  # lokal: nur diese eine Stelle braucht es
 
     embedder = make_embedder(settings.ollama_base_url, settings.embed_model)
-    return ToolSelector(embedder, settings.tool_select_limit)
+    return ToolSelector(embedder, settings.tool_select_limit, always=settings.tool_select_always)
 
 
 def _cloud_model_factory(config: CloudConfig) -> Callable[[], Model | None]:

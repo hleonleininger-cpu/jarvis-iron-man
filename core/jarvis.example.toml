@@ -9,6 +9,9 @@ data_dir = "data"
 # Werkzeugauswahl: nur die N passendsten Werkzeuge je Anfrage ans Modell geben (spart Kontext).
 # 0 = alle. Braucht "ollama pull nomic-embed-text"; ohne das Modell werden alle angeboten.
 # tool_select_limit = 12
+# Diese Werkzeuge werden zusätzlich immer angeboten (sonst findet ein kleines Modell sie bei
+# kurzen Aufträgen wie "Erinnere mich an ..." oder "Was ist überfällig?" oft nicht):
+# tool_select_always = ["add_note", "list_notes", "update_note", "complete_note"]
 # Zwei Modelle (Router): kurze Fragen ohne Werkzeugbedarf gehen an das schnelle Modell.
 # Braucht ebenfalls das Embedding-Modell; ohne model_fast bleibt alles beim Modell "model".
 # model_fast = "qwen3:4b"

@@ -296,7 +296,9 @@ def list_data(
         wanted = kategorie.strip().casefold()
         notes = [n for n in notes if (n.category or "").casefold() == wanted]
     if ansicht and ansicht.strip():
-        view = ansicht.strip().casefold()
+        # Umlaute und "diese Woche" gelten auch: ein kleines Modell schreibt sie so.
+        view = ansicht.strip().casefold().replace("ü", "ue").replace("ä", "ae")
+        view = view.removeprefix("diese ")
         if view not in VIEWS:
             return _fail(f"Die Ansicht heißt {', '.join(repr(v) for v in VIEWS)}.")
         limit = today if view != "woche" else today + timedelta(days=6)
