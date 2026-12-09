@@ -52,6 +52,8 @@ let root: Root;
 let transport: FakeTransport;
 
 beforeEach(() => {
+  // Diese Tests prüfen die volle Ansicht; die Gehirn-Ansicht (Standard) steht in brain.test.tsx.
+  localStorage.setItem("jarvis.hud.settings", JSON.stringify({ view: "voll" }));
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);

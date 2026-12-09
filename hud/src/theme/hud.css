@@ -885,3 +885,188 @@ html.overlay body {
   border: 1px solid var(--line);
   border-radius: 4px;
 }
+
+/* --------------------------------------------------------------- Farbschema Rot/Pink (M3.12) */
+/* Cyan bleibt der Standard der Variablen; das Schema "rot" tauscht sie. Gesetzt wird es von App.tsx
+   als data-scheme am <html>. Zustandsfarben (grün, orange) bleiben in beiden Schemata gleich. */
+html[data-scheme="rot"] {
+  --bg: #0b0508;
+  --bg-panel: rgba(38, 10, 20, 0.72);
+  --line: rgba(255, 77, 121, 0.38);
+  --cyan: #ff4d79;
+  --cyan-soft: rgba(255, 77, 121, 0.16);
+  --text: #ffe3ec;
+  --muted: #b88c9a;
+}
+
+html[data-scheme="rot"],
+html[data-scheme="rot"] body {
+  background:
+    radial-gradient(ellipse at 50% 35%, rgba(255, 77, 121, 0.1), transparent 62%),
+    repeating-linear-gradient(0deg, transparent 0 3px, rgba(255, 77, 121, 0.03) 3px 4px),
+    var(--bg);
+}
+
+html[data-scheme="rot"] .top h1 {
+  text-shadow: 0 0 12px rgba(255, 77, 121, 0.6);
+}
+
+html[data-scheme="rot"] .msg-me {
+  background: rgba(255, 77, 121, 0.14);
+}
+
+html[data-scheme="rot"] .chat button:disabled,
+html[data-scheme="rot"] .tile-focus,
+html[data-scheme="rot"] .panel-focus {
+  box-shadow: 0 0 22px rgba(255, 77, 121, 0.35);
+}
+
+html.overlay[data-scheme="rot"],
+html.overlay[data-scheme="rot"] body {
+  background: transparent;
+}
+
+/* ------------------------------------------------------------- Gehirn-Ansicht (M3.11, M3.13) */
+/* Nur die Kugel. Kopfzeile schrumpft auf Verbindungspunkt, Hinweise, Einstellungen und Not-Aus;
+   Arbeit, Termin und Rückfrage erscheinen nur, wenn sie gebraucht werden (situation.ts). */
+.hud.brain {
+  max-width: none;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 16px 72px;
+}
+
+.hud.brain .top {
+  border-bottom: none;
+  padding-bottom: 0;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.hud.brain .link-up {
+  font-size: 0;
+}
+
+.hud.brain main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  margin-top: 0;
+}
+
+.hud.brain .center {
+  width: 100%;
+  padding-top: 0;
+  gap: 28px;
+}
+
+.hud.brain .ring {
+  width: min(74vmin, 780px);
+}
+
+.orb {
+  position: absolute;
+  inset: 0;
+}
+
+.orb canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+}
+
+.hud.brain .ring-3d .ring-label {
+  bottom: -8px;
+}
+
+.hud.brain .ring-3d .mic {
+  bottom: -36px;
+  font-size: 0.8rem;
+  opacity: 0.7;
+}
+
+.caption {
+  margin: 8px 0 0;
+  max-width: min(70ch, 92vw);
+  text-align: center;
+  font-size: 1.1rem;
+  line-height: 1.5;
+  color: var(--text);
+  opacity: 0.92;
+  white-space: pre-wrap;
+}
+
+.hud.brain .activity,
+.hud.brain .confirms {
+  width: min(560px, 92vw);
+}
+
+.hud.brain .tiles {
+  width: min(560px, 92vw);
+  grid-template-columns: 1fr;
+}
+
+.keyboard {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 21;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 16px;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.keyboard:hover,
+.keyboard:focus-visible {
+  box-shadow: 0 0 16px var(--cyan-soft);
+}
+
+/* Gesprächsfeld als Schublade: nur auf Abruf, unten mittig, damit die Kugel frei bleibt. */
+.hud.brain .chat {
+  position: fixed;
+  left: 50%;
+  bottom: 68px;
+  transform: translateX(-50%);
+  width: min(760px, 94vw);
+  max-height: 52vh;
+  z-index: 20;
+  background: var(--bg-panel);
+  backdrop-filter: blur(8px);
+}
+
+/* Der Not-Aus bleibt auf jedem Gerät gut zu treffen (Tablet, Handy). */
+.hud.brain .stop-button {
+  min-height: 44px;
+}
+
+/* Tablet und Handy: Kugel nutzt die Breite, Einstellungen und Schublade bleiben erreichbar. */
+@media (max-width: 900px) {
+  .hud.brain .ring {
+    width: min(86vw, 62vh);
+  }
+
+  .hud.brain .chat {
+    bottom: 64px;
+    max-height: 46vh;
+  }
+
+  .caption {
+    font-size: 1rem;
+  }
+}
+
+@media (max-height: 520px) {
+  .hud.brain .ring {
+    width: min(58vh, 80vw);
+  }
+}

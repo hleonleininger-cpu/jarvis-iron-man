@@ -67,6 +67,14 @@ Der Ring zeigt dann "HÖRT ZU", "DENKT", "SPRICHT" usw., darunter, ob das Mikrof
   kein Token).
 - "Der Core lehnt die Herkunft ab": das HUD wurde nicht über `npm run dev` geöffnet.
 
+## Ansicht "nur das Gehirn" (M3.11 bis M3.13)
+
+- Standard ist jetzt die Kugel allein: Zustand, letzte Antwort als eine Zeile, Not-Aus, ein grüner Punkt für die Verbindung. Alles andere läuft im Hintergrund.
+- Rückfragen und Verbindungsprobleme siehst du trotzdem sofort.
+- Einstellungen: "Ansicht" (nur das Gehirn / alles) und "Farbschema" (Rot/Pink oder Cyan).
+- Unten rechts "Tastatur" öffnet das Eingabefeld, Escape schließt es. Doppelklick auf die Kugel schaltet Vollbild um.
+- Auf dem Tablet passt sich das Layout an (hoch und quer).
+
 # Desktop-App (M3, Block B)
 
 Die Desktop-App ist dasselbe HUD als eigenes Fenster mit Tray-Symbol, systemweitem Not-Aus und

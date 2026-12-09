@@ -1,10 +1,24 @@
 import type { Settings } from "../settings";
 
-/** Kleines Einstellungsmenü: Startanimation, Töne, Lautstärke. */
+/** Kleines Einstellungsmenü: Ansicht, Farbschema, Startanimation, Töne, Lautstärke. */
 export function SettingsMenu({ settings, onChange }: { settings: Settings; onChange: (next: Settings) => void }) {
   return (
     <details className="settings">
       <summary>Einstellungen</summary>
+      <label>
+        Ansicht
+        <select value={settings.view} onChange={(e) => onChange({ ...settings, view: e.target.value as Settings["view"] })}>
+          <option value="gehirn">nur das Gehirn</option>
+          <option value="voll">alles</option>
+        </select>
+      </label>
+      <label>
+        Farbschema
+        <select value={settings.scheme} onChange={(e) => onChange({ ...settings, scheme: e.target.value as Settings["scheme"] })}>
+          <option value="rot">Rot/Pink</option>
+          <option value="cyan">Cyan</option>
+        </select>
+      </label>
       <label>
         <input type="checkbox" checked={settings.boot} onChange={(e) => onChange({ ...settings, boot: e.target.checked })} />
         Startanimation

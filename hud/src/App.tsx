@@ -14,11 +14,14 @@ import { loadSettings, saveSettings, type Settings } from "./settings";
 import { createSounds, type SoundName } from "./sound";
 import { wants3d } from "./hologram";
 import { focusOf, overlayPanels } from "./situation";
+import { showFull } from "./orb";
 import { initialState, micOf, reducer, ringOf, type Ring } from "./state";
 import { parseTiles, type Tiles } from "./tiles";
 
 // three.js nur laden, wenn die 3D-Ansicht gebraucht wird (M3.10): das HUD bleibt sonst schlank.
 const Hologram = lazy(() => import("./components/Hologram"));
+const Orb = lazy(() => import("./components/Orb")); // Partikelkugel der Gehirn-Ansicht (M3.11)
+const CAPTION_CHARS = 320; // längste Antwort, die unter der Kugel steht (der Rest im Gespräch)
 
 const TICK_MS = 2000; // prüft, ob der Sprachclient noch lebt
 const TILES_MS = 60_000; // Kacheln einmal je Minute (der Core holt Termine/Aufgaben nur alle 5 min)
@@ -34,6 +37,7 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   const [webglFailed, setWebglFailed] = useState(false);
   const noWebgl = useCallback(() => setWebglFailed(true), []);
   const [settings, setSettings] = useState<Settings>(loadSettings);
+  const [typing, setTyping] = useState(false); // Gehirn-Ansicht: Gesprächsfeld als Schublade
   const reducedMotion = useMemo(() => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false, []);
   const [booting, setBooting] = useState(() => settings.boot && !reducedMotion);
   const endBoot = useCallback(() => setBooting(false), []);
@@ -72,6 +76,10 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
       }),
     [transport, now],
   );
+
+  useEffect(() => {
+    document.documentElement.dataset.scheme = settings.scheme; // Farbschema (M3.12) für die ganze Seite
+  }, [settings.scheme]);
 
   useEffect(() => {
     // Im Overlay ist das Fenster durchsichtig: dafür muss auch der Seitenhintergrund weg.
@@ -127,6 +135,14 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
     return () => document.removeEventListener("keydown", onKey);
   }, [stop]);
 
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setTyping(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
   const send = (message: string) => {
     // "/neu" beginnt ein neues Gespräch (wie in der CLI); danach gilt z. B. die Mail-Sperre nicht mehr.
     if (["/neu", "/new"].includes(message.trim().toLowerCase())) {
@@ -151,10 +167,23 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   const current = Math.max(clock, now());
   const stopped = state.stoppedAt !== null && current - state.stoppedAt < STOP_NOTICE_MS;
   const ring = ringOf(state, current);
-  const threeD = !webglFailed && !overlay && wants3d(settings.threeD, state.profile);
+  const brain = !overlay && !showFull(settings.view);
+  const threeD = !webglFailed && !overlay && !brain && wants3d(settings.threeD, state.profile);
   // Situatives HUD (M3.7): was gerade wichtig ist, steht vorn; im Overlay nur das.
   const { focus, why } = focusOf({ state, tiles, now: current });
-  const shown = overlay ? overlayPanels(focus) : { activity: true, tiles: true };
+  // Gehirn-Ansicht (M3.13): nur die Kugel; Arbeit, Termin und Rückfrage holen ihr Panel nach vorn.
+  const shown = overlay || brain ? overlayPanels(focus) : { activity: true, tiles: true };
+  const spoken = [...state.messages].reverse().find((m) => m.role !== "me");
+  const caption = spoken ? (spoken.text.length > CAPTION_CHARS ? `${spoken.text.slice(0, CAPTION_CHARS)} …` : spoken.text) : null;
+  const orbOn = brain && !webglFailed;
+  const toggleFullscreen = () => {
+    try {
+      if (document.fullscreenElement) void document.exitFullscreen();
+      else void document.documentElement.requestFullscreen?.();
+    } catch {
+      // Vollbild nicht erlaubt (z. B. eingebettet): die Ansicht bleibt, wie sie ist
+    }
+  };
 
   useEffect(() => {
     listening.current = micOf(state, current) === "an" && (ring === "listening" || ring === "confirm" || ring === "dictation");
@@ -187,12 +216,17 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   }, [state.connected, ring, state.confirms.length, state.stoppedAt, state.stopFailed, state.remindedAt, play]);
 
   return (
-    <div className={`hud${overlay ? " overlay" : ""}${state.inputActive ? " input-active" : ""}`}>
+    <div className={`hud${overlay ? " overlay" : ""}${brain ? " brain" : ""}${state.inputActive ? " input-active" : ""}`}>
       {booting ? <BootSequence connected={state.connected} onDone={endBoot} /> : null}
       <header className="top">
-        <h1>J.A.R.V.I.S.</h1>
-        <span className={`link link-${state.connected ? "up" : "down"}`}>
-          {state.connected ? "Core verbunden" : (state.problem ?? "Verbinde …")}
+        {brain ? null : <h1>J.A.R.V.I.S.</h1>}
+        <span
+          className={`link link-${state.connected ? "up" : "down"}`}
+          title={state.connected ? "Core verbunden" : undefined}
+          role={brain && state.connected ? "img" : undefined}
+          aria-label={brain && state.connected ? "Core verbunden" : undefined}
+        >
+          {brain && state.connected ? "" : state.connected ? "Core verbunden" : (state.problem ?? "Verbinde …")}
         </span>
         {state.mode !== "normal" ? (
           <span className="mode-badge" title="Aktiver Modus. Ändert nur Antwortstil und Erinnerungen, nie Rechte.">
@@ -238,16 +272,27 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
       ) : null}
       <main className={`focus-${focus}`} data-why={why}>
         <div className="center">
-          <StateRing ring={ring} mic={micOf(state, current)} flat={!threeD}>
-            {threeD ? (
+          <StateRing ring={ring} mic={micOf(state, current)} flat={!threeD && !orbOn} onDoubleClick={brain ? toggleFullscreen : undefined}>
+            {orbOn ? (
+              <SafeBoundary onError={noWebgl}>
+                <Suspense fallback={null}>
+                  <Orb ring={ring} scheme={settings.scheme} level={state.level} now={now} onFail={noWebgl} />
+                </Suspense>
+              </SafeBoundary>
+            ) : threeD ? (
               <SafeBoundary onError={noWebgl}>
                 <Suspense fallback={null}>
                   <Hologram ring={ring} onFail={noWebgl} />
                 </Suspense>
               </SafeBoundary>
             ) : null}
-            <Visualizer level={state.level} now={now} />
+            {orbOn ? null : <Visualizer level={state.level} now={now} />}
           </StateRing>
+          {brain && caption ? (
+            <p className="caption" aria-live="polite">
+              {caption}
+            </p>
+          ) : null}
           <div className="confirms">
             {state.confirms.map((item) => (
               <ConfirmCard key={item.id} item={item} onAnswer={answer} />
@@ -255,8 +300,13 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
           </div>
         </div>
         {shown.activity ? <ActivityList activities={state.activities} focused={focus === "activity"} /> : null}
-        {overlay ? null : <ChatPanel messages={state.messages} busy={state.chatting} onSend={send} />}
+        {overlay || (brain && !typing) ? null : <ChatPanel messages={state.messages} busy={state.chatting} onSend={send} />}
       </main>
+      {brain ? (
+        <button type="button" className="keyboard" aria-pressed={typing} onClick={() => setTyping((open) => !open)}>
+          {typing ? "Schließen" : "Tastatur"}
+        </button>
+      ) : null}
       {shown.tiles ? <TileGrid tiles={tiles} focus={focus} problem={tilesProblem} only={overlay ? "termine" : null} /> : null}
     </div>
   );
