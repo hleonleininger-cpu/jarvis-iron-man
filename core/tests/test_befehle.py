@@ -5,10 +5,26 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelResponse,
+    ModelResponsePart,
+    TextPart,
+    ToolCallPart,
+)
 from pydantic_ai.models.test import TestModel
 
-from jarvis_core.agent import ChatService, StreamEvent, TextDelta, ToolUsed, befehle, build_service
+from jarvis_core.agent import (
+    ChatService,
+    Notice,
+    StreamEvent,
+    TextDelta,
+    ToolUsed,
+    befehle,
+    build_service,
+)
 from jarvis_core.agent.befehle import Befehl, Check, Data, Request
+from jarvis_core.agent.service import claims_unbacked_change
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings
 from jarvis_core.evals.runner import eval_servers
@@ -411,3 +427,36 @@ async def test_project_command_falls_back_to_the_model_without_forge(tmp_path: P
     service = build_service(settings, AuditLog(settings.audit_db_path), model, "test")
     reply, _events = await _reply(service, "Wie steht es um demo?")
     assert reply == "MODELL"
+
+
+def _messages(*, with_tool: bool) -> list[ModelMessage]:
+    parts: list[ModelResponsePart] = [TextPart("x")]
+    if with_tool:
+        parts.append(ToolCallPart("save_lernzettel", {}))
+    return [ModelResponse(parts=parts)]
+
+
+@pytest.mark.parametrize(
+    ("output", "with_tool", "expected"),
+    [
+        ("Ich habe den Lernzettel gespeichert.", False, True),
+        ("Ich habe bereits einen Lernzettel erstellt und gespeichert.", False, True),
+        ("Ich habe den Lernzettel gespeichert.", True, False),  # Werkzeug lief wirklich
+        ("Ich habe das nicht gespeichert.", False, False),  # Verneinung
+        ("Ich habe leider keinen Eintrag angelegt.", False, False),
+        ("Das Wetter ist gut.", False, False),
+    ],
+)
+def test_unbacked_change_claims_are_flagged(output: str, with_tool: bool, expected: bool) -> None:
+    assert claims_unbacked_change(output, _messages(with_tool=with_tool)) is expected
+
+
+@pytest.mark.anyio
+async def test_service_adds_a_notice_when_the_model_claims_an_unbacked_change(
+    tmp_path: Path,
+) -> None:
+    settings = Settings(data_dir=tmp_path / "data")
+    model = TestModel(call_tools=[], custom_output_text="Ich habe die Notiz gespeichert.")
+    service = build_service(settings, AuditLog(settings.audit_db_path), model, "test")
+    _reply_text, events = await _reply(service, "Speichere die Notiz Milch")
+    assert any(isinstance(e, Notice) and "kein Werkzeug" in e.message for e in events)

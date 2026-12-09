@@ -5,7 +5,7 @@ import itertools
 import os
 import re
 import time
-from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable
+from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable, Sequence
 from contextlib import aclosing, asynccontextmanager, suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -28,10 +28,12 @@ from pydantic_ai.exceptions import (
 from pydantic_ai.messages import (
     AgentStreamEvent,
     FunctionToolCallEvent,
+    ModelMessage,
     PartDeltaEvent,
     PartStartEvent,
     TextPart,
     TextPartDelta,
+    ToolCallPart,
 )
 from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIChatModel, OpenAIChatModelSettings
@@ -130,6 +132,27 @@ VOICE_STYLE = (
     "biete an, es aufzuschreiben."
 )
 FOLLOW_UP_CHARS = 80  # kürzere Fragen gelten als Folgefrage zur vorigen
+# Erfolgsmeldung ohne Werkzeugaufruf (T17: "Ich habe den Lernzettel gespeichert", nichts war
+# gespeichert). Nur Ich-Form mit verändernden Verben; Verneinungen zählen nicht.
+_UNBACKED_CLAIM = re.compile(
+    r"\bich habe\b[^.!?\n]{0,80}?\b(?:gespeichert|angelegt|eingetragen|notiert|gelöscht|"
+    r"hinzugefügt|gesetzt)\b",
+    re.IGNORECASE,
+)
+UNBACKED_CLAIM_NOTICE = (
+    "Hinweis: Dabei wurde kein Werkzeug aufgerufen, es wurde also nichts gespeichert oder "
+    "geändert. Bitte die Anweisung noch einmal konkret geben."
+)
+
+
+def claims_unbacked_change(output: str, messages: Sequence[ModelMessage]) -> bool:
+    """True, wenn die Antwort eine Änderung meldet, obwohl die Runde kein Werkzeug aufrief."""
+    claim = _UNBACKED_CLAIM.search(output)
+    if claim is None or re.search(r"\b(?:nicht|kein\w*|noch nie)\b", claim.group(0), re.IGNORECASE):
+        return False
+    return not any(isinstance(part, ToolCallPart) for message in messages for part in message.parts)
+
+
 EMERGENCY_STOP_MESSAGE = "Not-Aus: Die Anfrage wurde abgebrochen."
 NIGHT_COMMANDS = frozenset(
     {
@@ -1239,6 +1262,8 @@ class ChatService:
                     usage_limits=UsageLimits(request_limit=MAX_MODEL_REQUESTS),
                 )
                 usage[0] = result.usage.total_tokens or None
+                if claims_unbacked_change(result.output, result.new_messages()):
+                    queue.put_nowait(Notice(UNBACKED_CLAIM_NOTICE))
                 if session_id:
                     self.sessions.append(session_id, result.new_messages())
             queue.put_nowait(None)
