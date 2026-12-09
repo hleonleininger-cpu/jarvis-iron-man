@@ -39,6 +39,7 @@ class Befehl(StrEnum):
     TASKS_WEEK = "aufgaben_woche"
     TASKS_LATE = "aufgaben_ueberfaellig"
     TASKS_OPEN = "aufgaben_offen"
+    PROJECT = "projekt"
     TIME = "uhrzeit"
     DATE = "datum"
 
@@ -127,12 +128,19 @@ TASK_VIEWS: dict[Befehl, tuple[str, str, str]] = {
     # Leere Ansicht = alle offenen Einträge, auch ohne Frist.
     Befehl.TASKS_OPEN: ("", "Offene Aufgaben", "Es ist nichts offen."),
 }
-MAX_TASKS_LISTED = 8
+MAX_TASKS_LISTED = 15
 _FOCUS = re.compile(
     r"^(?:fo[ck]us|starte (?:den )?fo[ck]us|fo[ck]us starten)(?: (\d{1,3}))?(?: min(?:uten)?)?$"
 )
 
 
+# "Wie steht es um demo?", "Git-Status von demo": Projektstand aus dem Forge-Server (nur wenn
+# eingerichtet, sonst geht die Frage ans Modell). Ein kleines Modell ruft git_status dafür nicht
+# zuverlässig auf (T20).
+_PROJECT = re.compile(
+    r"^(?:wie steht es um|wie ist der stand von|stand von|status von|git status von|"
+    r"wie ist der git status von|git status)(?: dem projekt)? ([\w.-]+)$"
+)
 _NIGHT_ADD = re.compile(r"^\s*/?nachtschicht\s*:\s*(\S.*)$", re.IGNORECASE | re.DOTALL)
 
 
@@ -162,7 +170,10 @@ def parse_befehl(message: str) -> Request | None:
     if found is not None and found is not Befehl.FOCUS:
         return Request(found)
     match = _FOCUS.match(text)
-    return _focus(match.group(1)) if match else None
+    if match:
+        return _focus(match.group(1))
+    project = _PROJECT.match(text)
+    return Request(Befehl.PROJECT, text=project.group(1)) if project else None
 
 
 @dataclass
@@ -272,6 +283,26 @@ def _system_line(data: Data) -> str:
 
 
 _WEEKDAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+
+
+def project_text(name: str, result: object) -> str:
+    """Stand eines Projekts aus build_status: Zweig, offene Änderungen, letzter Testlauf."""
+    if not isinstance(result, dict):
+        return f"Projekt {name}: {NO_DATA}."
+    found: dict[str, Any] = result  # pyright: ignore[reportUnknownVariableType]
+    if found.get("ok") is not True:
+        return str(found.get("fehler") or f"Projekt {name}: {NO_DATA}.")
+    changed = found.get("geaendert")
+    state = "keine offenen Änderungen" if changed == 0 else f"{changed} geänderte Dateien"
+    branch = f"Zweig {found['zweig']}, " if "zweig" in found else ""
+    run = found.get("letzter_testlauf")
+    if isinstance(run, dict):
+        last: dict[str, Any] = run  # pyright: ignore[reportUnknownVariableType]
+        verdict = "bestanden" if last.get("bestanden") else "durchgefallen"
+        tests = f"letzter Testlauf {verdict} ({last.get('zeit', 'Zeit unbekannt')})"
+    else:
+        tests = "letzter Testlauf: noch keiner"
+    return f"Projekt {found.get('projekt', name)}: {branch}{state}; {tests}."
 
 
 def clock_text(kind: Befehl, now: datetime) -> str:

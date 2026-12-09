@@ -1066,6 +1066,9 @@ class ChatService:
             text = await self._run_focus(request)
         elif kind in NIGHT_COMMANDS:
             text = self._run_night(request)
+        elif kind is befehle.Befehl.PROJECT:
+            built = await self.hub.read_tool("build_status", {"projekt": request.text})
+            text = befehle.project_text(request.text, built)
         elif kind in (befehle.Befehl.TIME, befehle.Befehl.DATE):
             text = befehle.clock_text(kind, datetime.now(ZoneInfo("Europe/Berlin")))
         elif kind in befehle.TASK_VIEWS:
@@ -1177,6 +1180,12 @@ class ChatService:
                 queue.put_nowait(None)
                 return
             command = befehle.parse_befehl(message)
+            if (
+                command is not None
+                and command.befehl is befehle.Befehl.PROJECT
+                and not self.hub.has_read_tool("build_status")
+            ):
+                command = None  # kein Forge eingerichtet: ganz normale Frage ans Modell
             if command is not None:  # Status, Now, Focus, Suit Up, Arc Reactor: ohne Modell (M6.7)
                 async with self._turn(queue), self.hub:
                     await self._run_befehl(command, queue)

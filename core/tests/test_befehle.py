@@ -366,3 +366,43 @@ def test_open_tasks_list_everything_even_without_due_date() -> None:
     assert befehle.tasks_text(Befehl.TASKS_OPEN, {"ok": True, "eintraege": []}) == (
         "Es ist nichts offen."
     )
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Wie steht es um demo?", "Git-Status von demo", "Wie ist der Stand von demo"],
+)
+def test_project_phrases_carry_the_name(text: str) -> None:
+    assert befehle.parse_befehl(text) == Request(Befehl.PROJECT, text="demo")
+    assert befehle.parse_befehl("Wie steht es um die Lage in Bayern?") is None
+
+
+def test_project_text_reports_branch_changes_and_last_test_run() -> None:
+    built: dict[str, object] = {
+        "ok": True,
+        "projekt": "demo",
+        "zweig": "master",
+        "geaendert": 1,
+        "letzter_testlauf": None,
+    }
+    assert befehle.project_text("demo", built) == (
+        "Projekt demo: Zweig master, 1 geänderte Dateien; letzter Testlauf: noch keiner."
+    )
+    built["geaendert"] = 0
+    built["letzter_testlauf"] = {"bestanden": True, "zeit": "2026-12-09T10:00"}
+    assert "keine offenen Änderungen; letzter Testlauf bestanden (2026-12-09T10:00)" in (
+        befehle.project_text("demo", built)
+    )
+    assert befehle.project_text("x", {"ok": False, "fehler": "Unbekanntes Projekt 'x'."}) == (
+        "Unbekanntes Projekt 'x'."
+    )
+    assert befehle.project_text("x", None) == "Projekt x: keine Daten."
+
+
+@pytest.mark.anyio
+async def test_project_command_falls_back_to_the_model_without_forge(tmp_path: Path) -> None:
+    settings = Settings(data_dir=tmp_path / "data")
+    model = TestModel(call_tools=[], custom_output_text="MODELL")
+    service = build_service(settings, AuditLog(settings.audit_db_path), model, "test")
+    reply, _events = await _reply(service, "Wie steht es um demo?")
+    assert reply == "MODELL"

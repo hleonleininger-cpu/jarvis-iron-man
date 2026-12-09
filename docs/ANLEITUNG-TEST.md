@@ -853,10 +853,13 @@ Melde Fehler mit der Nummer (T19). Nicht Teil von M8: Telegram (M8.8).
 
 ## T20 M10.1 Forge: Git, Tests, Review per Sprache (ca. 10 Minuten, am PC)
 
-1. In `jarvis.toml` den Block `[mcp_servers.forge]` aus der Vorlage übernehmen und die
-   `args`-Zeile mit deinem Projekt ergänzen (`--repo jarvis=D:/dev/jarvis-iron-man`, dazu
-   `--test jarvis=<Testbefehl>`). Core neu starten.
-2. "Wie steht es um jarvis?" **Erwartet:** Zweig, Zahl geänderter Dateien, Ergebnis des letzten
+1. In `jarvis.toml` den GANZEN Block `[mcp_servers.forge]` aus der Vorlage übernehmen (samt
+   `claude_task`, `claude_status`, `claude_stop` und `[mcp_servers.forge.previews]`; sonst startet
+   der Core nicht) und die `args`-Zeile mit deinem Projekt ergänzen (`--repo
+   jarvis=D:/dev/jarvis-iron-man`, dazu `--test jarvis=<Testbefehl>`). Achtung: In der Vorlage
+   ist die `args`-Zeile auskommentiert, das `#` muss weg. Core neu starten.
+2. "Wie steht es um jarvis?" (auch "Git-Status von jarvis") ist ein fester Befehl ohne Modell und
+   antwortet in rund 2 Sekunden. **Erwartet:** Zweig, Zahl geänderter Dateien, Ergebnis des letzten
    Testlaufs (oder "noch keiner").
 3. "Zeig die letzten fünf Commits von jarvis." **Erwartet:** Kennung, Datum, Titel.
 4. Eine Datei ändern, dann "Schau dir meine Änderungen an und sag, was dir auffällt." **Erwartet:**
