@@ -156,6 +156,15 @@ def _focus(minutes: str | None) -> Request:
     return Request(Befehl.FOCUS, max(1, min(value, FOCUS_MAX_MINUTES)))
 
 
+def _with_name(message: str) -> str:
+    """Wie `normalized`, aber ein "Jarvis" am Ende bleibt stehen: so heißt auch ein Projekt
+    ("Wie steht es um jarvis?")."""
+    text = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", message.casefold())).strip()
+    for lead in ("hey jarvis ", "jarvis "):
+        text = text.removeprefix(lead)
+    return text
+
+
 def parse_befehl(message: str) -> Request | None:
     """Der Befehl, wenn die GANZE Nachricht einer ist. "Wie ist der Status der Bahn?" ist keiner.
     Mit "/" darf ein Zusatz folgen ("/focus 45")."""
@@ -172,7 +181,7 @@ def parse_befehl(message: str) -> Request | None:
     match = _FOCUS.match(text)
     if match:
         return _focus(match.group(1))
-    project = _PROJECT.match(text)
+    project = _PROJECT.match(_with_name(message)) or _PROJECT.match(text)
     return Request(Befehl.PROJECT, text=project.group(1)) if project else None
 
 

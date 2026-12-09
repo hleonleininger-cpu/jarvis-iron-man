@@ -377,6 +377,11 @@ def test_project_phrases_carry_the_name(text: str) -> None:
     assert befehle.parse_befehl("Wie steht es um die Lage in Bayern?") is None
 
 
+def test_project_named_jarvis_is_not_mistaken_for_the_address() -> None:
+    for text in ("Wie steht es um jarvis?", "Git-Status von jarvis", "Jarvis, stand von jarvis"):
+        assert befehle.parse_befehl(text) == Request(Befehl.PROJECT, text="jarvis")
+
+
 def test_project_text_reports_branch_changes_and_last_test_run() -> None:
     built: dict[str, object] = {
         "ok": True,
