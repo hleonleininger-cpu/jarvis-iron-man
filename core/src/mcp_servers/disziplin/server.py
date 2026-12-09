@@ -1,4 +1,4 @@
-"""MCP-Server `disziplin`: liest den Stand von Masters Disziplin-App (M6.10), nur lesend.
+"""MCP-Server `disziplin`: liest den Stand von Masters Disziplin-App (M6.12), nur lesend.
 
 Ruft die Edge Function `jarvis-heute` der App auf (GET, Header x-jarvis-secret). Adresse und
 Geheimnis stehen im OS-Schlüsselbund (Dienst "jarvis", Eintrag "disziplin", JSON {"url", "secret"}).

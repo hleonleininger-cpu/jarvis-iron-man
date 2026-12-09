@@ -1,4 +1,4 @@
-"""Disziplin-Server (M6.10): nur lesend, Fehler ohne Geheimnisse."""
+"""Disziplin-Server (M6.12): nur lesend, Fehler ohne Geheimnisse."""
 
 import json
 import urllib.error

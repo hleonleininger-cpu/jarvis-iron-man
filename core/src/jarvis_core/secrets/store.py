@@ -55,7 +55,7 @@ SECRETS: dict[str, SecretSpec] = {
     "notion": SecretSpec(
         "notion", (SecretField("token", "Notion-Integration-Token", hidden=True),)
     ),
-    # Disziplin-App (M6.10): Adresse der Edge Function jarvis-heute und ihr Lese-Geheimnis.
+    # Disziplin-App (M6.12): Adresse der Edge Function jarvis-heute und ihr Lese-Geheimnis.
     "disziplin": SecretSpec(
         "disziplin",
         (
