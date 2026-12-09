@@ -15,7 +15,7 @@ body {
   font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 header {
-  display: flex; align-items: center; gap: 12px; padding: 10px 16px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 16px;
   padding-top: max(10px, env(safe-area-inset-top));
   background: var(--panel); border-bottom: 1px solid var(--line);
 }
