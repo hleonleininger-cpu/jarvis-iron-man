@@ -1,0 +1,38 @@
+"""Kunden-Pipeline (M10.5): Betriebe merken, Stand führen, Bau-Auftrag erzeugen."""
+
+from pathlib import Path
+
+import pytest
+
+from mcp_servers.kunden import server
+
+
+@pytest.fixture(autouse=True)
+def _file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(server, "_file", tmp_path / "kunden.sqlite3")
+
+
+def test_lead_roundtrip_and_state() -> None:
+    added = server.add_lead("Trattoria Roma", "Dortmund", "Restaurant", "keine Seite")
+    assert added["ok"] is True
+    lead_id = added["id"]
+    assert server.update_lead(lead_id, stand="geprueft", notiz="Telefon im Impressum")["ok"]
+    listed = server.list_leads("geprueft")
+    assert listed["anzahl"] == 1
+    assert listed["betriebe"][0]["notiz"] == "Telefon im Impressum"
+    assert server.list_leads("kunde")["anzahl"] == 0
+
+
+def test_invalid_input_is_refused() -> None:
+    assert server.add_lead("", "Dortmund", "Restaurant", "keine Seite")["ok"] is False
+    assert server.add_lead("A" * 400, "x", "y", "z")["ok"] is False
+    assert server.list_leads("quatsch")["ok"] is False
+    assert server.update_lead(99, stand="kunde")["ok"] is False
+
+
+def test_auftrag_has_brief_and_manual_sending() -> None:
+    lead_id = server.add_lead("Café Eck", "Bochum", "Café", "Stand 2012")["id"]
+    result = server.lead_auftrag(lead_id)
+    assert "Café Eck" in result["auftrag"]
+    assert any("Nur Master schickt" in step for step in result["versand_schritte"])
+    assert server.lead_auftrag(99)["ok"] is False

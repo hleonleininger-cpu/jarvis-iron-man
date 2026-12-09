@@ -107,7 +107,7 @@ Markierungen:
 - [~] M6.10 Nachrichten diktieren und als Entwurf vorbereiten (save_message_draft: lokaler Entwurf, nie gesendet; als Mail-Entwurf mit create_mail_draft, M6.4)
 - [~] M6.11 Musiksteuerung (lokal über Medientasten: control_media; "was läuft" und Suche über Spotify, ADR-026: spotify_search/play/pause/next/previous/volume/now, Anmeldung `jarvis spotify login`; mit Attrappe getestet, echte Anmeldung nur am PC)
 - [ ] M6.x Disziplin-App einbinden (Masters App, Repo App-Nils-Disziplin): Weg 1 "Öffne Disziplin" per Stimme; Weg 2 lesende Edge Function `jarvis-heute` mit eigenem Schlüssel im Schlüsselbund und READ-Werkzeug (Plan heute, Serie, Hausaufgaben); Änderung an der App nur als Branch mit Pull Request, Deployment der Function und Schlüssel macht Master
-- [ ] M1.17 Schnelle feste Befehle ohne Modell: "Was steht heute an?" (Termine, fällige Aufgaben, Wetter), Wetter, Timerliste
+- [~] M1.17 Schnelle feste Befehle ohne Modell (gebaut: "Was steht heute an?", "Was habe ich heute vor?", "Wie sieht mein Tag aus?", "Tagesübersicht" liefern den Tagesstart aus Wetter, Terminen, Aufgaben ohne Modell; Wetter und Timerliste kommen darin vor. Beleg: core/src/jarvis_core/agent/befehle.py, core/tests/test_befehle.py)
 - [ ] M1.18 Modellentscheidung: Eval-Lauf qwen2.5:7b gegen qwen3.5:4b (Master hat den Download freigegeben, 9.12.)
 
 ## M7 – Proaktivität
@@ -146,7 +146,7 @@ Markierungen:
 - [~] M10.2 Jarvis schreibt sich neue Fähigkeiten selbst (mit Tests und Masters Freigabe) (propose_skill, show_skill, test_skill nach Rückfrage mit Quelltext, activate_skill nur bei bestandenen Tests für genau diesen Quelltext, liefert nur den jarvis.toml-Block; keine Sandbox; Beleg: mcp_servers/forge/skills.py, tests/test_forge_skills.py, T20)
 - [ ] M10.3 Iron Legion: mehrere Agenten parallel, mehrere Geräte-Knoten (Windows, macOS)
 - [~] M10.4 Claude-Code-Sitzungen per Sprache starten (braucht ein Claude-Abo) (claude_task nach Rückfrage mit vollem Auftrag, eigener Worktree und Zweig jarvis/<id>, kein Push und Netz, claude_status, claude_stop; ADR-028 vorgeschlagen; Beleg: mcp_servers/forge/claude_tasks.py, tests/test_forge_claude.py. Mit echtem Claude Code nicht geprüft, T20)
-- [ ] M10.5 Kunden-Pipeline: Betriebe (z. B. Restaurants) mit schlechter oder fehlender Webseite finden, recherchieren, Seite per claude_task bauen, Versandanleitung für Master (Master schickt selbst, nichts geht ohne ihn raus)
+- [~] M10.5 Kunden-Pipeline (gebaut: Server `kunden`, lokal in SQLite: add_lead, list_leads, update_lead mit Stand gefunden bis kunde, lead_auftrag erzeugt den Bau-Auftrag für claude_task und die Versandschritte; Recherche über web_search/read_webpage, Bauen über claude_task, Versand nur durch Master. Zum Einschalten den Block `[mcp_servers.kunden]` aus jarvis.example.toml in die jarvis.toml kopieren. Beleg: core/src/mcp_servers/kunden/server.py, core/tests/test_kunden_server.py)
 
 ## M11 – Sehen
 - [ ] M11.1 Webcam: Anwesenheit erkennen

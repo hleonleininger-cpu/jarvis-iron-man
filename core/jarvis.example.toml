@@ -161,6 +161,18 @@ set_alarm = "WRITE_LOCAL"
 list_timers = "READ"
 cancel_timer = "WRITE_LOCAL"
 
+# Kunden-Pipeline (M10.5): Betriebe mit schwacher Webseite merken, Stand führen, Bau-Auftrag und
+# Versandanleitung erzeugen. Lokal (SQLite, kein Netz), versendet wird nie etwas.
+[mcp_servers.kunden]
+command = "python"
+args = ["-m", "mcp_servers.kunden"]
+
+[mcp_servers.kunden.tools]
+add_lead = "WRITE_LOCAL"
+list_leads = "READ"
+update_lead = "WRITE_LOCAL"
+lead_auftrag = "READ"
+
 # Systemmonitor mit Warnungen (M4.9, M4.10) und Umrechnungen (M4.13). Nur lesend, kein Netz.
 [mcp_servers.system]
 command = "python"

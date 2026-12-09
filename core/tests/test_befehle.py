@@ -460,3 +460,13 @@ async def test_service_adds_a_notice_when_the_model_claims_an_unbacked_change(
     service = build_service(settings, AuditLog(settings.audit_db_path), model, "test")
     _reply_text, events = await _reply(service, "Speichere die Notiz Milch")
     assert any(isinstance(e, Notice) and "kein Werkzeug" in e.message for e in events)
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    ["Was steht heute an?", "was habe ich heute vor", "Wie sieht mein Tag aus?", "Tagesübersicht"],
+)
+def test_today_overview_phrases_run_suit_up(phrase: str) -> None:
+    request = befehle.parse_befehl(phrase)
+    assert request is not None
+    assert request.befehl is befehle.Befehl.SUIT_UP
