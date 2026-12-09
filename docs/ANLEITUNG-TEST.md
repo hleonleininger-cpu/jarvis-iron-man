@@ -8,6 +8,10 @@ Kalender oder Notizen nötig.
 Alle Befehle in der **Eingabeaufforderung (cmd)** im Ordner `core` des Repos, wenn nichts anderes
 dasteht.
 
+Neu starten heißt: `jarvis stop --hart` beendet den laufenden Server, danach `jstart`. Ohne `--hart`
+ist `jarvis stop` nur der Not-Aus (bricht laufende Anfragen ab) und lässt den Server laufen, die
+geänderte `jarvis.toml` wird dann nicht geladen.
+
 ## T0 Vorbereitung (einmalig, ca. 10 Minuten)
 
 1. Repo-Ordner finden. Liegt das Repo schon auf dem PC, dorthin wechseln, z. B.:
@@ -567,7 +571,7 @@ tool_select_always = ["add_note", "list_notes", "update_note", "complete_note"]
    `list_timers = "READ"`, `cancel_timer = "WRITE_LOCAL"`. Fehlen sie, antwortet "Focus 25" mit
    "Timer-Werkzeug nicht verfügbar".
 
-3. `jarvis stop`, dann `jstart`.
+3. `jarvis stop --hart`, dann `jstart`.
 
 **Aufgaben (M6.5).** Sag oder schreib nacheinander:
 - "Erinnere mich an Steuer abgeben, fällig morgen, hohe Priorität, Kategorie Schule."
@@ -612,7 +616,7 @@ save_message_draft = "WRITE_LOCAL"
 4. In `core\jarvis.toml` den ganzen Mail-Block aus `jarvis.example.toml` (Überschrift "iCloud-Mail
    (M6.4)") kopieren und die `# ` vor den Zeilen entfernen. Hat deine iCloud-Adresse einen anderen
    Namen als die Apple-ID, ergänze bei `args` hinten `, "--absender", "name@icloud.com"`.
-5. `jarvis stop`, dann `jstart`, dann `jarvis doctor` (Mail muss unter den Servern stehen).
+5. `jarvis stop --hart`, dann `jstart`, dann `jarvis doctor` (Mail muss unter den Servern stehen).
 
 **Diktat (M6.10).** "Schreib Lena, dass ich eine Stunde später komme, locker, WhatsApp." JARVIS
 zeigt den formulierten Text und legt ihn als Datei `nachricht-an-lena.md` unter `~/.jarvis/entwuerfe/`
@@ -644,7 +648,7 @@ Entwurf im Entwurfsordner (am iPhone/Mac in Mail sichtbar). Das heißt auch: der
    gesendet werden ("nicht in dieser Fassung angezeigt").
 
 **Musik (M6.11, nur Windows, PC-Block muss an sein).** In `core\jarvis.toml` unter
-`[mcp_servers.pc.tools]` die Zeile `control_media = "WRITE_LOCAL"` ergänzen (`jarvis stop`,
+`[mcp_servers.pc.tools]` die Zeile `control_media = "WRITE_LOCAL"` ergänzen (`jarvis stop --hart`,
 `jstart`). Starte Musik (Spotify-App oder Browser). "Pause", "nächster Titel", "voriger Titel",
 "Musik stopp" müssen wirken. Start und Pause sind ein Umschalter: sagst du zweimal "Pause", läuft
 die Musik wieder. Welcher Titel läuft, kann diese Steuerung nicht sagen (kommt mit Spotify).
@@ -682,7 +686,7 @@ Nur nötig, wenn du Spotify per Sprache steuern willst. Ohne das geht die lokale
 5. `jarvis spotify login` ausführen. Der Browser öffnet die Spotify-Anmeldung; nach "Zustimmen"
    steht dort "JARVIS ist mit Spotify verbunden", im Terminal "Spotify ist verbunden". Ist der
    Port 8888 belegt: `--port 8899` und dieselbe Adresse mit dem neuen Port in der Spotify-App.
-6. `jarvis stop`, dann wieder starten. `jarvis secrets status` zeigt `spotify: gesetzt`.
+6. `jarvis stop --hart`, dann wieder starten. `jarvis secrets status` zeigt `spotify: gesetzt`.
 
 **Tests (Spotify muss am PC oder Handy geöffnet sein, einmal kurz einen Titel starten):**
 - "Spiel Mr. Brightside bei Spotify." Erwartung: Vorschau "Spotify spielt track 'Mr. Brightside'
@@ -713,7 +717,7 @@ Zuruf. Das Fenster hat ein frisches, leeres Profil: keine Logins, keine Cookies 
    überspringen und in `args` `"--browser-pfad", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"`
    ergänzen (Edge ist Chromium).
 2. In `core/jarvis.toml` den Block `[mcp_servers.browser]` aus `jarvis.example.toml` übernehmen
-   (ohne die `# `), `jarvis stop`, neu starten.
+   (ohne die `# `), `jarvis stop --hart`, neu starten.
 
 **Tests:**
 - "Öffne example.com im Browser." Erwartung: Fenster geht auf, JARVIS nennt Titel und die
@@ -749,7 +753,7 @@ Gewohnheiten, Wetter).
    übernehmen. Zum Testen die Uhrzeit auf zwei Minuten nach jetzt stellen, `tage` weglassen.
 2. `jstart`, HUD öffnen. **Erwartet:** zur eingestellten Zeit erscheint eine Meldung im
    Verlauf ("Guten Morgen, Master. Heute ..."), ohne "Erinnerung:" davor.
-3. Verpasster Lauf: Server beenden (`jarvis stop`), Zeit verstreichen lassen, neu starten und das
+3. Verpasster Lauf: Server beenden (`jarvis stop --hart`), Zeit verstreichen lassen, neu starten und das
    HUD öffnen. **Erwartet:** die Meldung kommt nachträglich (Morgen bis 12 Stunden, Abend bis 6
    Stunden, Woche bis 48 Stunden danach). Danach kommt sie nicht noch einmal.
 4. Modus "stumm" (z. B. `focus`) während der Zeit: **Erwartet:** keine Meldung, sie kommt nach dem
@@ -975,7 +979,7 @@ curl -s -o /dev/null -w "Antwort: %{http_code}\n" -u "$AID:$APW" -X PROPFIND -H 
   dann die Kalenderliste nach unten ziehen.
 - **Falscher Kalender:** Ohne Vorgabe schreibt JARVIS in den ersten iCloud-Kalender (oft
   "Arbeit"). Festlegen in `jarvis.toml` unter `[mcp_servers.calendar]`:
-  `args = ["-m", "mcp_servers.calendar", "--kalender", "Privat"]`, dann `jarvis stop` und
+  `args = ["-m", "mcp_servers.calendar", "--kalender", "Privat"]`, dann `jarvis stop --hart` und
   `jstart`. Geteilte Kalender (z. B. "Familie") nicht als Ziel nehmen: andere sehen die Einträge.
 
 ## T18 M13 Selbstpflege: Backup, Messverlauf, Fehleranalyse, Wächter, Wiederaufbau, Updates (ca. 40 Minuten, am PC)
@@ -990,10 +994,10 @@ Alles im Ordner `core`. Die Beispiele nehmen `uv run jarvis ...`.
    `config/jarvis.toml` müssen Zugangsdaten als `"<entfernt>"` stehen, und es gibt keine Dateien aus
    dem Schlüsselbund.
 5. Automatisch: in `jarvis.toml` den Block `[backup]` aus `jarvis.example.toml` einschalten
-   (`aktiv = true`, `ordner` am besten auf einem anderen Laufwerk), `jarvis stop`, `jarvis serve`.
+   (`aktiv = true`, `ordner` am besten auf einem anderen Laufwerk), `jarvis stop --hart`, `jarvis serve`.
    Nach rund 30 Minuten (und danach alle 24 Stunden) liegt ein neues Backup da. War der PC aus, wird
    es beim nächsten Start nachgeholt.
-6. Wiederherstellen (Probe): `jarvis stop`, dann
+6. Wiederherstellen (Probe): `jarvis stop --hart`, dann
    `uv run jarvis backup wiederherstellen --ueberschreiben`. Die alten Dateien liegen danach als
    `<name>.vorher` daneben. Ohne `--ueberschreiben` bricht der Befehl ab, wenn schon etwas da ist.
 
