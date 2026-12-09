@@ -8,7 +8,7 @@ Kalender oder Notizen nötig.
 Alle Befehle in der **Eingabeaufforderung (cmd)** im Ordner `core` des Repos, wenn nichts anderes
 dasteht.
 
-Neu starten heißt: `jarvis stop --hart` beendet den laufenden Server, danach `jstart`. Ohne `--hart`
+Neu starten heißt: `jarvis stop --hart` beendet den laufenden Server, danach `uv run jarvis serve`. Ohne `--hart`
 ist `jarvis stop` nur der Not-Aus (bricht laufende Anfragen ab) und lässt den Server laufen, die
 geänderte `jarvis.toml` wird dann nicht geladen.
 
@@ -571,7 +571,7 @@ tool_select_always = ["add_note", "list_notes", "update_note", "complete_note"]
    `list_timers = "READ"`, `cancel_timer = "WRITE_LOCAL"`. Fehlen sie, antwortet "Focus 25" mit
    "Timer-Werkzeug nicht verfügbar".
 
-3. `jarvis stop --hart`, dann `jstart`.
+3. `jarvis stop --hart`, dann `uv run jarvis serve`.
 
 **Aufgaben (M6.5).** Sag oder schreib nacheinander:
 - "Erinnere mich an Steuer abgeben, fällig morgen, hohe Priorität, Kategorie Schule."
@@ -616,7 +616,7 @@ save_message_draft = "WRITE_LOCAL"
 4. In `core\jarvis.toml` den ganzen Mail-Block aus `jarvis.example.toml` (Überschrift "iCloud-Mail
    (M6.4)") kopieren und die `# ` vor den Zeilen entfernen. Hat deine iCloud-Adresse einen anderen
    Namen als die Apple-ID, ergänze bei `args` hinten `, "--absender", "name@icloud.com"`.
-5. `jarvis stop --hart`, dann `jstart`, dann `jarvis doctor` (Mail muss unter den Servern stehen).
+5. `jarvis stop --hart`, dann `uv run jarvis serve`, dann `jarvis doctor` (Mail muss unter den Servern stehen).
 
 **Diktat (M6.10).** "Schreib Lena, dass ich eine Stunde später komme, locker, WhatsApp." JARVIS
 zeigt den formulierten Text und legt ihn als Datei `nachricht-an-lena.md` unter `~/.jarvis/entwuerfe/`
@@ -649,7 +649,7 @@ Entwurf im Entwurfsordner (am iPhone/Mac in Mail sichtbar). Das heißt auch: der
 
 **Musik (M6.11, nur Windows, PC-Block muss an sein).** In `core\jarvis.toml` unter
 `[mcp_servers.pc.tools]` die Zeile `control_media = "WRITE_LOCAL"` ergänzen (`jarvis stop --hart`,
-`jstart`). Starte Musik (Spotify-App oder Browser). "Pause", "nächster Titel", "voriger Titel",
+`uv run jarvis serve`). Starte Musik (Spotify-App oder Browser). "Pause", "nächster Titel", "voriger Titel",
 "Musik stopp" müssen wirken. Start und Pause sind ein Umschalter: sagst du zweimal "Pause", läuft
 die Musik wieder. Welcher Titel läuft, kann diese Steuerung nicht sagen (kommt mit Spotify).
 
@@ -751,7 +751,7 @@ Gewohnheiten, Wetter).
 
 1. In `core/jarvis.toml` die Beispiele aus `jarvis.example.toml` (Abschnitt "Geplante Routinen")
    übernehmen. Zum Testen die Uhrzeit auf zwei Minuten nach jetzt stellen, `tage` weglassen.
-2. `jstart`, HUD öffnen. **Erwartet:** zur eingestellten Zeit erscheint eine Meldung im
+2. `uv run jarvis serve`, HUD öffnen. **Erwartet:** zur eingestellten Zeit erscheint eine Meldung im
    Verlauf ("Guten Morgen, Master. Heute ..."), ohne "Erinnerung:" davor.
 3. Verpasster Lauf: Server beenden (`jarvis stop --hart`), Zeit verstreichen lassen, neu starten und das
    HUD öffnen. **Erwartet:** die Meldung kommt nachträglich (Morgen bis 12 Stunden, Abend bis 6
@@ -771,7 +771,7 @@ stupst nach langer Pause an und kann den PC vor einer Routine wecken.
 1. In `core/jarvis.toml` den Abschnitt `[heartbeat]` aus `jarvis.example.toml` übernehmen
    (`aktiv = true`, `minuten` mindestens 5 (kleinere Werte lehnt der Core beim Start ab),
    `ruhe_von`/`ruhe_bis` so setzen, dass jetzt keine Ruhezeit ist), dazu
-   `home_location`. `jstart`, HUD öffnen.
+   `home_location`. `uv run jarvis serve`, HUD öffnen.
 2. **Kollision:** Zwei überlappende Termine für heute anlegen (z. B. 14:00 bis 15:00 und 14:30 bis
    16:00). **Erwartet:** innerhalb von 15 Minuten (`minuten`) "Warnung: Zwei Termine überschneiden
    sich ...", einmal, nicht bei jedem Takt.
@@ -945,7 +945,7 @@ der Nummer (T17).
 
 **Mac (Apple M1, 8 GB):** Läuft: Server, Browser-Oberfläche, HUD im Browser, Gedächtnis. Läuft
 nicht: Wake Word, Fensterwechsel-Erkennung beim Diktat, Autostart (nur Windows). Kurzbefehle
-(einmal in `~/.zshrc`): `jarvis ...` (aus jedem Ordner), `jstart` (Server starten), `jhud`
+(einmal in `~/.zshrc`): `jarvis ...` (aus jedem Ordner), `uv run jarvis serve` (Server starten), `jhud`
 (HUD im Browser). Ollama braucht `launchctl setenv OLLAMA_CONTEXT_LENGTH 8192` und einen
 Neustart. Strg heißt auf dem Mac **control** (Programm beenden: control+C), Kopieren/Einfügen
 ist Cmd+C/Cmd+V.
@@ -980,7 +980,7 @@ curl -s -o /dev/null -w "Antwort: %{http_code}\n" -u "$AID:$APW" -X PROPFIND -H 
 - **Falscher Kalender:** Ohne Vorgabe schreibt JARVIS in den ersten iCloud-Kalender (oft
   "Arbeit"). Festlegen in `jarvis.toml` unter `[mcp_servers.calendar]`:
   `args = ["-m", "mcp_servers.calendar", "--kalender", "Privat"]`, dann `jarvis stop --hart` und
-  `jstart`. Geteilte Kalender (z. B. "Familie") nicht als Ziel nehmen: andere sehen die Einträge.
+  `uv run jarvis serve`. Geteilte Kalender (z. B. "Familie") nicht als Ziel nehmen: andere sehen die Einträge.
 
 ## T18 M13 Selbstpflege: Backup, Messverlauf, Fehleranalyse, Wächter, Wiederaufbau, Updates (ca. 40 Minuten, am PC)
 
