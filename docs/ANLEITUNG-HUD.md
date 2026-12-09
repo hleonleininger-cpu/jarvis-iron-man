@@ -145,3 +145,5 @@ $env:JARVIS_HUD_STOP_KEY = "ctrl+alt+k"
 - `npm run tauri build` lädt beim ersten Mal das Installer-Werkzeug NSIS aus dem Netz.
 - Hinweis zum Sprachclient: das Stumm-Kürzel ist jetzt Strg+Alt+S (vorher Strg+Alt+M, das ist auf
   deutscher Tastatur das µ-Zeichen).
+- "Hallo Jarvis" (Sprachclient läuft): das Fenster geht von selbst auf, auch wenn es im Tray versteckt war. Zum Prüfen: Fenster mit X verstecken, Wake Word sagen.
+- Die installierte App (`npm run tauri build`, Installer ausführen) legt ein Startmenü-Symbol an; zusammen mit "Mit Windows starten" ist sie immer da.

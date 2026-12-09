@@ -161,6 +161,9 @@ fn events_start(app: AppHandle, hud: State<'_, Hud>) {
                         if let Some(on) = flag_of(&event, "recording") {
                             recording.store(on, Ordering::SeqCst);
                         }
+                        if wakes_window(&event) {
+                            show_main(&app);
+                        }
                         emit(&app, "hud://server", event)
                     },
                     || {
@@ -304,6 +307,11 @@ fn overlay_state(hud: State<'_, Hud>) -> bool {
 /// Stand des Bildschirm-Schalters aus einem Ereignis, falls es ihn enthält.
 pub fn screen_switch_of(event: &ServerEvent) -> Option<bool> {
     flag_of(event, "screen_switch")
+}
+
+/// Der Sprachclient hört zu (Wake Word erkannt oder Folgefrage): dann soll das Fenster aufgehen.
+pub fn wakes_window(event: &ServerEvent) -> bool {
+    event.event == "state" && event.data.get("state").and_then(|v| v.as_str()) == Some("HÖRT ZU")
 }
 
 /// Feld `on` eines Zustands-Ereignisses (`kind`) oder seines Eintrags im Snapshot.
@@ -654,6 +662,17 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_listening_state_wakes_window() {
+        let event = |name: &str, state: &str| ServerEvent {
+            event: name.to_string(),
+            data: serde_json::json!({ "state": state }).as_object().unwrap().clone(),
+        };
+        assert!(wakes_window(&event("state", "HÖRT ZU")));
+        assert!(!wakes_window(&event("state", "WARTET")));
+        assert!(!wakes_window(&event("mic", "HÖRT ZU")));
+    }
 
     #[test]
     fn screen_switch_is_read_from_events_and_snapshot() {
