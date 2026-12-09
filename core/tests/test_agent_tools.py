@@ -273,3 +273,30 @@ async def test_home_location_reaches_the_model(tmp_path: Path) -> None:
     )
     await _collect(service, "Wie ist das Wetter?")
     assert seen and seen[0] is not None and "wohnt in Dortmund" in seen[0]
+
+
+async def test_learned_rules_reach_the_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[str | None] = []
+
+    async def stream_fn(messages: list[ModelMessage], info: AgentInfo) -> AsyncIterator[str]:
+        seen.append(info.instructions)
+        yield "ok"
+
+    settings = Settings(data_dir=tmp_path / "data")
+    service = build_service(
+        settings, AuditLog(settings.audit_db_path), FunctionModel(stream_function=stream_fn), "test"
+    )
+
+    async def fake_read(tool: str, args: dict[str, object]) -> dict[str, object]:
+        assert tool == "list_memories" and args == {"art": "regel"}
+        return {"ok": True, "eintraege": [{"text": "Antworte beim Wetter nur mit einem Satz."}]}
+
+    def has_read(tool: str) -> bool:
+        return tool == "list_memories"
+
+    monkeypatch.setattr(service.hub, "has_read_tool", has_read)
+    monkeypatch.setattr(service.hub, "read_tool", fake_read)
+    await _collect(service, "Wie ist das Wetter?")
+    assert seen[0] is not None and "Regeln von Master:\n- Antworte beim Wetter" in seen[0]

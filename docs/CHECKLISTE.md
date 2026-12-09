@@ -167,7 +167,7 @@ Markierungen:
 - [~] M13.4 Wiederaufbau auf einem neuen PC mit einem Befehl
 - [~] M13.5 Messsystem: feste Testfragen zeigen, ob Jarvis mit jeder Version besser wird
 - [~] M13.6 Eigene Fehlerlogs auswerten und Verbesserungen vorschlagen
-- [ ] M13.7 Lernen aus Masters Korrekturen
+- [~] M13.7 Lernen aus Masters Korrekturen (gebaut: Gedächtnisart "regel"; sagt Master, wie JARVIS etwas künftig tun soll, merkt er es mit remember, und die zehn neuesten Regeln stehen bei jeder Anfrage in der Systemanweisung. Löschen wie jede Erinnerung mit "Vergiss das". Beleg: core/src/jarvis_core/agent/service.py, core/src/mcp_servers/memory, core/tests/test_agent_tools.py)
 - [~] M13.8 Updates für Modelle und Abhängigkeiten
 - [~] M13.9 Wächter für den PC: meldet Auffälliges
 

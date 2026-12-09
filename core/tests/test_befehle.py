@@ -470,3 +470,9 @@ def test_today_overview_phrases_run_suit_up(phrase: str) -> None:
     request = befehle.parse_befehl(phrase)
     assert request is not None
     assert request.befehl is befehle.Befehl.SUIT_UP
+
+
+def test_entries_of_reads_tool_answers_safely() -> None:
+    assert befehle.entries_of({"ok": True, "eintraege": [{"text": "a"}]}) == [{"text": "a"}]
+    assert befehle.entries_of(None) == []
+    assert befehle.entries_of({"ok": False}) == []

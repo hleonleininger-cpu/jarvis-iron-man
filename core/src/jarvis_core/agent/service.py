@@ -186,6 +186,14 @@ BUSY_MESSAGE = "Eine andere Anfrage läuft noch; diese wartet, bis sie fertig is
 WEEKDAYS_DE = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 
 
+LEARNING = (
+    "Korrigiert dich der Nutzer oder sagt er, wie du etwas künftig tun sollst, bestätige es kurz "
+    "und merke es mit remember (art regel), sofern er nichts anderes will. Gemerkte Regeln "
+    "stehen unten und gelten ab sofort."
+)
+MAX_RULES = 10
+MAX_RULE_CHARS = 200
+
 DAY_OVERVIEW = (
     "Fragt der Nutzer nach seinem Tag (z. B. 'Was steht heute an?'), nutze die verfügbaren "
     "Werkzeuge zusammen: Termine von heute, offene Notizen und Aufgaben, das Wetter. "
@@ -207,7 +215,7 @@ def system_prompt(
     today = (now or datetime.now(ZoneInfo("Europe/Berlin"))).astimezone(ZoneInfo("Europe/Berlin"))
     persona = PERSONA.format(anrede=address.strip() or DEFAULT_ADDRESS)
     text = (
-        f"{SYSTEM_PROMPT} {persona} {HONESTY} {DAY_OVERVIEW} "
+        f"{SYSTEM_PROMPT} {persona} {HONESTY} {DAY_OVERVIEW} {LEARNING} "
         f"Heute ist {WEEKDAYS_DE[today.weekday()]}, der {today:%Y-%m-%d} "
         f"(Uhrzeit {today:%H:%M}, Zeitzone Europe/Berlin). Datum und Uhrzeit sind aktuell: "
         "nenne sie auf Nachfrage direkt, ohne Werkzeug und ohne zu erklären, woher du sie hast."
@@ -392,6 +400,19 @@ class ChatService:
                 channel, RECORDING_TOOL, "WRITE_LOCAL", "ALLOW", result
             ),
         )
+
+    async def _rules_text(self) -> str:
+        """Die von Master beigebrachten Regeln (M13.7, Gedächtnisart "regel"), neueste zuletzt."""
+        if not self.hub.has_read_tool("list_memories"):
+            return ""
+        token = current_channel.set("system")  # kein Werkzeugaufruf des Modells
+        try:
+            result = await self.hub.read_tool("list_memories", {"art": "regel"})
+        finally:
+            current_channel.reset(token)
+        entries = befehle.entries_of(result)
+        rules = [str(entry.get("text", ""))[:MAX_RULE_CHARS] for entry in entries][-MAX_RULES:]
+        return "\nRegeln von Master:\n" + "\n".join(f"- {r}" for r in rules) if rules else ""
 
     def _prompt(self) -> str:
         """Systemanweisung der Anfrage; über Sprache gelten zusätzlich die Sprech-Regeln."""
@@ -1236,7 +1257,7 @@ class ChatService:
                 model = self._route(selection, message, queue, routed)
                 # `instructions` statt `system_prompt`: gilt je Anfrage neu (aktuelles Datum) und
                 # landet nicht im gespeicherten Verlauf.
-                instructions = self._prompt()
+                instructions = self._prompt() + await self._rules_text()
                 agent: Agent[None, str] = Agent(
                     model, instructions=instructions, toolsets=self.hub.toolsets
                 )

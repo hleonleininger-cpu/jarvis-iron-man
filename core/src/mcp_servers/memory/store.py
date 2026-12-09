@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-KINDS = ("fakt", "vorliebe", "person", "projekt", "sonstiges")
+KINDS = ("fakt", "vorliebe", "person", "projekt", "regel", "sonstiges")
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS memories (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

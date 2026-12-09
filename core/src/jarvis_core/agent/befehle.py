@@ -560,6 +560,12 @@ FOCUS_ENDED = "Fokus beendet."
 FOCUS_FAILED = "Den Fokus-Timer konnte ich nicht stellen (Timer-Werkzeug nicht verfügbar)."
 
 
+def entries_of(result: object) -> list[dict[str, Any]]:
+    """Die Einträge (`eintraege`) einer Werkzeugantwort; leer, wenn sie nicht lesbar ist."""
+    mapping = _ok(result if isinstance(result, dict) else None)  # pyright: ignore[reportUnknownArgumentType]
+    return _list(mapping.get("eintraege")) if mapping is not None else []
+
+
 def tasks_text(kind: Befehl, result: object) -> str:
     """Die Aufgaben einer Ansicht (heute, Woche, überfällig) aus der Antwort von list_notes."""
     _view, title, empty = TASK_VIEWS[kind]
