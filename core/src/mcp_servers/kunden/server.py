@@ -49,7 +49,7 @@ def _clean(value: str, what: str, required: bool = True) -> str:
 
 
 @mcp.tool()
-def add_lead(
+def add_prospect(
     name: str, ort: str, branche: str, befund: str, webseite: str = "", kontakt: str = ""
 ) -> dict[str, Any]:
     """Merkt einen Betrieb als möglichen Kunden: Name, Ort, Branche, Befund zur Webseite
@@ -75,7 +75,7 @@ def add_lead(
 
 
 @mcp.tool()
-def list_leads(stand: str = "") -> dict[str, Any]:
+def list_prospects(stand: str = "") -> dict[str, Any]:
     """Die gemerkten Betriebe, optional nur mit einem Stand: gefunden, geprueft, seite_gebaut,
     angeschrieben, kunde, abgelehnt."""
     if stand and stand not in STATES:
@@ -89,7 +89,7 @@ def list_leads(stand: str = "") -> dict[str, Any]:
 
 
 @mcp.tool()
-def update_lead(id: int, stand: str = "", notiz: str = "") -> dict[str, Any]:
+def update_prospect(id: int, stand: str = "", notiz: str = "") -> dict[str, Any]:
     """Setzt den Stand eines Betriebs und/oder hängt eine Notiz an (z. B. Antwort des Kunden)."""
     if stand and stand not in STATES:
         return _fail(f"Stand muss einer von {', '.join(STATES)} sein.")
@@ -109,7 +109,7 @@ def update_lead(id: int, stand: str = "", notiz: str = "") -> dict[str, Any]:
 
 
 @mcp.tool()
-def lead_auftrag(id: int) -> dict[str, Any]:
+def prospect_auftrag(id: int) -> dict[str, Any]:
     """Bau-Auftrag für claude_task (einfache, schnelle, mobilfähige Webseite mit Kontakt und
     Öffnungszeiten) plus Anleitung, wie Master die fertige Seite dem Betrieb schickt. Es wird
     nichts verschickt."""

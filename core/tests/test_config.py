@@ -385,6 +385,7 @@ def test_init_creates_a_valid_config_and_never_overwrites(
         "notes",
         "memory",
         "projekte",
+        "kunden",
         "forge",
         "system",
         "akademie",

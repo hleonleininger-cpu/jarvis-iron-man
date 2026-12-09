@@ -168,10 +168,10 @@ command = "python"
 args = ["-m", "mcp_servers.kunden"]
 
 [mcp_servers.kunden.tools]
-add_lead = "WRITE_LOCAL"
-list_leads = "READ"
-update_lead = "WRITE_LOCAL"
-lead_auftrag = "READ"
+add_prospect = "WRITE_LOCAL"
+list_prospects = "READ"
+update_prospect = "WRITE_LOCAL"
+prospect_auftrag = "READ"
 
 # Systemmonitor mit Warnungen (M4.9, M4.10) und Umrechnungen (M4.13). Nur lesend, kein Netz.
 [mcp_servers.system]
