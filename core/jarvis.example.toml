@@ -310,6 +310,9 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 # Felder tippen. Einmalig `jarvis browser setup` (lädt Chromium). Frisches, leeres Profil ohne
 # Logins, keine Downloads; Adressen im eigenen Netz sind gesperrt; Passwortfelder füllt JARVIS nie.
 # Klicken und Tippen fragen immer nach. Der Browser schließt sich, wenn die Anfrage zu Ende ist.
+# Startet das heruntergeladene Chromium nicht (Windows: "Side-by-Side-Konfiguration ungültig"),
+# in args `"--browser-pfad", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"`
+# ergänzen: Edge (oder installiertes Chrome) ist ebenfalls Chromium und braucht den Download nicht.
 # [mcp_servers.browser]
 # command = "python"
 # args = ["-m", "mcp_servers.browser"]

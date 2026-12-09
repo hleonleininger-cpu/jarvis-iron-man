@@ -709,6 +709,9 @@ Zuruf. Das Fenster hat ein frisches, leeres Profil: keine Logins, keine Cookies 
 **Einrichten (einmalig):**
 1. Im Ordner `core`: `uv sync` (holt Playwright 1.65.3), dann `jarvis browser setup` (lädt
    Chromium, einige hundert MB, das ist der einzige Download).
+   Startet das Chromium nicht (Windows 11: "Side-by-Side-Konfiguration ungültig"), den Download
+   überspringen und in `args` `"--browser-pfad", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"`
+   ergänzen (Edge ist Chromium).
 2. In `core/jarvis.toml` den Block `[mcp_servers.browser]` aus `jarvis.example.toml` übernehmen
    (ohne die `# `), `jarvis stop`, neu starten.
 
