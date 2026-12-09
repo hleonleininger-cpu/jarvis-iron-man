@@ -1066,6 +1066,8 @@ class ChatService:
             text = await self._run_focus(request)
         elif kind in NIGHT_COMMANDS:
             text = self._run_night(request)
+        elif kind in (befehle.Befehl.TIME, befehle.Befehl.DATE):
+            text = befehle.clock_text(kind, datetime.now(ZoneInfo("Europe/Berlin")))
         elif kind in befehle.TASK_VIEWS:
             view = befehle.TASK_VIEWS[kind][0]
             listed = (

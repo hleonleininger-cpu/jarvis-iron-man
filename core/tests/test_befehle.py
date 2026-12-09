@@ -329,3 +329,24 @@ async def test_task_view_commands_read_the_notes_without_the_model(tmp_path: Pat
     NoteStore(tmp_path / "n.sqlite3").add("Zahnarzt anrufen", date(2026, 1, 5))
     late = (await _reply(service, "Was ist überfällig?"))[0]
     assert late == "Überfällig (1):\n- Zahnarzt anrufen (05.01., überfällig)"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Wie spät ist es?", Befehl.TIME),
+        ("Jarvis, wie viel Uhr ist es", Befehl.TIME),
+        ("/zeit", Befehl.TIME),
+        ("Welcher Tag ist heute?", Befehl.DATE),
+        ("/datum", Befehl.DATE),
+    ],
+)
+def test_clock_phrases_are_commands(text: str, expected: Befehl) -> None:
+    assert befehle.parse_befehl(text) == Request(expected)
+    assert befehle.parse_befehl("Wie spät ist es in Tokio?") is None
+
+
+def test_clock_text_uses_the_given_time() -> None:
+    now = datetime(2026, 12, 9, 7, 5, tzinfo=ZoneInfo("Europe/Berlin"))
+    assert befehle.clock_text(Befehl.TIME, now) == "Es ist 07:05 Uhr."
+    assert befehle.clock_text(Befehl.DATE, now) == "Heute ist Mittwoch, der 09.12.2026."

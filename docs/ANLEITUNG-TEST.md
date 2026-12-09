@@ -762,7 +762,8 @@ Was du prüfst: JARVIS meldet von sich aus Termin-Kollisionen, fällige Aufgaben
 stupst nach langer Pause an und kann den PC vor einer Routine wecken.
 
 1. In `core/jarvis.toml` den Abschnitt `[heartbeat]` aus `jarvis.example.toml` übernehmen
-   (`aktiv = true`, `ruhe_von`/`ruhe_bis` so setzen, dass jetzt keine Ruhezeit ist), dazu
+   (`aktiv = true`, `minuten` mindestens 5 (kleinere Werte lehnt der Core beim Start ab),
+   `ruhe_von`/`ruhe_bis` so setzen, dass jetzt keine Ruhezeit ist), dazu
    `home_location`. `jstart`, HUD öffnen.
 2. **Kollision:** Zwei überlappende Termine für heute anlegen (z. B. 14:00 bis 15:00 und 14:30 bis
    16:00). **Erwartet:** innerhalb von 15 Minuten (`minuten`) "Warnung: Zwei Termine überschneiden

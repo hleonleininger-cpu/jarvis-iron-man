@@ -38,6 +38,8 @@ class Befehl(StrEnum):
     TASKS_TODAY = "aufgaben_heute"
     TASKS_WEEK = "aufgaben_woche"
     TASKS_LATE = "aufgaben_ueberfaellig"
+    TIME = "uhrzeit"
+    DATE = "datum"
 
 
 _PHRASES: dict[str, Befehl] = {
@@ -89,6 +91,18 @@ _PHRASES: dict[str, Befehl] = {
     "überfällig": Befehl.TASKS_LATE,
     "/überfällig": Befehl.TASKS_LATE,
     "/ueberfaellig": Befehl.TASKS_LATE,
+    "wie spät ist es": Befehl.TIME,
+    "wie viel uhr ist es": Befehl.TIME,
+    "wieviel uhr ist es": Befehl.TIME,
+    "wie spät": Befehl.TIME,
+    "uhrzeit": Befehl.TIME,
+    "/zeit": Befehl.TIME,
+    "welcher tag ist heute": Befehl.DATE,
+    "welches datum ist heute": Befehl.DATE,
+    "welches datum haben wir": Befehl.DATE,
+    "den wievielten haben wir": Befehl.DATE,
+    "datum": Befehl.DATE,
+    "/datum": Befehl.DATE,
     "focus beenden": Befehl.FOCUS_END,
     "fokus beenden": Befehl.FOCUS_END,
     "focus stop": Befehl.FOCUS_END,
@@ -247,6 +261,17 @@ def _system_line(data: Data) -> str:
     text = ", ".join(parts)
     warnings = _texts(system.get("warnungen"))
     return text + (f". Warnung: {'; '.join(warnings)}" if warnings else "")
+
+
+_WEEKDAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+
+
+def clock_text(kind: Befehl, now: datetime) -> str:
+    """Uhrzeit bzw. Datum aus der Systemuhr: ohne Modell (ein Modellaufruf kostet auf kleiner
+    Hardware rund 50 Sekunden für eine Antwort, die der Rechner sofort kennt)."""
+    if kind is Befehl.TIME:
+        return f"Es ist {now:%H:%M} Uhr."
+    return f"Heute ist {_WEEKDAYS[now.weekday()]}, der {now:%d.%m.%Y}."
 
 
 def status_text(data: Data) -> str:
