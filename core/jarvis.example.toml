@@ -173,6 +173,15 @@ list_prospects = "READ"
 update_prospect = "WRITE_LOCAL"
 prospect_auftrag = "READ"
 
+# Disziplin-App (M6.10): liest Tageslog, Serie und Hausaufgaben aus Masters App, nur lesend.
+# Einrichten: jarvis secrets set disziplin (Adresse der Funktion jarvis-heute und ihr Geheimnis).
+[mcp_servers.disziplin]
+command = "python"
+args = ["-m", "mcp_servers.disziplin"]
+
+[mcp_servers.disziplin.tools]
+disziplin_heute = "READ"
+
 # Systemmonitor mit Warnungen (M4.9, M4.10) und Umrechnungen (M4.13). Nur lesend, kein Netz.
 [mcp_servers.system]
 command = "python"

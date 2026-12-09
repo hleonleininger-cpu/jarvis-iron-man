@@ -55,6 +55,14 @@ SECRETS: dict[str, SecretSpec] = {
     "notion": SecretSpec(
         "notion", (SecretField("token", "Notion-Integration-Token", hidden=True),)
     ),
+    # Disziplin-App (M6.10): Adresse der Edge Function jarvis-heute und ihr Lese-Geheimnis.
+    "disziplin": SecretSpec(
+        "disziplin",
+        (
+            SecretField("url", "Adresse der Funktion jarvis-heute"),
+            SecretField("secret", "Geheimnis jarvis_secret", hidden=True),
+        ),
+    ),
     # Zugangstoken für die API (ADR-011); am besten mit `jarvis secrets generate api_token`.
     "api_token": SecretSpec("api_token", (SecretField("token", "API-Zugangstoken", hidden=True),)),
     # Schlüssel des Cloud-Anbieters (M1.6, ADR-021); nur nötig, wenn [cloud] eingeschaltet ist.
