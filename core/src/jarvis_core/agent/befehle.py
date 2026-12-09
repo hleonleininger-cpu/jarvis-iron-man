@@ -38,6 +38,7 @@ class Befehl(StrEnum):
     TASKS_TODAY = "aufgaben_heute"
     TASKS_WEEK = "aufgaben_woche"
     TASKS_LATE = "aufgaben_ueberfaellig"
+    TASKS_OPEN = "aufgaben_offen"
     TIME = "uhrzeit"
     DATE = "datum"
 
@@ -84,6 +85,11 @@ _PHRASES: dict[str, Befehl] = {
     "aufgaben diese woche": Befehl.TASKS_WEEK,
     "diese woche fällig": Befehl.TASKS_WEEK,
     "/woche": Befehl.TASKS_WEEK,
+    "was sind meine offenen aufgaben": Befehl.TASKS_OPEN,
+    "welche aufgaben sind offen": Befehl.TASKS_OPEN,
+    "offene aufgaben": Befehl.TASKS_OPEN,
+    "meine aufgaben": Befehl.TASKS_OPEN,
+    "/aufgaben": Befehl.TASKS_OPEN,
     "was ist überfällig": Befehl.TASKS_LATE,
     "welche aufgaben sind überfällig": Befehl.TASKS_LATE,
     "überfällige aufgaben": Befehl.TASKS_LATE,
@@ -118,6 +124,8 @@ TASK_VIEWS: dict[Befehl, tuple[str, str, str]] = {
     Befehl.TASKS_TODAY: ("heute", "Heute fällig", "Heute ist nichts fällig."),
     Befehl.TASKS_WEEK: ("woche", "Diese Woche fällig", "Diese Woche ist nichts fällig."),
     Befehl.TASKS_LATE: ("ueberfaellig", "Überfällig", "Nichts ist überfällig."),
+    # Leere Ansicht = alle offenen Einträge, auch ohne Frist.
+    Befehl.TASKS_OPEN: ("", "Offene Aufgaben", "Es ist nichts offen."),
 }
 MAX_TASKS_LISTED = 8
 _FOCUS = re.compile(

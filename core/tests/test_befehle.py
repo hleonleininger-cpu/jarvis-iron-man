@@ -280,6 +280,8 @@ def test_countdown_phrase_is_a_command() -> None:
         ("/woche", Befehl.TASKS_WEEK),
         ("Was ist überfällig?", Befehl.TASKS_LATE),
         ("/ueberfaellig", Befehl.TASKS_LATE),
+        ("Was sind meine offenen Aufgaben?", Befehl.TASKS_OPEN),
+        ("/aufgaben", Befehl.TASKS_OPEN),
     ],
 )
 def test_task_view_phrases(text: str, expected: Befehl) -> None:
@@ -350,3 +352,17 @@ def test_clock_text_uses_the_given_time() -> None:
     now = datetime(2026, 12, 9, 7, 5, tzinfo=ZoneInfo("Europe/Berlin"))
     assert befehle.clock_text(Befehl.TIME, now) == "Es ist 07:05 Uhr."
     assert befehle.clock_text(Befehl.DATE, now) == "Heute ist Mittwoch, der 09.12.2026."
+
+
+def test_open_tasks_list_everything_even_without_due_date() -> None:
+    text = befehle.tasks_text(
+        Befehl.TASKS_OPEN,
+        {
+            "ok": True,
+            "eintraege": [{"text": "Steuer abgeben"}, {"text": "Lesen", "faellig": "2026-12-11"}],
+        },
+    )
+    assert text == "Offene Aufgaben (2):\n- Steuer abgeben\n- Lesen (11.12.)"
+    assert befehle.tasks_text(Befehl.TASKS_OPEN, {"ok": True, "eintraege": []}) == (
+        "Es ist nichts offen."
+    )
