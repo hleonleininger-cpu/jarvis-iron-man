@@ -178,9 +178,13 @@ prospect_auftrag = "READ"
 [mcp_servers.disziplin]
 command = "python"
 args = ["-m", "mcp_servers.disziplin"]
+previews = { disziplin_hausaufgabe = "preview_disziplin_hausaufgabe", disziplin_wasser = "preview_disziplin_wasser" }
 
 [mcp_servers.disziplin.tools]
 disziplin_heute = "READ"
+# Eintragen in die App (nur Hausaufgabe anlegen und Wasser); jedes Mal mit Rückfrage.
+disziplin_hausaufgabe = "WRITE_REVERSIBLE"
+disziplin_wasser = "WRITE_REVERSIBLE"
 
 # Systemmonitor mit Warnungen (M4.9, M4.10) und Umrechnungen (M4.13). Nur lesend, kein Netz.
 [mcp_servers.system]

@@ -45,3 +45,34 @@ def test_errors_never_contain_the_secret(monkeypatch: pytest.MonkeyPatch) -> Non
     assert denied["grund"] == "forbidden" and "geheim" not in json.dumps(denied)
     unreachable = server.today_data(down)
     assert unreachable["grund"] == "unreachable" and "geheim" not in json.dumps(unreachable)
+
+
+def test_homework_and_water_validate_and_post(monkeypatch: pytest.MonkeyPatch) -> None:
+    _access(monkeypatch, "https://x.supabase.co/functions/v1/jarvis-heute")
+    sent: list[tuple[str, str, dict[str, object]]] = []
+
+    def send(url: str, secret: str, body: dict[str, object]) -> bytes:
+        sent.append((url, secret, body))
+        return b'{"ok": true, "id": "a1"}'
+
+    assert server.homework_data("", "x", "", 30, send)["ok"] is False
+    assert server.homework_data("Mathe", "x", "morgen", 30, send)["ok"] is False
+    assert server.homework_data("Mathe", "x", "", 1, send)["ok"] is False
+    assert server.water_data(0, send)["ok"] is False and sent == []
+    assert server.homework_data("Mathe", "Blatt 3", "2026-12-15", 45, send)["ok"] is True
+    assert server.water_data(500, send)["ok"] is True
+    assert sent[0][0].endswith("/jarvis-schreiben") and sent[0][1] == "geheim"
+    assert sent[0][2]["aktion"] == "hausaufgabe" and sent[1][2] == {"aktion": "wasser", "ml": 500}
+
+
+def test_previews_write_nothing_and_rejections_are_reported(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert "Hausaufgabe" in server.preview_homework_data("Mathe", "", "", 30)["vorschau"]
+    assert "500 ml" in server.preview_water_data(500)["vorschau"]
+    assert server.preview_water_data(5000)["ok"] is False
+    _access(monkeypatch, "https://x.supabase.co/functions/v1/jarvis-heute")
+    refused = server.water_data(500, lambda url, secret, body: b'{"error": "x"}')
+    assert refused["grund"] == "rejected"
+    _access(monkeypatch, "https://x.supabase.co/andere")
+    assert server.water_data(500)["grund"] == "invalid_input"
