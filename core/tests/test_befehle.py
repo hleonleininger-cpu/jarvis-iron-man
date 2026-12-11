@@ -1,0 +1,478 @@
+"""M6.7: feste Befehle ohne Modell (Status, Now, Focus, Suit Up, Arc Reactor)."""
+
+from datetime import date, datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pytest
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelResponse,
+    ModelResponsePart,
+    TextPart,
+    ToolCallPart,
+)
+from pydantic_ai.models.test import TestModel
+
+from jarvis_core.agent import (
+    ChatService,
+    Notice,
+    StreamEvent,
+    TextDelta,
+    ToolUsed,
+    befehle,
+    build_service,
+)
+from jarvis_core.agent.befehle import Befehl, Check, Data, Request
+from jarvis_core.agent.service import claims_unbacked_change
+from jarvis_core.audit import AuditLog
+from jarvis_core.config import Settings
+from jarvis_core.evals.runner import eval_servers
+from mcp_servers.notes.store import NoteStore
+
+NOW = datetime(2026, 12, 3, 9, 0, tzinfo=ZoneInfo("Europe/Berlin"))
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("/status", Befehl.STATUS),
+        ("Jarvis, Status!", Befehl.STATUS),
+        ("Hey Jarvis Statusbericht", Befehl.STATUS),
+        ("now", Befehl.NOW),
+        ("Was steht jetzt an?", Befehl.NOW),
+        ("Suit up", Befehl.SUIT_UP),
+        ("/suitup", Befehl.SUIT_UP),
+        ("Jarvis Arc Reactor bitte", Befehl.ARC_REACTOR),
+        ("/arcreactor", Befehl.ARC_REACTOR),
+        ("Fokus beenden", Befehl.FOCUS_END),
+        ("focus stop", Befehl.FOCUS_END),
+    ],
+)
+def test_phrases(text: str, expected: Befehl) -> None:
+    assert befehle.parse_befehl(text) == Request(expected)
+
+
+@pytest.mark.parametrize(
+    ("text", "minutes"),
+    [
+        ("focus", 25),
+        ("Fokus starten", 25),
+        ("Starte den Fokus", 25),
+        ("/focus 45", 45),
+        ("Focus 90 Minuten", 90),
+        ("fokus 999", 180),
+        ("fokus 0", 1),
+    ],
+)
+def test_focus_with_minutes(text: str, minutes: int) -> None:
+    assert befehle.parse_befehl(text) == Request(Befehl.FOCUS, minutes)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Wie ist der Status der Bahn?",
+        "Was ist der Status von Projekt X",
+        "Ich brauche Fokus beim Lernen",
+        "Suit up Anleitung",
+        "/statusbericht2",
+        "Was machen wir jetzt",
+        "",
+    ],
+)
+def test_other_sentences_are_no_commands(text: str) -> None:
+    assert befehle.parse_befehl(text) is None
+
+
+def _data(**kw: object) -> Data:
+    base = Data(
+        now=NOW,
+        system={"ok": True, "cpu": 12, "ram": 41, "akku": {"prozent": 80}, "warnungen": []},
+        events=[
+            {"titel": "Zahnarzt", "start": "2026-12-03T14:00:00+01:00", "ganztaegig": False},
+            {"titel": "Training", "start": "2026-12-04T18:00:00+01:00", "ganztaegig": False},
+        ],
+        tasks={
+            "ok": True,
+            "eintraege": [
+                {"text": "Steuer", "faellig": "2026-12-01", "ueberfaellig": True},
+                {"text": "Milch", "faellig": "2026-12-03"},
+            ],
+        },
+        timers={"ok": True, "timer": [{"text": "Nudeln", "restzeit": "4 Min."}]},
+        habits={"ok": True, "offen_heute": ["Lesen"]},
+        mode="normal",
+        home="Dortmund",
+    )
+    for key, value in kw.items():
+        setattr(base, key, value)
+    return base
+
+
+def test_status_lists_real_values() -> None:
+    text = befehle.status_text(_data())
+    assert "- System: CPU 12 %, RAM 41 %, Akku 80 %" in text
+    assert "- Termine: 14:00 Zahnarzt; 04.12. 18:00 Training" in text
+    assert "- Aufgaben: 2 offen, 1 überfällig" in text
+    assert "- Timer: Nudeln (4 Min.)" in text
+    assert "- Gewohnheiten offen: Lesen" in text and "- Modus: normal" in text
+
+
+def test_missing_sources_say_no_data_instead_of_inventing() -> None:
+    text = befehle.status_text(
+        _data(system=None, events=None, tasks=None, timers=None, habits=None)
+    )
+    assert text.count("keine Daten") == 5
+    assert befehle.now_text(_data(events=None, tasks=None, habits=None)).startswith("Dazu fehlen")
+    suit = befehle.suit_up_text(_data(events=None, tasks=None, habits=None, system=None))
+    assert "Termine: keine Daten." in suit and "Aufgaben: keine Daten." in suit
+
+
+def test_now_priority_order() -> None:
+    running = _data(
+        events=[{"titel": "Vorlesung", "start": "2026-12-03T08:30:00+01:00", "ganztaegig": False}]
+    )
+    assert befehle.now_text(running) == "Jetzt läuft: Vorlesung."
+    assert befehle.now_text(_data()) == "Überfällig: Steuer."
+    no_late = _data(tasks={"ok": True, "eintraege": [{"text": "Milch", "faellig": "2026-12-03"}]})
+    assert befehle.now_text(no_late) == "Als Nächstes: Zahnarzt um 14:00."
+    later = _data(
+        tasks={"ok": True, "eintraege": [{"text": "Milch", "faellig": "2026-12-03"}]},
+        events=[{"titel": "Training", "start": "2026-12-05T18:00:00+01:00"}],
+    )
+    assert befehle.now_text(later) == "Heute fällig: Milch."
+    only_habit = _data(tasks={"ok": True, "eintraege": []}, events=[])
+    assert befehle.now_text(only_habit) == "Heute noch offen: Lesen."
+    nothing = _data(tasks={"ok": True, "eintraege": []}, events=[], habits={"ok": True})
+    assert befehle.now_text(nothing) == "Gerade steht nichts an."
+
+
+def test_suit_up_has_at_most_five_sentences() -> None:
+    weather = {"ok": True, "temperatur_c": 7.5, "zustand": "bewölkt"}
+    text = befehle.suit_up_text(_data(weather=weather))
+    assert text.startswith("Wetter in Dortmund: 7.5 Grad, bewölkt.")
+    assert "Heute 1 Termin, zuerst Zahnarzt (14:00)." in text
+    assert "2 offene Aufgaben, davon 1 überfällig." in text
+    assert "Gewohnheiten offen: Lesen." in text
+    assert text.count(". ") + 1 <= 5
+
+
+def test_arc_reactor_is_one_short_sentence() -> None:
+    assert "stabil" in befehle.arc_reactor_text([Check("CPU", True, "ok")])
+    bad = befehle.arc_reactor_text(
+        [Check("Ollama", False, "nicht erreichbar"), Check("Netz", False, "weg")]
+    )
+    assert bad.startswith("Arc Reactor instabil: Ollama, nicht erreichbar.")
+    assert "Dazu 1 weitere" in bad and "\n" not in bad
+
+
+async def _reply(service: ChatService, text: str) -> tuple[str, list[StreamEvent]]:
+    events = [e async for e in service.stream(text, channel="cli")]
+    return "".join(e.text for e in events if isinstance(e, TextDelta)), events
+
+
+@pytest.mark.anyio
+async def test_commands_run_without_the_model_and_focus_uses_the_timer(tmp_path: Path) -> None:
+    servers = eval_servers(tmp_path / "w.jsonl", tmp_path / "n.sqlite3")
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        mcp_servers={"notes": servers["notes"], "system": servers["system"]},
+        ollama_base_url="http://127.0.0.1:9/v1",
+    )
+    model = TestModel(call_tools=["list_notes"], custom_output_text="MODELL")
+    service = build_service(settings, AuditLog(settings.audit_db_path), model, "test")
+
+    status, events = await _reply(service, "/status")
+    assert "MODELL" not in status and not any(isinstance(e, ToolUsed) for e in events)
+    assert "- System: CPU" in status and "- Aufgaben: keine offenen" in status
+    assert "- Termine: keine Daten" in status  # kein Kalender-Server eingerichtet
+
+    started, _ = await _reply(service, "Fokus 30")
+    assert started.startswith("Fokus läuft: 30 Minuten")
+    assert "Fokus (" in (await _reply(service, "status"))[0]
+    assert (await _reply(service, "focus"))[0] == befehle.FOCUS_RUNNING
+
+    assert (await _reply(service, "Fokus beenden"))[0] == befehle.FOCUS_ENDED
+    assert (await _reply(service, "Fokus beenden"))[0] == befehle.FOCUS_NONE
+    assert "- Timer: keine laufenden" in (await _reply(service, "status"))[0]
+
+    assert (await _reply(service, "now"))[0] == "Gerade steht nichts an."
+    assert "Systemwarnung" in (await _reply(service, "suit up"))[0] or (
+        "ohne Auffälligkeit" in (await _reply(service, "suit up"))[0]
+    )
+
+
+@pytest.mark.anyio
+async def test_internal_call_with_args_respects_the_declared_risk(tmp_path: Path) -> None:
+    from jarvis_core.mcp_hub import current_channel
+    from jarvis_core.policy import RiskClass
+
+    servers = eval_servers(tmp_path / "w.jsonl", tmp_path / "n.sqlite3")
+    notes = servers["notes"]
+    notes.tools["add_note"] = RiskClass.WRITE_REVERSIBLE  # braucht Rückfrage: nie "intern"
+    settings = Settings(data_dir=tmp_path / "data", mcp_servers={"notes": notes})
+    service = build_service(settings, AuditLog(settings.audit_db_path), TestModel(), "test")
+    token = current_channel.set("cli")
+    try:
+        async with service.hub:
+            assert await service.hub.call_internal_args("add_note", {"text": "x"}) is None
+            assert await service.hub.call_internal_args("gibt_es_nicht", {}) is None
+            added = await service.hub.call_internal_args("set_timer", {"minuten": 5})
+            assert added["ok"] is True
+            service.hub.confirm_local_writes = True
+            assert await service.hub.call_internal_args("set_timer", {"minuten": 5}) is None
+    finally:
+        current_channel.reset(token)
+    rows = AuditLog(settings.audit_db_path)
+    assert rows.verify_chain().ok
+
+
+def test_hud_command_buttons_are_recognized_commands() -> None:
+    """Die Tasten im HUD (hud/src/components/ChatPanel.tsx) schicken genau diese Wörter."""
+    wanted = {
+        "/status": Befehl.STATUS,
+        "/now": Befehl.NOW,
+        "focus": Befehl.FOCUS,
+        "focus beenden": Befehl.FOCUS_END,
+        "/suitup": Befehl.SUIT_UP,
+        "/arcreactor": Befehl.ARC_REACTOR,
+        "/countdown": Befehl.COUNTDOWN,
+    }
+    for message, expected in wanted.items():
+        request = befehle.parse_befehl(message)
+        assert request is not None and request.befehl is expected
+
+
+def test_countdown_lists_matching_events_with_days() -> None:
+    tz = ZoneInfo("Europe/Berlin")
+    spans = [
+        (
+            "Mathe-Klausur",
+            datetime(2026, 12, 17, 9, 0, tzinfo=tz),
+            datetime(2026, 12, 17, 11, 0, tzinfo=tz),
+            False,
+        ),
+        (
+            "Zahnarzt",
+            datetime(2026, 12, 4, 9, 0, tzinfo=tz),
+            datetime(2026, 12, 4, 10, 0, tzinfo=tz),
+            False,
+        ),
+        (
+            "Heimspiel",
+            datetime(2026, 12, 4, 15, 0, tzinfo=tz),
+            datetime(2026, 12, 4, 17, 0, tzinfo=tz),
+            False,
+        ),
+        (
+            "Spiel gestern",
+            datetime(2026, 12, 2, 15, 0, tzinfo=tz),
+            datetime(2026, 12, 2, 17, 0, tzinfo=tz),
+            False,
+        ),
+    ]
+    text = befehle.countdown_text(Data(now=NOW, spans=spans))
+    assert text == (
+        "Countdown:\n- Heimspiel: morgen (04.12.)\n- Mathe-Klausur: in 14 Tagen (17.12.)"
+    )
+    assert "Zahnarzt" not in text and "gestern" not in text
+    assert "keine Termindaten" in befehle.countdown_text(Data(now=NOW))
+    assert "nichts Passendes" in befehle.countdown_text(Data(now=NOW, spans=[]))
+
+
+def test_countdown_phrase_is_a_command() -> None:
+    assert befehle.parse_befehl("/countdown") == Request(Befehl.COUNTDOWN)
+    assert befehle.parse_befehl("Countdown") == Request(Befehl.COUNTDOWN)
+    assert befehle.parse_befehl("Der Countdown läuft schon") is None
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Was ist heute fällig?", Befehl.TASKS_TODAY),
+        ("Jarvis, aufgaben heute", Befehl.TASKS_TODAY),
+        ("Was ist diese Woche dran?", Befehl.TASKS_WEEK),
+        ("/woche", Befehl.TASKS_WEEK),
+        ("Was ist überfällig?", Befehl.TASKS_LATE),
+        ("/ueberfaellig", Befehl.TASKS_LATE),
+        ("Was sind meine offenen Aufgaben?", Befehl.TASKS_OPEN),
+        ("/aufgaben", Befehl.TASKS_OPEN),
+    ],
+)
+def test_task_view_phrases(text: str, expected: Befehl) -> None:
+    assert befehle.parse_befehl(text) == Request(expected)
+    assert befehle.parse_befehl("Was ist heute fällig, wenn ich morgen verreise?") is None
+
+
+def test_task_views_list_real_entries_or_say_nothing_is_due() -> None:
+    assert befehle.tasks_text(Befehl.TASKS_TODAY, {"ok": True, "eintraege": []}) == (
+        "Heute ist nichts fällig."
+    )
+    assert befehle.tasks_text(Befehl.TASKS_LATE, None) == "Überfällig: keine Daten."
+    listed = befehle.tasks_text(
+        Befehl.TASKS_WEEK,
+        {
+            "ok": True,
+            "eintraege": [
+                {"text": "Zahnarzt anrufen", "faellig": "2026-12-11", "prioritaet": "hoch"},
+                {"text": "Steuer", "faellig": "2026-12-01", "ueberfaellig": True},
+                {"text": "Ohne Datum"},
+            ],
+        },
+    )
+    assert listed.splitlines() == [
+        "Diese Woche fällig (3):",
+        "- Zahnarzt anrufen (11.12., Priorität hoch)",
+        "- Steuer (01.12., überfällig)",
+        "- Ohne Datum",
+    ]
+
+
+@pytest.mark.anyio
+async def test_task_view_commands_read_the_notes_without_the_model(tmp_path: Path) -> None:
+    servers = eval_servers(tmp_path / "w.jsonl", tmp_path / "n.sqlite3")
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        mcp_servers={"notes": servers["notes"]},
+        ollama_base_url="http://127.0.0.1:9/v1",
+    )
+    model = TestModel(call_tools=[], custom_output_text="MODELL")
+    service = build_service(settings, AuditLog(settings.audit_db_path), model, "test")
+    reply, events = await _reply(service, "Was ist überfällig?")
+    assert reply == "Nichts ist überfällig." and not any(isinstance(e, ToolUsed) for e in events)
+    assert (await _reply(service, "Was ist heute fällig?"))[0] == "Heute ist nichts fällig."
+    assert "MODELL" not in (await _reply(service, "was ist diese woche dran"))[0]
+
+    NoteStore(tmp_path / "n.sqlite3").add("Zahnarzt anrufen", date(2026, 1, 5))
+    late = (await _reply(service, "Was ist überfällig?"))[0]
+    assert late == "Überfällig (1):\n- Zahnarzt anrufen (05.01., überfällig)"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Wie spät ist es?", Befehl.TIME),
+        ("Jarvis, wie viel Uhr ist es", Befehl.TIME),
+        ("/zeit", Befehl.TIME),
+        ("Welcher Tag ist heute?", Befehl.DATE),
+        ("/datum", Befehl.DATE),
+    ],
+)
+def test_clock_phrases_are_commands(text: str, expected: Befehl) -> None:
+    assert befehle.parse_befehl(text) == Request(expected)
+    assert befehle.parse_befehl("Wie spät ist es in Tokio?") is None
+
+
+def test_clock_text_uses_the_given_time() -> None:
+    now = datetime(2026, 12, 9, 7, 5, tzinfo=ZoneInfo("Europe/Berlin"))
+    assert befehle.clock_text(Befehl.TIME, now) == "Es ist 07:05 Uhr."
+    assert befehle.clock_text(Befehl.DATE, now) == "Heute ist Mittwoch, der 09.12.2026."
+
+
+def test_open_tasks_list_everything_even_without_due_date() -> None:
+    text = befehle.tasks_text(
+        Befehl.TASKS_OPEN,
+        {
+            "ok": True,
+            "eintraege": [{"text": "Steuer abgeben"}, {"text": "Lesen", "faellig": "2026-12-11"}],
+        },
+    )
+    assert text == "Offene Aufgaben (2):\n- Steuer abgeben\n- Lesen (11.12.)"
+    assert befehle.tasks_text(Befehl.TASKS_OPEN, {"ok": True, "eintraege": []}) == (
+        "Es ist nichts offen."
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Wie steht es um demo?", "Git-Status von demo", "Wie ist der Stand von demo"],
+)
+def test_project_phrases_carry_the_name(text: str) -> None:
+    assert befehle.parse_befehl(text) == Request(Befehl.PROJECT, text="demo")
+    assert befehle.parse_befehl("Wie steht es um die Lage in Bayern?") is None
+
+
+def test_project_named_jarvis_is_not_mistaken_for_the_address() -> None:
+    for text in ("Wie steht es um jarvis?", "Git-Status von jarvis", "Jarvis, stand von jarvis"):
+        assert befehle.parse_befehl(text) == Request(Befehl.PROJECT, text="jarvis")
+
+
+def test_project_text_reports_branch_changes_and_last_test_run() -> None:
+    built: dict[str, object] = {
+        "ok": True,
+        "projekt": "demo",
+        "zweig": "master",
+        "geaendert": 1,
+        "letzter_testlauf": None,
+    }
+    assert befehle.project_text("demo", built) == (
+        "Projekt demo: Zweig master, 1 geänderte Dateien; letzter Testlauf: noch keiner."
+    )
+    built["geaendert"] = 0
+    built["letzter_testlauf"] = {"bestanden": True, "zeit": "2026-12-09T10:00"}
+    assert "keine offenen Änderungen; letzter Testlauf bestanden (2026-12-09T10:00)" in (
+        befehle.project_text("demo", built)
+    )
+    assert befehle.project_text("x", {"ok": False, "fehler": "Unbekanntes Projekt 'x'."}) == (
+        "Unbekanntes Projekt 'x'."
+    )
+    assert befehle.project_text("x", None) == "Projekt x: keine Daten."
+
+
+@pytest.mark.anyio
+async def test_project_command_falls_back_to_the_model_without_forge(tmp_path: Path) -> None:
+    settings = Settings(data_dir=tmp_path / "data")
+    model = TestModel(call_tools=[], custom_output_text="MODELL")
+    service = build_service(settings, AuditLog(settings.audit_db_path), model, "test")
+    reply, _events = await _reply(service, "Wie steht es um demo?")
+    assert reply == "MODELL"
+
+
+def _messages(*, with_tool: bool) -> list[ModelMessage]:
+    parts: list[ModelResponsePart] = [TextPart("x")]
+    if with_tool:
+        parts.append(ToolCallPart("save_lernzettel", {}))
+    return [ModelResponse(parts=parts)]
+
+
+@pytest.mark.parametrize(
+    ("output", "with_tool", "expected"),
+    [
+        ("Ich habe den Lernzettel gespeichert.", False, True),
+        ("Ich habe bereits einen Lernzettel erstellt und gespeichert.", False, True),
+        ("Ich habe den Lernzettel gespeichert.", True, False),  # Werkzeug lief wirklich
+        ("Ich habe das nicht gespeichert.", False, False),  # Verneinung
+        ("Ich habe leider keinen Eintrag angelegt.", False, False),
+        ("Das Wetter ist gut.", False, False),
+    ],
+)
+def test_unbacked_change_claims_are_flagged(output: str, with_tool: bool, expected: bool) -> None:
+    assert claims_unbacked_change(output, _messages(with_tool=with_tool)) is expected
+
+
+@pytest.mark.anyio
+async def test_service_adds_a_notice_when_the_model_claims_an_unbacked_change(
+    tmp_path: Path,
+) -> None:
+    settings = Settings(data_dir=tmp_path / "data")
+    model = TestModel(call_tools=[], custom_output_text="Ich habe die Notiz gespeichert.")
+    service = build_service(settings, AuditLog(settings.audit_db_path), model, "test")
+    _reply_text, events = await _reply(service, "Speichere die Notiz Milch")
+    assert any(isinstance(e, Notice) and "kein Werkzeug" in e.message for e in events)
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    ["Was steht heute an?", "was habe ich heute vor", "Wie sieht mein Tag aus?", "Tagesübersicht"],
+)
+def test_today_overview_phrases_run_suit_up(phrase: str) -> None:
+    request = befehle.parse_befehl(phrase)
+    assert request is not None
+    assert request.befehl is befehle.Befehl.SUIT_UP
+
+
+def test_entries_of_reads_tool_answers_safely() -> None:
+    assert befehle.entries_of({"ok": True, "eintraege": [{"text": "a"}]}) == [{"text": "a"}]
+    assert befehle.entries_of(None) == []
+    assert befehle.entries_of({"ok": False}) == []

@@ -1,0 +1,387 @@
+"""Spotify-Client nur für die Wiedergabe (ADR-026).
+
+Zwei feste Hosts, eine feste Liste erlaubter Aufrufe: suchen, abspielen, pausieren, weiter,
+zurück, Lautstärke, "was läuft". Bibliothek, Playlists, Konto und Folgen gibt es hier nicht.
+Umleitungen werden nie befolgt (das Token geht nie an einen anderen Host). Token, Codes und
+Antwortkörper stehen in keiner Meldung und in keinem Log.
+"""
+
+import base64
+import hashlib
+import http.client
+import json
+import re
+import secrets
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any, cast
+
+import keyring
+from keyring.errors import KeyringError
+
+ACCOUNTS_HOST = "accounts.spotify.com"
+API_HOST = "api.spotify.com"
+ALLOWED_HOSTS = frozenset({ACCOUNTS_HOST, API_HOST})
+AUTHORIZE_URL = f"https://{ACCOUNTS_HOST}/authorize"
+TOKEN_URL = f"https://{ACCOUNTS_HOST}/api/token"
+API_URL = f"https://{API_HOST}/v1"
+SCOPES = "user-read-playback-state user-modify-playback-state user-read-currently-playing"
+TIMEOUT_SECONDS = 15.0
+MAX_RESULTS = 5  # Spotify erlaubt im Entwicklungsmodus höchstens 10 (Stand 2026)
+KEYRING_SERVICE = "jarvis"
+KEYRING_ENTRY = "spotify"
+SEARCH_KINDS = ("track", "artist", "album", "playlist")
+
+# Erlaubte Aufrufe (Methode, Pfad ohne Query). Alles andere wird vor dem Netz verworfen.
+ALLOWED_REQUESTS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("GET", re.compile(r"^/search$")),
+    ("GET", re.compile(r"^/me/player/currently-playing$")),
+    ("PUT", re.compile(r"^/me/player/play$")),
+    ("PUT", re.compile(r"^/me/player/pause$")),
+    ("POST", re.compile(r"^/me/player/next$")),
+    ("POST", re.compile(r"^/me/player/previous$")),
+    ("PUT", re.compile(r"^/me/player/volume$")),
+)
+
+ERROR_TEXTS: dict[str, str] = {
+    "not_configured": (
+        "Spotify ist nicht angemeldet. Bitte 'jarvis spotify login' ausführen "
+        "(Anleitung: docs/ANLEITUNG-TEST.md)."
+    ),
+    "keyring_unavailable": "Der OS-Schlüsselbund ist nicht verfügbar; Spotify ist nicht lesbar.",
+    "unauthorized": (
+        "Spotify hat die Anmeldung abgelehnt (widerrufen oder abgelaufen). "
+        "Bitte 'jarvis spotify login' erneut ausführen."
+    ),
+    "no_device": (
+        "Kein aktives Spotify-Gerät. Bitte Spotify am PC oder Handy öffnen und einen Titel "
+        "kurz starten, dann erneut versuchen."
+    ),
+    "premium_required": "Spotify erlaubt diese Steuerung nur mit Premium-Konto.",
+    "not_found": "Dazu hat Spotify nichts gefunden.",
+    "invalid_request": "Spotify hat die Anfrage abgelehnt.",
+    "rate_limited": "Spotify begrenzt gerade die Anfragen. Bitte später erneut versuchen.",
+    "unavailable": "Spotify ist gerade nicht erreichbar.",
+    "invalid_response": "Spotify lieferte eine unerwartete Antwort.",
+    "forbidden_request": "Dieser Spotify-Zugriff ist nicht erlaubt.",
+    "nothing_playing": "Gerade läuft nichts.",
+}
+
+
+def _dict(value: object) -> dict[str, Any]:
+    return cast("dict[str, Any]", value) if isinstance(value, dict) else {}
+
+
+def _list(value: object) -> list[Any]:
+    return cast("list[Any]", value) if isinstance(value, list) else []
+
+
+class SpotifyError(Exception):
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+    @property
+    def text(self) -> str:
+        return ERROR_TEXTS.get(self.reason, ERROR_TEXTS["unavailable"])
+
+
+@dataclass(frozen=True)
+class Response:
+    status: int
+    body: str
+
+
+# (Methode, Adresse, Köpfe, Körper) -> Response. In Tests ersetzt.
+Transport = Callable[[str, str, dict[str, str], bytes | None], Response]
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:  # noqa: ARG002
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+def urllib_transport(
+    method: str, url: str, headers: dict[str, str], body: bytes | None
+) -> Response:
+    host = urllib.parse.urlsplit(url).hostname
+    if urllib.parse.urlsplit(url).scheme != "https" or host not in ALLOWED_HOSTS:
+        raise SpotifyError("forbidden_request")
+    request = urllib.request.Request(url, data=body, headers=headers, method=method)  # noqa: S310
+    try:
+        with _OPENER.open(request, timeout=TIMEOUT_SECONDS) as resp:
+            return Response(resp.status, resp.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as err:
+        return Response(err.code, err.read().decode("utf-8", "replace"))
+
+
+def log_error(step: str, status: int | None, code: str) -> None:
+    """Diagnose: nur Schritt, HTTP-Status und Kurzcode; nie Token, Titel oder Antworttexte."""
+    print(f"[spotify:{step}] status={status if status is not None else 'n/a'} code={code}",
+          file=sys.stderr)  # fmt: skip
+
+
+# ----------------------------------------------------------------------------- PKCE
+def new_verifier() -> str:
+    """Zufälliger Code-Verifier (RFC 7636: 43 bis 128 Zeichen)."""
+    return secrets.token_urlsafe(64)[:96]
+
+
+def challenge_for(verifier: str) -> str:
+    digest = hashlib.sha256(verifier.encode("ascii")).digest()
+    return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+
+
+def authorize_url(client_id: str, redirect_uri: str, challenge: str, state: str) -> str:
+    query = urllib.parse.urlencode(
+        {
+            "client_id": client_id,
+            "response_type": "code",
+            "redirect_uri": redirect_uri,
+            "code_challenge_method": "S256",
+            "code_challenge": challenge,
+            "state": state,
+            "scope": SCOPES,
+        }
+    )
+    return f"{AUTHORIZE_URL}?{query}"
+
+
+# ----------------------------------------------------------------------------- Token
+def load_refresh_token() -> str:
+    try:
+        raw = keyring.get_password(KEYRING_SERVICE, KEYRING_ENTRY)
+    except KeyringError:
+        raise SpotifyError("keyring_unavailable") from None
+    if not raw:
+        raise SpotifyError("not_configured")
+    try:
+        token = json.loads(raw)["refresh_token"]
+    except (ValueError, KeyError, TypeError):
+        raise SpotifyError("not_configured") from None
+    if not isinstance(token, str) or not token:
+        raise SpotifyError("not_configured")
+    return token
+
+
+def save_refresh_token(token: str) -> None:
+    try:
+        keyring.set_password(KEYRING_SERVICE, KEYRING_ENTRY, json.dumps({"refresh_token": token}))
+    except KeyringError:
+        raise SpotifyError("keyring_unavailable") from None
+
+
+def _token_request(step: str, form: dict[str, str], transport: Transport) -> dict[str, Any]:
+    headers = {"Content-Type": "application/x-www-form-urlencoded"}
+    try:
+        response = transport("POST", TOKEN_URL, headers, urllib.parse.urlencode(form).encode())
+    except (OSError, TimeoutError, http.client.HTTPException) as exc:
+        log_error(step, None, f"network_error:{type(exc).__name__}")
+        raise SpotifyError("unavailable") from None
+    if response.status in (400, 401):  # invalid_grant, invalid_client: neu anmelden
+        log_error(step, response.status, "rejected")
+        raise SpotifyError("unauthorized")
+    if not 200 <= response.status < 300:
+        log_error(step, response.status, "error")
+        raise SpotifyError("unavailable")
+    try:
+        data = _dict(json.loads(response.body))
+    except ValueError:
+        data = {}
+    if not isinstance(data.get("access_token"), str):
+        log_error(step, response.status, "invalid_response")
+        raise SpotifyError("invalid_response")
+    return data
+
+
+def exchange_code(
+    client_id: str, code: str, redirect_uri: str, verifier: str, transport: Transport
+) -> str:
+    """Tauscht den Code gegen Tokens und gibt das Refresh-Token zurück."""
+    data = _token_request(
+        "login",
+        {
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": redirect_uri,
+            "client_id": client_id,
+            "code_verifier": verifier,
+        },
+        transport,
+    )
+    refresh = data.get("refresh_token")
+    if not isinstance(refresh, str) or not refresh:
+        log_error("login", 200, "no_refresh_token")
+        raise SpotifyError("invalid_response")
+    return refresh
+
+
+# ----------------------------------------------------------------------------- Client
+@dataclass(frozen=True)
+class Hit:
+    kind: str
+    name: str
+    artist: str
+    uri: str
+
+
+@dataclass(frozen=True)
+class NowPlaying:
+    title: str
+    artist: str
+    playing: bool
+
+
+class SpotifyClient:
+    def __init__(
+        self,
+        client_id: str,
+        refresh_token: str,
+        transport: Transport = urllib_transport,
+        save_token: Callable[[str], None] = save_refresh_token,
+    ) -> None:
+        if not client_id.strip():
+            raise SpotifyError("not_configured")
+        self._client_id = client_id.strip()
+        self._refresh = refresh_token
+        self._transport = transport
+        self._save = save_token
+        self._access: str | None = None
+
+    def _ensure_access(self) -> str:
+        if self._access is None:
+            data = _token_request(
+                "refresh",
+                {
+                    "grant_type": "refresh_token",
+                    "refresh_token": self._refresh,
+                    "client_id": self._client_id,
+                },
+                self._transport,
+            )
+            self._access = str(data["access_token"])
+            rotated = data.get("refresh_token")
+            if isinstance(rotated, str) and rotated and rotated != self._refresh:
+                self._refresh = rotated
+                self._save(rotated)
+        return self._access
+
+    def _request(
+        self,
+        step: str,
+        method: str,
+        path: str,
+        query: dict[str, str] | None = None,
+        body: dict[str, Any] | None = None,
+        *,
+        retried: bool = False,
+    ) -> dict[str, Any] | None:
+        if not any(m == method and rx.match(path) for m, rx in ALLOWED_REQUESTS):
+            log_error(step, None, "forbidden_request")
+            raise SpotifyError("forbidden_request")
+        url = f"{API_URL}{path}"
+        if query:
+            url += "?" + urllib.parse.urlencode(query)
+        headers = {"Authorization": f"Bearer {self._ensure_access()}"}
+        payload: bytes | None = None
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+            payload = json.dumps(body).encode()
+        try:
+            response = self._transport(method, url, headers, payload)
+        except (OSError, TimeoutError, http.client.HTTPException) as exc:
+            log_error(step, None, f"network_error:{type(exc).__name__}")
+            raise SpotifyError("unavailable") from None
+        status = response.status
+        if status == 401 and not retried:
+            self._access = None  # abgelaufen: einmal neu holen
+            return self._request(step, method, path, query, body, retried=True)
+        if status == 401:
+            log_error(step, 401, "unauthorized")
+            raise SpotifyError("unauthorized")
+        if status == 429:
+            log_error(step, 429, "rate_limited")
+            raise SpotifyError("rate_limited")
+        if status == 404 and path.startswith("/me/player"):
+            log_error(step, 404, "no_device")
+            raise SpotifyError("no_device")
+        if status == 403:
+            log_error(step, 403, "forbidden")
+            raise SpotifyError("premium_required")
+        if status in (400, 404):
+            log_error(step, status, "invalid_request")
+            raise SpotifyError("invalid_request")
+        if not 200 <= status < 300:
+            log_error(step, status, "error")
+            raise SpotifyError("unavailable")
+        if status == 204 or not response.body.strip():
+            return None
+        try:
+            data = _dict(json.loads(response.body))
+        except ValueError:
+            log_error(step, status, "invalid_response")
+            raise SpotifyError("invalid_response") from None
+        if not data:
+            raise SpotifyError("invalid_response")
+        return data
+
+    def search(self, term: str, kind: str) -> list[Hit]:
+        if kind not in SEARCH_KINDS:
+            raise SpotifyError("invalid_request")
+        data = self._request(
+            "search", "GET", "/search", {"q": term, "type": kind, "limit": str(MAX_RESULTS)}
+        )
+        block = _dict(_dict(data).get(f"{kind}s"))
+        if not isinstance(block.get("items"), list):
+            raise SpotifyError("invalid_response")
+        hits: list[Hit] = []
+        for raw in _list(block["items"]):  # Playlists können null-Einträge enthalten
+            item = _dict(raw)
+            name, uri = item.get("name"), item.get("uri")
+            if not isinstance(name, str) or not isinstance(uri, str):
+                continue
+            hits.append(Hit(kind, name, _artist_of(item, kind), uri))
+        return hits[:MAX_RESULTS]
+
+    def play(self, hit: Hit) -> None:
+        body = {"uris": [hit.uri]} if hit.kind == "track" else {"context_uri": hit.uri}
+        self._request("play", "PUT", "/me/player/play", body=body)
+
+    def pause(self) -> None:
+        self._request("pause", "PUT", "/me/player/pause")
+
+    def next(self) -> None:
+        self._request("next", "POST", "/me/player/next")
+
+    def previous(self) -> None:
+        self._request("previous", "POST", "/me/player/previous")
+
+    def volume(self, percent: int) -> None:
+        self._request(
+            "volume", "PUT", "/me/player/volume", {"volume_percent": str(max(0, min(100, percent)))}
+        )
+
+    def now_playing(self) -> NowPlaying | None:
+        data = _dict(self._request("now", "GET", "/me/player/currently-playing"))
+        item = _dict(data.get("item"))
+        title = item.get("name")
+        if not isinstance(title, str):
+            return None
+        return NowPlaying(title, _artist_of(item, "track"), bool(data.get("is_playing")))
+
+
+def _artist_of(item: dict[str, Any], kind: str) -> str:
+    if kind in ("track", "album"):
+        names = [_dict(a).get("name") for a in _list(item.get("artists"))]
+        return ", ".join([n for n in names if isinstance(n, str)][:3])
+    if kind == "playlist":
+        owner = _dict(item.get("owner")).get("display_name")
+        return owner if isinstance(owner, str) else ""
+    return ""

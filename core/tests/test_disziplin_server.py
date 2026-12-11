@@ -1,0 +1,78 @@
+"""Disziplin-Server (M6.12): nur lesend, Fehler ohne Geheimnisse."""
+
+import json
+import urllib.error
+
+import pytest
+
+from mcp_servers.disziplin import server
+
+
+def _access(monkeypatch: pytest.MonkeyPatch, url: str = "https://x.supabase.co/f") -> None:
+    monkeypatch.setattr(server, "load_access", lambda: (url, "geheim"))
+
+
+def test_returns_data_with_source(monkeypatch: pytest.MonkeyPatch) -> None:
+    _access(monkeypatch)
+    seen: list[tuple[str, str]] = []
+
+    def fetch(url: str, secret: str) -> bytes:
+        seen.append((url, secret))
+        return json.dumps({"heute": "2026-12-09", "serie": {"punkte": 3}}).encode()
+
+    result = server.today_data(fetch)
+    assert result["ok"] is True and result["quelle"].startswith("Disziplin-App")
+    assert result["serie"] == {"punkte": 3} and seen == [("https://x.supabase.co/f", "geheim")]
+
+
+def test_missing_setup_and_bad_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(server, "load_access", lambda: None)
+    assert server.today_data()["grund"] == "not_configured"
+    _access(monkeypatch, "http://x")
+    assert server.today_data()["grund"] == "invalid_input"
+
+
+def test_errors_never_contain_the_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    _access(monkeypatch)
+
+    def forbidden(url: str, secret: str) -> bytes:
+        raise urllib.error.HTTPError(url, 403, "no", {}, None)  # type: ignore[arg-type]
+
+    def down(url: str, secret: str) -> bytes:
+        raise OSError("geheim")
+
+    denied = server.today_data(forbidden)
+    assert denied["grund"] == "forbidden" and "geheim" not in json.dumps(denied)
+    unreachable = server.today_data(down)
+    assert unreachable["grund"] == "unreachable" and "geheim" not in json.dumps(unreachable)
+
+
+def test_homework_and_water_validate_and_post(monkeypatch: pytest.MonkeyPatch) -> None:
+    _access(monkeypatch, "https://x.supabase.co/functions/v1/jarvis-heute")
+    sent: list[tuple[str, str, dict[str, object]]] = []
+
+    def send(url: str, secret: str, body: dict[str, object]) -> bytes:
+        sent.append((url, secret, body))
+        return b'{"ok": true, "id": "a1"}'
+
+    assert server.homework_data("", "x", "", 30, send)["ok"] is False
+    assert server.homework_data("Mathe", "x", "morgen", 30, send)["ok"] is False
+    assert server.homework_data("Mathe", "x", "", 1, send)["ok"] is False
+    assert server.water_data(0, send)["ok"] is False and sent == []
+    assert server.homework_data("Mathe", "Blatt 3", "2026-12-15", 45, send)["ok"] is True
+    assert server.water_data(500, send)["ok"] is True
+    assert sent[0][0].endswith("/jarvis-schreiben") and sent[0][1] == "geheim"
+    assert sent[0][2]["aktion"] == "hausaufgabe" and sent[1][2] == {"aktion": "wasser", "ml": 500}
+
+
+def test_previews_write_nothing_and_rejections_are_reported(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert "Hausaufgabe" in server.preview_homework_data("Mathe", "", "", 30)["vorschau"]
+    assert "500 ml" in server.preview_water_data(500)["vorschau"]
+    assert server.preview_water_data(5000)["ok"] is False
+    _access(monkeypatch, "https://x.supabase.co/functions/v1/jarvis-heute")
+    refused = server.water_data(500, lambda url, secret, body: b'{"error": "x"}')
+    assert refused["grund"] == "rejected"
+    _access(monkeypatch, "https://x.supabase.co/andere")
+    assert server.water_data(500)["grund"] == "invalid_input"

@@ -1,0 +1,287 @@
+"""Bau-Aufträge an Claude Code (M10.4): "Bau mir eine Seite mit X" per Sprache.
+
+Ablauf: Master sagt es, JARVIS formuliert den Auftrag, Master bestätigt in einer Rückfrage, die den
+vollständigen Auftragstext zeigt (der Text und der Code des Projekts gehen dabei an Anthropic,
+ADR-028). Danach läuft `claude -p` im Hintergrund in einem eigenen Git-Worktree auf einem neuen
+Zweig `jarvis/<id>`; Masters Arbeitsordner bleibt unberührt. Der Lauf darf lesen, schreiben und
+lokal committen, aber nicht pushen, nicht ins Netz und nur die freigegebenen Werkzeuge nutzen.
+Veröffentlichen (Push, Vercel) bleibt Masters Schritt nach Durchsicht des Ergebnisses.
+"""
+
+import contextlib
+import json
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+
+import psutil
+
+from mcp_servers.forge.skills import hidden_chars, minimal_env
+
+MAX_TASK = 4_000
+MAX_RUN_SECONDS = 3_600
+STARTUP_SECONDS = 20  # so lange darf der Läufer brauchen, bis er seine PID meldet
+TAIL_CHARS = 1_500
+ID = re.compile(r"[0-9a-f]{8}")
+# Nur im Arbeitsordner lesen und schreiben; kein git add/commit/diff (Hooks, --output): der Läufer
+# committet nach dem Lauf selbst, ohne Hooks. Testbefehle kommen nur aus der Konfiguration.
+BASE_TOOLS = ("Read(./**)", "Glob", "Grep", "Edit(./**)", "Write(./**)", "Bash(git status:*)")
+DENIED_TOOLS = (
+    "Bash(git push:*)", "Bash(git commit:*)", "Bash(git add:*)", "Bash(git config:*)",
+    "Edit(.git/**)", "Write(.git/**)", "Edit(.claude/**)", "Write(.claude/**)",
+    "WebFetch", "WebSearch", "Bash(curl:*)", "Bash(wget:*)",
+)  # fmt: skip
+STATUS, OUTPUT, WORK = "status.json", "ausgabe.txt", "arbeit"
+PRIVATE_DIR, PRIVATE_FILE = 0o700, 0o600
+
+
+def _fail(message: str, reason: str = "invalid_input") -> dict[str, Any]:
+    return {"ok": False, "fehler": message, "grund": reason}
+
+
+def _git(repo: Path, *args: str) -> tuple[int, str]:
+    try:
+        done = subprocess.run(  # noqa: S603 - feste Argumente, kein Shell
+            [
+                "git",
+                "-C",
+                str(repo),
+                "-c",
+                "core.hooksPath=/dev/null",
+                "-c",
+                "core.fsmonitor=false",
+                "-c",
+                "filter.lfs.smudge=",
+                "-c",
+                "filter.lfs.required=false",
+                *args,
+            ],  # noqa: S607  # fmt: skip
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            env={
+                **minimal_env(),
+                "GIT_TERMINAL_PROMPT": "0",
+                "GIT_CEILING_DIRECTORIES": str(repo.parent),
+            },
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return 1, type(exc).__name__
+    return done.returncode, (done.stdout if done.returncode == 0 else done.stderr).strip()
+
+
+def _clean(task: str) -> str | dict[str, Any]:
+    text = task.replace("\r\n", "\n").strip()
+    if not text or len(text) > MAX_TASK:
+        return _fail(f"Der Auftrag fehlt oder ist länger als {MAX_TASK} Zeichen.")
+    if hidden_chars(text) or "\r" in text:
+        return _fail("Der Auftrag enthält Steuer- oder unsichtbare Zeichen.")
+    return text
+
+
+def preview(repo_name: str, task: str, tools: list[str]) -> dict[str, Any]:
+    text = _clean(task)
+    if isinstance(text, dict):
+        return text
+    allowed = ", ".join([*BASE_TOOLS, *tools])
+    tests = (
+        "ACHTUNG: Die erlaubten Testbefehle führen Code aus, den Claude zuvor selbst geschrieben "
+        "hat. Dagegen schützt hier nichts zuverlässig (auch nicht vor Netz und Push)."
+        if tools
+        else "Claude kann hier nichts ausführen (kein Testbefehl eingerichtet)."
+    )
+    return {
+        "ok": True,
+        "vorschau": (
+            f"Claude Code im Projekt '{repo_name}' beauftragen. Auftragstext und Projektcode gehen "
+            "dabei an Anthropic (Cloud). Eigener Zweig und Ordner, Push und Netz sind in der "
+            f"Werkzeugliste gesperrt.\n{tests}\nErlaubte Werkzeuge: {allowed}\n"
+            f"--- Auftrag (vollständig) ---\n{text}"
+        ),
+        "frage": "Auftrag an Claude Code senden?",
+    }
+
+
+def start(
+    base: Path, repo: Path, repo_name: str, task: str, command: list[str], tools: list[str]
+) -> dict[str, Any]:
+    text = _clean(task)
+    if isinstance(text, dict):
+        return text
+    if not command:
+        return _fail("Kein Claude-Code-Befehl eingerichtet (--claude-befehl).", "not_configured")
+    code, _ = _git(repo, "rev-parse", "--is-inside-work-tree")
+    if code != 0:
+        return _fail("Das Projekt ist kein Git-Ordner.", "git_failed")
+    _, base_sha = _git(repo, "rev-parse", "HEAD")
+    task_id = uuid.uuid4().hex[:8]
+    folder = base / task_id
+    work = folder / WORK
+    folder.mkdir(parents=True, mode=PRIVATE_DIR)
+    folder.chmod(PRIVATE_DIR)
+    code, err = _git(repo, "worktree", "add", "-b", f"jarvis/{task_id}", str(work))
+    if code != 0:
+        shutil.rmtree(folder, ignore_errors=True)
+        return _fail(f"Der Arbeitsordner konnte nicht angelegt werden ({err[:200]}).", "git_failed")
+    spec = {
+        "id": task_id, "projekt": repo_name, "zweig": f"jarvis/{task_id}", "arbeit": str(work),
+        "basis": base_sha, "befehl": command, "auftrag": text, "werkzeuge": [*BASE_TOOLS, *tools],
+    }  # fmt: skip
+    _write_private(folder / "auftrag.json", json.dumps(spec, ensure_ascii=False))
+    _write_status(folder, {"zustand": "laeuft", "start": time.time()})
+    flags: dict[str, Any] = (
+        {"creationflags": 0x00000008 | 0x00000200}  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+        if sys.platform == "win32"
+        else {"start_new_session": True}
+    )
+    package_root = str(Path(__file__).resolve().parents[1])  # Ordner, der mcp_servers enthält
+    subprocess.Popen(  # noqa: S603 - eigener Läufer, Argumente fest
+        [sys.executable, "-m", "mcp_servers.forge.claude_runner", str(folder)],
+        cwd=folder,
+        env={**minimal_env(), "PYTHONPATH": package_root},
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        **flags,
+    )
+    return {
+        "ok": True,
+        "auftrag_id": task_id,
+        "zweig": f"jarvis/{task_id}",
+        "hinweis": "Läuft im Hintergrund. Stand mit claude_status abfragen.",
+    }
+
+
+def _write_private(path: Path, text: str) -> None:
+    path.write_text(text, encoding="utf-8")
+    path.chmod(PRIVATE_FILE)
+
+
+def _created(pid: int) -> float | None:
+    try:
+        return psutil.Process(pid).create_time()
+    except psutil.Error:
+        return None
+
+
+def _write_status(folder: Path, data: dict[str, Any]) -> None:
+    _write_private(folder / STATUS, json.dumps(data))
+
+
+def _read_status(folder: Path) -> dict[str, Any]:
+    try:
+        data = json.loads((folder / STATUS).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}  # pyright: ignore[reportUnknownVariableType]
+
+
+def _alive(state: dict[str, Any]) -> bool:
+    """Läuft der Läufer noch? PID plus Startzeit, damit eine neu vergebene PID nicht zählt."""
+    pid, created = state.get("pid"), state.get("pid_zeit")
+    if not isinstance(pid, int) or not isinstance(created, float):
+        return False
+    now = _created(pid)
+    return now is not None and abs(now - created) < 1.0
+
+
+def status(base: Path, task_id: str | None = None) -> dict[str, Any]:
+    if task_id is None:
+        folders = (
+            sorted((p for p in base.iterdir() if ID.fullmatch(p.name)), key=_mtime)
+            if base.is_dir()
+            else []
+        )
+        if not folders:
+            return {"ok": True, "auftraege": []}
+        task_id = folders[-1].name
+    if not ID.fullmatch(task_id):
+        return _fail("Ungültige Auftragsnummer.")
+    folder = base / task_id
+    if not (folder / "auftrag.json").is_file():
+        return _fail("Diesen Auftrag gibt es nicht.", "not_found")
+    state = _read_status(folder)
+    starting = "pid" not in state and time.time() - float(state.get("start", 0)) < STARTUP_SECONDS
+    if state.get("zustand") == "laeuft" and not starting and not _alive(state):
+        state = {**state, "zustand": "abgebrochen"}  # Läufer ist weg, ohne Ergebnis zu schreiben
+        _write_status(folder, state)
+    tail = ""
+    with contextlib.suppress(OSError):
+        tail = (folder / OUTPUT).read_text(encoding="utf-8", errors="replace")[-TAIL_CHARS:]
+    spec = json.loads((folder / "auftrag.json").read_text(encoding="utf-8"))
+    work = folder / WORK  # nie ein Pfad aus der Datei
+    code, changed = _git(work, "diff", "--name-only", "--no-ext-diff", spec.get("basis", "HEAD"))
+    _, untracked = _git(work, "ls-files", "--others", "--exclude-standard")
+    return {
+        "ok": True,
+        "auftrag_id": task_id,
+        "zweig": spec["zweig"],
+        "zustand": state.get("zustand", "unbekannt"),
+        "code": state.get("code"),
+        "geaendert": len({*changed.splitlines(), *untracked.splitlines()} - {""})
+        if code == 0
+        else 0,
+        "ausgabe_ende": tail,
+        "ordner": str(work),
+    }
+
+
+def _mtime(path: Path) -> float:
+    return path.stat().st_mtime
+
+
+def kill_tree(pid: int) -> None:
+    """Beendet den Prozess und alle Nachfahren (Claude, Bash, Testbefehle)."""
+    try:
+        parent = psutil.Process(pid)
+        victims = [*parent.children(recursive=True), parent]
+    except psutil.Error:
+        return
+    for proc in victims:
+        try:
+            proc.terminate()
+        except psutil.Error:
+            continue
+    _, alive = psutil.wait_procs(victims, timeout=5)
+    for proc in alive:
+        try:
+            proc.kill()
+        except psutil.Error:
+            continue
+
+
+def stop(base: Path, task_id: str) -> dict[str, Any]:
+    if not ID.fullmatch(task_id):
+        return _fail("Ungültige Auftragsnummer.")
+    folder = base / task_id
+    state = _read_status(folder)
+    if state.get("zustand") != "laeuft" or not _alive(state):
+        return _fail("Dieser Auftrag läuft nicht.", "not_running")
+    _write_status(folder, {**state, "zustand": "gestoppt"})
+    kill_tree(int(state["pid"]))
+    return {"ok": True, "gestoppt": task_id}
+
+
+def build_command(spec: dict[str, Any]) -> list[str]:
+    """Aufruf von Claude Code: nicht-interaktiv, nur erlaubte Werkzeuge. Der Auftrag kommt über
+    stdin, nie als Argument (ein Auftrag mit führendem `-` wäre sonst eine Option)."""
+    return [
+        *spec["befehl"], "-p",
+        "--permission-mode", "acceptEdits",
+        "--strict-mcp-config",
+        "--allowedTools", ",".join(spec["werkzeuge"]),
+        "--disallowedTools", ",".join(DENIED_TOOLS),
+    ]  # fmt: skip
+
+
+def parse_command(text: str) -> list[str]:
+    return shlex.split(text, posix=sys.platform != "win32")

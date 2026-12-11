@@ -1,0 +1,594 @@
+"""Feste Befehle ohne Modell (M6.7): Status, Now, Focus, Suit Up, Arc Reactor.
+
+Gleiches Muster wie die Diagnose (M4.12): ganze Äußerung oder "/befehl", schnell und
+deterministisch, Antwort nur aus echten Daten. Fehlt eine Quelle (Kalender nicht eingerichtet,
+Server aus), steht "keine Daten" da, nie ein erfundener Wert. Dieses Modul formt nur Text; die
+Daten holt der Dienst über die vorhandenen Werkzeuge (Hub, Policy, Audit).
+"""
+
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from enum import StrEnum
+from typing import Any
+
+from jarvis_core.agent.diagnose import Check, normalized
+
+FOCUS_LABEL = "Fokus"  # Name des Timers; daran findet "Fokus beenden" ihn wieder
+FOCUS_DEFAULT_MINUTES = 25
+FOCUS_MAX_MINUTES = 180
+NO_DATA = "keine Daten"
+MAX_LISTED = 3
+
+
+class Befehl(StrEnum):
+    STATUS = "status"
+    NOW = "now"
+    FOCUS = "focus"
+    FOCUS_END = "focus_end"
+    SUIT_UP = "suit_up"
+    ARC_REACTOR = "arc_reactor"
+    COUNTDOWN = "countdown"
+    LERNSTAND = "lernstand"
+    NIGHT_ADD = "nacht_neu"
+    NIGHT_LIST = "nacht_liste"
+    NIGHT_CLEAR = "nacht_leeren"
+    NIGHT_REPORT = "nacht_bericht"
+    TASKS_TODAY = "aufgaben_heute"
+    TASKS_WEEK = "aufgaben_woche"
+    TASKS_LATE = "aufgaben_ueberfaellig"
+    TASKS_OPEN = "aufgaben_offen"
+    PROJECT = "projekt"
+    TIME = "uhrzeit"
+    DATE = "datum"
+
+
+_PHRASES: dict[str, Befehl] = {
+    "/status": Befehl.STATUS,
+    "status": Befehl.STATUS,
+    "statusbericht": Befehl.STATUS,
+    "status bericht": Befehl.STATUS,
+    "wie ist der status": Befehl.STATUS,
+    "/now": Befehl.NOW,
+    "now": Befehl.NOW,
+    "was steht jetzt an": Befehl.NOW,
+    "was ist jetzt dran": Befehl.NOW,
+    "was jetzt": Befehl.NOW,
+    "/suitup": Befehl.SUIT_UP,
+    "suit up": Befehl.SUIT_UP,
+    "suitup": Befehl.SUIT_UP,
+    "was steht heute an": Befehl.SUIT_UP,
+    "was steht heute auf dem plan": Befehl.SUIT_UP,
+    "was habe ich heute vor": Befehl.SUIT_UP,
+    "was habe ich heute": Befehl.SUIT_UP,
+    "wie sieht mein tag aus": Befehl.SUIT_UP,
+    "tagesübersicht": Befehl.SUIT_UP,
+    "tagesuebersicht": Befehl.SUIT_UP,
+    "/nachtschicht": Befehl.NIGHT_LIST,
+    "nachtschicht": Befehl.NIGHT_LIST,
+    "nachtschicht leeren": Befehl.NIGHT_CLEAR,
+    "/nachtbericht": Befehl.NIGHT_REPORT,
+    "nachtbericht": Befehl.NIGHT_REPORT,
+    "/countdown": Befehl.COUNTDOWN,
+    "countdown": Befehl.COUNTDOWN,
+    "countdowns": Befehl.COUNTDOWN,
+    "/lernstand": Befehl.LERNSTAND,
+    "lernstand": Befehl.LERNSTAND,
+    "/lernen": Befehl.LERNSTAND,
+    "was muss ich lernen": Befehl.LERNSTAND,
+    "was steht beim lernen an": Befehl.LERNSTAND,
+    "/arcreactor": Befehl.ARC_REACTOR,
+    "arc reactor": Befehl.ARC_REACTOR,
+    "arcreactor": Befehl.ARC_REACTOR,
+    "was ist heute fällig": Befehl.TASKS_TODAY,
+    "was ist heute dran": Befehl.TASKS_TODAY,
+    "welche aufgaben sind heute fällig": Befehl.TASKS_TODAY,
+    "aufgaben heute": Befehl.TASKS_TODAY,
+    "heute fällig": Befehl.TASKS_TODAY,
+    "/heute": Befehl.TASKS_TODAY,
+    "was ist diese woche fällig": Befehl.TASKS_WEEK,
+    "was ist diese woche dran": Befehl.TASKS_WEEK,
+    "welche aufgaben sind diese woche fällig": Befehl.TASKS_WEEK,
+    "aufgaben diese woche": Befehl.TASKS_WEEK,
+    "diese woche fällig": Befehl.TASKS_WEEK,
+    "/woche": Befehl.TASKS_WEEK,
+    "was sind meine offenen aufgaben": Befehl.TASKS_OPEN,
+    "welche aufgaben sind offen": Befehl.TASKS_OPEN,
+    "offene aufgaben": Befehl.TASKS_OPEN,
+    "meine aufgaben": Befehl.TASKS_OPEN,
+    "/aufgaben": Befehl.TASKS_OPEN,
+    "was ist überfällig": Befehl.TASKS_LATE,
+    "welche aufgaben sind überfällig": Befehl.TASKS_LATE,
+    "überfällige aufgaben": Befehl.TASKS_LATE,
+    "aufgaben überfällig": Befehl.TASKS_LATE,
+    "überfällig": Befehl.TASKS_LATE,
+    "/überfällig": Befehl.TASKS_LATE,
+    "/ueberfaellig": Befehl.TASKS_LATE,
+    "wie spät ist es": Befehl.TIME,
+    "wie viel uhr ist es": Befehl.TIME,
+    "wieviel uhr ist es": Befehl.TIME,
+    "wie spät": Befehl.TIME,
+    "uhrzeit": Befehl.TIME,
+    "/zeit": Befehl.TIME,
+    "welcher tag ist heute": Befehl.DATE,
+    "welches datum ist heute": Befehl.DATE,
+    "welches datum haben wir": Befehl.DATE,
+    "den wievielten haben wir": Befehl.DATE,
+    "datum": Befehl.DATE,
+    "/datum": Befehl.DATE,
+    "focus beenden": Befehl.FOCUS_END,
+    "fokus beenden": Befehl.FOCUS_END,
+    "focus stop": Befehl.FOCUS_END,
+    "fokus stop": Befehl.FOCUS_END,
+    "focus ende": Befehl.FOCUS_END,
+    "fokus ende": Befehl.FOCUS_END,
+    "beende den fokus": Befehl.FOCUS_END,
+    "beende focus": Befehl.FOCUS_END,
+}
+# Aufgabenansichten: Befehl -> (Ansicht für list_notes, Überschrift, Text ohne Treffer). Feste
+# Befehle statt Modell, weil ein kleines Modell list_notes nicht zuverlässig aufruft (T10).
+TASK_VIEWS: dict[Befehl, tuple[str, str, str]] = {
+    Befehl.TASKS_TODAY: ("heute", "Heute fällig", "Heute ist nichts fällig."),
+    Befehl.TASKS_WEEK: ("woche", "Diese Woche fällig", "Diese Woche ist nichts fällig."),
+    Befehl.TASKS_LATE: ("ueberfaellig", "Überfällig", "Nichts ist überfällig."),
+    # Leere Ansicht = alle offenen Einträge, auch ohne Frist.
+    Befehl.TASKS_OPEN: ("", "Offene Aufgaben", "Es ist nichts offen."),
+}
+MAX_TASKS_LISTED = 15
+_FOCUS = re.compile(
+    r"^(?:fo[ck]us|starte (?:den )?fo[ck]us|fo[ck]us starten)(?: (\d{1,3}))?(?: min(?:uten)?)?$"
+)
+
+
+# "Wie steht es um demo?", "Git-Status von demo": Projektstand aus dem Forge-Server (nur wenn
+# eingerichtet, sonst geht die Frage ans Modell). Ein kleines Modell ruft git_status dafür nicht
+# zuverlässig auf (T20).
+_PROJECT = re.compile(
+    r"^(?:wie steht es um|wie ist der stand von|stand von|status von|git status von|"
+    r"wie ist der git status von|git status)(?: dem projekt)? ([\w.-]+)$"
+)
+_NIGHT_ADD = re.compile(r"^\s*/?nachtschicht\s*:\s*(\S.*)$", re.IGNORECASE | re.DOTALL)
+
+
+@dataclass(frozen=True)
+class Request:
+    befehl: Befehl
+    minutes: int = FOCUS_DEFAULT_MINUTES  # nur bei Focus
+    text: str = ""  # nur bei "Nachtschicht: <Auftrag>"
+
+
+def _focus(minutes: str | None) -> Request:
+    value = int(minutes) if minutes else FOCUS_DEFAULT_MINUTES
+    return Request(Befehl.FOCUS, max(1, min(value, FOCUS_MAX_MINUTES)))
+
+
+def _with_name(message: str) -> str:
+    """Wie `normalized`, aber ein "Jarvis" am Ende bleibt stehen: so heißt auch ein Projekt
+    ("Wie steht es um jarvis?")."""
+    text = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", message.casefold())).strip()
+    for lead in ("hey jarvis ", "jarvis "):
+        text = text.removeprefix(lead)
+    return text
+
+
+def parse_befehl(message: str) -> Request | None:
+    """Der Befehl, wenn die GANZE Nachricht einer ist. "Wie ist der Status der Bahn?" ist keiner.
+    Mit "/" darf ein Zusatz folgen ("/focus 45")."""
+    job = _NIGHT_ADD.match(message)
+    if job is not None:
+        return Request(Befehl.NIGHT_ADD, text=job.group(1).strip())
+    text = normalized(message)
+    if text in ("/focus", "/fokus"):
+        parts = message.split()
+        return _focus(parts[1] if len(parts) > 1 and parts[1].isdigit() else None)
+    found = _PHRASES.get(text)
+    if found is not None and found is not Befehl.FOCUS:
+        return Request(found)
+    match = _FOCUS.match(text)
+    if match:
+        return _focus(match.group(1))
+    project = _PROJECT.match(_with_name(message)) or _PROJECT.match(text)
+    return Request(Befehl.PROJECT, text=project.group(1)) if project else None
+
+
+@dataclass
+class Data:
+    """Alles, was die Befehle anzeigen; None heißt: Quelle fehlt oder war nicht lesbar."""
+
+    now: datetime
+    system: dict[str, Any] | None = None  # Kachel "system" (tiles.system_tile)
+    events: list[dict[str, Any]] | None = None  # Kachel "termine": titel, start, ganztaegig
+    tasks: dict[str, Any] | None = None  # Ergebnis von list_notes (offene Aufgaben)
+    timers: dict[str, Any] | None = None  # Ergebnis von list_timers
+    habits: dict[str, Any] | None = None  # Ergebnis von list_habits
+    weather: dict[str, Any] | None = None  # Ergebnis von get_weather
+    academy: dict[str, Any] | None = None  # Ergebnis von lern_status (M9.3)
+    mode: str = "normal"
+    home: str | None = None
+    spans: list[tuple[str, datetime, datetime, bool]] | None = None  # alle Termine (Countdown)
+
+
+def _list(value: object) -> list[dict[str, Any]]:
+    """Einträge einer Werkzeugantwort als Liste von Wörterbüchern (Rest wird ignoriert)."""
+    items: list[object] = value if isinstance(value, list) else []  # pyright: ignore[reportUnknownVariableType]
+    return [dict(item) for item in items if isinstance(item, dict)]  # pyright: ignore[reportUnknownArgumentType]
+
+
+def _texts(value: object) -> list[str]:
+    items: list[object] = value if isinstance(value, list) else []  # pyright: ignore[reportUnknownVariableType]
+    return [str(item) for item in items]
+
+
+def timer_list(result: object) -> list[dict[str, Any]]:
+    """Die laufenden Timer aus der Antwort von list_timers (leer, wenn sie nicht lesbar ist)."""
+    mapping: dict[str, Any] = result if isinstance(result, dict) else {}  # pyright: ignore[reportUnknownVariableType]
+    return _list(mapping.get("timer"))
+
+
+def succeeded(result: object) -> bool:
+    """Meldet eine Werkzeugantwort Erfolg ({"ok": true})?"""
+    mapping: dict[str, Any] = result if isinstance(result, dict) else {}  # pyright: ignore[reportUnknownVariableType]
+    return mapping.get("ok") is True
+
+
+def _ok(result: dict[str, Any] | None) -> dict[str, Any] | None:
+    return result if isinstance(result, dict) and result.get("ok") is True else None
+
+
+def _event_when(entry: dict[str, Any], today: datetime) -> str:
+    start = datetime.fromisoformat(str(entry["start"]))
+    day = "heute" if start.date() == today.date() else f"{start:%d.%m.}"
+    if entry.get("ganztaegig"):
+        return f"{day} ganztägig"
+    return f"{day} {start:%H:%M}" if day != "heute" else f"{start:%H:%M}"
+
+
+def _event_lines(data: Data) -> str:
+    if data.events is None:
+        return NO_DATA
+    if not data.events:
+        return "keine anstehenden"
+    return "; ".join(f"{_event_when(e, data.now)} {e['titel']}" for e in data.events[:MAX_LISTED])
+
+
+def _task_counts(data: Data) -> tuple[int, int] | None:
+    tasks = _ok(data.tasks)
+    if tasks is None:
+        return None
+    entries = _list(tasks.get("eintraege"))
+    return len(entries), sum(1 for e in entries if e.get("ueberfaellig"))
+
+
+def _task_line(data: Data) -> str:
+    counts = _task_counts(data)
+    if counts is None:
+        return NO_DATA
+    total, late = counts
+    if total == 0:
+        return "keine offenen"
+    return f"{total} offen" + (f", {late} überfällig" if late else "")
+
+
+def _timer_line(data: Data) -> str:
+    timers = _ok(data.timers)
+    if timers is None:
+        return NO_DATA
+    running = _list(timers.get("timer"))
+    if not running:
+        return "keine laufenden"
+    return "; ".join(f"{t['text']} ({t['restzeit']})" for t in running[:MAX_LISTED])
+
+
+def _open_habits(data: Data) -> list[str] | None:
+    habits = _ok(data.habits)
+    return None if habits is None else _texts(habits.get("offen_heute"))
+
+
+def _system_line(data: Data) -> str:
+    system = data.system
+    if system is None or system.get("ok") is not True:
+        return NO_DATA
+    parts = [f"CPU {system['cpu']} %", f"RAM {system['ram']} %"]
+    akku = system.get("akku")
+    if isinstance(akku, dict) and "prozent" in akku:
+        parts.append(f"Akku {akku['prozent']} %")
+    text = ", ".join(parts)
+    warnings = _texts(system.get("warnungen"))
+    return text + (f". Warnung: {'; '.join(warnings)}" if warnings else "")
+
+
+_WEEKDAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+
+
+def project_text(name: str, result: object) -> str:
+    """Stand eines Projekts aus build_status: Zweig, offene Änderungen, letzter Testlauf."""
+    if not isinstance(result, dict):
+        return f"Projekt {name}: {NO_DATA}."
+    found: dict[str, Any] = result  # pyright: ignore[reportUnknownVariableType]
+    if found.get("ok") is not True:
+        return str(found.get("fehler") or f"Projekt {name}: {NO_DATA}.")
+    changed = found.get("geaendert")
+    state = "keine offenen Änderungen" if changed == 0 else f"{changed} geänderte Dateien"
+    branch = f"Zweig {found['zweig']}, " if "zweig" in found else ""
+    run = found.get("letzter_testlauf")
+    if isinstance(run, dict):
+        last: dict[str, Any] = run  # pyright: ignore[reportUnknownVariableType]
+        verdict = "bestanden" if last.get("bestanden") else "durchgefallen"
+        tests = f"letzter Testlauf {verdict} ({last.get('zeit', 'Zeit unbekannt')})"
+    else:
+        tests = "letzter Testlauf: noch keiner"
+    return f"Projekt {found.get('projekt', name)}: {branch}{state}; {tests}."
+
+
+def clock_text(kind: Befehl, now: datetime) -> str:
+    """Uhrzeit bzw. Datum aus der Systemuhr: ohne Modell (ein Modellaufruf kostet auf kleiner
+    Hardware rund 50 Sekunden für eine Antwort, die der Rechner sofort kennt)."""
+    if kind is Befehl.TIME:
+        return f"Es ist {now:%H:%M} Uhr."
+    return f"Heute ist {_WEEKDAYS[now.weekday()]}, der {now:%d.%m.%Y}."
+
+
+def status_text(data: Data) -> str:
+    """Systemlast, Termine, Aufgaben, Timer, Gewohnheiten und Modus als kurze Liste."""
+    habits = _open_habits(data)
+    habit_line = NO_DATA if habits is None else (", ".join(habits) if habits else "alle erledigt")
+    return "\n".join(
+        [
+            "Status",
+            f"- System: {_system_line(data)}",
+            f"- Termine: {_event_lines(data)}",
+            f"- Aufgaben: {_task_line(data)}",
+            f"- Timer: {_timer_line(data)}",
+            f"- Gewohnheiten offen: {habit_line}",
+            f"- Modus: {data.mode}",
+        ]
+    )
+
+
+def _running_or_next(data: Data) -> tuple[bool, dict[str, Any]] | None:
+    """(läuft gerade, Termin) für den laufenden oder nächsten Termin mit Uhrzeit."""
+    for entry in data.events or []:
+        if entry.get("ganztaegig"):
+            continue
+        start = datetime.fromisoformat(str(entry["start"]))
+        if start <= data.now:
+            return True, entry
+        return False, entry
+    return None
+
+
+def now_text(data: Data) -> str:
+    """Was jetzt dran ist, in einem Satz: laufender Termin, Überfälliges, nächster Termin heute,
+    heute Fälliges, offene Gewohnheit."""
+    current = _running_or_next(data)
+    if current is not None and current[0]:
+        return f"Jetzt läuft: {current[1]['titel']}."
+    tasks = _ok(data.tasks)
+    entries = _list(tasks.get("eintraege")) if tasks else []
+    late = [e for e in entries if e.get("ueberfaellig")]
+    if late:
+        return f"Überfällig: {late[0]['text']}."
+    if current is not None:
+        start = datetime.fromisoformat(str(current[1]["start"]))
+        if start - data.now <= timedelta(hours=24):
+            return f"Als Nächstes: {current[1]['titel']} um {start:%H:%M}."
+    today = data.now.date().isoformat()
+    due = [e for e in entries if e.get("faellig") == today]
+    if due:
+        return f"Heute fällig: {due[0]['text']}."
+    habits = _open_habits(data)
+    if habits:
+        return f"Heute noch offen: {habits[0]}."
+    if data.events is None and tasks is None:
+        return "Dazu fehlen mir Daten: Kalender und Aufgaben sind nicht lesbar."
+    return "Gerade steht nichts an."
+
+
+def suit_up_text(data: Data) -> str:
+    """Tagesstart in höchstens fünf Sätzen: Wetter, Termine, Aufgaben, Gewohnheiten, System."""
+    sentences: list[str] = []
+    weather = _ok(data.weather)
+    if weather is not None:
+        place = f" in {data.home}" if data.home else ""
+        sentences.append(
+            f"Wetter{place}: {weather.get('temperatur_c', '?')} Grad, "
+            f"{weather.get('zustand', '?')}."
+        )
+    today = [
+        e
+        for e in data.events or []
+        if datetime.fromisoformat(str(e["start"])).date() == data.now.date()
+    ]
+    if data.events is None:
+        sentences.append("Termine: keine Daten.")
+    elif today:
+        first = today[0]
+        sentences.append(
+            f"Heute {len(today)} Termin{'e' if len(today) != 1 else ''}, zuerst "
+            f"{first['titel']} ({_event_when(first, data.now).removeprefix('heute ')})."
+        )
+    else:
+        sentences.append("Heute keine Termine.")
+    counts = _task_counts(data)
+    if counts is None:
+        sentences.append("Aufgaben: keine Daten.")
+    else:
+        total, late = counts
+        sentences.append(
+            f"{total} offene Aufgabe{'n' if total != 1 else ''}"
+            + (f", davon {late} überfällig." if late else ".")
+        )
+    habits = _open_habits(data)
+    if habits:
+        sentences.append(f"Gewohnheiten offen: {', '.join(habits[:MAX_LISTED])}.")
+    system = data.system
+    if system is not None and system.get("ok") is True:
+        warnings = _texts(system.get("warnungen"))
+        sentences.append(
+            f"Systemwarnung: {warnings[0]}." if warnings else "Das System läuft ohne Auffälligkeit."
+        )
+    return " ".join(sentences[:5])
+
+
+def _events_on(data: Data, day: date) -> list[dict[str, Any]]:
+    return [e for e in data.events or [] if datetime.fromisoformat(str(e["start"])).date() == day]
+
+
+def evening_text(data: Data) -> str:
+    """Abendrückblick (M7.6): offene Aufgaben, offene Gewohnheiten, was morgen ansteht."""
+    sentences: list[str] = []
+    counts = _task_counts(data)
+    if counts is None:
+        sentences.append("Aufgaben: keine Daten.")
+    else:
+        total, late = counts
+        sentences.append(
+            f"{total} offene Aufgabe{'n' if total != 1 else ''}"
+            + (f", davon {late} überfällig." if late else ".")
+        )
+    habits = _open_habits(data)
+    if habits:
+        sentences.append(f"Heute noch offen: {', '.join(habits[:MAX_LISTED])}.")
+    if data.events is None:
+        sentences.append("Morgen: keine Termindaten.")
+    else:
+        tomorrow = _events_on(data, data.now.date() + timedelta(days=1))
+        if tomorrow:
+            first = tomorrow[0]
+            sentences.append(
+                f"Morgen {len(tomorrow)} Termin{'e' if len(tomorrow) != 1 else ''}, zuerst "
+                f"{first['titel']}."
+            )
+        else:
+            sentences.append("Morgen keine Termine.")
+    return "Abendrückblick: " + " ".join(sentences)
+
+
+PERIODS = {"woche": "Wochenrückblick", "monat": "Monatsrückblick", "jahr": "Jahresrückblick"}
+
+
+def period_text(data: Data, art: str) -> str:
+    """Wochen-, Monats- und Jahresrückblick (M7.7). Nur, was die Werkzeuge hergeben: die
+    kommenden sieben Tage und der Stand der Aufgaben; Vergangenes kennt JARVIS hier nicht."""
+    sentences: list[str] = []
+    if data.events is None:
+        sentences.append("Termine: keine Daten.")
+    else:
+        sentences.append(
+            f"In den nächsten sieben Tagen {len(data.events)} "
+            f"Termin{'e' if len(data.events) != 1 else ''}."
+        )
+    counts = _task_counts(data)
+    if counts is None:
+        sentences.append("Aufgaben: keine Daten.")
+    else:
+        total, late = counts
+        sentences.append(
+            f"{total} offene Aufgabe{'n' if total != 1 else ''}"
+            + (f", davon {late} überfällig." if late else ".")
+        )
+    return f"{PERIODS.get(art, 'Rückblick')}: " + " ".join(sentences)
+
+
+COUNTDOWN_WORDS = ("klausur", "prüfung", "pruefung", "abgabe", "spiel", "match", "turnier")
+COUNTDOWN_DAYS = 90
+MAX_COUNTDOWNS = 5
+
+
+def countdown_text(data: Data, words: Sequence[str] = COUNTDOWN_WORDS) -> str:
+    """Countdown (M7.8): Tage bis zu den nächsten Terminen, deren Titel eines der Stichworte
+    enthält (Klausuren, Spiele ...), aus dem Kalender der nächsten 90 Tage."""
+    if data.spans is None:
+        return "Countdown: keine Termindaten."
+    needles = [w.casefold() for w in words if w.strip()]
+    today = data.now.date()
+    hits = sorted(
+        (start, title)
+        for title, start, _end, _whole in data.spans
+        if start.date() >= today and any(n in title.casefold() for n in needles)
+    )
+    if not hits:
+        return f"Countdown: In den nächsten {COUNTDOWN_DAYS} Tagen steht nichts Passendes an."
+    lines: list[str] = []
+    for start, title in hits[:MAX_COUNTDOWNS]:
+        days = (start.date() - today).days
+        when = "heute" if days == 0 else "morgen" if days == 1 else f"in {days} Tagen"
+        lines.append(f"- {title}: {when} ({start:%d.%m.})")
+    more = len(hits) - MAX_COUNTDOWNS
+    return "Countdown:\n" + "\n".join(lines) + (f"\nDazu {more} weitere." if more > 0 else "")
+
+
+def lernstand_text(data: Data) -> str:
+    """Lernstand (M9.3): fällige Karteikarten je Fach und die nächste Klausur."""
+    status = _ok(data.academy)
+    if status is None:
+        return "Lernstand: keine Daten (Academy-Server nicht eingerichtet)."
+    due = status.get("faellig_gesamt", 0)
+    if due:
+        subjects = ", ".join(f"{f['fach']} {f['faellig']}" for f in _list(status.get("faecher")))
+        cards = f"{due} Karteikarten fällig ({subjects})."
+    else:
+        cards = "Keine Karteikarten fällig."
+    exams = _list([status.get("naechste_klausur")])  # eine Klausur oder keine
+    if not exams:
+        return f"Lernstand: {cards} Keine Klausur eingetragen."
+    exam = exams[0]
+    days = int(exam["tage_bis"])
+    when = "heute" if days == 0 else "morgen" if days == 1 else f"in {days} Tagen"
+    day = date.fromisoformat(str(exam["datum"]))
+    return f"Lernstand: {cards} Nächste Klausur: {exam['fach']} {when} ({day:%d.%m.})."
+
+
+def arc_reactor_text(checks: Sequence[Check]) -> str:
+    """Kurzform der Diagnose (M4.12): ein Satz, keine zweite Prüfung."""
+    problems = [c for c in checks if c.ok is False]
+    if not problems:
+        return "Arc Reactor stabil. Alle Systeme in Ordnung."
+    first = problems[0]
+    more = f" Dazu {len(problems) - 1} weitere." if len(problems) > 1 else ""
+    return f"Arc Reactor instabil: {first.name}, {first.detail}.{more} Details mit /diagnose."
+
+
+def focus_started(minutes: int) -> str:
+    return f"Fokus läuft: {minutes} Minuten. Ich melde mich, wenn die Zeit um ist."
+
+
+FOCUS_RUNNING = "Ein Fokus läuft schon. Beenden mit 'Fokus beenden'."
+FOCUS_NONE = "Es läuft kein Fokus."
+FOCUS_ENDED = "Fokus beendet."
+FOCUS_FAILED = "Den Fokus-Timer konnte ich nicht stellen (Timer-Werkzeug nicht verfügbar)."
+
+
+def entries_of(result: object) -> list[dict[str, Any]]:
+    """Die Einträge (`eintraege`) einer Werkzeugantwort; leer, wenn sie nicht lesbar ist."""
+    mapping = _ok(result if isinstance(result, dict) else None)  # pyright: ignore[reportUnknownArgumentType]
+    return _list(mapping.get("eintraege")) if mapping is not None else []
+
+
+def tasks_text(kind: Befehl, result: object) -> str:
+    """Die Aufgaben einer Ansicht (heute, Woche, überfällig) aus der Antwort von list_notes."""
+    _view, title, empty = TASK_VIEWS[kind]
+    tasks = _ok(result if isinstance(result, dict) else None)  # pyright: ignore[reportUnknownArgumentType]
+    if tasks is None:
+        return f"{title}: {NO_DATA}."
+    entries = _list(tasks.get("eintraege"))
+    if not entries:
+        return empty
+    lines: list[str] = []
+    for entry in entries[:MAX_TASKS_LISTED]:
+        due = (
+            date.fromisoformat(str(entry["faellig"])).strftime("%d.%m.")
+            if "faellig" in entry
+            else ""
+        )
+        extras = [due] if due else []
+        if entry.get("ueberfaellig"):
+            extras.append("überfällig")
+        if "prioritaet" in entry:
+            extras.append(f"Priorität {entry['prioritaet']}")
+        lines.append(f"- {entry['text']}" + (f" ({', '.join(extras)})" if extras else ""))
+    more = len(entries) - MAX_TASKS_LISTED
+    if more > 0:
+        lines.append(f"… und {more} weitere")
+    return "\n".join([f"{title} ({len(entries)}):", *lines])

@@ -1,0 +1,313 @@
+import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import type { Transport } from "./api/transport";
+import { ActivityList } from "./components/ActivityList";
+import { BootSequence } from "./components/BootSequence";
+import { ChatPanel } from "./components/ChatPanel";
+import { ConfirmCard } from "./components/ConfirmCard";
+import { StateRing } from "./components/StateRing";
+import { SafeBoundary } from "./components/SafeBoundary";
+import { SettingsMenu } from "./components/SettingsMenu";
+import { StopButton } from "./components/StopButton";
+import { TileGrid } from "./components/TileGrid";
+import { Visualizer } from "./components/Visualizer";
+import { loadSettings, saveSettings, type Settings } from "./settings";
+import { createSounds, type SoundName } from "./sound";
+import { wants3d } from "./hologram";
+import { focusOf, overlayPanels } from "./situation";
+import { showFull } from "./orb";
+import { initialState, micOf, reducer, ringOf, type Ring } from "./state";
+import { parseTiles, type Tiles } from "./tiles";
+
+// three.js nur laden, wenn die 3D-Ansicht gebraucht wird (M3.10): das HUD bleibt sonst schlank.
+const Hologram = lazy(() => import("./components/Hologram"));
+const Orb = lazy(() => import("./components/Orb")); // Partikelkugel der Gehirn-Ansicht (M3.11)
+const CAPTION_CHARS = 320; // längste Antwort, die unter der Kugel steht (der Rest im Gespräch)
+
+const TICK_MS = 2000; // prüft, ob der Sprachclient noch lebt
+const TILES_MS = 60_000; // Kacheln einmal je Minute (der Core holt Termine/Aufgaben nur alle 5 min)
+const STOP_NOTICE_MS = 4000;
+
+export function App({ transport, now = Date.now }: { transport: Transport; now?: () => number }) {
+  const [state, dispatch] = useReducer(reducer, initialState);
+  const [clock, setClock] = useState(now);
+  const chatAbort = useRef<AbortController | null>(null);
+  const [overlay, setOverlay] = useState(false);
+  const [tiles, setTiles] = useState<Tiles | null>(null);
+  const [tilesProblem, setTilesProblem] = useState<string | null>(null);
+  const [webglFailed, setWebglFailed] = useState(false);
+  const noWebgl = useCallback(() => setWebglFailed(true), []);
+  const [settings, setSettings] = useState<Settings>(loadSettings);
+  const [typing, setTyping] = useState(false); // Gehirn-Ansicht: Gesprächsfeld als Schublade
+  const reducedMotion = useMemo(() => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false, []);
+  const [booting, setBooting] = useState(() => settings.boot && !reducedMotion);
+  const endBoot = useCallback(() => setBooting(false), []);
+  const sounds = useMemo(() => createSounds(), []);
+  const soundRef = useRef(settings);
+  useEffect(() => {
+    soundRef.current = settings;
+  }, [settings]);
+  const listening = useRef(false);
+  const play = useCallback((name: SoundName) => {
+    // Solange das Mikrofon offen ist und zuhört, schweigt das HUD (sonst hörte Jarvis sich selbst).
+    if (soundRef.current.sound && !listening.current) sounds.play(name, soundRef.current.volume);
+  }, [sounds]);
+
+  const changeSettings = (next: Settings) => {
+    setSettings(next);
+    saveSettings(next);
+  };
+
+  useEffect(
+    () =>
+      transport.subscribe(
+        (event) => dispatch({ type: "server", event, now: now() }),
+        (connected, problem) => dispatch({ type: "connection", connected, problem }),
+      ),
+    [transport, now],
+  );
+
+  // Nur in der Desktop-App: Overlay, Hinweise (belegtes Kürzel), Not-Aus per Kürzel oder Tray.
+  useEffect(
+    () =>
+      transport.desktop?.({
+        overlay: setOverlay,
+        notice: (text) => dispatch({ type: "notice", text }),
+        stopResult: (ok) => dispatch({ type: "stop_result", ok, now: now() }),
+      }),
+    [transport, now],
+  );
+
+  useEffect(() => {
+    document.documentElement.dataset.scheme = settings.scheme; // Farbschema (M3.12) für die ganze Seite
+  }, [settings.scheme]);
+
+  useEffect(() => {
+    // Im Overlay ist das Fenster durchsichtig: dafür muss auch der Seitenhintergrund weg.
+    document.documentElement.classList.toggle("overlay", overlay);
+  }, [overlay]);
+
+  // Live-Kacheln (M3.6): beim Start und dann einmal je Minute. Fehler lassen den alten Stand stehen.
+  useEffect(() => {
+    let active = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const load = (): Promise<void> =>
+      transport
+        .tiles()
+        .then((raw) => {
+          if (!active) return;
+          const parsed = parseTiles(raw);
+          setTiles(parsed);
+          setTilesProblem(null);
+          // Beim allerersten Laden (Server starten, iCloud lesen) bald noch einmal fragen,
+          // statt eine Minute "Noch nicht geladen" zu zeigen.
+          if (parsed.stand === null) retry = setTimeout(() => void load(), 5000);
+        })
+        .catch((error: unknown) => {
+          if (active) setTilesProblem(error instanceof Error ? error.message : "Kacheln nicht erreichbar.");
+        });
+    void load();
+    const timer = setInterval(() => void load(), TILES_MS);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      clearTimeout(retry);
+    };
+  }, [transport]);
+
+  useEffect(() => {
+    const timer = setInterval(() => setClock(now()), TICK_MS);
+    return () => clearInterval(timer);
+  }, [now]);
+
+  const stop = useCallback(() => {
+    chatAbort.current?.abort();
+    void transport.stop().then((ok) => dispatch({ type: "stop_result", ok, now: now() }));
+  }, [transport, now]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.ctrlKey && event.key === ".") {
+        event.preventDefault();
+        stop();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [stop]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setTyping(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
+  const send = (message: string) => {
+    // "/neu" beginnt ein neues Gespräch (wie in der CLI); danach gilt z. B. die Mail-Sperre nicht mehr.
+    if (["/neu", "/new"].includes(message.trim().toLowerCase())) {
+      dispatch({ type: "new_session" });
+      // Der Core vergisst das gemeinsame Gespräch (M8.7), damit alle Geräte neu beginnen.
+      void transport.chat("/neu", state.sessionId, () => {}, new AbortController().signal).catch(() => {});
+      return;
+    }
+    const controller = new AbortController();
+    chatAbort.current = controller;
+    dispatch({ type: "chat_start", message });
+    void transport
+      .chat(message, state.sessionId, (event) => dispatch({ type: "chat", event }), controller.signal)
+      .finally(() => dispatch({ type: "chat_end" }));
+  };
+
+  const answer = (id: string, approve: boolean) => {
+    // Die Karte verschwindet erst, wenn der Core die Antwort angenommen hat.
+    void transport.confirm(id, approve).then((ok) => dispatch({ type: ok ? "confirm_answered" : "confirm_failed", id }));
+  };
+
+  const current = Math.max(clock, now());
+  const stopped = state.stoppedAt !== null && current - state.stoppedAt < STOP_NOTICE_MS;
+  const ring = ringOf(state, current);
+  const brain = !overlay && !showFull(settings.view);
+  const threeD = !webglFailed && !overlay && !brain && wants3d(settings.threeD, state.profile);
+  // Situatives HUD (M3.7): was gerade wichtig ist, steht vorn; im Overlay nur das.
+  const { focus, why } = focusOf({ state, tiles, now: current });
+  // Gehirn-Ansicht (M3.13): nur die Kugel; Arbeit, Termin und Rückfrage holen ihr Panel nach vorn.
+  const shown = overlay || brain ? overlayPanels(focus) : { activity: true, tiles: true };
+  const spoken = [...state.messages].reverse().find((m) => m.role !== "me");
+  const caption = spoken ? (spoken.text.length > CAPTION_CHARS ? `${spoken.text.slice(0, CAPTION_CHARS)} …` : spoken.text) : null;
+  const orbOn = brain && !webglFailed;
+  const toggleFullscreen = () => {
+    try {
+      if (document.fullscreenElement) void document.exitFullscreen();
+      else void document.documentElement.requestFullscreen?.();
+    } catch {
+      // Vollbild nicht erlaubt (z. B. eingebettet): die Ansicht bleibt, wie sie ist
+    }
+  };
+
+  useEffect(() => {
+    listening.current = micOf(state, current) === "an" && (ring === "listening" || ring === "confirm" || ring === "dictation");
+  });
+
+  // Töne (M3.3) bei Übergängen: verbunden, neue Rückfrage, Not-Aus, Fehler, Erinnerung (M4.13).
+  const previous = useRef<{ connected: boolean; ring: Ring; confirms: number; stoppedAt: number | null; failed: boolean; remindedAt: number | null }>({
+    connected: false,
+    ring: "offline",
+    confirms: 0,
+    stoppedAt: null,
+    failed: false,
+    remindedAt: null,
+  });
+  useEffect(() => {
+    const before = previous.current;
+    if (state.connected && !before.connected) play("boot");
+    if (state.confirms.length > before.confirms) play("confirm");
+    if (state.stoppedAt !== null && state.stoppedAt !== before.stoppedAt) play("stop");
+    if (state.stopFailed && !before.failed) play("error");
+    if (state.remindedAt !== null && state.remindedAt !== before.remindedAt) play("alarm");
+    previous.current = {
+      connected: state.connected,
+      ring,
+      confirms: state.confirms.length,
+      stoppedAt: state.stoppedAt,
+      failed: state.stopFailed,
+      remindedAt: state.remindedAt,
+    };
+  }, [state.connected, ring, state.confirms.length, state.stoppedAt, state.stopFailed, state.remindedAt, play]);
+
+  return (
+    <div className={`hud${overlay ? " overlay" : ""}${brain ? " brain" : ""}${state.inputActive ? " input-active" : ""}`}>
+      {booting ? <BootSequence connected={state.connected} onDone={endBoot} /> : null}
+      <header className="top">
+        {brain ? null : <h1>J.A.R.V.I.S.</h1>}
+        <span
+          className={`link link-${state.connected ? "up" : "down"}`}
+          title={state.connected ? "Core verbunden" : undefined}
+          role={brain && state.connected ? "img" : undefined}
+          aria-label={brain && state.connected ? "Core verbunden" : undefined}
+        >
+          {brain && state.connected ? "" : state.connected ? "Core verbunden" : (state.problem ?? "Verbinde …")}
+        </span>
+        {state.mode !== "normal" ? (
+          <span className="mode-badge" title="Aktiver Modus. Ändert nur Antwortstil und Erinnerungen, nie Rechte.">
+            Modus: {state.mode}
+          </span>
+        ) : null}
+        {state.screenSwitch ? (
+          <button
+            type="button"
+            className="screen-switch"
+            title="JARVIS darf den Bildschirm lesen. Klicken schaltet aus (an: Tray oder Strg+Alt+B)."
+            onClick={() => void transport.screenOff?.()}
+          >
+            Bildschirm: an · aus
+          </button>
+        ) : null}
+        {state.screenRead ? (
+          <span className="eye" role="status" title="Jarvis liest gerade den Bildschirm">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" />
+              <circle cx="12" cy="12" r="3.5" />
+            </svg>
+            liest Bildschirm
+          </span>
+        ) : null}
+        {state.recording ? (
+          <span className="eye" role="status" title="Vormachen: Strg+Alt+R beendet die Aufnahme">
+            ● Aufnahme läuft
+          </span>
+        ) : null}
+        {state.inputActive ? (
+          <span className="eye" role="status" title="Not-Aus: Strg+Alt+N oder Maus in die linke obere Ecke">
+            bedient Maus und Tastatur
+          </span>
+        ) : null}
+        <SettingsMenu settings={settings} onChange={changeSettings} />
+        <StopButton onStop={stop} failed={state.stopFailed} />
+      </header>
+      {stopped ? (
+        <div className="stopped" role="alert">
+          Not-Aus: alles angehalten.
+        </div>
+      ) : null}
+      <main className={`focus-${focus}`} data-why={why}>
+        <div className="center">
+          <StateRing ring={ring} mic={micOf(state, current)} flat={!threeD && !orbOn} onDoubleClick={brain ? toggleFullscreen : undefined}>
+            {orbOn ? (
+              <SafeBoundary onError={noWebgl}>
+                <Suspense fallback={null}>
+                  <Orb ring={ring} scheme={settings.scheme} level={state.level} now={now} onFail={noWebgl} />
+                </Suspense>
+              </SafeBoundary>
+            ) : threeD ? (
+              <SafeBoundary onError={noWebgl}>
+                <Suspense fallback={null}>
+                  <Hologram ring={ring} onFail={noWebgl} />
+                </Suspense>
+              </SafeBoundary>
+            ) : null}
+            {orbOn ? null : <Visualizer level={state.level} now={now} />}
+          </StateRing>
+          {brain && caption ? (
+            <p className="caption" aria-live="polite">
+              {caption}
+            </p>
+          ) : null}
+          <div className="confirms">
+            {state.confirms.map((item) => (
+              <ConfirmCard key={item.id} item={item} onAnswer={answer} />
+            ))}
+          </div>
+        </div>
+        {shown.activity ? <ActivityList activities={state.activities} focused={focus === "activity"} /> : null}
+        {overlay || (brain && !typing) ? null : <ChatPanel messages={state.messages} busy={state.chatting} onSend={send} />}
+      </main>
+      {brain ? (
+        <button type="button" className="keyboard" aria-pressed={typing} onClick={() => setTyping((open) => !open)}>
+          {typing ? "Schließen" : "Tastatur"}
+        </button>
+      ) : null}
+      {shown.tiles ? <TileGrid tiles={tiles} focus={focus} problem={tilesProblem} only={overlay ? "termine" : null} /> : null}
+    </div>
+  );
+}

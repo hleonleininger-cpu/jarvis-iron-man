@@ -1,0 +1,140 @@
+"""MCP-Server `kunden`: Kunden-Pipeline (M10.5), lokal in einer SQLite-Datei.
+
+Hält Betriebe mit schwacher oder fehlender Webseite fest (Name, Ort, Branche, Befund), den Stand
+je Betrieb und erzeugt aus einem Eintrag den Bau-Auftrag für `claude_task` samt Versandanleitung
+für Master. Kein Netz, kein Versand: Recherche machen web_search und read_webpage, gebaut wird
+über forge/claude_task, abgeschickt wird von Master selbst.
+"""
+
+import argparse
+import sqlite3
+from pathlib import Path
+from typing import Any
+
+from mcp.server.mcpserver import MCPServer
+
+DEFAULT_FILE = Path.home() / ".jarvis" / "kunden.sqlite3"
+STATES = ("gefunden", "geprueft", "seite_gebaut", "angeschrieben", "kunde", "abgelehnt")
+MAX_FIELD = 300
+MAX_LISTED = 50
+
+mcp = MCPServer("kunden", log_level="WARNING")
+_file = DEFAULT_FILE
+
+
+def _db() -> sqlite3.Connection:
+    _file.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(_file)
+    db.row_factory = sqlite3.Row
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS leads (id INTEGER PRIMARY KEY, name TEXT NOT NULL, "
+        "ort TEXT NOT NULL, branche TEXT NOT NULL, webseite TEXT NOT NULL, befund TEXT NOT NULL, "
+        "kontakt TEXT NOT NULL DEFAULT '', stand TEXT NOT NULL DEFAULT 'gefunden', "
+        "notiz TEXT NOT NULL DEFAULT '')"
+    )
+    return db
+
+
+def _fail(message: str) -> dict[str, Any]:
+    return {"ok": False, "fehler": message, "grund": "invalid_input"}
+
+
+def _clean(value: str, what: str, required: bool = True) -> str:
+    text = value.strip()
+    if required and not text:
+        raise ValueError(f"{what} fehlt.")
+    if len(text) > MAX_FIELD:
+        raise ValueError(f"{what} darf höchstens {MAX_FIELD} Zeichen lang sein.")
+    return text
+
+
+@mcp.tool()
+def add_prospect(
+    name: str, ort: str, branche: str, befund: str, webseite: str = "", kontakt: str = ""
+) -> dict[str, Any]:
+    """Merkt einen Betrieb als möglichen Kunden: Name, Ort, Branche, Befund zur Webseite
+    (z. B. "keine Seite", "nicht mobilfähig", "Stand 2012"), Adresse und Kontakt falls bekannt."""
+    try:
+        values = (
+            _clean(name, "Der Name"),
+            _clean(ort, "Der Ort"),
+            _clean(branche, "Die Branche"),
+            _clean(webseite, "Die Webseite", required=False),
+            _clean(befund, "Der Befund"),
+            _clean(kontakt, "Der Kontakt", required=False),
+        )
+    except ValueError as exc:
+        return _fail(str(exc))
+    with _db() as db:
+        cursor = db.execute(
+            "INSERT INTO leads (name, ort, branche, webseite, befund, kontakt) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            values,
+        )
+    return {"ok": True, "id": cursor.lastrowid}
+
+
+@mcp.tool()
+def list_prospects(stand: str = "") -> dict[str, Any]:
+    """Die gemerkten Betriebe, optional nur mit einem Stand: gefunden, geprueft, seite_gebaut,
+    angeschrieben, kunde, abgelehnt."""
+    if stand and stand not in STATES:
+        return _fail(f"Stand muss einer von {', '.join(STATES)} sein.")
+    with _db() as db:
+        rows = db.execute(
+            "SELECT * FROM leads" + (" WHERE stand = ?" if stand else "") + " ORDER BY id LIMIT ?",
+            ((stand, MAX_LISTED) if stand else (MAX_LISTED,)),
+        ).fetchall()
+    return {"ok": True, "anzahl": len(rows), "betriebe": [dict(row) for row in rows]}
+
+
+@mcp.tool()
+def update_prospect(id: int, stand: str = "", notiz: str = "") -> dict[str, Any]:
+    """Setzt den Stand eines Betriebs und/oder hängt eine Notiz an (z. B. Antwort des Kunden)."""
+    if stand and stand not in STATES:
+        return _fail(f"Stand muss einer von {', '.join(STATES)} sein.")
+    try:
+        note = _clean(notiz, "Die Notiz", required=False)
+    except ValueError as exc:
+        return _fail(str(exc))
+    with _db() as db:
+        row = db.execute("SELECT id FROM leads WHERE id = ?", (id,)).fetchone()
+        if row is None:
+            return _fail(f"Betrieb {id} gibt es nicht.")
+        if stand:
+            db.execute("UPDATE leads SET stand = ? WHERE id = ?", (stand, id))
+        if note:
+            db.execute("UPDATE leads SET notiz = ? WHERE id = ?", (note, id))
+    return {"ok": True, "id": id}
+
+
+@mcp.tool()
+def prospect_auftrag(id: int) -> dict[str, Any]:
+    """Bau-Auftrag für claude_task (einfache, schnelle, mobilfähige Webseite mit Kontakt und
+    Öffnungszeiten) plus Anleitung, wie Master die fertige Seite dem Betrieb schickt. Es wird
+    nichts verschickt."""
+    with _db() as db:
+        row = db.execute("SELECT * FROM leads WHERE id = ?", (id,)).fetchone()
+    if row is None:
+        return _fail(f"Betrieb {id} gibt es nicht.")
+    brief = (
+        f"Baue eine einfache, schnelle, mobilfähige Webseite für {row['name']} ({row['branche']}, "
+        f"{row['ort']}). Ausgangslage: {row['befund']}. Eine statische Seite mit Start, Angebot, "
+        "Öffnungszeiten, Kontakt und Anfahrt, ohne externe Skripte, deutsche Texte, nur "
+        "Angaben, die nachweislich stimmen; fehlende Angaben als Platzhalter markieren."
+    )
+    steps = [
+        "Seite im Projektordner ansehen und prüfen (Texte, Zahlen, Bilder).",
+        "Eine Vorschau (Screenshot oder Link) an den Betrieb senden, unverbindlich.",
+        f"Kontakt: {row['kontakt'] or 'noch unbekannt, im Impressum suchen'}.",
+        "Nur Master schickt die Nachricht ab. Danach Stand auf angeschrieben setzen.",
+    ]
+    return {"ok": True, "auftrag": brief, "versand_schritte": steps}
+
+
+def main() -> None:
+    global _file
+    parser = argparse.ArgumentParser(prog="mcp_servers.kunden")
+    parser.add_argument("--datei", type=Path, default=DEFAULT_FILE, help="SQLite-Datei")
+    _file = parser.parse_args().datei.expanduser()
+    mcp.run(transport="stdio")

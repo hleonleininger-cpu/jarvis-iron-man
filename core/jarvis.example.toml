@@ -5,42 +5,549 @@ port = 8765
 ollama_base_url = "http://127.0.0.1:11434/v1"
 # model = "qwen3.5:4b"       # ohne Eintrag gilt die Empfehlung von `jarvis doctor`
 data_dir = "data"
+# anrede = "Master"  # wie JARVIS dich anspricht (Standard: Master)
+# Werkzeugauswahl: nur die N passendsten Werkzeuge je Anfrage ans Modell geben (spart Kontext).
+# 0 = alle. Braucht "ollama pull nomic-embed-text"; ohne das Modell werden alle angeboten.
+# tool_select_limit = 12
+# Diese Werkzeuge werden zusätzlich immer angeboten (sonst findet ein kleines Modell sie bei
+# kurzen Aufträgen wie "Erinnere mich an ..." oder "Was ist überfällig?" oft nicht):
+# tool_select_always = ["add_note", "list_notes", "update_note", "complete_note"]
+# Zwei Modelle (Router): kurze Fragen ohne Werkzeugbedarf gehen an das schnelle Modell.
+# Braucht ebenfalls das Embedding-Modell; ohne model_fast bleibt alles beim Modell "model".
+# model_fast = "qwen3:4b"
+# model_strong = "qwen3:14b"
+# Nachdenken (Thinking) der Modelle: Standard aus (schnell). true = langsamer, bei schweren Fragen besser.
+# model_thinking = false
+# home_location = "Dortmund"  # Wohnort: gilt, wenn eine Frage keinen Ort nennt (z. B. Wetter)
+# Stichworte für den Befehl "Countdown" (M7.8): Termine mit einem dieser Wörter im Titel.
+# countdown_stichworte = ["klausur", "prüfung", "abgabe", "spiel", "match", "turnier"]
 log_level = "INFO"
+# Gesprächsverlauf je Sitzung (nur im Arbeitsspeicher). 0 Runden schaltet ihn ab.
+history_max_turns = 10
+history_max_chars = 16000
+# Kontextfenster des Modells in Tokens. Ollama nutzt standardmäßig nur 4096 und kürzt längere
+# Prompts still von vorn. Die Werkzeuge dieser Vorlage brauchen zusammen schon rund 3000 Tokens:
+# Ollama deshalb mit OLLAMA_CONTEXT_LENGTH=8192 (für längere Gespräche 16384) starten
+# (Windows: Umgebungsvariable setzen, Ollama neu starten) und hier denselben Wert eintragen.
+context_tokens = 8192
 
 # MCP-Server: nur hier deklarierte werden gestartet. `tools` ist die einzige Stelle für
 # Werkzeug-Metadaten; nicht aufgeführte Werkzeuge werden dem Modell nie angeboten.
-# Risikoklassen: READ, WRITE_REVERSIBLE, IRREVERSIBLE, EXTERNAL_COMMUNICATION, FINANCIAL.
+# Risikoklassen: READ, WRITE_LOCAL (nur lokale Datei, ohne Rückfrage), WRITE_REVERSIBLE,
+# IRREVERSIBLE, EXTERNAL_COMMUNICATION, FINANCIAL. READ und WRITE_LOCAL laufen direkt, die
+# übrigen Schreibklassen nur nach Rückfrage, FINANCIAL nie.
 # command = "python" steht für den Interpreter des Cores (venv).
+# Cloud-Stufe (nur Gerüst, standardmäßig AUS, siehe ADR-021): `/cloud <Frage>` schickt NUR die Frage
+# nach ausdrücklicher Freigabe an einen Anbieter. Nie mit Kalender, Notizen, Gedächtnis oder Verlauf.
+# Schlüssel: `jarvis secrets set cloud_api_key`. Ohne diesen Abschnitt bleibt alles lokal.
+# [cloud]
+# enabled = false
+# provider = "Name des Anbieters"
+# model = "modellname"
+# base_url = "https://api.example.com/v1"
+
+# Sprachclient (M2, ADR-023; Befehl `jarvis voice ...`, Pakete mit `uv sync --extra voice`).
+# Standardmäßig aus. Unterbrechen per Stimme ("voice") nur mit Kopfhörern sinnvoll.
+# [voice]
+# enabled = true
+# language = "auto"        # auto, de oder en
+# follow_up_seconds = 8    # Folgefrage ohne Wake Word
+# barge_in = "key"         # off, key (Tastenkürzel) oder voice
+# confirm_by_voice = false # nur WRITE_REVERSIBLE und nur mit Sprecherprüfung
+# wake_threshold = 0.5     # Wake Word: niedriger = empfindlicher
+# hotkey_listen = "<ctrl>+<alt>+j"  # Kürzel (leer = aus): zuhören, mute, interrupt, dictation
+# clap_wake = false        # Doppelklatschen als Start
+# pre_roll_seconds = 0     # Gespräch vor dem Wake Word (Sekunden, nur im Arbeitsspeicher)
+# speaker_check = false    # nur Masters Stimme (erst `jarvis voice anlernen`)
+# speaker_threshold = 0.5
+# stt_device = "cpu"       # "cuda" nur mit NVIDIA-Karte, CUDA 12 und cuDNN 9
+# mic_device = "Headset"   # Teil des Gerätenamens; `jarvis voice doctor` listet sie
+# speaker_device = "Headset"
+# tts_voice_de = "de_DE-kerstin-low"     # Frauenstimme (Standard); Männerstimme: "de_DE-thorsten-medium"
+#                                        # nach dem Wechsel einmal `jarvis voice setup`
+
 [mcp_servers.weather]
 command = "python"
 args = ["-m", "mcp_servers.weather"]
+netz = true  # nach Fremdinhalt (Bildschirm, Datei, Web) nur mit Rückfrage
 
 [mcp_servers.weather.tools]
 get_weather = "READ"
 
+# Websuche über DuckDuckGo (ohne Konto und Schlüssel, ADR-015). Nur der Suchbegriff geht ins
+# Netz, nie der Gesprächsverlauf. Wer das nicht will, löscht diese drei Blöcke.
+[mcp_servers.websearch]
+command = "python"
+args = ["-m", "mcp_servers.websearch"]
+# Suchergebnisse kommen von außen: danach gilt in derselben Anfrage kein Ja per Stimme (ADR-025).
+fremdinhalt = true
+# Geht ins Netz: nach Fremdinhalt in derselben Anfrage nur mit Rückfrage (PLAN-M4 Abschnitt 2).
+netz = true
+
+[mcp_servers.websearch.tools]
+web_search = "READ"
+
 # Apple-Kalender (iCloud/CalDAV). Zugangsdaten: `jarvis secrets set apple_caldav` (OS-Schlüsselbund).
-# create_event ist WRITE_REVERSIBLE -> Policy: CONFIRM (Vorschau + Rückfrage vor dem Anlegen).
+# Schreibende Werkzeuge -> Policy: CONFIRM (Vorschau + Rückfrage vor dem Anlegen/Ändern/Löschen).
 # `previews` nennt das Vorschau-Werkzeug (schreibt nichts, wird dem Modell nicht angeboten).
-# Optional: einen bestimmten Kalender wählen mit args = [..., "--kalender", "Privat"].
+# Gelesen werden alle Kalender, neue Termine landen im ersten. Mit
+# args = [..., "--kalender", "Privat"] wird nur dieser eine gelesen und beschrieben.
 [mcp_servers.calendar]
 command = "python"
 args = ["-m", "mcp_servers.calendar"]
-previews = { create_event = "preview_create_event" }
+previews = { create_event = "preview_create_event", update_event = "preview_update_event", delete_event = "preview_delete_event" }
 
 [mcp_servers.calendar.tools]
 list_events = "READ"
 create_event = "WRITE_REVERSIBLE"
+# Ändern und Löschen (ADR-014): immer mit Vorschau und Rückfrage. Wer JARVIS nur lesen und
+# anlegen lassen will, löscht die beiden Zeilen.
+update_event = "WRITE_REVERSIBLE"
+delete_event = "IRREVERSIBLE"
 
-# Notion (NUR LESEN, JARVIS-OS-Daten). Token: `jarvis secrets set notion` (OS-Schlüsselbund).
+## iCloud-Mail (M6.4), standardmäßig AUS. Einschalten: bei den Zeilen mit EINEM "# " davor das
+## "# " entfernen und `jarvis secrets set mail` ausführen (Apple-ID und ein APP-SPEZIFISCHES
+## Passwort von appleid.apple.com, nie das normale Passwort). Mit --absender die iCloud-Adresse
+## nennen, falls sie sich von der Apple-ID unterscheidet. Es wird nur Text gelesen (HTML wird zu
+## Text, keine Bilder, Links oder Anhänge). Alles aus einer Mail ist Fremdinhalt.
+## Entwürfe legt JARVIS beim Mailanbieter ab (das sind dann Mailtexte bei iCloud). send_mail
+## sendet NUR einen vorhandenen Entwurf per ID, mit Vorschau (Empfänger, Cc, Bcc, Reply-To,
+## Betreff, ganzer Text) und Rückfrage am Bildschirm, nie per Stimme, höchstens fünf Empfänger.
+## Wurde in einem Gespräch eine Mail gelesen, ist das Senden dort gesperrt: mit /neu ein neues
+## Gespräch beginnen und den Entwurf dort senden. Löschen gibt es nicht.
+# [mcp_servers.mail]
+# command = "python"
+# args = ["-m", "mcp_servers.mail"]   # optional: , "--absender", "name@icloud.com"
+# previews = { move_mail = "preview_move_mail", create_mail_draft = "preview_create_mail_draft", send_mail = "preview_send_mail" }
+# fremdinhalt = true
+# netz = true
+# mailinhalt = ["list_mails", "read_mail"]
+# sperre_nach_mail = ["send_mail"]
+# voice_confirm = { send_mail = false, move_mail = false, create_mail_draft = false }
+#
+# [mcp_servers.mail.tools]
+# list_mail_folders = "READ"
+# list_mails = "READ"
+# list_mail_drafts = "READ"
+# read_mail = "READ"
+# move_mail = "WRITE_REVERSIBLE"
+# create_mail_draft = "WRITE_REVERSIBLE"
+# send_mail = "EXTERNAL_COMMUNICATION"
+
+# Notizen und Aufgaben, lokal (SQLite, kein Netz). Standard-Datei: ~/.jarvis/notizen.sqlite3,
+# andere mit args = [..., "--datei", "D:/jarvis/notizen.sqlite3"]. WRITE_LOCAL: ohne Rückfrage;
+# wer vorher gefragt werden will, setzt WRITE_REVERSIBLE (die Vorschau-Werkzeuge sind da).
+[mcp_servers.notes]
+command = "python"
+args = ["-m", "mcp_servers.notes"]
+previews = { add_note = "preview_add_note", complete_note = "preview_complete_note", update_note = "preview_update_note" }
+# Erinnerungen ("Erinnere mich um 18 Uhr an ..."): der Core holt fällige ab und meldet sie in der
+# Web-Oberfläche bzw. im CLI-Dialog, solange JARVIS läuft (ADR-013).
+reminders = "take_due_reminders"
+
+[mcp_servers.notes.tools]
+add_note = "WRITE_LOCAL"
+list_notes = "READ"
+complete_note = "WRITE_LOCAL"
+update_note = "WRITE_LOCAL"  # verschieben, Priorität, Kategorie (M6.5)
+# Gewohnheiten (M6.6): anlegen, abhaken, Serie und Wochenübersicht
+add_habit = "WRITE_LOCAL"
+check_habit = "WRITE_LOCAL"
+list_habits = "READ"
+end_habit = "WRITE_LOCAL"
+# Timer und Wecker (M4.13): klingeln über dieselben Erinnerungen, nur solange JARVIS läuft.
+set_timer = "WRITE_LOCAL"
+set_alarm = "WRITE_LOCAL"
+list_timers = "READ"
+cancel_timer = "WRITE_LOCAL"
+
+# Kunden-Pipeline (M10.5): Betriebe mit schwacher Webseite merken, Stand führen, Bau-Auftrag und
+# Versandanleitung erzeugen. Lokal (SQLite, kein Netz), versendet wird nie etwas.
+[mcp_servers.kunden]
+command = "python"
+args = ["-m", "mcp_servers.kunden"]
+
+[mcp_servers.kunden.tools]
+add_prospect = "WRITE_LOCAL"
+list_prospects = "READ"
+update_prospect = "WRITE_LOCAL"
+prospect_auftrag = "READ"
+
+# Disziplin-App (M6.12): liest Tageslog, Serie und Hausaufgaben aus Masters App, nur lesend.
+# Einrichten: jarvis secrets set disziplin (Adresse der Funktion jarvis-heute und ihr Geheimnis).
+[mcp_servers.disziplin]
+command = "python"
+args = ["-m", "mcp_servers.disziplin"]
+previews = { disziplin_hausaufgabe = "preview_disziplin_hausaufgabe", disziplin_wasser = "preview_disziplin_wasser" }
+
+[mcp_servers.disziplin.tools]
+disziplin_heute = "READ"
+# Eintragen in die App (nur Hausaufgabe anlegen und Wasser); jedes Mal mit Rückfrage.
+disziplin_hausaufgabe = "WRITE_REVERSIBLE"
+disziplin_wasser = "WRITE_REVERSIBLE"
+
+# Systemmonitor mit Warnungen (M4.9, M4.10) und Umrechnungen (M4.13). Nur lesend, kein Netz.
+[mcp_servers.system]
+command = "python"
+args = ["-m", "mcp_servers.system"]
+# Warnungen (Platte fast voll, RAM knapp, Akku leer, CPU heiß) meldet JARVIS von sich aus, je
+# Warnung einmal, im HUD und per Stimme (M4.10). Zeile löschen, wenn nur die Kachel warnen soll.
+reminders = "take_warnings"
+
+[mcp_servers.system.tools]
+system_status = "READ"
+convert_units = "READ"
+
+# Langzeitgedächtnis und Tagesjournal, lokal (ADR-019): JARVIS merkt sich, was du ausdrücklich
+# sagst ("Merk dir ..."), findet es wieder und vergisst es auf Wunsch (nach Rückfrage). Gespeichert
+# in ~/.jarvis/gedaechtnis.sqlite3, Journal als Textdatei je Tag in ~/.jarvis/journal/.
+# Die Suche versteht Bedeutung (nicht nur Wörter), wenn Ollama ein Embedding-Modell hat:
+# `ollama pull nomic-embed-text`. Ohne das Modell gilt die Stichwortsuche. Anderes Modell oder
+# anderer Ollama (nur im eigenen Netz): args = [..., "--embed-modell", "...", "--ollama-url", "..."];
+# nur Stichwörter: "--ohne-embeddings".
+# Vault (M1.10, M5.4): Markdown, Text, PDF und Word aus ausdrücklich genannten Ordnern und deine offenen
+# Notizen durchsuchbar machen: args = [..., "--vault", "D:/Vault", "--notizen", "~/.jarvis/notizen.sqlite3"]
+# (mehrere Ordner: "--vault" wiederholen). Nur Lesen; das Modell wählt nie einen Ordner.
+[mcp_servers.memory]
+command = "python"
+args = ["-m", "mcp_servers.memory"]
+previews = { forget = "preview_forget" }
+
+[mcp_servers.memory.tools]
+remember = "WRITE_LOCAL"
+recall = "READ"
+list_memories = "READ"
+forget = "IRREVERSIBLE"
+vault_index = "WRITE_LOCAL"
+journal_add = "WRITE_LOCAL"
+journal_read = "READ"
+
+# Ideen, Aufträge und Entwürfe für Nebeneinkünfte, lokal (ADR-016). Gespeichert in
+# ~/.jarvis/projekte.sqlite3, Entwürfe als Textdateien in ~/.jarvis/entwuerfe/. Andere Orte mit
+# args = [..., "--datei", "D:/jarvis/projekte.sqlite3", "--entwuerfe", "D:/jarvis/entwuerfe"].
+# Nichts wird veröffentlicht, gesendet oder bezahlt; Entwürfe überschreiben nie eine Datei.
+[mcp_servers.projekte]
+command = "python"
+args = ["-m", "mcp_servers.projekte"]
+
+[mcp_servers.projekte.tools]
+add_idea = "WRITE_LOCAL"
+list_ideas = "READ"
+add_lead = "WRITE_LOCAL"
+list_leads = "READ"
+set_project_status = "WRITE_LOCAL"
+save_draft = "WRITE_LOCAL"
+save_message_draft = "WRITE_LOCAL"
+
+# Forge (M10.1): Git, Tests, Code-Review und Build-Stand per Sprache für deine Projekte. Nur Projekte,
+# die du hier einträgst, mit Namen: "Wie steht es um jarvis?", "Lass die Tests von jarvis laufen",
+# "Schau dir meine Änderungen an". Git wird nur gelesen (kein Commit, Push oder Checkout). Der
+# Testbefehl läuft nach deiner Rückfrage im Projektordner ohne Shell. Ohne Einträge sagt Jarvis,
+# dass nichts eingerichtet ist. Beispiel für die args-Zeile (bei Bedarf entkommentieren):
+# args = ["-m", "mcp_servers.forge", "--repo", "jarvis=D:/dev/jarvis-iron-man",
+#         "--test", "jarvis=uv run --directory D:/dev/jarvis-iron-man/core pytest -m \"not live\" -q"]
+[mcp_servers.forge]
+command = "python"
+args = ["-m", "mcp_servers.forge"]
+fremdinhalt = true  # Ausgaben von Bau-Aufträgen sind Fremdinhalt (keine Stimm-Bestätigung danach)
+tool_timeout = 900  # Testläufe dauern länger als die 90 Sekunden, die sonst für Werkzeuge gelten
+# Fremden Code ausführen und freigeben nie per Stimme bestätigen: erst lesen, dann am PC Ja sagen.
+voice_confirm = { test_skill = false, activate_skill = false, run_tests = false, claude_task = false }
+
+[mcp_servers.forge.tools]
+git_status = "READ"
+git_log = "READ"
+git_diff = "READ"
+run_tests = "WRITE_REVERSIBLE"
+build_status = "READ"
+# Neue Fähigkeiten (M10.2): Jarvis schreibt Vorschläge nach ~/.jarvis/faehigkeiten/, du liest sie
+# (show_skill), die Tests laufen nach deiner Rückfrage, die Freigabe liefert nur einen Block für
+# diese Datei. Eintragen und Core-Neustart machst du selbst; Jarvis ändert jarvis.toml nie.
+propose_skill = "WRITE_LOCAL"
+list_skills = "READ"
+show_skill = "READ"
+test_skill = "WRITE_REVERSIBLE"
+activate_skill = "WRITE_REVERSIBLE"
+# Bau-Aufträge (M10.4, ADR-028): "Bau mir eine Seite mit X". Nach Rückfrage mit dem vollen Auftrag
+# startet Claude Code (dein Abo, Cloud: Auftrag und Projektcode gehen an Anthropic) im Hintergrund,
+# in eigenem Zweig und Ordner, ohne Push und Netz. Einrichten: args um "--claude-befehl", "claude"
+# und je Projekt "--claude-erlaubt", "jarvis=Bash(uv run pytest:*);Bash(npm test:*)" erweitern.
+claude_task = "EXTERNAL_COMMUNICATION"  # Daten verlassen den PC: nie per Stimme, immer Rückfrage
+claude_status = "READ"
+claude_stop = "WRITE_REVERSIBLE"
+
+[mcp_servers.forge.previews]
+test_skill = "preview_test_skill"
+activate_skill = "preview_activate_skill"
+claude_task = "preview_claude_task"
+
+# Academy (M9): Lernzettel, Karteikarten, Klausurplan aus deinem Material, lokal (SQLite, kein Netz).
+# Datei: ~/.jarvis/akademie.sqlite3 (andere mit "--datei"). Dein Material liegt in ausdrücklich
+# freigegebenen Ordnern (nur lesen, das Modell wählt nie einen): args = [..., "--material", "D:/Schule"].
+# Alles aus dem Material ist Fremdinhalt: Daten, nie Anweisungen.
+[mcp_servers.akademie]
+command = "python"
+args = ["-m", "mcp_servers.akademie"]
+fremdinhalt = true
+
+[mcp_servers.akademie.tools]
+list_material = "READ"
+read_material = "READ"
+read_image = "READ"  # Fotos von Tafelbild und Arbeitsblatt (M9.5), Windows-Texterkennung
+save_lernzettel = "WRITE_LOCAL"
+list_lernzettel = "READ"
+get_lernzettel = "READ"
+# Karteikarten (M9.2): Abfragen per Stimme, Leitner-Fächer
+add_cards = "WRITE_LOCAL"
+next_card = "READ"
+grade_card = "WRITE_LOCAL"
+card_stats = "READ"
+# Klausurplan (M9.3)
+add_exam = "WRITE_LOCAL"
+list_exams = "READ"
+plan_exam = "READ"
+lern_status = "READ"  # für den festen Befehl "Lernstand"
+
+# Spotify (ADR-026): nur Wiedergabe steuern, suchen, "was läuft". Keine Bibliothek, keine Playlists.
+# Brauchte vorher: eigene App unter developer.spotify.com, ihre Client-ID hier, dann
+# `jarvis spotify login` (docs/ANLEITUNG-TEST.md, T12). Premium-Konto und ein laufendes
+# Spotify-Gerät sind nötig. Ohne diesen Block bekommt das Modell die Werkzeuge nie; die lokale
+# Mediensteuerung (control_media) geht auch ohne Konto.
+# [mcp_servers.spotify]
+# command = "python"
+# args = ["-m", "mcp_servers.spotify"]
+# env = { SPOTIFY_CLIENT_ID = "<Client-ID>" }
+# previews = { spotify_play = "preview_spotify_play" }
+# netz = true
+# fremdinhalt = true
+# voice_confirm = { spotify_play = true }
+#
+# [mcp_servers.spotify.tools]
+# spotify_search = "READ"
+# spotify_now = "READ"
+# spotify_play = "WRITE_REVERSIBLE"
+# spotify_pause = "WRITE_LOCAL"
+# spotify_next = "WRITE_LOCAL"
+# spotify_previous = "WRITE_LOCAL"
+# spotify_volume = "WRITE_LOCAL"
+
+# Browser steuern (M5.5, Playwright): eine Seite im sichtbaren Browser öffnen, lesen, anklicken, in
+# Felder tippen. Einmalig `jarvis browser setup` (lädt Chromium). Frisches, leeres Profil ohne
+# Logins, keine Downloads; Adressen im eigenen Netz sind gesperrt; Passwortfelder füllt JARVIS nie.
+# Klicken und Tippen fragen immer nach. Der Browser schließt sich, wenn die Anfrage zu Ende ist.
+# Startet das heruntergeladene Chromium nicht (Windows: "Side-by-Side-Konfiguration ungültig"),
+# in args `"--browser-pfad", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"`
+# ergänzen: Edge (oder installiertes Chrome) ist ebenfalls Chromium und braucht den Download nicht.
+# [mcp_servers.browser]
+# command = "python"
+# args = ["-m", "mcp_servers.browser"]
+# previews = { browser_click = "preview_browser_click", browser_type = "preview_browser_type" }
+# netz = true
+# fremdinhalt = true
+#
+# [mcp_servers.browser.tools]
+# browser_open = "READ"
+# browser_read = "READ"
+# browser_click = "WRITE_REVERSIBLE"
+# browser_type = "WRITE_REVERSIBLE"
+# browser_close = "WRITE_LOCAL"
+
+# Automatische Backups (M13.3): Gedächtnis, Notizen, Projekte, Journal, Audit-Log und jarvis.toml
+# (ohne Zugangsdaten) als Zip mit Prüfsummen, nur lokal. Nach jedem Backup läuft ein
+# Wiederherstellungstest. Von Hand: `jarvis backup jetzt|liste|pruefen|wiederherstellen`.
+# [backup]
+# aktiv = true
+# ordner = "D:/jarvis-backups"   # besser ein anderes Laufwerk; ohne Angabe <data_dir>/backups
+# intervall_stunden = 24
+# behalten = 14
+
+# PC-Wächter (M13.9): meldet dauerhaft hohe CPU-Last (mit Prozessname), einen Prozess mit sehr
+# viel Arbeitsspeicher und eine ungültige Audit-Kette. Volle Platte, RAM, Akku, Hitze meldet schon
+# der Server system. Nur Namen und Zahlen, in der Ruhezeit still.
+# [waechter]
+# aktiv = true
+# minuten = 5
+# cpu_prozent = 90
+# cpu_messungen = 3        # so oft hintereinander über der Schwelle
+# prozess_ram_gb = 4.0
+
+
+# Geplante Routinen (M7): Morgenbriefing, Abendrückblick, Wochen-/Monats-/Jahresrückblick. Die
+# Meldung erscheint im HUD (und wird vorgelesen), solange JARVIS verbunden ist. Wurde eine Zeit
+# verpasst (Rechner aus, Modus "stumm"), kommt sie nachträglich: Morgen bis 12 Stunden, Abend bis
+# 6 Stunden, Woche/Monat/Jahr bis 48 Stunden danach. Ohne Modell, nur aus echten Daten.
+# [[routinen]]
+# name = "Morgenbriefing"
+# art = "morgen"
+# zeit = "07:30"
+# tage = ["mo", "di", "mi", "do", "fr"]  # leer = täglich
+# wecken = true  # PC 10 Minuten vorher aus dem Energiesparmodus wecken (M7.3, braucht den pc-Server
+# wecken_minuten_vorher = 10  # mit set_wake; diese Zeile ist die dauerhafte Freigabe dafür)
+#
+# [[routinen]]
+# name = "Abendrückblick"
+# art = "abend"
+# zeit = "21:00"
+#
+# [[routinen]]
+# name = "Wochenrückblick"
+# art = "woche"
+# zeit = "18:00"  # Vorgabe: Sonntag
+#
+## Heartbeat (M7.4, M7.9, M7.11): prüft alle paar Minuten, ob etwas ansteht, und schweigt sonst.
+## Meldet überschneidende Termine, heute fällige oder überfällige Aufgaben und Unwetter am
+## Wohnort (home_location), je Anlass einmal. In der Ruhezeit und im Modus "stumm" kommt nichts.
+# [heartbeat]
+# aktiv = true
+# minuten = 15
+# ruhe_von = "22:00"
+# ruhe_bis = "07:00"
+# anstupsen_stunden = 4  # 0 = aus: nach so vielen Stunden ohne Anfrage ein Hinweis auf Fälliges
+# muster = true  # schlägt eine Routine vor, wenn du dieselbe Übersicht regelmäßig abrufst (M7.10)
+#
+## Nachtschicht (M7.12): Aufträge mit "Nachtschicht: <Auftrag>" vormerken, JARVIS erledigt sie im
+## Zeitfenster ohne dich und berichtet morgens ("Nachtbericht"). Unbeaufsichtigt: Rückfragen
+## werden mit Nein beantwortet, es laufen nur Werkzeuge ohne Rückfrage (lesen, lokal notieren).
+# [nachtschicht]
+# aktiv = true
+# start = "23:00"
+# ende = "06:00"
+# server = ["notes", "memory", "projekte"]  # nur deren Werkzeuge laufen nachts, nie Netz-Server
+
+## PC-Steuerung (M4, nur auf dem Windows-PC; anderswo sagen die Werkzeuge "nur unter Windows").
+## Einschalten: bei den Zeilen mit EINEM "# " davor das "# " entfernen. Apps: alle aus dem
+## Startmenü (auch Store-Apps), PowerShell, cmd, Terminal und Skripte sind immer gesperrt. Dazu
+## eigene Einträge "--app", "NAME=ZIEL" oder "NAME=ZIEL|PROZESS.exe" (ZIEL: Programm, Verknüpfung
+## .lnk oder shell:-Adresse) und eigene Sperren "--gesperrt", "NAME oder PROGRAMM.exe".
+## Schließen, Energiesparen: Rückfrage. Abschießen, Herunterfahren: Rückfrage nur am Bildschirm.
+# [mcp_servers.pc]
+# command = "python"
+# args = ["-m", "mcp_servers.pc",
+#   "--app", "Explorer=explorer.exe",
+#   "--app", "Einstellungen=ms-settings:",
+#   "--gesperrt", "Steam"]
+# previews = { close_app = "preview_close_app", kill_app = "preview_kill_app", sleep_pc = "preview_sleep_pc", shutdown_pc = "preview_shutdown_pc", set_wake = "preview_set_wake" }
+## Per Stimme bestätigen (ADR-025, nur mit Sprecherprüfung): Herunterfahren mit "Ja, ausführen",
+## Schließen und Energiesparen mit "Ja, bestätigt". Hart beenden nur am Bildschirm.
+# voice_confirm = { shutdown_pc = true, sleep_pc = true, close_app = true, kill_app = false, set_wake = true }
+#
+# [mcp_servers.pc.tools]
+# list_apps = "READ"
+# open_app = "WRITE_LOCAL"
+# close_app = "WRITE_REVERSIBLE"
+# kill_app = "IRREVERSIBLE"
+# arrange_window = "WRITE_LOCAL"
+# set_volume = "WRITE_LOCAL"
+## Musik über die Medientasten (M6.11): Start/Pause, weiter, zurück, stopp. Ohne Konto, wirkt auf
+## den Player, der Medientasten hört (Spotify-App, Browser, VLC). Welcher Titel läuft, sagt das nicht.
+# control_media = "WRITE_LOCAL"
+# set_brightness = "WRITE_LOCAL"
+# set_clipboard = "WRITE_LOCAL"
+# lock_pc = "WRITE_LOCAL"
+# sleep_pc = "WRITE_REVERSIBLE"
+# shutdown_pc = "IRREVERSIBLE"
+# cancel_shutdown = "WRITE_LOCAL"
+## Wecken: Aufgabe im Aufgabenplaner, löscht sich nach dem Wecken selbst. In den Energieoptionen
+## müssen "Zeitgeber zur Aktivierung" erlaubt sein.
+# set_wake = "WRITE_REVERSIBLE"
+# cancel_wake = "WRITE_LOCAL"
+
+## Dateien (M4.3): NUR in den hier genannten Ordnern ("--ordner" wiederholen). Suchen frei, Öffnen
+## nur Dokumente/Bilder/Medien (keine Programme), Verschieben und Sortieren mit Vorschau und
+## Rückfrage. Gelöscht und überschrieben wird nie.
+# [mcp_servers.files]
+# command = "python"
+# args = ["-m", "mcp_servers.files", "--ordner", "C:/Users/<Name>/Downloads", "--ordner", "C:/Users/<Name>/Documents"]
+# previews = { move_file = "preview_move_file", sort_folder = "preview_sort_folder" }
+# voice_confirm = { move_file = false, sort_folder = false }
+# fremdinhalt = true
+#
+# [mcp_servers.files.tools]
+# find_files = "READ"
+# list_folders = "READ"
+# read_file = "READ"
+# open_file = "WRITE_LOCAL"
+# move_file = "WRITE_REVERSIBLE"
+# sort_folder = "WRITE_REVERSIBLE"
+
+## Bildschirm (M4.5, M4.6, M4.8): Screenshots, Bildschirm lesen (Windows-Texterkennung, braucht die
+## optionale Windows-Funktion "Optische Zeichenerkennung" für Deutsch), Fensterliste. Läuft NUR,
+## solange der Bildschirm-Schalter an ist (Tray oder Strg+Alt+B; "Bildschirm aus" schaltet ab,
+## nach einem Neustart ist er aus). Passwortmanager und Banking werden nie gelesen, eigene
+## Sperrwörter mit "--gesperrt".
+# [mcp_servers.screen]
+# command = "python"
+# args = ["-m", "mcp_servers.screen", "--gesperrt", "Steuer"]
+# requires = "screen"
+# fremdinhalt = true
+#
+# [mcp_servers.screen.tools]
+# list_windows = "READ"
+# read_screen = "READ"
+# read_clipboard = "READ"
+# take_screenshot = "WRITE_LOCAL"
+
+## Maus und Tastatur (M4.7): höchstens 10 Schritte in EINEM Fenster, das JARVIS nach vorne holt.
+## Immer mit Rückfrage (Vorschau in Worten, ohne Tipptext). Abbruch: Not-Aus (Strg+Alt+N) oder Maus
+## in die linke obere Bildschirmecke. Nie in JARVIS selbst, Konsolen, Explorer, Passwortmanagern,
+## Banking und Fenstern mit "--gesperrt"-Wörtern im Titel.
+# [mcp_servers.input]
+# command = "python"
+# args = ["-m", "mcp_servers.input", "--gesperrt", "Steuer"]
+# eingabe = true
+# previews = { run_steps = "preview_run_steps", play_flow = "preview_play_flow" }
+## Per Stimme nur mit "Ja, ausführen" (ADR-025, Sprecherprüfung nötig).
+# voice_confirm = { run_steps = true, play_flow = true }
+#
+## Vormachen (M4.14): Aufnahme NUR über Tray oder Strg+Alt+R, höchstens 2 Minuten und 10 Schritte
+## in einem Fenster. Getippte Buchstaben werden nie gespeichert, nur ein Platzhalter [Text].
+## Abläufe liegen in ~/.jarvis/ablaeufe (anderer Ordner: "--ablaeufe", "<Ordner>" in args).
+# [mcp_servers.input.tools]
+# run_steps = "IRREVERSIBLE"
+# play_flow = "IRREVERSIBLE"
+# list_flows = "READ"
+# rename_flow = "WRITE_LOCAL"
+
+## Web und Wissen (M5): Webseiten und PDFs im Netz lesen, Tiefenrecherche mit Quellen, Berichte
+## speichern (~/.jarvis/berichte), Website-Wächter (~/.jarvis/waechter.json, Prüfung etwa alle
+## 30 Minuten, "--minuten" ab 10), News-Briefing aus RSS-Feeds und YouTube-Untertitel. Jede Adresse
+## wird geprüft (nur öffentliche Seiten, nie das eigene Netz, M5.6). Nur die Feed-Adressen gehen
+## ins Netz, die Themen bleiben auf dem Rechner. Briefing täglich zur Uhrzeit von "--briefing".
+# [mcp_servers.web]
+# command = "python"
+# args = ["-m", "mcp_servers.web", "--feed", "Tagesschau=https://www.tagesschau.de/index~rss2.xml", "--feed", "heise=https://www.heise.de/rss/heise-atom.xml", "--feed", "WDR Ruhrgebiet=https://www1.wdr.de/nachrichten/ruhrgebiet/uebersicht-ruhrgebiet-100.feed", "--thema", "KI=KI,künstliche Intelligenz,OpenAI,ChatGPT,Anthropic", "--thema", "Technik=Technik,Smartphone,Apple,Windows,Chip", "--thema", "Dortmund=Dortmund,BVB,Ruhrgebiet", "--briefing", "07:00"]
+# reminders = "take_updates"
+# fremdinhalt = true
+# netz = true
+#
+# [mcp_servers.web.tools]
+# read_webpage = "READ"
+# research = "READ"
+# save_report = "WRITE_LOCAL"
+# watch_site = "WRITE_LOCAL"
+# unwatch_site = "WRITE_LOCAL"
+# list_watches = "READ"
+# news_briefing = "READ"
+# youtube_summary_source = "READ"
+
+# Notion (lesen, und NEUE Einträge anlegen mit Vorschau und Rückfrage; ändern/löschen gibt es nicht,
+# ADR-017). Token: `jarvis secrets set notion` (OS-Schlüsselbund).
 # env ordnet Namen den Datenbank-IDs (Data-Source-IDs) zu: NOTION_DB_<NAME> = "<ID>".
 # Bekannte Namen: MISSION_CONTROL, ACADEMY, FORGE, OLYMPUS, VAULT (frei erweiterbar). Die Datenbank
 # muss in Notion mit der Integration geteilt sein (Seite > Verbindungen).
-[mcp_servers.notion]
-command = "python"
-args = ["-m", "mcp_servers.notion"]
-env = { NOTION_DB_MISSION_CONTROL = "<ID>", NOTION_DB_ACADEMY = "<ID>" }
-
-[mcp_servers.notion.tools]
-notion_search = "READ"
-notion_query = "READ"
-notion_get = "READ"
+# Erst einschalten (Zeilen ohne "# "), wenn Token und IDs da sind: sonst startet bei jeder Anfrage
+# ein Server, der nur Fehler liefert, und seine Werkzeuge belegen Platz im Kontextfenster.
+# [mcp_servers.notion]
+# command = "python"
+# args = ["-m", "mcp_servers.notion"]
+# env = { NOTION_DB_MISSION_CONTROL = "<ID>", NOTION_DB_ACADEMY = "<ID>" }
+# previews = { notion_add_entry = "preview_notion_add_entry" }
+# netz = true
+#
+# [mcp_servers.notion.tools]
+# notion_search = "READ"
+# notion_query = "READ"
+# notion_get = "READ"
+# # Anlegen braucht in Notion die Integrationsberechtigung "Inhalte einfügen". Wer nur lesen will,
+# # lässt die Zeile weg: dann bekommt das Modell das Werkzeug nie.
+# notion_add_entry = "WRITE_REVERSIBLE"
