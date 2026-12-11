@@ -667,7 +667,10 @@ mod tests {
     fn only_listening_state_wakes_window() {
         let event = |name: &str, state: &str| ServerEvent {
             event: name.to_string(),
-            data: serde_json::json!({ "state": state }).as_object().unwrap().clone(),
+            data: serde_json::json!({ "state": state })
+                .as_object()
+                .unwrap()
+                .clone(),
         };
         assert!(wakes_window(&event("state", "HÖRT ZU")));
         assert!(!wakes_window(&event("state", "WARTET")));
