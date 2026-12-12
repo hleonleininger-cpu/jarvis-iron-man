@@ -188,13 +188,41 @@ def test_typer_types_only_printable_characters(monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_window_watcher_is_neutral_outside_windows() -> None:
-    from jarvis_voice.engines.window_win import ForegroundWatcher
+    from jarvis_voice.engines.window_foreground import ForegroundWatcher
 
     watcher = ForegroundWatcher()
     if sys.platform != "win32":
         assert watcher.current() is None
     else:
         assert isinstance(watcher.current(), int)
+
+
+def test_window_watcher_on_macos_uses_the_frontmost_app(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from jarvis_voice.engines import window_foreground as module
+
+    app = SimpleNamespace(processIdentifier=lambda: 4711)
+    workspace = SimpleNamespace(frontmostApplication=lambda: app)
+    appkit = SimpleNamespace(NSWorkspace=SimpleNamespace(sharedWorkspace=lambda: workspace))
+    monkeypatch.setattr(module.sys, "platform", "darwin")
+    monkeypatch.setattr(module, "need", lambda name, why: appkit)
+    watcher = module.ForegroundWatcher()
+    assert watcher.current() == 4711
+    app = None  # type: ignore[assignment]  # kein vorderstes Programm: unbekannt
+    assert watcher.current() is None
+
+
+def test_window_watcher_on_macos_without_appkit_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    from jarvis_voice.engines import window_foreground as module
+
+    def missing(name: str, why: str) -> object:
+        raise engines.MissingPackage("AppKit fehlt")
+
+    monkeypatch.setattr(module.sys, "platform", "darwin")
+    monkeypatch.setattr(module, "need", missing)
+    with pytest.raises(engines.MissingPackage):
+        module.ForegroundWatcher()  # run.py lässt dann das Diktat weg
 
 
 # ------------------------------------------------------------------ Tastenkürzel im Betrieb

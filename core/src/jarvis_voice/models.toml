@@ -17,7 +17,7 @@ dateien = [
 ]
 
 [wake_word]
-zweck = "Wake Word hey jarvis (M2.1), nur Windows"
+zweck = "Wake Word hey jarvis (M2.1)"
 lizenz = "CC BY-NC-SA 4.0 (Modelle), Apache-2.0 (Code); nur privater Gebrauch"
 dateien = [
   { name = "hey_jarvis_v0.1.onnx", url = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/hey_jarvis_v0.1.onnx", sha256 = "94a13cfe60075b132f6a472e7e462e8123ee70861bc3fb58434a73712ee0d2cb", bytes = 1271370 },

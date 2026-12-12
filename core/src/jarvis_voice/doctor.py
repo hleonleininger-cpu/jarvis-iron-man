@@ -4,7 +4,6 @@ Antwortzeit je Stufe. Gemessen werden nur Zeiten, nie Inhalte."""
 
 import asyncio
 import importlib.util
-import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -44,9 +43,7 @@ def package_checks() -> list[Check]:
     checks: list[Check] = []
     for name, why in PACKAGES.items():
         present = importlib.util.find_spec(name) is not None
-        windows_only = name == "openwakeword" and sys.platform != "win32"
-        detail = why + (" (auf diesem System nicht nötig)" if windows_only and not present else "")
-        checks.append(Check(f"Paket {name}", present or windows_only, detail))
+        checks.append(Check(f"Paket {name}", present, why))
     return checks
 
 

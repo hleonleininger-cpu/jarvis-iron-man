@@ -119,7 +119,7 @@ def build_parts(settings: Settings, with_audio: bool = True) -> Parts:
     if with_audio:  # Tippen und Fensterwechsel nur im echten Betrieb
         try:
             from jarvis_voice.engines.typer_pynput import PynputTyper
-            from jarvis_voice.engines.window_win import ForegroundWatcher
+            from jarvis_voice.engines.window_foreground import ForegroundWatcher
 
             typer, watcher = PynputTyper(), ForegroundWatcher()
         except MissingPackage:

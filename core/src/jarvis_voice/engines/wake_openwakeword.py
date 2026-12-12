@@ -1,6 +1,7 @@
 # pyright: basic, reportMissingImports=false, reportMissingModuleSource=false
 """Wake Word "hey jarvis": openWakeWord (Code Apache-2.0, Modelle CC BY-NC-SA, nur privat) mit
-ONNX (M2.1). Unter Windows genügt onnxruntime; die Modelle kommen aus `jarvis voice setup`."""
+ONNX (M2.1). Version 0.4.0 braucht nur onnxruntime (Windows und macOS); die Modelle kommen aus
+`jarvis voice setup`."""
 
 from pathlib import Path
 
@@ -14,7 +15,7 @@ class OpenWakeWordDetector:
         self, wake: Path, melspectrogram: Path, embedding: Path, threshold: float = 0.5
     ) -> None:
         self._np = need("numpy", "Signalverarbeitung")
-        module = need("openwakeword.model", "Wake Word (nur Windows)")
+        module = need("openwakeword.model", "Wake Word")
         # Schnittstelle von openwakeword 0.4.0 (uv.lock). Neuere Versionen nennen Argumente anders.
         self._model = module.Model(
             wakeword_model_paths=[str(wake)],

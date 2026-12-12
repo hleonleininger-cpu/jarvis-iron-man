@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# JARVIS auf dem Mac mit einem Doppelklick starten (M2.14): Ollama, Core, HUD und, wenn in
+# jarvis.toml eingeschaltet, die Sprachsteuerung. Das HUD öffnet sich im Browser.
+#   Doppelklick im Finder   oder   scripts/jarvis-start.command
+#   scripts/jarvis-start.command --pruefen   prüft nur, ob alles da ist, und startet nichts.
+# Beenden: Strg+C oder das Terminal-Fenster schließen; es werden nur Programme beendet, die
+# dieses Skript selbst gestartet hat.
+set -uo pipefail
+
+export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"  # Finder startet ohne Homebrew-Pfad
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+CORE_URL="http://127.0.0.1:8765"
+HUD_URL="http://127.0.0.1:5173"
+LOG="$HOME/.jarvis/logs"
+mkdir -p "$LOG"
+
+fehlt=0
+for programm in uv node npm curl; do
+    command -v "$programm" >/dev/null 2>&1 || { echo "Es fehlt: $programm (brew install $programm)"; fehlt=1; }
+done
+command -v ollama >/dev/null 2>&1 || { echo "Es fehlt: ollama (brew install ollama)"; fehlt=1; }
+[ -d "$REPO/core" ] && [ -d "$REPO/hud" ] || { echo "Ordner core oder hud fehlt in $REPO"; fehlt=1; }
+if [ "$fehlt" -ne 0 ]; then
+    echo "Bitte das Fehlende installieren und noch einmal starten."
+    read -r -p "Enter zum Schließen" _
+    exit 1
+fi
+if [ "${1:-}" = "--pruefen" ]; then
+    echo "Alles vorhanden. Es wird nichts gestartet."
+    exit 0
+fi
+
+pids=()
+aufraeumen() {
+    trap - INT TERM EXIT
+    echo
+    echo "JARVIS wird beendet ..."
+    for pid in "${pids[@]:-}"; do
+        [ -n "$pid" ] && kill "$pid" 2>/dev/null
+    done
+    wait 2>/dev/null
+    exit 0
+}
+trap aufraeumen INT TERM EXIT
+
+warte_auf() {  # URL, Sekunden
+    local i
+    for ((i = 0; i < $2; i++)); do
+        curl -fs -o /dev/null "$1" && return 0
+        sleep 1
+    done
+    return 1
+}
+
+# 1. Ollama (das Modell läuft lokal)
+if ! curl -fs -o /dev/null http://127.0.0.1:11434/; then
+    echo "Starte Ollama ..."
+    OLLAMA_CONTEXT_LENGTH="${OLLAMA_CONTEXT_LENGTH:-8192}" ollama serve >"$LOG/ollama.log" 2>&1 &  # wie jarvis.toml
+    pids+=($!)
+    warte_auf http://127.0.0.1:11434/ 30 || { echo "Ollama startet nicht (siehe $LOG/ollama.log)."; exit 1; }
+fi
+
+# 2. Core
+if curl -fs -o /dev/null "$CORE_URL/health"; then
+    echo "Der Core läuft schon."
+else
+    echo "Starte den Core ..."
+    (cd "$REPO/core" && exec uv run jarvis serve) >"$LOG/core.log" 2>&1 &
+    pids+=($!)
+    warte_auf "$CORE_URL/health" 90 || { echo "Der Core startet nicht (siehe $LOG/core.log)."; exit 1; }
+fi
+
+# 3. HUD
+if curl -fs -o /dev/null "$HUD_URL/"; then
+    echo "Das HUD läuft schon."
+else
+    echo "Starte das HUD ..."
+    [ -d "$REPO/hud/node_modules" ] || (cd "$REPO/hud" && npm ci --ignore-scripts)
+    (cd "$REPO/hud" && exec npm run dev -- --host 127.0.0.1) >"$LOG/hud.log" 2>&1 &
+    pids+=($!)
+    warte_auf "$HUD_URL/" 60 || { echo "Das HUD startet nicht (siehe $LOG/hud.log)."; exit 1; }
+fi
+
+# 4. Sprache, nur wenn in jarvis.toml unter [voice] eingeschaltet
+if (cd "$REPO/core" && uv run python -c "import sys; from jarvis_core.config import load_settings; sys.exit(0 if load_settings().voice.enabled else 1)") 2>/dev/null; then
+    echo "Starte die Sprachsteuerung ..."
+    (cd "$REPO/core" && exec uv run jarvis voice run) >"$LOG/voice.log" 2>&1 &
+    pids+=($!)
+else
+    echo "Sprache ist aus ([voice] enabled in jarvis.toml)."
+fi
+
+open "$HUD_URL"
+echo "JARVIS läuft. HUD: $HUD_URL   Protokolle: $LOG"
+echo "Zum Beenden Strg+C drücken oder dieses Fenster schließen."
+wait

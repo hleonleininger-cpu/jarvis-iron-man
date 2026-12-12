@@ -20,7 +20,7 @@ PACKAGES = {
     "numpy": "Signalverarbeitung",
     "sounddevice": "Mikrofon und Lautsprecher",
     "onnxruntime": "Modelle ausführen",
-    "openwakeword": "Wake Word (nur Windows)",
+    "openwakeword": "Wake Word",
     "faster_whisper": "Spracherkennung",
     "piper": "Sprachausgabe",
     "sherpa_onnx": "Sprecherkennung",

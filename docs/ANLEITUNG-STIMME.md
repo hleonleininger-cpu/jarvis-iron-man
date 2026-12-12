@@ -70,3 +70,22 @@ schwächeln (`wake_threshold` in `[voice]` einstellbar). Ohne Grafikkarte dauert
 und die Antwort des Modells einige Sekunden. Die Satzende-Erkennung kann bei langen Denkpausen zu
 früh abschneiden. Die Stimmerkennung ist mit synthetischen Stimmen geprüft, nicht mit echten
 Menschen: bitte teste, ob sie dich zuverlässig erkennt (zu viele Ablehnungen: Schwelle senken).
+
+## Auf dem Mac (M2.14)
+
+Die Sprachsteuerung läuft auch unter macOS: Das Wake Word nutzt dort dasselbe Modell mit onnxruntime,
+Mikrofon und Lautsprecher kommen vom eingebauten Gerät.
+
+1. Pakete und Modelle wie oben: `uv sync --extra voice`, `uv run jarvis voice setup`, danach
+   `uv run jarvis voice doctor`.
+2. **Berechtigungen** (einmalig, macOS fragt beim ersten Start): Mikrofon für das Terminal, und für die
+   Tastenkürzel unter Systemeinstellungen, Datenschutz & Sicherheit, "Eingabeüberwachung" und
+   "Bedienungshilfen" das Terminal eintragen. Ohne diese Freigaben bleiben die Kürzel stumm.
+3. In `jarvis.toml` unter `[voice]` `enabled = true`. `mic_device` leer lassen (Standardmikrofon).
+4. Alles zusammen mit einem Doppelklick: `scripts/jarvis-start.command` (Finder). Das Skript startet
+   Ollama, den Core, das HUD und, wenn eingeschaltet, die Sprache und öffnet das HUD im Browser.
+   `scripts/jarvis-start.command --pruefen` prüft nur, ob alles installiert ist. Protokolle liegen in
+   `~/.jarvis/logs`. Beim ersten Doppelklick muss man die Datei mit Rechtsklick, "Öffnen" bestätigen.
+
+**Unterschied zu Windows:** Das Diktat endet beim Wechsel des Programms, nicht erst beim Wechsel des
+Fensters (macOS meldet nur das vorderste Programm).
