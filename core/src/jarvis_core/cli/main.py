@@ -391,11 +391,14 @@ def _is_jarvis_process(pid: int) -> bool:
         try:
             done = subprocess.run(  # noqa: S603
                 ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],  # noqa: S607
-                capture_output=True, text=True, timeout=10, check=False,
+                capture_output=True, timeout=10, check=False,
             )  # fmt: skip
         except (OSError, subprocess.SubprocessError):
             return False
-        image = done.stdout.strip().split(",")[0].strip('"').lower()
+        # Als Bytes lesen: tasklist gibt in der Windows-Codepage aus (Umlaute im Prozessnamen
+        # ließen sonst das Lesen mit text=True abbrechen und stdout bliebe leer).
+        output = (done.stdout or b"").decode("utf-8", errors="replace")
+        image = output.strip().split(",")[0].strip('"').lower()
         return image in ("python.exe", "pythonw.exe", "jarvis.exe", "uv.exe")
     try:
         command = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ")

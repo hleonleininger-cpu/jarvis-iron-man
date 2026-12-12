@@ -382,3 +382,25 @@ def test_serve_writes_and_removes_the_pid_file(
     monkeypatch.setattr(cli_main, "_ensure_port_free", nothing)
     assert CliRunner().invoke(cli_main.app, ["serve"]).exit_code == 0
     assert seen == [str(os.getpid())] and not (cli_env / "d" / "jarvis.pid").exists()
+
+
+def test_is_jarvis_process_survives_non_utf8_tasklist_output(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Windows: tasklist liefert die Codepage des Systems; ein Byte wie 0x81 darf nicht abbrechen."""
+    import subprocess
+
+    def fake_run(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.CompletedProcess(
+            [], 0, stdout=b'"python.exe","123","Console","1","\x81 K"\r\n'
+        )
+
+    monkeypatch.setattr(cli_main.os, "name", "nt")
+    monkeypatch.setattr(cli_main.subprocess, "run", fake_run)
+    assert cli_main._is_jarvis_process(123)  # pyright: ignore[reportPrivateUsage]
+
+    def empty_run(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.CompletedProcess([], 0, stdout=None)
+
+    monkeypatch.setattr(cli_main.subprocess, "run", empty_run)
+    assert not cli_main._is_jarvis_process(123)  # pyright: ignore[reportPrivateUsage]
