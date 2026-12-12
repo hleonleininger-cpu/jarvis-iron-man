@@ -12,7 +12,8 @@ Alle Befehle im Ordner `core` auf deinem Windows-PC, in der Eingabeaufforderung.
    Du siehst Hardware, Pakete, Mikrofone und Lautsprecher, Modelle und eine Funktionsprobe
    (JARVIS spricht einen Satz und erkennt ihn selbst wieder). Jede Zeile soll mit OK beginnen.
    Steht bei "Eingabegerät" etwas Falsches, trage in `jarvis.toml` unter `[voice]`
-   `mic_device = "Teil des Gerätenamens"` und `speaker_device = "..."` ein.
+   `mic_device = "Teil des Gerätenamens"` und `speaker_device = "..."` ein. Taucht ein Gerät
+   mehrfach auf (je Treiber), wähle den Treiber mit `mic_device = "AirPods | DirectSound"`.
 4. **Antwortzeit messen:** `uv run jarvis voice bench`
    Das gibt die Zeiten je Stufe aus und schätzt die Zeit bis zum ersten Ton. Dabei stellt es dem
    Core einmal die Frage "Sag kurz Hallo." (neue Sitzung, sie bleibt nur im Arbeitsspeicher). Ziel auf einem Rechner

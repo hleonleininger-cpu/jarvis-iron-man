@@ -419,6 +419,19 @@ def test_device_lookup_prefers_mme(fake_sd: FakeSd) -> None:
     assert find_device(fake_sd, "Headset", "input") == 1
 
 
+def test_device_lookup_can_pick_the_driver(fake_sd: FakeSd) -> None:
+    devices = [
+        {"name": "Headset", "max_input_channels": 1, "hostapi": 0},
+        {"name": "Headset", "max_input_channels": 1, "hostapi": 1},
+    ]
+    fake_sd.query_devices = lambda *a, **k: devices  # type: ignore[method-assign]
+    fake_sd.query_hostapis = lambda i: {"name": ["MME", "Windows DirectSound"][i]}  # type: ignore[attr-defined]
+    assert find_device(fake_sd, "Headset", "input") == 0
+    assert find_device(fake_sd, "Headset | DirectSound", "input") == 1
+    with pytest.raises(ValueError):
+        find_device(fake_sd, "Headset | WASAPI", "input")
+
+
 def test_whisper_reruns_with_de_or_en_when_whisper_guesses_another_language(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

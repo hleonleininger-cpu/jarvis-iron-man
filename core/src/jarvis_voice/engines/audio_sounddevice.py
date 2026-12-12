@@ -17,15 +17,19 @@ CUES = {"wake": (880.0, 0.09), "listen_done": (660.0, 0.06), "listen": (520.0, 0
 
 
 def find_device(sd: Any, name: str | None, kind: str) -> int | None:
-    """Index des Geräts, dessen Name `name` enthält (kind: "input" oder "output")."""
+    """Index des Geräts, dessen Name `name` enthält (kind: "input" oder "output").
+    Mit "Name | Treiber" (z. B. "AirPods | DirectSound") zählen nur Geräte dieses Treibers."""
     if not name:
         return None
+    name, _, driver = (part.strip() for part in name.partition("|"))
     key = f"max_{kind}_channels"
     devices: list[dict[str, Any]] = list(sd.query_devices())
     matches = [
         index
         for index, device in enumerate(devices)
-        if device[key] > 0 and name.casefold() in str(device["name"]).casefold()
+        if device[key] > 0
+        and name.casefold() in str(device["name"]).casefold()
+        and (not driver or driver.casefold() in _hostapi_name(sd, device).casefold())
     ]
     if matches:
         # Unter Windows gibt es dasselbe Gerät mehrfach (MME, WASAPI, ...). MME rechnet Abtastraten
@@ -35,11 +39,15 @@ def find_device(sd: Any, name: str | None, kind: str) -> int | None:
     raise ValueError(f"Kein {kind}-Gerät mit '{name}'. Vorhanden: {names or 'keines'}.")
 
 
-def _is_mme(sd: Any, device: dict[str, Any]) -> bool:
+def _hostapi_name(sd: Any, device: dict[str, Any]) -> str:
     try:
-        return "MME" in str(sd.query_hostapis(device["hostapi"])["name"])
+        return str(sd.query_hostapis(device["hostapi"])["name"])
     except Exception:  # Attrappen oder alte PortAudio-Versionen ohne Host-API-Angabe
-        return False
+        return ""
+
+
+def _is_mme(sd: Any, device: dict[str, Any]) -> bool:
+    return "MME" in _hostapi_name(sd, device)
 
 
 def list_devices(sd: Any) -> list[tuple[int, str, int, int]]:
