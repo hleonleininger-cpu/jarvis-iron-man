@@ -1,6 +1,7 @@
 """Kalender-MCP-Server: Zeitfenster, ICS, CalDAV gegen Attrappe, Tool-Funktionen."""
 
 import json
+import socket
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -8,7 +9,7 @@ import keyring
 import pytest
 from keyring.backend import KeyringBackend
 
-from mcp_servers.calendar import server
+from mcp_servers.calendar import caldav, server
 from mcp_servers.calendar.caldav import (
     CalDavClient,
     CalDavError,
@@ -330,6 +331,100 @@ def test_network_error_is_unavailable(capsys: pytest.CaptureFixture[str]) -> Non
         client.list_events(NOW, NOW + timedelta(days=1))
     assert err.value.reason == "unavailable"
     assert "network_error:ConnectionError" in capsys.readouterr().err
+
+
+def test_ipv4_addresses_come_before_ipv6() -> None:
+    v6 = (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2a01::1", 443, 0, 0))
+    v4a = (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("17.0.0.1", 443))
+    v4b = (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("17.0.0.2", 443))
+    assert caldav.ipv4_first([v6, v4a, v4b]) == [v4a, v4b, v6]
+
+
+def test_connection_skips_a_dead_ipv6_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Kaputtes IPv6: die IPv4-Adresse kommt zuerst dran, es wird nie auf IPv6 gewartet."""
+    v6 = (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2a01::1", 443, 0, 0))
+    v4 = (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("17.0.0.1", 443))
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *_args, **_kw: [v6, v4])  # pyright: ignore
+    tried: list[object] = []
+
+    class FakeSocket:
+        def __init__(self, family: int, *_: object) -> None:
+            self.family = family
+            self.timeouts: list[float | None] = []
+
+        def settimeout(self, value: float | None) -> None:
+            self.timeouts.append(value)
+
+        def connect(self, address: object) -> None:
+            tried.append(address)
+            if self.family == socket.AF_INET6:
+                raise TimeoutError("IPv6 hängt")
+
+        def close(self) -> None:
+            pass
+
+    class FakeContext:
+        def wrap_socket(self, sock: FakeSocket, server_hostname: str) -> str:
+            assert server_hostname == "caldav.icloud.com"
+            return "tls"
+
+    monkeypatch.setattr(socket, "socket", FakeSocket)
+    monkeypatch.setattr(caldav.ssl, "create_default_context", lambda: FakeContext())
+    connection = caldav._IPv4FirstConnection("caldav.icloud.com", timeout=15.0)  # pyright: ignore[reportPrivateUsage]
+    connection.connect()
+    assert tried == [("17.0.0.1", 443)]
+    assert connection.sock == "tls"
+
+
+def test_connection_gives_up_after_the_connect_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    addresses = [
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", (f"17.0.0.{i}", 443)) for i in range(9)
+    ]
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *_args, **_kw: addresses)  # pyright: ignore
+    clock = iter(range(0, 1000, 3))  # jeder Blick auf die Uhr: 3 s später
+    monkeypatch.setattr(caldav.time, "monotonic", lambda: float(next(clock)))
+    tried: list[object] = []
+
+    class DeadSocket:
+        def __init__(self, *_: object) -> None:
+            pass
+
+        def settimeout(self, value: float | None) -> None:
+            pass
+
+        def connect(self, address: object) -> None:
+            tried.append(address)
+            raise TimeoutError("hängt")
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(socket, "socket", DeadSocket)
+    connection = caldav._IPv4FirstConnection("caldav.icloud.com")  # pyright: ignore[reportPrivateUsage]
+    with pytest.raises(OSError):
+        connection.connect()
+    assert len(tried) < len(addresses)  # nicht alle neun Adressen abgewartet
+
+
+def test_request_stops_at_its_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(caldav, "REQUEST_DEADLINE_SECONDS", 0.0)
+    with pytest.raises(TimeoutError):
+        caldav.urllib_transport("GET", "https://caldav.icloud.com/", {}, None)
+
+
+def test_operation_stops_at_its_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(caldav, "OPERATION_DEADLINE_SECONDS", -1.0)
+    calls: list[str] = []
+
+    def slow(method: str, url: str, headers: dict[str, str], body: bytes | None) -> Response:
+        calls.append(url)
+        return Response(207, "<x/>", url)
+
+    client = CalDavClient(Credentials("u", PASSWORD), transport=slow)
+    with pytest.raises(CalDavError) as err:
+        client.list_events(NOW, NOW + timedelta(days=1))
+    assert err.value.reason in ("unavailable", "invalid_response")
+    assert len(calls) == 1  # nach der ersten Anfrage ist Schluss
 
 
 def test_garbage_xml_is_invalid_response() -> None:

@@ -7,11 +7,15 @@ Schrittname, HTTP-Status und Grund, nie Zugangsdaten, Header oder vollständige 
 
 import base64
 import dataclasses
+import http.client
+import socket
+import ssl
 import sys
+import time
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from urllib.parse import urljoin, urlsplit
@@ -19,8 +23,15 @@ from urllib.parse import urljoin, urlsplit
 from mcp_servers.calendar.ics import Event, build_vevent, parse_events
 from mcp_servers.calendar.timeutil import TZ, start_of_day
 
+AddrInfo = tuple[socket.AddressFamily, socket.SocketKind, int, str, tuple[object, ...]]
 CALDAV_ENTRY_URL = "https://caldav.icloud.com/"
-TIMEOUT_SECONDS = 15.0
+TIMEOUT_SECONDS = 15.0  # Lesen und Schreiben je Anfrage
+CONNECT_SECONDS = 4.0  # Verbindungsaufbau je Adresse (ist IPv6 kaputt, hängt sonst jede Anfrage)
+CONNECT_BUDGET_SECONDS = 8.0  # Verbindungsaufbau insgesamt
+REQUEST_DEADLINE_SECONDS = 25.0  # eine Anfrage samt Weiterleitungen
+OPERATION_DEADLINE_SECONDS = (
+    40.0  # ein Werkzeugaufruf (mehrere Anfragen); der Hub bricht bei 90 s ab
+)
 MAX_REDIRECTS = 5
 
 ERROR_TEXTS: dict[str, str] = {
@@ -105,7 +116,48 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-_OPENER = urllib.request.build_opener(_NoRedirect)
+def ipv4_first(addresses: Sequence[AddrInfo]) -> list[AddrInfo]:
+    """IPv4 vor IPv6 (stabil): ist das IPv6-Netz kaputt, wird es erst gar nicht versucht."""
+    return sorted(addresses, key=lambda info: info[0] == socket.AF_INET6)
+
+
+class _IPv4FirstConnection(http.client.HTTPSConnection):
+    """Verbindet mit kurzer Zeitgrenze je Adresse, IPv4 zuerst. Ohne das probiert urllib alle
+    Adressen (iCloud hat viele) nacheinander, jede mit voller Wartezeit: das dauert Minuten."""
+
+    def connect(self) -> None:
+        read_timeout = self.timeout if isinstance(self.timeout, float) else TIMEOUT_SECONDS
+        started = time.monotonic()
+        error: OSError = OSError("Keine Adresse erreichbar")
+        infos = ipv4_first(socket.getaddrinfo(self.host, self.port, 0, socket.SOCK_STREAM))
+        for family, kind, proto, _name, address in infos:
+            left = CONNECT_BUDGET_SECONDS - (time.monotonic() - started)
+            if left <= 0:
+                break
+            sock = socket.socket(family, kind, proto)
+            try:
+                sock.settimeout(min(CONNECT_SECONDS, left))
+                sock.connect(address)
+                sock.settimeout(read_timeout)
+            except OSError as exc:
+                sock.close()
+                error = exc
+                continue
+            self.sock = sock
+            break
+        else:
+            raise error
+        if self.sock is None:
+            raise error
+        self.sock = ssl.create_default_context().wrap_socket(self.sock, server_hostname=self.host)
+
+
+class _IPv4FirstHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
+        return self.do_open(_IPv4FirstConnection, req)
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect, _IPv4FirstHandler)
 
 
 def urllib_transport(
@@ -113,10 +165,14 @@ def urllib_transport(
 ) -> Response:
     """HTTP mit benutzerdefinierter Methode; Weiterleitungen werden mit Methode/Body gefolgt."""
     current = url
+    deadline = time.monotonic() + REQUEST_DEADLINE_SECONDS
     for _ in range(MAX_REDIRECTS + 1):
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("Anfrage an den Kalender dauert zu lange")
         request = urllib.request.Request(current, data=body, headers=headers, method=method)  # noqa: S310
         try:
-            with _OPENER.open(request, timeout=TIMEOUT_SECONDS) as resp:
+            with _OPENER.open(request, timeout=min(TIMEOUT_SECONDS, left)) as resp:
                 received = {k.lower(): v for k, v in resp.headers.items()}
                 return Response(
                     resp.status, resp.read().decode("utf-8", "replace"), current, received
@@ -220,6 +276,7 @@ class CalDavClient:
         # Kalender, die beim letzten list_events nicht lesbar waren (z. B. abonnierte).
         self.unreadable: list[str] = []
         self._known_calendars: list[Calendar] | None = None  # je Client nur einmal abfragen
+        self._started: float | None = None  # erste Anfrage dieses Clients (für die Gesamtgrenze)
 
     def _request(
         self,
@@ -240,6 +297,12 @@ class CalDavClient:
         if not same_site(self._entry_url, url):
             log_error(step, None, "invalid_response:foreign_host")
             raise CalDavError("invalid_response")
+        now = time.monotonic()
+        if self._started is None:
+            self._started = now
+        elif now - self._started > OPERATION_DEADLINE_SECONDS:
+            log_error(step, None, "network_error:OperationDeadline")
+            raise CalDavError("unavailable")
         try:
             response = self._transport(method, url, headers, body.encode() if body else None)
         except (OSError, TimeoutError) as exc:
