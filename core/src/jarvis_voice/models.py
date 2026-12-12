@@ -108,6 +108,10 @@ def voice_entry(registry: dict[str, ModelEntry], voice: str) -> ModelEntry:
     raise ModelError(f"Die Stimme '{voice}' ist nicht in models.toml. Bekannt: {', '.join(known)}.")
 
 
+class _TooLarge(OSError):
+    """Die Quelle liefert mehr Bytes als in models.toml steht (Datei am Ursprung geändert?)."""
+
+
 def download(
     file: ModelFile,
     target: Path,
@@ -128,16 +132,19 @@ def download(
             while block := response.read(CHUNK):
                 size += len(block)
                 if size > file.bytes:  # mehr als erwartet: abbrechen, nicht die Platte füllen
-                    raise OSError("Datei ist größer als in models.toml angegeben")
+                    raise _TooLarge("Datei ist größer als in models.toml angegeben")
                 out.write(block)
                 digest.update(block)
                 if progress is not None:
                     progress(size, file.bytes)
     except (OSError, http.client.HTTPException) as exc:
         partial.unlink(missing_ok=True)
-        raise ModelError(
-            f"Download von {file.name} fehlgeschlagen ({type(exc).__name__})."
-        ) from None
+        reason = (
+            "die Datei ist größer als in models.toml angegeben, am Ursprung wohl geändert"
+            if isinstance(exc, _TooLarge)
+            else type(exc).__name__
+        )
+        raise ModelError(f"Download von {file.name} fehlgeschlagen ({reason}).") from None
     if size != file.bytes or digest.hexdigest() != file.sha256:
         partial.unlink(missing_ok=True)
         raise ModelError(

@@ -158,6 +158,13 @@ def test_suit_up_has_at_most_five_sentences() -> None:
     assert text.count(". ") + 1 <= 5
 
 
+def test_suit_up_system_warning_has_a_single_period() -> None:
+    system = {"ok": True, "warnungen": ["Arbeitsspeicher zu 90 % belegt."]}
+    text = befehle.suit_up_text(_data(system=system))
+    assert text.endswith("Systemwarnung: Arbeitsspeicher zu 90 % belegt.")
+    assert ".." not in text
+
+
 def test_arc_reactor_is_one_short_sentence() -> None:
     assert "stabil" in befehle.arc_reactor_text([Check("CPU", True, "ok")])
     bad = befehle.arc_reactor_text(

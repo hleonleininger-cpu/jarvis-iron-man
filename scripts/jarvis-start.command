@@ -55,7 +55,10 @@ warte_auf() {  # URL, Sekunden
 # 1. Ollama (das Modell läuft lokal)
 if ! curl -fs -o /dev/null http://127.0.0.1:11434/; then
     echo "Starte Ollama ..."
-    OLLAMA_CONTEXT_LENGTH="${OLLAMA_CONTEXT_LENGTH:-8192}" ollama serve >"$LOG/ollama.log" 2>&1 &  # wie jarvis.toml
+    # Kontextfenster wie in jarvis.toml (context_tokens), sonst warnt der Core
+    ctx="$(cd "$REPO/core" && uv run python -c "from jarvis_core.config import load_settings; print(load_settings().context_tokens)" 2>/dev/null | tail -1)"
+    case "$ctx" in ''|*[!0-9]*) ctx=4096 ;; esac
+    OLLAMA_CONTEXT_LENGTH="${OLLAMA_CONTEXT_LENGTH:-$ctx}" ollama serve >"$LOG/ollama.log" 2>&1 &
     pids+=($!)
     warte_auf http://127.0.0.1:11434/ 30 || { echo "Ollama startet nicht (siehe $LOG/ollama.log)."; exit 1; }
 fi

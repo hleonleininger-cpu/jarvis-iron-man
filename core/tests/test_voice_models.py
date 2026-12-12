@@ -177,7 +177,7 @@ def test_download_stops_when_the_stream_is_larger_than_announced(
     tmp_path: Path, server: str
 ) -> None:
     entry = load_registry(registry_text(server, size=100))["demo"]
-    with pytest.raises(ModelError):
+    with pytest.raises(ModelError, match="größer als in models.toml"):
         fetch(tmp_path, entry)
     assert not list((tmp_path / "demo").glob("*"))  # nichts liegen geblieben
 

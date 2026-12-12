@@ -426,7 +426,9 @@ def suit_up_text(data: Data) -> str:
     if system is not None and system.get("ok") is True:
         warnings = _texts(system.get("warnungen"))
         sentences.append(
-            f"Systemwarnung: {warnings[0]}." if warnings else "Das System läuft ohne Auffälligkeit."
+            f"Systemwarnung: {warnings[0].rstrip('.')}."  # Warnungen enden schon auf einem Punkt
+            if warnings
+            else "Das System läuft ohne Auffälligkeit."
         )
     return " ".join(sentences[:5])
 
