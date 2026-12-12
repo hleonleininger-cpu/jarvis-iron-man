@@ -11,7 +11,7 @@ jeweils darunter. Fehler, die Master meldet, gehen allem anderen vor.
 | `jarvis.toml`: Blöcke `[mcp_servers.kunden]` und `[mcp_servers.disziplin]` aus `jarvis.example.toml` einfügen | 5 Min | |
 | Test-Session am PC: `ollama pull qwen2.5:7b` freigeben (im Chat der Test-Session selbst tippen) | 5 Min Arbeit, Download über Nacht (ca. 5 GB) | Danach Eval-Lauf durch Claude |
 | Desktop-App bauen (`npm run tauri build` in `hud`) und Installer ausführen | 20 bis 40 Min beim ersten Mal | Rust und Build Tools nötig, Anleitung `docs/ANLEITUNG-HUD.md` |
-| Mikrofon und Lautsprecher: Wake Word "Hey Jarvis", Fenster mit X verstecken und aufrufen lassen | 20 Min | |
+| Mikrofon und Lautsprecher: Wake Word "Hey Jarvis", Fenster mit X verstecken und aufrufen lassen | 20 Min | Verschoben (12.12.): AirPods taugen nicht, kein anderes Mikrofon am PC. Läuft künftig über den Mac (M2.14) |
 | Gehirn-Ansicht: Kugel reagiert auf Ton, Farbschema Rot/Cyan, Tastatur-Schublade, Not-Aus | 10 Min | Eindruck und Flüssigkeit beurteilt nur Master |
 | Spotify: abspielen, pausieren, Lautstärke | 10 Min | |
 
