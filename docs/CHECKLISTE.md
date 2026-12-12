@@ -179,7 +179,7 @@ Markierungen:
 - [x] N2 Ideen, Aufträge (mit Frist, Betrag und Summen) und Entwürfe als Textdateien, für Nebeneinkünfte, alles lokal
 
 ## Offene Entscheidungen von Master
-- [ ] Dauerläufer-Gerät (alter Laptop oder Mini-PC) ja oder nein
+- [x] Dauerläufer-Gerät: nein (Master 12.12.: der Mac ist die Zentrale; für PC-Zugriff läuft der PC bei Bedarf mit, kein Zusatzgerät)
 - [ ] Messenger-Kanal ja oder nein
 - [ ] Smart-Home-Geräte anschaffen ja oder nein
 - [ ] Websuche bei DuckDuckGo lassen oder auf SearXNG umstellen
