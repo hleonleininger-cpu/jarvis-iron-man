@@ -63,6 +63,14 @@ SECRETS: dict[str, SecretSpec] = {
             SecretField("secret", "Geheimnis jarvis_secret", hidden=True),
         ),
     ),
+    # Windows-PC als Knoten (M2.14): Adresse seines Cores im Tailnet und dessen API-Token.
+    "pc_knoten": SecretSpec(
+        "pc_knoten",
+        (
+            SecretField("url", "Adresse des PC-Cores, z. B. http://100.x.y.z:8765"),
+            SecretField("token", "API-Token des PC-Cores", hidden=True),
+        ),
+    ),
     # Zugangstoken für die API (ADR-011); am besten mit `jarvis secrets generate api_token`.
     "api_token": SecretSpec("api_token", (SecretField("token", "API-Zugangstoken", hidden=True),)),
     # Schlüssel des Cloud-Anbieters (M1.6, ADR-021); nur nötig, wenn [cloud] eingeschaltet ist.

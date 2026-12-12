@@ -31,3 +31,26 @@ Die Zeile "Spracherkennung (eigene Stimme)" im `doctor` darf rot sein (Testfehle
 Ergebnis in `docs/MAC-TESTBERICHT.md` schreiben (je Punkt ok oder Fehler mit der Meldung, keine
 Nachrichteninhalte, keine Zugangsdaten), dann committen und auf denselben Branch pushen. Fehler im
 Code nicht selbst beheben, sondern genau beschreiben: der Branch-Partner behebt sie.
+
+## PC-Zugriff vom Mac (M2.14)
+
+Der Mac schickt Aufträge an den Core des Windows-PCs. Der PC behält seine Regeln: Was er
+bestätigen lässt, wartet am PC auf Master, vom Mac aus gibt es keine Rückfrage-Abkürzung.
+
+Am PC (einmal):
+
+1. Tailscale auf PC und Mac anmelden (gleiches Konto).
+2. In der `core/jarvis.toml` des PCs `host = "<Tailnet-IP des PCs>"` setzen (Adresse mit
+   `tailscale ip -4`). Der Core nimmt nur localhost, private und Tailnet-Adressen an.
+3. Token anlegen: `uv run jarvis secrets generate api_token`, den Core neu starten.
+4. Windows-Firewall: Port 8765 nur für das Tailscale-Netz freigeben (Windows fragt beim Start).
+
+Am Mac (einmal): `uv run jarvis secrets set pc_knoten` (Adresse `http://<Tailnet-IP>:8765`
+und derselbe Token), dann in `jarvis.toml` den Block `[mcp_servers.pcnode]` aus
+`jarvis.example.toml` einschalten und JARVIS neu starten. Prüfen: "Ist der PC erreichbar?"
+
+Sprechbeispiele: "Öffne auf dem PC Disziplin", "Stell am PC die Lautstärke auf 30". Stopp: der
+Not-Aus am Mac stoppt nur den Mac; "Not-Aus am PC" ruft `pc_notaus`.
+
+Apps öffnen: Disziplin und Schach-Coach stehen in `jarvis.example.toml` als `--app` des PC-Blocks
+(sie öffnen im Standardbrowser des PCs). Weitere Apps: eine Zeile `"--app", "NAME=ZIEL"`.

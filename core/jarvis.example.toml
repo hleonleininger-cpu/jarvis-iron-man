@@ -186,6 +186,19 @@ disziplin_heute = "READ"
 disziplin_hausaufgabe = "WRITE_REVERSIBLE"
 disziplin_wasser = "WRITE_REVERSIBLE"
 
+# PC als Knoten (M2.14): nur auf dem Mac einschalten. Schickt Aufträge an den Core des Windows-PCs
+# (dessen eigene Regeln und Rückfragen gelten, bestätigt wird am PC). Einrichten:
+# jarvis secrets set pc_knoten (Adresse http://<Tailnet-IP>:8765 und der API-Token des PC-Cores).
+# [mcp_servers.pcnode]
+# command = "python"
+# args = ["-m", "mcp_servers.pcnode"]
+# fremdinhalt = true  # Antworten vom PC gelten als Fremdinhalt (ADR-025)
+#
+# [mcp_servers.pcnode.tools]
+# pc_auftrag = "WRITE_LOCAL"
+# pc_status = "READ"
+# pc_notaus = "WRITE_LOCAL"
+
 # Systemmonitor mit Warnungen (M4.9, M4.10) und Umrechnungen (M4.13). Nur lesend, kein Netz.
 [mcp_servers.system]
 command = "python"
@@ -425,6 +438,8 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 # args = ["-m", "mcp_servers.pc",
 #   "--app", "Explorer=explorer.exe",
 #   "--app", "Einstellungen=ms-settings:",
+#   "--app", "Disziplin=https://app-nils-disziplin.vercel.app",
+#   "--app", "Schach-Coach=https://schach-coach-henna.vercel.app",
 #   "--gesperrt", "Steam"]
 # previews = { close_app = "preview_close_app", kill_app = "preview_kill_app", sleep_pc = "preview_sleep_pc", shutdown_pc = "preview_shutdown_pc", set_wake = "preview_set_wake" }
 ## Per Stimme bestätigen (ADR-025, nur mit Sprecherprüfung): Herunterfahren mit "Ja, ausführen",
