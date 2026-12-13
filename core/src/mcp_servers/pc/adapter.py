@@ -108,7 +108,8 @@ class OsAdapter(Protocol):
 
 
 class Unsupported:
-    """Für Linux und den Mac: jede Aktion sagt ehrlich, dass sie nur unter Windows geht."""
+    """Für Linux (und am Mac alles außer Apps öffnen): sagt ehrlich, dass es nur unter Windows
+    geht."""
 
     def _no(self) -> PcError:
         return PcError("Das geht nur auf dem Windows-PC.")
@@ -169,4 +170,8 @@ def default_adapter() -> OsAdapter:
         from mcp_servers.pc.windows import WindowsAdapter
 
         return WindowsAdapter()
+    if sys.platform == "darwin":
+        from mcp_servers.pc.mac import MacAdapter
+
+        return MacAdapter()
     return Unsupported()

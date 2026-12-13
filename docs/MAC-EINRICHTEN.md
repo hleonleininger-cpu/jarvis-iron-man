@@ -105,8 +105,34 @@ In `core/jarvis.toml` ganz oben:
 
 ```toml
 tool_select_limit = 8
-tool_select_always = ["add_note", "list_notes", "update_note", "complete_note", "list_events", "set_timer"]
+tool_select_always = ["add_note", "list_notes", "update_note", "complete_note", "list_events", "set_timer", "disziplin_heute"]
 ```
 
 Findet JARVIS ein Werkzeug nicht mehr, seinen Namen in `tool_select_always` ergänzen oder das Limit
 erhöhen.
+
+## Männerstimme
+
+In `core/jarvis.toml` unter `[voice]`: `tts_voice_de = "de_DE-thorsten-high"` (hohe Qualität, 114 MB)
+oder `"de_DE-thorsten-medium"` (63 MB), danach im Ordner `core/` einmal `uv run jarvis voice setup`
+und JARVIS neu starten. `tts_pitch = 1.1` macht die Stimme etwas heller (0.85 bis 1.2).
+
+## Apps öffnen
+
+"Öffne Spotify", "Mach den Rechner auf" oder "Öffne die Disziplin-App" öffnet die App ohne Modell
+und holt sie nach vorne. In `core/jarvis.toml`:
+
+```toml
+[mcp_servers.pc]
+command = "python"
+args = ["-m", "mcp_servers.pc",
+  "--app", "Disziplin=https://app-nils-disziplin.vercel.app",
+  "--app", "Schach-Coach=https://schach-coach-henna.vercel.app"]
+
+[mcp_servers.pc.tools]
+list_apps = "READ"
+open_app = "WRITE_LOCAL"
+```
+
+Adressen öffnen sich im Standardbrowser (jedes Mal ein neuer Tab). Terminal und Skripteditor werden
+nicht angeboten. Schließen und Fenster anordnen geht am Mac noch nicht.

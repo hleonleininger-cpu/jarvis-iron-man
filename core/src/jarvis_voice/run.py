@@ -139,7 +139,7 @@ def build_parts(settings: Settings, with_audio: bool = True) -> Parts:
             "float16" if config.stt_device == "cuda" else "int8",
             None if config.language == "auto" else config.language,
         ),  # fmt: skip
-        tts=PiperTts(voices),
+        tts=PiperTts(voices, config.tts_pitch),
         core=core_client(settings),
         indicator=AudioIndicator(sink),
         speaker=speaker,

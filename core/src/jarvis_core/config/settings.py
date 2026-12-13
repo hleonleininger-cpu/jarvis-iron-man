@@ -267,6 +267,8 @@ class VoiceConfig(BaseModel):
     # "de_DE-thorsten-medium". Nach dem Wechsel einmal `jarvis voice setup` (lädt die Stimme).
     tts_voice_de: str = "de_DE-kerstin-low"
     tts_voice_en: str = "en_GB-northern_english_male-medium"
+    # Stimmlage der Sprachausgabe: 1.0 = wie aufgenommen, 1.1 = etwas heller (Tempo bleibt).
+    tts_pitch: float = Field(default=1.0, ge=0.85, le=1.2)
 
     @field_validator("hotkey_listen", "hotkey_mute", "hotkey_interrupt", "hotkey_dictation")
     @classmethod

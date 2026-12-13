@@ -155,6 +155,10 @@ def _matches(query: str, entries: list[StartEntry]) -> list[StartEntry]:
 
 
 def _find(name: str) -> App | dict[str, Any]:
+    # "Disziplin-App" und "die Spotify App" meinen "Disziplin" und "Spotify".
+    stripped = name.strip()
+    if stripped.casefold().endswith(("-app", " app")):
+        name = stripped[:-4].strip()
     app = _apps.get(name.strip().casefold())
     if app is not None:
         return app

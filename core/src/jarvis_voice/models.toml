@@ -52,6 +52,14 @@ dateien = [
   { name = "de_DE-thorsten-medium.onnx.json", url = "https://huggingface.co/rhasspy/piper-voices/resolve/0ca208afc2a2ee102b1e961e72e0a7e4907be3d0/de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx.json", sha256 = "e5bb7410dcbbcc0be6f4544f6bc66612b315ab5cb3099ec44bb46d860bc7cca9", bytes = 6455 },
 ]
 
+[piper_de_thorsten_high]
+zweck = "Sprachausgabe Deutsch, Männerstimme in hoher Qualität (optional)"
+lizenz = "CC0 (Stimme thorsten), Piper GPL-3"
+dateien = [
+  { name = "de_DE-thorsten-high.onnx", url = "https://huggingface.co/rhasspy/piper-voices/resolve/787e2bde51f316fdd6727dbe37b765f37c766413/de/de_DE/thorsten/high/de_DE-thorsten-high.onnx", sha256 = "9df1c43c61149ef9b39e618e2b861fbe41e1fcea9390b2dac62e8761573ea4f1", bytes = 113895201 },
+  { name = "de_DE-thorsten-high.onnx.json", url = "https://huggingface.co/rhasspy/piper-voices/resolve/787e2bde51f316fdd6727dbe37b765f37c766413/de/de_DE/thorsten/high/de_DE-thorsten-high.onnx.json", sha256 = "6de734444e4c3f9e33b7ebe2746dbc19b71e85f613e79c65acf623200b99a76a", bytes = 4875 },
+]
+
 [piper_de_kerstin]
 zweck = "Sprachausgabe Deutsch, Frauenstimme (M2.3), Standard"
 lizenz = "CC0 (Stimme kerstin), Piper GPL-3"

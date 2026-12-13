@@ -10,7 +10,7 @@ from contextlib import aclosing, asynccontextmanager, suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from zoneinfo import ZoneInfo
 
 import httpx2
@@ -1099,6 +1099,16 @@ class ChatService:
         self.set_mode("focus", current_channel.get(), request.minutes)  # endet mit dem Timer
         return befehle.focus_started(request.minutes)
 
+    async def _open_app(self, name: str) -> str | None:
+        """ "Öffne X" ohne Modell, damit die App sofort kommt. None: nicht zuständig."""
+        result: Any = await self.hub.call_internal_args("open_app", {"name": name})
+        if not isinstance(result, dict):
+            return None
+        data = cast(dict[str, Any], result)
+        if data.get("grund") == "not_found":
+            return None
+        return str(data.get("erledigt") or data.get("fehler") or "") or None
+
     async def _run_befehl(
         self, request: befehle.Request, queue: asyncio.Queue[StreamEvent | BaseException | None]
     ) -> None:
@@ -1230,6 +1240,14 @@ class ChatService:
                 and not self.hub.has_read_tool("build_status")
             ):
                 command = None  # kein Forge eingerichtet: ganz normale Frage ans Modell
+            if command is not None and command.befehl is befehle.Befehl.OPEN_APP:
+                async with self._turn(queue), self.hub:
+                    opened = await self._open_app(command.text)
+                if opened is not None:
+                    queue.put_nowait(TextDelta(opened))
+                    queue.put_nowait(None)
+                    return
+                command = None  # keine solche App (oder kein Server `pc`): Frage ans Modell
             if command is not None:  # Status, Now, Focus, Suit Up, Arc Reactor: ohne Modell (M6.7)
                 async with self._turn(queue), self.hub:
                     await self._run_befehl(command, queue)

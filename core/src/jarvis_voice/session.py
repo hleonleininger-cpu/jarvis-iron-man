@@ -503,31 +503,40 @@ class VoiceSession:
         chunker = SentenceChunker()
         spoken = 0
         aborted = False
+        # Jeder Satz wird schon berechnet, während der vorige läuft: sonst Pausen zwischen Sätzen.
+        lines: list[asyncio.Task[None]] = []
+        synthesis = asyncio.Lock()  # eine Berechnung zur Zeit (espeak ist nicht threadsicher)
         try:
             async for event in self.parts.core.ask(text, self.session_id):
                 if isinstance(event, CoreDelta):
                     if self._turn is not None and self._turn.first_text is None:
                         self._turn.first_text = self.clock()
                     for sentence in chunker.feed(event.text):
-                        spoken = await self._say_limited(sentence, spoken)
+                        spoken = self._queue_limited(sentence, spoken, lines, synthesis)
                 elif isinstance(event, CoreConfirm):
+                    await self._spoken(lines)
                     await self._handle_confirm(event)
                 elif isinstance(event, CoreDone):
                     self.session_id = event.session_id or self.session_id
                 elif isinstance(event, CoreError):
+                    await self._spoken(lines)
                     await self._say(MESSAGES[self._language]["core_down"])
                 elif "Not-Aus" in event.message:  # CoreNotice: Abbruch durch den Not-Aus
                     aborted = True
+                    self.parts.sink.stop()  # auch der gerade laufende Satz verstummt
                     break
                 else:  # Hinweise (z. B. Kontextfenster zu klein) nicht vorlesen, aber zeigen
                     with contextlib.suppress(OSError):
                         print(f"Hinweis vom Core: {event.message}", file=sys.stderr)
             if not aborted:
                 for sentence in chunker.flush():
-                    spoken = await self._say_limited(sentence, spoken)
+                    spoken = self._queue_limited(sentence, spoken, lines, synthesis)
+                await self._spoken(lines)
         except asyncio.CancelledError:
             raise
         finally:
+            for line in lines:  # Stopp oder Not-Aus: nichts weiter berechnen oder abspielen
+                line.cancel()
             if self._turn is not None:
                 self.turns.append(self._turn)
                 del self.turns[:-MAX_TURNS]
@@ -537,24 +546,60 @@ class VoiceSession:
         else:
             self._after_reply()
 
-    async def _say_limited(self, sentence: str, spoken: int) -> int:
+    def _queue_limited(
+        self,
+        sentence: str,
+        spoken: int,
+        lines: list[asyncio.Task[None]],
+        synthesis: asyncio.Lock,
+    ) -> int:
         if self.whisper and spoken >= WHISPER_MAX_SENTENCES:
             return spoken
-        await self._say(sentence)
+        self._set(State.SPEAKING)
+        audio = asyncio.ensure_future(self._synthesize(sentence, synthesis))
+        previous = lines[-1] if lines else None
+        lines.append(asyncio.ensure_future(self._play_after(previous, audio)))
         return spoken + 1
+
+    async def _synthesize(self, sentence: str, lock: asyncio.Lock) -> list[tuple[bytes, int]]:
+        async with lock:
+            tts = self.parts.tts.synthesize(sentence, self._language, self.whisper)
+            return [chunk async for chunk in tts]
+
+    async def _play_after(
+        self,
+        previous: asyncio.Task[None] | None,
+        audio: asyncio.Future[list[tuple[bytes, int]]],
+    ) -> None:
+        try:
+            if previous is not None:
+                await previous
+            for pcm, rate in await audio:
+                await self._play(pcm, rate)
+        finally:
+            audio.cancel()
+
+    async def _spoken(self, lines: list[asyncio.Task[None]]) -> None:
+        """Wartet, bis alles Eingereihte gesprochen ist (Fehler der Ausgabe kommen hier an)."""
+        if lines:
+            await lines[-1]
 
     async def _say(self, sentence: str) -> None:
         self._set(State.SPEAKING)
         async for pcm, rate in self.parts.tts.synthesize(sentence, self._language, self.whisper):
-            if self._turn is not None and self._turn.first_audio is None:
-                self._turn.first_audio = self.clock()
-            self._echo.played(pcm, self.clock(), len(pcm) / 2 / rate)
-            levels = self._speaker_levels(pcm, rate) if self._reports is not None else None
-            try:
-                await self.parts.sink.play(pcm, rate)
-            finally:
-                if levels is not None:
-                    levels.cancel()
+            await self._play(pcm, rate)
+
+    async def _play(self, pcm: bytes, rate: int) -> None:
+        self._set(State.SPEAKING)
+        if self._turn is not None and self._turn.first_audio is None:
+            self._turn.first_audio = self.clock()
+        self._echo.played(pcm, self.clock(), len(pcm) / 2 / rate)
+        levels = self._speaker_levels(pcm, rate) if self._reports is not None else None
+        try:
+            await self.parts.sink.play(pcm, rate)
+        finally:
+            if levels is not None:
+                levels.cancel()
 
     async def announce(self, text: str) -> None:
         """Erinnerung, Timer oder Wecker vorlesen (M4.13). Unterbricht nie: wartet, bis gerade

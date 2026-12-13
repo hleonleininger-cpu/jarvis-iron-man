@@ -524,3 +524,25 @@ async def test_source_falls_back_to_device_rate_and_resamples(
     frame = await source._queue.get()  # pyright: ignore[reportPrivateUsage]  # noqa: SLF001
     assert frame is not None and len(frame) == FRAME_SAMPLES * 2
     source.close()
+
+
+def test_polish_shortens_silence_and_raises_pitch() -> None:
+    from jarvis_voice.engines.piper_tts import polish
+
+    rate = 16_000
+    sound = np.full(rate // 10, 8000, dtype=np.int16)  # 100 ms Ton
+    quiet = np.zeros(rate // 2, dtype=np.int16)  # 500 ms Stille
+    pcm = np.concatenate([quiet, sound, quiet, sound, quiet]).tobytes()
+
+    plain = np.frombuffer(polish(pcm, rate, 1.0), dtype=np.int16)
+    assert len(plain) / rate == pytest.approx(0.46, abs=0.02)  # 40+100+110+100+110 ms
+    assert int((plain == 8000).sum()) == 2 * len(sound)  # vom Ton geht nichts verloren
+    higher = np.frombuffer(polish(pcm, rate, 1.1), dtype=np.int16)
+    assert len(higher) == pytest.approx(len(plain) / 1.1, abs=2)
+
+
+def test_polish_keeps_pure_silence_and_tiny_chunks() -> None:
+    from jarvis_voice.engines.piper_tts import polish
+
+    assert polish(b"\x00\x00" * 1000, 16_000, 1.0) == b"\x00\x00" * 1000
+    assert polish(b"\x01\x00", 16_000, 1.0) == b"\x01\x00"

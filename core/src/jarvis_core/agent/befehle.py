@@ -42,6 +42,7 @@ class Befehl(StrEnum):
     PROJECT = "projekt"
     TIME = "uhrzeit"
     DATE = "datum"
+    OPEN_APP = "app_oeffnen"
 
 
 _PHRASES: dict[str, Befehl] = {
@@ -148,6 +149,24 @@ _PROJECT = re.compile(
     r"^(?:wie steht es um|wie ist der stand von|stand von|status von|git status von|"
     r"wie ist der git status von|git status)(?: dem projekt)? ([\w.-]+)$"
 )
+# "Öffne die Disziplin-App", "Mach Spotify auf": höchstens drei Wörter als Name. Kennt der Server
+# `pc` die App nicht, geht der Satz ganz normal ans Modell.
+_APP_NAME = r"(?!.*\bund\b)([\w.+-]+(?: [\w.+-]+){0,2}?)"
+_APP_LEAD = r"^\s*(?:(?:hey )?jarvis[,:]? )?(?:bitte )?"
+_OPEN_APP = re.compile(
+    _APP_LEAD
+    + r"(?:öffne|oeffne)(?: mir)?(?: bitte)?(?: mal)?(?: die| den| das)?(?: app)? "
+    + _APP_NAME
+    + r"(?: bitte)?[.!]?\s*$",
+    re.IGNORECASE,
+)
+_OPEN_APP_END = re.compile(
+    _APP_LEAD
+    + r"mach(?: mal)?(?: die| den| das)?(?: app)? "
+    + _APP_NAME
+    + r"(?: bitte)? auf[.!]?\s*$",
+    re.IGNORECASE,
+)
 _NIGHT_ADD = re.compile(r"^\s*/?nachtschicht\s*:\s*(\S.*)$", re.IGNORECASE | re.DOTALL)
 
 
@@ -178,6 +197,9 @@ def parse_befehl(message: str) -> Request | None:
     job = _NIGHT_ADD.match(message)
     if job is not None:
         return Request(Befehl.NIGHT_ADD, text=job.group(1).strip())
+    app = _OPEN_APP.match(message) or _OPEN_APP_END.match(message)
+    if app is not None:
+        return Request(Befehl.OPEN_APP, text=app.group(1).strip(" .!"))
     text = normalized(message)
     if text in ("/focus", "/fokus"):
         parts = message.split()
