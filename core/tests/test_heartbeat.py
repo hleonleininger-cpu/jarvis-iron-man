@@ -413,9 +413,9 @@ def test_homework_new_and_due() -> None:
     data = Data(
         now=NOW,
         disziplin=_disziplin(
-            {"id": 1, "fach": "Mathe", "titel": "Blatt 3", "faellig": "2026-12-07"},
-            {"id": 2, "fach": "Bio", "titel": "Zelle"},
-            {"id": 3, "fach": "Alt", "titel": "Fertig", "erledigt": True},
+            {"id": 1, "subject": "Mathe", "title": "Blatt 3", "due": "2026-12-07"},
+            {"id": 2, "subject": "Bio", "title": "Zelle"},
+            {"id": 3, "subject": "Alt", "title": "Fertig", "done": True},
         ),
     )
     found = homework(data)
@@ -430,7 +430,7 @@ async def test_heartbeat_pushes_without_listener(tmp_path: Path) -> None:
     spoken: list[str] = []
 
     async def collect() -> Data:
-        return Data(now=NOW, disziplin=_disziplin({"id": 9, "titel": "Lesen"}))
+        return Data(now=NOW, disziplin=_disziplin({"id": 9, "title": "Lesen"}))
 
     beat = Heartbeat(
         HeartbeatConfig(aktiv=True),
@@ -439,6 +439,7 @@ async def test_heartbeat_pushes_without_listener(tmp_path: Path) -> None:
         spoken.append,
         lambda: False,
         push=pushed.append,
+        now=lambda: NOW,
     )
     assert await beat.tick() == 1
     assert spoken == [] and len(pushed) == 1

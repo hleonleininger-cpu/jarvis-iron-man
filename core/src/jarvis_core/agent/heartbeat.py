@@ -139,7 +139,7 @@ def _open_homework(data: Data) -> list[dict[str, Any]]:
     for item in items:
         if isinstance(item, dict):
             entry: dict[str, Any] = item  # pyright: ignore[reportUnknownVariableType]
-            done = any(entry.get(k) is True for k in ("erledigt", "done", "fertig"))
+            done = entry.get("done") is True
             if entry.get("id") is not None and not done:
                 result.append(entry)
     return result
@@ -150,8 +150,8 @@ def homework(data: Data) -> list[Finding]:
     found: list[Finding] = []
     today = data.now.date().isoformat()
     for entry in _open_homework(data):
-        title = _clean(f"{entry.get('fach', '')} {entry.get('titel', '')}") or "Hausaufgabe"
-        due = str(entry.get("faellig") or "")[:10]
+        title = _clean(f"{entry.get('subject', '')} {entry.get('title', '')}") or "Hausaufgabe"
+        due = str(entry.get("due") or "")[:10]
         if due and due <= today:
             state = "ist heute fällig" if due == today else f"war am {due[8:10]}.{due[5:7]}. fällig"
             found.append(

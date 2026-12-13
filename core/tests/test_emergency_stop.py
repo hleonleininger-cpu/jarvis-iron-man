@@ -169,11 +169,12 @@ async def test_stop_ends_the_tool_server_processes(tmp_path: Path) -> None:
 
 def _alive(pid: int) -> bool:
     if os.name == "nt":
+        # Rohbytes: tasklist schreibt auf deutschem Windows in der OEM-Codepage, nicht in UTF-8.
         out = subprocess.run(  # noqa: S603
             ["tasklist", "/FI", f"PID eq {pid}", "/NH"],  # noqa: S607
-            capture_output=True, text=True, check=False,
+            capture_output=True, check=False,
         ).stdout  # fmt: skip
-        return str(pid) in out
+        return str(pid).encode() in out
     try:
         os.kill(pid, 0)
     except OSError:

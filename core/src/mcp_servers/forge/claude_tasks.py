@@ -162,8 +162,12 @@ def start(
 
 
 def _write_private(path: Path, text: str) -> None:
-    path.write_text(text, encoding="utf-8")
-    path.chmod(PRIVATE_FILE)
+    """Schreibt über eine Temp-Datei und tauscht sie aus: ein gleichzeitiger Leser (Status während
+    der Läufer schreibt) sieht nie eine halb geschriebene, leere Datei."""
+    temp = path.with_name(f"{path.name}.tmp")
+    temp.write_text(text, encoding="utf-8")
+    temp.chmod(PRIVATE_FILE)
+    temp.replace(path)
 
 
 def _created(pid: int) -> float | None:
