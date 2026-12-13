@@ -204,10 +204,15 @@ def preview_steps_data(fenster: str, schritte: list[Schritt]) -> dict[str, Any]:
     }
 
 
+# Windows stempelt Dateien mit einer gröberen Uhr (rund 16 ms) als time.time(): ohne Spielraum
+# ginge ein Not-Aus direkt nach dem Start verloren.
+MARKER_SLACK_SECONDS = 0.05
+
+
 def _stop_reason(window: Window, started: float) -> str | None:
     """Warum jetzt nicht weitergemacht wird, oder None."""
     try:
-        if _marker.stat().st_mtime >= started:
+        if _marker.stat().st_mtime >= started - MARKER_SLACK_SECONDS:
             return "Not-Aus"
     except OSError:
         pass  # keine Marke: kein Not-Aus
