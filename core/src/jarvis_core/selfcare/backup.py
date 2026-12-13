@@ -13,6 +13,7 @@ import json
 import os
 import re
 import sqlite3
+import sys
 import tempfile
 import tomllib
 import zipfile
@@ -318,6 +319,8 @@ def restore_backup(
                     raise BackupError("Das Backup ist größer als erwartet; abgebrochen.")
                 target = _target_for(name, roots)
                 key = os.path.normcase(str(target))  # Windows: A.md und a.md sind dieselbe Datei
+                if sys.platform == "darwin":  # macOS auch, normcase ändert dort aber nichts
+                    key = key.casefold()
                 if key in seen:
                     raise BackupError(f"Das Backup nennt dieselbe Datei doppelt: {name[:80]!r}")
                 seen.add(key)

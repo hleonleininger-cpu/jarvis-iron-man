@@ -263,7 +263,6 @@ def serve(
     from jarvis_core.api import create_app
     from jarvis_core.api.app import token_required
 
-    _ensure_port_free(settings.host, settings.port)
     token: str | None = None
     if token_required(settings):
         try:
@@ -278,6 +277,9 @@ def serve(
                 err=True,
             )
             raise typer.Exit(1)
+    # Erst die Konfiguration (Token), dann die Umgebung (Port): fehlendes Token ist unabhängig
+    # davon, was sonst auf dem Rechner läuft.
+    _ensure_port_free(settings.host, settings.port)
     try:
         app_ = create_app(settings, api_token=token)
     except AuditError as exc:
@@ -401,8 +403,15 @@ def _is_jarvis_process(pid: int) -> bool:
         image = output.strip().split(",")[0].strip('"').lower()
         return image in ("python.exe", "pythonw.exe", "jarvis.exe", "uv.exe")
     try:
-        command = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ")
-    except OSError:
+        if sys.platform == "darwin":  # macOS hat kein /proc
+            done = subprocess.run(  # noqa: S603
+                ["/bin/ps", "-ww", "-o", "command=", "-p", str(pid)],
+                capture_output=True, timeout=10, check=False,
+            )  # fmt: skip
+            command = done.stdout
+        else:
+            command = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ")
+    except (OSError, subprocess.SubprocessError):
         return False
     return b"jarvis" in command
 

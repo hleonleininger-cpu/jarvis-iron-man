@@ -227,9 +227,9 @@ def test_forged_names_outside_items_or_unnormalised_are_rejected(
 
 def test_duplicate_targets_are_rejected(roots: dict[str, Path], tmp_path: Path) -> None:
     forged = _forge(tmp_path / "f.zip", {"home/journal/a.md": b"1", "home/journal/A.md": b"2"})
-    import os
+    import sys
 
-    if os.path.normcase("A") == "A":  # nur unter Windows sind beide dieselbe Datei
+    if sys.platform not in ("win32", "darwin"):  # dort sind beide dieselbe Datei
         backup.restore_backup(forged, {**roots, "home": tmp_path / "x"})
     else:
         with pytest.raises(backup.BackupError, match="doppelt"):

@@ -187,14 +187,13 @@ def test_typer_types_only_printable_characters(monkeypatch: pytest.MonkeyPatch) 
     assert typed == ["HalloWelt[A!"]
 
 
-def test_window_watcher_is_neutral_outside_windows() -> None:
-    from jarvis_voice.engines.window_foreground import ForegroundWatcher
+def test_window_watcher_is_neutral_outside_windows_and_macos(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from jarvis_voice.engines import window_foreground as module
 
-    watcher = ForegroundWatcher()
-    if sys.platform != "win32":
-        assert watcher.current() is None
-    else:
-        assert isinstance(watcher.current(), int)
+    monkeypatch.setattr(module.sys, "platform", "linux")  # macOS: eigener Test unten
+    assert module.ForegroundWatcher().current() is None
 
 
 def test_window_watcher_on_macos_uses_the_frontmost_app(monkeypatch: pytest.MonkeyPatch) -> None:

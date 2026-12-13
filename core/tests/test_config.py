@@ -164,7 +164,10 @@ def test_missing_named_config_is_reported_by_the_cli(
 
 
 def test_serve_announces_its_address(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    port_free: None,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     import uvicorn
 
@@ -307,9 +310,15 @@ def test_doctor_does_not_call_the_model_missing_when_ollama_is_down(tmp_path: Pa
 def test_serve_explains_an_unavailable_address(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    import keyring
     import typer
+    from typer.testing import CliRunner
 
     from jarvis_core.cli import main as cli_main
+    from tests.test_calendar_server import MemoryKeyring
+
+    keyring.set_keyring(MemoryKeyring())  # Tailnet-Adresse verlangt ein Token (wird zuerst geprüft)
+    CliRunner().invoke(cli_main.app, ["secrets", "generate", "api_token"])
 
     monkeypatch.setattr(
         cli_main, "load_settings",
@@ -410,7 +419,9 @@ def test_init_honours_jarvis_config(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert target.is_file()
 
 
-def test_serve_open_starts_the_browser(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_serve_open_starts_the_browser(
+    port_free: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     import threading
     import webbrowser
 

@@ -21,6 +21,18 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
+def port_free(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`jarvis serve` prüft den Port; Tests mit dem Standardport 8765 dürfen nicht davon
+    abhängen, ob auf dem Rechner gerade ein JARVIS läuft."""
+    from jarvis_core.cli import main as cli_main
+
+    def nothing(host: str, port: int) -> None:
+        return None
+
+    monkeypatch.setattr(cli_main, "_ensure_port_free", nothing)
+
+
+@pytest.fixture
 def settings(tmp_path: Path) -> Settings:
     return Settings(data_dir=tmp_path / "data")
 

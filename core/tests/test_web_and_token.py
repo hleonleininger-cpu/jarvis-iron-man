@@ -112,7 +112,10 @@ def test_generate_stores_a_strong_token_and_shows_it_once() -> None:
 
 
 def test_serve_off_localhost_refuses_without_token(
-    settings: Settings, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    port_free: None,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     import typer
     import uvicorn

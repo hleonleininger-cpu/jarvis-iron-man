@@ -56,7 +56,11 @@ async def test_unreachable_core_is_reported_not_raised() -> None:
     await client.aclose()
 
 
-def test_cli_status_and_help(tmp_path: Path) -> None:
+def test_cli_status_and_help(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def unreachable(url: str, **kwargs: object) -> httpx2.Response:
+        raise httpx2.ConnectError("kein Core")  # unabhängig davon, ob hier einer läuft
+
+    monkeypatch.setattr(httpx2, "get", unreachable)
     runner = CliRunner()
     result = runner.invoke(cli_main.app, ["voice", "status"])
     assert result.exit_code == 0

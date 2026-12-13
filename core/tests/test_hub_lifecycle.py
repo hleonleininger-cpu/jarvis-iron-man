@@ -39,7 +39,8 @@ def _children() -> set[int]:
     import os
 
     found: set[int] = set()
-    for entry in Path("/proc").iterdir() if sys.platform == "linux" else []:
+    entries: list[Path] = list(Path("/proc").iterdir()) if sys.platform == "linux" else []
+    for entry in entries:
         if not entry.name.isdigit():
             continue
         try:
