@@ -13,3 +13,6 @@ dist/
 
 # Generierte Eval-Ergebnisse (kein Quellcode)
 evals/results/
+
+# Sicherungen der lokalen Konfiguration (vor Eingriffen angelegt)
+jarvis.toml.bak-*
