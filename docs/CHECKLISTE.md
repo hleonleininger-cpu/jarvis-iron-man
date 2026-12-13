@@ -186,6 +186,17 @@ kann, schlägt er vor und tut es nach Masters Ja (ADR-029). Nie kaufen oder beza
 - [ ] M15.7 Tempo: Modellvergleich auf dem Mac (8 GB), kürzerer Systemprompt, Ziel unter 15 s
 - [ ] M15.8 Recherchebericht: was gute lokale Assistenten anders machen, umgesetzt oder begründet verworfen
 
+## M16 – Mac als Bedienung, PC als Ausführung (Masters Wunsch vom 13.12., Entwurf, noch nicht freigegeben)
+Ziel: Master spricht am Mac. Das Modell, Downloads und das Öffnen von Apps und Suchen laufen auf dem PC
+(mehr Speicher, stärkere Grafikkarte). Löst die Entscheidung "der Mac ist die Zentrale" vom 12.12. ab; ADR nötig.
+- [ ] M16.0 Rückfrage an Master: GPU und RAM des PCs (Strg+Umschalt+Esc, "Leistung"), dann Modellwahl
+- [ ] M16.1 Core und Ollama auf dem PC (Tailscale, Token, Firewall nur fürs Tailnet, Energiesparen aus)
+- [ ] M16.2 Mac-App als Client: Stimme und Tastenkürzel am Mac, Gehirn auf dem PC
+- [ ] M16.3 "Öffne/suche ..." wird auf dem PC ausgeführt, nicht am Mac
+- [ ] M16.4 Downloads für JARVIS laufen über den PC
+- [ ] M16.5 Disziplin-App und JARVIS verschmelzen: JARVIS liest die Aufgaben und fragt sie von selbst ab
+- [ ] M16.6 JARVIS ruft Master an und sagt, was gleich ansteht (Weg für den Anruf noch offen: Handy über Tailscale, ohne Cloud)
+
 ## Zusätzlich vorhanden (nicht in der ursprünglichen Liste)
 - [x] N1 Notizen, lokal gespeichert, ohne Rückfrage
 - [x] N2 Ideen, Aufträge (mit Frist, Betrag und Summen) und Entwürfe als Textdateien, für Nebeneinkünfte, alles lokal
