@@ -2,6 +2,7 @@
 
 import asyncio
 import itertools
+import json
 import os
 import re
 import time
@@ -34,6 +35,7 @@ from pydantic_ai.messages import (
     TextPart,
     TextPartDelta,
     ToolCallPart,
+    ToolReturnPart,
 )
 from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIChatModel, OpenAIChatModelSettings
@@ -156,6 +158,47 @@ def claims_unbacked_change(output: str, messages: Sequence[ModelMessage]) -> boo
     if claim is None or re.search(r"\b(?:nicht|kein\w*|noch nie)\b", claim.group(0), re.IGNORECASE):
         return False
     return not any(isinstance(part, ToolCallPart) for message in messages for part in message.parts)
+
+
+# Erfolgsmeldung trotz Fehler (M15.2): das Werkzeug lief, meldete aber ok=false. Dann gilt sein
+# Grund, nicht die Behauptung des Modells.
+_DONE_CLAIM = re.compile(
+    r"\bich habe\b[^.!?\n]{0,80}?\b(?:gespeichert|angelegt|eingetragen|notiert|gelöscht|"
+    r"hinzugefügt|gesetzt|geöffnet|erledigt)\b"
+    r"|\berledigt\b|\bist (?:jetzt |nun )?(?:eingetragen|gespeichert|angelegt|gesetzt)\b"
+    r"|\bwurde\b[^.!?\n]{0,60}?\b(?:eingetragen|gespeichert|angelegt|gelöscht|gesetzt)\b",
+    re.IGNORECASE,
+)
+_NEGATION = re.compile(r"\b(?:nicht|kein\w*|noch nie)\b", re.IGNORECASE)
+MAX_REASON_CHARS = 200
+
+
+def _tool_result(part: ToolReturnPart) -> dict[str, Any] | None:
+    content: object = part.content
+    if isinstance(content, str):
+        try:
+            content = json.loads(content)
+        except ValueError:
+            return None
+    return cast("dict[str, Any]", content) if isinstance(content, dict) else None
+
+
+def failed_change_reason(output: str, messages: Sequence[ModelMessage]) -> str | None:
+    """Grund des Fehlers, wenn die Antwort Erfolg meldet, aber alle Werkzeuge ok=false lieferten."""
+    claim = _DONE_CLAIM.search(output)
+    if claim is None or _NEGATION.search(claim.group(0)):
+        return None
+    results = [
+        result
+        for message in messages
+        for part in message.parts
+        if isinstance(part, ToolReturnPart) and (result := _tool_result(part)) is not None
+        if "ok" in result
+    ]
+    if not results or any(r["ok"] is not False for r in results):
+        return None
+    reason = next((str(r["fehler"]) for r in reversed(results) if r.get("fehler")), "")
+    return reason.strip()[:MAX_REASON_CHARS] or "Das Werkzeug meldete einen Fehler."
 
 
 EMERGENCY_STOP_MESSAGE = "Not-Aus: Die Anfrage wurde abgebrochen."
@@ -1312,6 +1355,10 @@ class ChatService:
                 usage[0] = result.usage.total_tokens or None
                 if claims_unbacked_change(result.output, result.new_messages()):
                     queue.put_nowait(Notice(UNBACKED_CLAIM_NOTICE))
+                elif (
+                    why := failed_change_reason(result.output, result.new_messages())
+                ) is not None:
+                    queue.put_nowait(Notice(f"Hinweis: Das war nicht erfolgreich. {why}"))
                 if session_id:
                     self.sessions.append(session_id, result.new_messages())
             queue.put_nowait(None)

@@ -18,7 +18,7 @@ import argparse
 import contextlib
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from pathlib import PureWindowsPath
+from pathlib import PurePosixPath, PureWindowsPath
 from typing import Any, get_args
 
 from mcp.server.mcpserver import MCPServer
@@ -178,7 +178,10 @@ def _find(name: str) -> App | dict[str, Any]:
     reason = blocked_reason(entry)
     if reason is not None:
         return _fail(reason, "not_allowed")
-    exe = PureWindowsPath(entry.resolved).name if entry.resolved.casefold().endswith(".exe") else ""
+    resolved = entry.resolved.casefold()
+    exe = PureWindowsPath(entry.resolved).name if resolved.endswith(".exe") else ""
+    if resolved.endswith(".app"):  # Mac: der Prozessname der App ist ihr Dateiname ohne .app
+        exe = PurePosixPath(entry.resolved).stem
     return App(entry.name, entry.target, exe or None)
 
 

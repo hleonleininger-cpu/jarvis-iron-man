@@ -1,5 +1,9 @@
 # Stand von JARVIS (15.11.2026)
 
+Stand 14.12. (M15.4, Teil 1): Der Mac-Teil des Servers `pc` kann jetzt Apps schließen (`quit`) und hart beenden, Fenster anordnen (links, rechts, maximieren, minimieren), Lautstärke ändern und setzen, Spotify/Musik steuern, die Zwischenablage setzen, den Mac sperren und in den Ruhezustand schicken. Herunterfahren, Neustart, Helligkeit und Wecken sagen ehrlich "Das geht am Mac nicht". Finder, Dock, Anmeldefenster und die eigene Oberfläche beendet JARVIS nie; Namen laufen als Argument in feste AppleScripts. Mit Attrappen getestet, am echten Mac nicht (Bedienungshilfen-Freigabe nötig). Die Werkzeuge `close_app`, `set_volume`, `arrange_window` usw. müssen in `[mcp_servers.pc.tools]` der Mac-`jarvis.toml` stehen (Vorlage in `jarvis.example.toml`); das ändere ich nicht ohne dein Ja.
+
+Stand 14.12. (M15.2): Meldet das Modell Erfolg ("Ich habe ... eingetragen", "erledigt"), obwohl jedes aufgerufene Werkzeug `ok: false` lieferte, hängt der Core einen Hinweis mit dem Grund des Werkzeugs an (`failed_change_reason` in `agent/service.py`); ohne Werkzeugaufruf gilt weiter der alte Hinweis. Mit Attrappen getestet.
+
 Stand 14.12. (M14.1): `jarvis evals tempo --geraet NAME --url ... --modell ...` misst Tokens pro Sekunde, Prompt-Tempo und Ladezeit direkt gegen Ollama (feste Aufträge, Aufwärmen zählt nicht, nur Zahlen in `tempo.jsonl`); `jarvis evals tempo-vergleich` zeigt PC und MacBook nebeneinander. Mit Attrappen getestet, echte Messung steht aus (Anleitung T21 Teil A). M14.2 bis M14.8 warten auf T10 bis T20 und Masters Modellwahl.
 
 Stand 13.12. (M15.1, M15.3): `jarvis evals live` misst 38 Aufgaben aus `evals/live.toml` gegen den laufenden Core. Mit `phone_host` lauscht der Core zusätzlich auf der Tailnet-Adresse (dort nur mit `api_token`, lokal ohne); fehlt Token oder Tailscale, läuft er nur lokal weiter. Die Probe am iPhone steht aus.

@@ -7,10 +7,13 @@ from zoneinfo import ZoneInfo
 import pytest
 from pydantic_ai.messages import (
     ModelMessage,
+    ModelRequest,
+    ModelRequestPart,
     ModelResponse,
     ModelResponsePart,
     TextPart,
     ToolCallPart,
+    ToolReturnPart,
 )
 from pydantic_ai.models.test import TestModel
 
@@ -24,7 +27,7 @@ from jarvis_core.agent import (
     build_service,
 )
 from jarvis_core.agent.befehle import Befehl, Check, Data, Request
-from jarvis_core.agent.service import claims_unbacked_change
+from jarvis_core.agent.service import claims_unbacked_change, failed_change_reason
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings
 from jarvis_core.evals.runner import eval_servers
@@ -483,3 +486,47 @@ def test_entries_of_reads_tool_answers_safely() -> None:
     assert befehle.entries_of({"ok": True, "eintraege": [{"text": "a"}]}) == [{"text": "a"}]
     assert befehle.entries_of(None) == []
     assert befehle.entries_of({"ok": False}) == []
+
+
+def _tool_messages(*results: object) -> list[ModelMessage]:
+    parts: list[ModelRequestPart] = [ToolReturnPart("create_event", r) for r in results]
+    return [ModelRequest(parts=parts)]
+
+
+FAILED_CLAIM_CASES: list[tuple[str, list[object], str | None]] = [
+    # Werkzeug meldete einen Fehler, das Modell behauptet Erfolg: der Grund kommt vor
+    (
+        "Ich habe den Termin eingetragen.",
+        [{"ok": False, "fehler": "Kalender nicht erreichbar."}],
+        "Kalender nicht erreichbar.",
+    ),
+    (
+        "Erledigt, der Termin ist eingetragen.",
+        ['{"ok": false, "fehler": "Zugang fehlt."}'],
+        "Zugang fehlt.",
+    ),
+    ("Der Termin wurde angelegt.", [{"ok": False}], "Das Werkzeug meldete einen Fehler."),
+    # Mindestens ein Werkzeug war erfolgreich, keine Behauptung, Verneinung, kein Ergebnis
+    ("Ich habe den Termin eingetragen.", [{"ok": False, "fehler": "x"}, {"ok": True}], None),
+    ("Dein Termin ist leider nicht eingetragen.", [{"ok": False, "fehler": "x"}], None),
+    ("Der Kalender ist nicht erreichbar.", [{"ok": False, "fehler": "x"}], None),
+    ("Ich habe den Termin eingetragen.", [], None),
+    ("Ich habe den Termin eingetragen.", [{"eintraege": []}], None),
+]
+
+
+@pytest.mark.parametrize(("output", "results", "expected"), FAILED_CLAIM_CASES)
+def test_success_claim_after_a_failed_tool_gives_the_reason(
+    output: str, results: list[object], expected: str | None
+) -> None:
+    assert failed_change_reason(output, _tool_messages(*results)) == expected
+
+
+@pytest.mark.anyio
+async def test_service_adds_the_failure_reason_to_a_false_success_claim(tmp_path: Path) -> None:
+    settings = Settings(data_dir=tmp_path / "data")
+    model = TestModel(call_tools=[], custom_output_text="Ich habe die Notiz gespeichert.")
+    service = build_service(settings, AuditLog(settings.audit_db_path), model, "test")
+    _text, events = await _reply(service, "Speichere die Notiz Milch")
+    # ohne Werkzeugaufruf gilt weiter der alte Hinweis, nicht der neue
+    assert not any(isinstance(e, Notice) and "nicht erfolgreich" in e.message for e in events)

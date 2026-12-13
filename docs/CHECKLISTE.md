@@ -189,9 +189,9 @@ Vier Rollen: Jarvis (Chef), Astra (GTA-6-Clip-Kanal), Neon (Kunden, Geld, Vinted
 Ziel: JARVIS führt aus, was Master sagt, und meldet ehrlich, was nicht ging. Was er nicht direkt
 kann, schlägt er vor und tut es nach Masters Ja (ADR-029). Nie kaufen oder bezahlen.
 - [~] M15.1 Messsatz: 40 echte Aufträge von Master (Apps, Disziplin, Kalender, Notizen, Fragen), automatisch gegen den laufenden Core; misst Werkzeugwahl, Erfolg, Dauer (Messwerkzeug `jarvis evals live` gebaut, Ausgangsmessung offen)
-- [ ] M15.2 Ehrlichkeit: JARVIS sagt "erledigt" nur, wenn das Werkzeug ok meldet; sonst den Grund
+- [~] M15.2 Ehrlichkeit: JARVIS sagt "erledigt" nur, wenn das Werkzeug ok meldet; sonst den Grund (gebaut: Erfolgsmeldung ohne Werkzeug bekam schon einen Hinweis, neu: Erfolgsmeldung nach einem Werkzeug mit ok=false zeigt dessen Grund; Probe mit echtem Fehler offen)
 - [~] M15.3 Rückfragen zuverlässig: Master bestätigt am iPhone (Handy-Adresse mit Token gebaut, Probe am Gerät offen)
-- [ ] M15.4 Mac steuern: Apps schließen, Fenster, Lautstärke, Safari-Seiten, Kurzbefehle, Mitteilungen
+- [~] M15.4 Mac steuern: Apps schließen, Fenster, Lautstärke, Safari-Seiten, Kurzbefehle, Mitteilungen (gebaut im Mac-Teil von `pc`: Apps schließen und beenden, Fenster anordnen, Lautstärke, Wiedergabe Spotify/Musik, Zwischenablage, Sperren, Ruhezustand; Safari-Seiten, Kurzbefehle, Mitteilungen und die Freigabe der Werkzeuge in der Mac-jarvis.toml fehlen, Probe am Mac offen)
 - [ ] M15.5 Freie Befehle mit Erlaubnis (ADR-029): Vorschlag, Erklärung, Sperrfilter, Rückfrage
 - [ ] M15.6 Disziplin-App vollständig: alle Schreibaktionen, Anzeige aktualisiert sich
 - [ ] M15.7 Tempo: Modellvergleich auf dem Mac (8 GB), kürzerer Systemprompt, Ziel unter 15 s
