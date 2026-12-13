@@ -1,0 +1,138 @@
+model = "qwen3.5:4b-16k"  # qwen3.5:4b mit 16384 Tokens Kontext (ollama create)
+context_tokens = 16384
+
+[mcp_servers.weather]
+command = "python"
+args = ["-m", "mcp_servers.weather"]
+
+[mcp_servers.weather.tools]
+get_weather = "READ"
+
+[mcp_servers.calendar]
+command = "python"
+args = ["-m", "mcp_servers.calendar"]
+previews = { create_event = "preview_create_event" }
+
+[mcp_servers.calendar.tools]
+list_events = "READ"
+create_event = "WRITE_REVERSIBLE"
+
+[mcp_servers.websearch]
+command = "python"
+args = ["-m", "mcp_servers.websearch"]
+# Suchergebnisse kommen von außen: danach gilt in derselben Anfrage kein Ja per Stimme (ADR-025).
+fremdinhalt = true
+# Geht ins Netz: nach Fremdinhalt in derselben Anfrage nur mit Rückfrage (PLAN-M4 Abschnitt 2).
+netz = true
+
+[mcp_servers.websearch.tools]
+web_search = "READ"
+
+[mcp_servers.notes]
+command = "python"
+args = ["-m", "mcp_servers.notes"]
+previews = { add_note = "preview_add_note", complete_note = "preview_complete_note", update_note = "preview_update_note" }
+# Erinnerungen ("Erinnere mich um 18 Uhr an ..."): der Core holt fällige ab und meldet sie in der
+# Web-Oberfläche bzw. im CLI-Dialog, solange JARVIS läuft (ADR-013).
+reminders = "take_due_reminders"
+
+[mcp_servers.notes.tools]
+add_note = "WRITE_LOCAL"
+list_notes = "READ"
+complete_note = "WRITE_LOCAL"
+update_note = "WRITE_LOCAL"  # verschieben, Priorität, Kategorie (M6.5)
+# Gewohnheiten (M6.6): anlegen, abhaken, Serie und Wochenübersicht
+add_habit = "WRITE_LOCAL"
+check_habit = "WRITE_LOCAL"
+list_habits = "READ"
+end_habit = "WRITE_LOCAL"
+# Timer und Wecker (M4.13): klingeln über dieselben Erinnerungen, nur solange JARVIS läuft.
+set_timer = "WRITE_LOCAL"
+set_alarm = "WRITE_LOCAL"
+list_timers = "READ"
+cancel_timer = "WRITE_LOCAL"
+
+[mcp_servers.kunden]
+command = "python"
+args = ["-m", "mcp_servers.kunden"]
+
+[mcp_servers.kunden.tools]
+add_prospect = "WRITE_LOCAL"
+list_prospects = "READ"
+update_prospect = "WRITE_LOCAL"
+prospect_auftrag = "READ"
+
+[mcp_servers.system]
+command = "python"
+args = ["-m", "mcp_servers.system"]
+# Warnungen (Platte fast voll, RAM knapp, Akku leer, CPU heiß) meldet JARVIS von sich aus, je
+# Warnung einmal, im HUD und per Stimme (M4.10). Zeile löschen, wenn nur die Kachel warnen soll.
+reminders = "take_warnings"
+
+[mcp_servers.system.tools]
+system_status = "READ"
+convert_units = "READ"
+
+[mcp_servers.memory]
+command = "python"
+args = ["-m", "mcp_servers.memory"]
+previews = { forget = "preview_forget" }
+
+[mcp_servers.memory.tools]
+remember = "WRITE_LOCAL"
+recall = "READ"
+list_memories = "READ"
+forget = "IRREVERSIBLE"
+vault_index = "WRITE_LOCAL"
+journal_add = "WRITE_LOCAL"
+journal_read = "READ"
+
+[mcp_servers.projekte]
+command = "python"
+args = ["-m", "mcp_servers.projekte"]
+
+[mcp_servers.projekte.tools]
+add_idea = "WRITE_LOCAL"
+list_ideas = "READ"
+add_lead = "WRITE_LOCAL"
+list_leads = "READ"
+set_project_status = "WRITE_LOCAL"
+save_draft = "WRITE_LOCAL"
+save_message_draft = "WRITE_LOCAL"
+
+[mcp_servers.akademie]
+command = "python"
+args = ["-m", "mcp_servers.akademie"]
+fremdinhalt = true
+
+[mcp_servers.akademie.tools]
+list_material = "READ"
+read_material = "READ"
+read_image = "READ"  # Fotos von Tafelbild und Arbeitsblatt (M9.5), Windows-Texterkennung
+save_lernzettel = "WRITE_LOCAL"
+list_lernzettel = "READ"
+get_lernzettel = "READ"
+# Karteikarten (M9.2): Abfragen per Stimme, Leitner-Fächer
+add_cards = "WRITE_LOCAL"
+next_card = "READ"
+grade_card = "WRITE_LOCAL"
+card_stats = "READ"
+# Klausurplan (M9.3)
+add_exam = "WRITE_LOCAL"
+list_exams = "READ"
+plan_exam = "READ"
+lern_status = "READ"  # für den festen Befehl "Lernstand"
+
+[mcp_servers.disziplin]
+command = "python"
+args = ["-m", "mcp_servers.disziplin"]
+previews = { disziplin_hausaufgabe = "preview_disziplin_hausaufgabe", disziplin_wasser = "preview_disziplin_wasser" }
+
+[mcp_servers.disziplin.tools]
+disziplin_heute = "READ"
+# Eintragen in die App (nur Hausaufgabe anlegen und Wasser); jedes Mal mit Rückfrage.
+disziplin_hausaufgabe = "WRITE_REVERSIBLE"
+disziplin_wasser = "WRITE_REVERSIBLE"
+
+[voice]
+enabled = true

@@ -1,0 +1,18 @@
+[mcp_servers.weather]
+command = "python"
+args = ["-m", "mcp_servers.weather"]
+
+[mcp_servers.weather.tools]
+get_weather = "READ"
+
+[mcp_servers.calendar]
+command = "python"
+args = ["-m", "mcp_servers.calendar"]
+previews = { create_event = "preview_create_event" }
+
+[mcp_servers.calendar.tools]
+list_events = "READ"
+create_event = "WRITE_REVERSIBLE"
+
+[voice]
+enabled = true
