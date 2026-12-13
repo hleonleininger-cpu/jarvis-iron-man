@@ -1038,6 +1038,26 @@ Alles im Ordner `core`. Die Beispiele nehmen `uv run jarvis ...`.
 - `updates` meldet "Prüfung nicht möglich": kein Netz oder `uv` nicht im Pfad.
 - `wiederaufbau` meldet "Ollama läuft nicht": Ollama starten und den Befehl wiederholen.
 
+## T21 M14 Agenten-Team (Teil A: Tempo messen, M14.1; ca. 30 Minuten, am PC und am MacBook)
+
+Teil B bis E (Team, Board, Meeting, Vinted-Entwurf) kommen mit M14.2 bis M14.8 und erst nach deiner
+Modellwahl. Hier misst du nur, wie schnell die Modelle auf beiden Geräten sind.
+
+1. Auf jedem Gerät muss Ollama laufen und im Tailnet erreichbar sein (am PC: `OLLAMA_HOST=0.0.0.0`
+   setzen und die Firewall nur fürs Tailscale-Netz öffnen; am MacBook ebenso). Die Modelle
+   `qwen3.5:4b` und `qwen2.5:7b` müssen dort geladen sein (`ollama pull ...`).
+2. Im Ordner `core` auf dem Rechner, der misst (der Mac reicht):
+   `uv run jarvis evals tempo --geraet pc --url http://<Tailnet-Adresse-PC>:11434 --modell qwen3.5:4b --modell qwen2.5:7b`
+   und danach dasselbe mit `--geraet macbook --url http://<Tailnet-Adresse-MacBook>:11434`.
+   Jedes Modell läuft einmal zum Aufwärmen und dann mit drei festen Aufträgen (kurz, mittel, lang).
+3. `uv run jarvis evals tempo-vergleich` zeigt die Tabelle: Tokens pro Sekunde, Prompt-Tempo,
+   Zeit je Auftrag, Ladezeit. Gespeichert werden nur diese Zahlen in `tempo.jsonl`.
+4. Für die Antwortqualität derselben Aufgaben: den Core mit `ollama_base_url` auf das jeweilige
+   Gerät starten und `uv run jarvis evals live` laufen lassen. Notiere für beide Geräte, wie viele
+   Aufgaben bestehen. Die Entscheidung, wo das Gehirn läuft, triffst du danach.
+
+Melde Fehler mit der Nummer (T21).
+
 ## Wenn etwas hängt
 
 - Alles stoppen: `uv run jarvis stop` (im Ordner `core`).

@@ -1,5 +1,7 @@
 # Stand von JARVIS (15.11.2026)
 
+Stand 14.12. (M14.1): `jarvis evals tempo --geraet NAME --url ... --modell ...` misst Tokens pro Sekunde, Prompt-Tempo und Ladezeit direkt gegen Ollama (feste Aufträge, Aufwärmen zählt nicht, nur Zahlen in `tempo.jsonl`); `jarvis evals tempo-vergleich` zeigt PC und MacBook nebeneinander. Mit Attrappen getestet, echte Messung steht aus (Anleitung T21 Teil A). M14.2 bis M14.8 warten auf T10 bis T20 und Masters Modellwahl.
+
 Stand 13.12. (M15.1, M15.3): `jarvis evals live` misst 38 Aufgaben aus `evals/live.toml` gegen den laufenden Core. Mit `phone_host` lauscht der Core zusätzlich auf der Tailnet-Adresse (dort nur mit `api_token`, lokal ohne); fehlt Token oder Tailscale, läuft er nur lokal weiter. Die Probe am iPhone steht aus.
 (Geschrieben vom bisherigen Claude-Code-Lauf. Wo der Code etwas anderes zeigt, gilt der Code, und du meldest die Abweichung.)
 

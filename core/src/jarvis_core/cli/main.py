@@ -1058,6 +1058,45 @@ def evals_live(
     typer.echo(f"\n{passed}/{len(results)} bestanden, im Schnitt {average:.0f} s")
 
 
+@evals_app.command("tempo")
+def evals_tempo(
+    geraet: str = typer.Option(..., "--geraet", help="Name des Geräts, z. B. pc oder macbook"),
+    modelle: list[str] = typer.Option([], "--modell", help="Modell (mehrfach möglich)"),
+    url: str | None = typer.Option(None, "--url", help="Ollama-Adresse; sonst ollama_base_url"),
+) -> None:
+    """Tokens pro Sekunde je Gerät und Modell messen (M14.1); speichert nur Zahlen."""
+    from jarvis_core.evals import tempo
+
+    settings = _settings(INTERACTIVE_LOG_LEVEL)
+    base = url or settings.ollama_base_url
+    wanted = modelle or ([settings.model] if settings.model else [])
+    if not wanted:
+        typer.echo("Fehler: Kein Modell angegeben (--modell) und keines in jarvis.toml.", err=True)
+        raise typer.Exit(2)
+    for model in wanted:
+        typer.echo(f"Messe {model} auf {geraet} …")
+        try:
+            result = tempo.measure(base, model, geraet, num_ctx=settings.context_tokens)
+        except tempo.TempoError as exc:
+            typer.echo(f"Fehler: {exc}", err=True)
+            raise typer.Exit(1) from None
+        tempo.append(settings.data_dir / "tempo.jsonl", result)
+    typer.echo("\n".join(tempo.comparison(tempo.load(settings.data_dir / "tempo.jsonl"))))
+
+
+@evals_app.command("tempo-vergleich")
+def evals_tempo_comparison() -> None:
+    """Gespeicherte Tempo-Messungen aller Geräte nebeneinander (M14.1)."""
+    from jarvis_core.evals import tempo
+
+    settings = _settings(INTERACTIVE_LOG_LEVEL)
+    results = tempo.load(settings.data_dir / "tempo.jsonl")
+    if not results:
+        typer.echo("Noch keine Messung. Zuerst: jarvis evals tempo --geraet pc --modell qwen3.5:4b")
+        return
+    typer.echo("\n".join(tempo.comparison(results)))
+
+
 @evals_app.command("list")
 def evals_list(
     directory: Path | None = typer.Option(None, "--dir", help="Ordner mit tasks.toml"),

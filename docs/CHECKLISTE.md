@@ -176,7 +176,7 @@ Markierungen:
 
 ## M14 – Agenten-Team (von Master genannt am 13.12.2026; Plan: docs/PLAN-M14.md)
 Vier Rollen: Jarvis (Chef), Astra (GTA-6-Clip-Kanal), Neon (Kunden, Geld, Vinted), Qwen (Schule und Disziplin-App, nur der Agentenname). Kein Agent sendet, bezahlt oder postet allein; Agenten laufen nacheinander.
-- [ ] M14.1 Tempo: Gehirn auf einem anderen Rechner im Tailnet (`ollama_base_url`), Tokens pro Sekunde messen, Eval-Lauf qwen2.5:7b gegen qwen3.5:4b; nur Messung und Bericht
+- [~] M14.1 Tempo: Gehirn auf einem anderen Rechner im Tailnet (`ollama_base_url`), Tokens pro Sekunde messen, Eval-Lauf qwen2.5:7b gegen qwen3.5:4b; nur Messung und Bericht (Messwerkzeug `jarvis evals tempo` gebaut, Messung an PC und MacBook offen)
 - [ ] M14.2 Rollen als Konfiguration: Name, Auftrag, erlaubte Werkzeug-Teilmenge, Farbe, Stimme (Aufbau auf /team)
 - [ ] M14.3 Board: Feld "agent" an Notizen und Aufgaben, feste Befehle ("Was hat Astra offen?"), HUD-Kachel "Nächste Aufgaben" mit einer Spalte je Agent
 - [ ] M14.4 Morgenmeeting als Routine um 7:15: jeder Agent meldet 1 bis 2 Sätze, Jarvis liest vor, je Agent eine Stimme, Text auch ins Journal
