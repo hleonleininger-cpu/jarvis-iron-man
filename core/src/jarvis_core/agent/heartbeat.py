@@ -52,6 +52,7 @@ class Data:
     spans: list[Span] = field(default_factory=lambda: [])
     tasks: dict[str, Any] | None = None  # Antwort von list_notes
     weather: dict[str, Any] | None = None  # Antwort von get_weather
+    disziplin: dict[str, Any] | None = None  # Antwort von disziplin_heute (Hausaufgaben)
     home: str | None = None
 
 
@@ -125,6 +126,44 @@ def deadlines(data: Data) -> list[Finding]:
         ident = entry.get("id") if entry.get("id") is not None else title
         state = "ist heute fällig" if due == today else f"war am {due[8:10]}.{due[5:7]}. fällig"
         found.append(Finding(f"frist:{ident}:{due}", f"Warnung: Aufgabe „{title}“ {state}."))
+    return found
+
+
+def _open_homework(data: Data) -> list[dict[str, Any]]:
+    answer = data.disziplin
+    if answer is None or answer.get("ok") is not True:
+        return []
+    entries: object = answer.get("hausaufgaben")
+    items: list[object] = list(entries) if isinstance(entries, list) else []  # pyright: ignore[reportUnknownArgumentType]
+    result: list[dict[str, Any]] = []
+    for item in items:
+        if isinstance(item, dict):
+            entry: dict[str, Any] = item  # pyright: ignore[reportUnknownVariableType]
+            done = any(entry.get(k) is True for k in ("erledigt", "done", "fertig"))
+            if entry.get("id") is not None and not done:
+                result.append(entry)
+    return result
+
+
+def homework(data: Data) -> list[Finding]:
+    """Disziplin-App (M16.5): neue offene Hausaufgaben (je Eintrag einmal) und fällige."""
+    found: list[Finding] = []
+    today = data.now.date().isoformat()
+    for entry in _open_homework(data):
+        title = _clean(f"{entry.get('fach', '')} {entry.get('titel', '')}") or "Hausaufgabe"
+        due = str(entry.get("faellig") or "")[:10]
+        if due and due <= today:
+            state = "ist heute fällig" if due == today else f"war am {due[8:10]}.{due[5:7]}. fällig"
+            found.append(
+                Finding(
+                    f"hausaufgabe-frist:{entry['id']}:{due}",
+                    f"Warnung: Hausaufgabe „{title}“ {state}.",
+                )
+            )
+        else:
+            found.append(
+                Finding(f"hausaufgabe-neu:{entry['id']}", f"Neu in der Disziplin-App: {title}.")
+            )
     return found
 
 
@@ -216,6 +255,7 @@ class Heartbeat:
         last_activity: Callable[[], datetime | None] = lambda: None,
         patterns: Callable[[datetime], list[Finding]] | None = None,
         now: Callable[[], datetime] = lambda: datetime.now(TZ),
+        push: Callable[[str], None] | None = None,
     ) -> None:
         self._config = config
         self._state = state
@@ -227,6 +267,7 @@ class Heartbeat:
         self._patterns = patterns
         self._patterns_day: date | None = None
         self._now = now
+        self._push = push  # Meldung aufs Handy (ADR-030); geht auch ohne Zuhörer hinaus
 
     @property
     def enabled(self) -> bool:
@@ -245,7 +286,8 @@ class Heartbeat:
     async def tick(self) -> int:
         """Eine Prüfung; Anzahl der gemeldeten Warnungen."""
         cfg = self._config
-        if self._quiet() or not self._listening():
+        listening = self._listening()
+        if self._quiet() or not (listening or self._push is not None):
             return 0
         if in_quiet_hours(self._now(), cfg.ruhe_von, cfg.ruhe_bis):
             return 0
@@ -259,6 +301,7 @@ class Heartbeat:
             findings += deadlines(data)
         if cfg.wetter:
             findings += weather_warnings(data)
+        findings += homework(data)
         pushed = nudge(data, cfg.anstupsen_stunden, self._last_activity())
         if pushed is not None:
             findings.append(pushed)
@@ -271,7 +314,10 @@ class Heartbeat:
                 continue
             if sent >= MAX_PER_TICK:
                 break  # der Rest kommt beim nächsten Takt
-            self._deliver(finding.text)
+            if listening:
+                self._deliver(finding.text)
+            if self._push is not None:
+                self._push(finding.text)
             self._state.add(finding.key, data.now)
             sent += 1
             log.info("heartbeat_warned", art=finding.key.split(":", 1)[0])

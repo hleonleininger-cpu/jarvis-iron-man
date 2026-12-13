@@ -194,8 +194,8 @@ Ziel: Master spricht am Mac. Das Modell, Downloads und das Öffnen von Apps und 
 - [ ] M16.2 Mac-App als Client: Stimme und Tastenkürzel am Mac, Gehirn auf dem PC
 - [ ] M16.3 "Öffne/suche ..." wird auf dem PC ausgeführt, nicht am Mac
 - [ ] M16.4 Downloads für JARVIS laufen über den PC
-- [ ] M16.5 Disziplin-App und JARVIS verschmelzen: JARVIS liest die Aufgaben und fragt sie von selbst ab
-- [ ] M16.6 JARVIS ruft Master an und sagt, was gleich ansteht (Weg für den Anruf noch offen: Handy über Tailscale, ohne Cloud)
+- [~] M16.5 Disziplin-App und JARVIS verschmelzen: JARVIS liest die Hausaufgaben und meldet neue und fällige von selbst (Heartbeat gebaut; Probe mit echter App offen, Feldnamen "erledigt" nur geraten)
+- [~] M16.6 JARVIS meldet sich beim Handy (ADR-030: neutrale ntfy-Meldung, Tipp öffnet die JARVIS-Seite; kein echter Anruf möglich; Probe am iPhone und Spracherkennung im Safari offen)
 
 ## Zusätzlich vorhanden (nicht in der ursprünglichen Liste)
 - [x] N1 Notizen, lokal gespeichert, ohne Rückfrage

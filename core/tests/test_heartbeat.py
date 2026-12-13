@@ -401,3 +401,45 @@ def test_titles_are_cleaned_and_overdue_keys_are_stable() -> None:
     assert found[0].key == "frist:Zeile1 Zeile2:2026-12-01"  # ohne id: Titel statt "None"
     storm = Data(now=NOW, weather={"ok": True, "zustand": "Gewitter\nmit Hagel " + "x" * 200})
     assert "\n" not in weather_warnings(storm)[0].text
+
+
+def _disziplin(*entries: dict[str, Any]) -> dict[str, Any]:
+    return {"ok": True, "hausaufgaben": list(entries)}
+
+
+def test_homework_new_and_due() -> None:
+    from jarvis_core.agent.heartbeat import homework
+
+    data = Data(
+        now=NOW,
+        disziplin=_disziplin(
+            {"id": 1, "fach": "Mathe", "titel": "Blatt 3", "faellig": "2026-12-07"},
+            {"id": 2, "fach": "Bio", "titel": "Zelle"},
+            {"id": 3, "fach": "Alt", "titel": "Fertig", "erledigt": True},
+        ),
+    )
+    found = homework(data)
+    assert [f.key for f in found] == ["hausaufgabe-frist:1:2026-12-07", "hausaufgabe-neu:2"]
+    assert "Mathe Blatt 3" in found[0].text and "heute fällig" in found[0].text
+    assert homework(Data(now=NOW, disziplin={"ok": False})) == []
+
+
+@pytest.mark.anyio
+async def test_heartbeat_pushes_without_listener(tmp_path: Path) -> None:
+    pushed: list[str] = []
+    spoken: list[str] = []
+
+    async def collect() -> Data:
+        return Data(now=NOW, disziplin=_disziplin({"id": 9, "titel": "Lesen"}))
+
+    beat = Heartbeat(
+        HeartbeatConfig(aktiv=True),
+        HeartbeatState(tmp_path / "hb.json"),
+        collect,
+        spoken.append,
+        lambda: False,
+        push=pushed.append,
+    )
+    assert await beat.tick() == 1
+    assert spoken == [] and len(pushed) == 1
+    assert await beat.tick() == 0  # nur einmal je Anlass

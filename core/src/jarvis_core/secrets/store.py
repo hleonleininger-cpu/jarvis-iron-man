@@ -71,6 +71,8 @@ SECRETS: dict[str, SecretSpec] = {
             SecretField("token", "API-Token des PC-Cores", hidden=True),
         ),
     ),
+    # Thema für die Meldung aufs Handy (ADR-030); ein langer Zufallsname, am besten erzeugt.
+    "ntfy": SecretSpec("ntfy", (SecretField("token", "ntfy-Thema (Zufallsname)", hidden=True),)),
     # Zugangstoken für die API (ADR-011); am besten mit `jarvis secrets generate api_token`.
     "api_token": SecretSpec("api_token", (SecretField("token", "API-Zugangstoken", hidden=True),)),
     # Schlüssel des Cloud-Anbieters (M1.6, ADR-021); nur nötig, wenn [cloud] eingeschaltet ist.
@@ -78,7 +80,7 @@ SECRETS: dict[str, SecretSpec] = {
         "cloud_api_key", (SecretField("token", "API-Schlüssel des Cloud-Anbieters", hidden=True),)
     ),
 }
-GENERATABLE = ("api_token",)
+GENERATABLE = ("api_token", "ntfy")
 
 
 class SecretsError(Exception):

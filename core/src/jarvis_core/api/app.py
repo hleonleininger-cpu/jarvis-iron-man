@@ -38,6 +38,7 @@ from jarvis_core.agent.confirmation import ConfirmDone, ConfirmRequest
 from jarvis_core.agent.heartbeat import Finding, Heartbeat, HeartbeatState
 from jarvis_core.agent.muster import WINDOW_DAYS, find_patterns, suggestion
 from jarvis_core.agent.nachtschicht import NightShift
+from jarvis_core.agent.push import Pusher
 from jarvis_core.agent.recording import RecordingError
 from jarvis_core.agent.routinen import Routine, RoutineScheduler, RoutineState
 from jarvis_core.agent.tiles import TileService, widget_lines
@@ -332,6 +333,7 @@ def create_app(
         watcher.announce,
         lambda: watcher.listening,
     )
+    pusher = Pusher(settings.push)
     beat = Heartbeat(
         settings.heartbeat,
         HeartbeatState(settings.data_dir / "heartbeat.json"),
@@ -341,6 +343,7 @@ def create_app(
         quiet=service.reminders_quiet,
         last_activity=lambda: service.last_activity,
         patterns=pattern_findings,
+        push=pusher.send if pusher.enabled else None,
     )
 
     backups = BackupJob(

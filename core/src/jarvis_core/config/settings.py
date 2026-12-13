@@ -117,6 +117,19 @@ class HeartbeatConfig(BaseModel):
     muster: bool = True
 
 
+class PushConfig(BaseModel):
+    """Meldung aufs Handy ([push] in jarvis.toml, ADR-030): neutrale ntfy-Benachrichtigung, wenn
+    der Heartbeat etwas findet. Das Thema liegt im Schlüsselbund (Eintrag "ntfy"). Standardmäßig
+    aus."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    aktiv: bool = False
+    server: str = Field(default="https://ntfy.sh", pattern=r"^https://[^\s/]+$")
+    # Adresse der JARVIS-Seite im Tailnet; ein Tipp auf die Meldung öffnet sie.
+    klick: str | None = Field(default=None, pattern=r"^http://100\.[0-9.]+:[0-9]+$")
+
+
 class McpServerConfig(BaseModel):
     """Ein in jarvis.toml deklarierter MCP-Server (stdio). Nur deklarierte werden gestartet.
 
@@ -370,6 +383,7 @@ class Settings(BaseSettings):
     # Geplante Routinen (M7): Morgenbriefing, Abendrückblick, Wochen-/Monats-/Jahresrückblick.
     routinen: list[RoutineConfig] = []
     heartbeat: HeartbeatConfig = HeartbeatConfig()
+    push: PushConfig = PushConfig()
     nachtschicht: NightConfig = NightConfig()
     backup: BackupConfig = BackupConfig()  # M13.3
     waechter: WatchdogConfig = WatchdogConfig()  # M13.9

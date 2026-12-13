@@ -421,6 +421,12 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 # anstupsen_stunden = 4  # 0 = aus: nach so vielen Stunden ohne Anfrage ein Hinweis auf Fälliges
 # muster = true  # schlägt eine Routine vor, wenn du dieselbe Übersicht regelmäßig abrufst (M7.10)
 #
+## Meldung aufs Handy (ADR-030): neutrale ntfy-Benachrichtigung, wenn der Heartbeat etwas findet.
+## Zuerst `jarvis secrets generate ntfy`, dann das Thema in der ntfy-App auf dem iPhone abonnieren.
+# [push]
+# aktiv = true
+# klick = "http://100.64.0.1:8765"  # Tailnet-Adresse des Core-Rechners, JARVIS-Seite im Tailnet, öffnet sich beim Tippen
+#
 ## Nachtschicht (M7.12): Aufträge mit "Nachtschicht: <Auftrag>" vormerken, JARVIS erledigt sie im
 ## Zeitfenster ohne dich und berichtet morgens ("Nachtbericht"). Unbeaufsichtigt: Rückfragen
 ## werden mit Nein beantwortet, es laufen nur Werkzeuge ohne Rückfrage (lesen, lokal notieren).
