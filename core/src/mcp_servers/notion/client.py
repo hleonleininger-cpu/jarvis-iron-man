@@ -24,12 +24,13 @@ MAX_QUERY_PAGES = 3  # je 100 Einträge
 
 _UUID = r"[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}"
 # Erlaubte Lesezugriffe: Datenbank abfragen (POST ist hier eine LESE-Abfrage), ihr Schema,
-# Seite und deren Blöcke.
+# Seite und deren Blöcke, und die Suche nach Datenbanken (Einrichtungshelfer, nur lesend).
 ALLOWED_REQUESTS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("POST", re.compile(rf"^/data_sources/{_UUID}/query$")),
     ("GET", re.compile(rf"^/data_sources/{_UUID}$")),
     ("GET", re.compile(rf"^/pages/{_UUID}$")),
     ("GET", re.compile(rf"^/blocks/{_UUID}/children$")),
+    ("POST", re.compile(r"^/search$")),
 )
 # Die einzige erlaubte Schreibaktion: eine neue Seite anlegen. Aufgerufen wird sie nur vom
 # Werkzeug notion_add_entry, und das verlangt die Bestätigung des Nutzers (Policy).
@@ -195,6 +196,28 @@ class NotionClient:
                 break
             cursor = next_cursor
             self.incomplete = page_number == MAX_QUERY_PAGES
+        return results
+
+    def search_data_sources(self) -> list[dict[str, Any]]:
+        """Alle Datenbanken, die die Integration sehen darf (bis zu 300). Nur Lesen."""
+        results: list[dict[str, Any]] = []
+        cursor: str | None = None
+        for _ in range(MAX_QUERY_PAGES):
+            body: dict[str, Any] = {
+                "filter": {"property": "object", "value": "data_source"},
+                "page_size": 100,
+            }
+            if cursor:
+                body["start_cursor"] = cursor
+            data = self._request("DISCOVER", "POST", "/search", body)
+            if not isinstance(data.get("results"), list):
+                log_error("DISCOVER", 200, "invalid_response:no_results")
+                raise NotionError("invalid_response")
+            results += [d for d in map(as_dict, as_list(data["results"])) if d]
+            next_cursor = data.get("next_cursor")
+            if not data.get("has_more") or not isinstance(next_cursor, str):
+                break
+            cursor = next_cursor
         return results
 
     def title_property(self, source_id: str, step: str) -> str:

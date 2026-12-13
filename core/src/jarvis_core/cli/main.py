@@ -105,6 +105,8 @@ spotify_app = typer.Typer(help="Spotify-Anmeldung (ADR-026)", no_args_is_help=Tr
 app.add_typer(spotify_app, name="spotify")
 voice_app = typer.Typer(help="Sprachsteuerung (M2)", no_args_is_help=True)
 app.add_typer(voice_app, name="voice")
+notion_app = typer.Typer(help="Notion einrichten (nur Lesen)", no_args_is_help=True)
+app.add_typer(notion_app, name="notion")
 app.add_typer(selfcare_cli.backup_app, name="backup")
 app.command("analyse")(selfcare_cli.analyse_command)
 app.command("wiederaufbau")(selfcare_cli.rebuild_command)
@@ -1056,6 +1058,21 @@ def evals_live(
     passed = sum(r.ok for r in results)
     average = sum(r.seconds for r in results) / max(len(results), 1)
     typer.echo(f"\n{passed}/{len(results)} bestanden, im Schnitt {average:.0f} s")
+
+
+@notion_app.command("discover")
+def notion_discover() -> None:
+    """Listet die Notion-Datenbanken der Integration und erzeugt den jarvis.toml-Block."""
+    from mcp_servers.notion import server as notion_server
+    from mcp_servers.notion.client import NotionError
+    from mcp_servers.notion.discover import discover_databases, format_report
+
+    try:
+        found = discover_databases(notion_server.make_client())
+    except NotionError as exc:
+        typer.echo(f"Fehler: {exc.text}", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(format_report(found))
 
 
 @evals_app.command("tempo")

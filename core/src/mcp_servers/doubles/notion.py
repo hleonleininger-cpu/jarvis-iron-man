@@ -83,6 +83,11 @@ OLYMPUS_PAGES = [
         _number("Fortschritt", 55), _date("Frist", "2027-04-10"),
     ),
 ]  # fmt: skip
+TITLES_BY_NAME = {
+    "mission_control": "Mission Control",
+    "academy": "Academy Reading Vault",
+    "olympus": "Olympus",
+}
 PAGES_BY_NAME = {
     "mission_control": MISSION_PAGES,
     "academy": ACADEMY_PAGES,
@@ -112,6 +117,16 @@ def make_transport(log_path: str | None = None) -> Transport:
 
     def transport(method: str, url: str, headers: dict[str, str], body: bytes | None) -> Response:
         path = url.split("/v1", 1)[1]
+        if method == "POST" and path == "/search":
+            sources = [
+                {
+                    "object": "data_source",
+                    "id": value,
+                    "title": [{"plain_text": TITLES_BY_NAME.get(name, name)}],
+                }
+                for name, value in ids.items()
+            ]
+            return Response(200, json.dumps({"results": sources, "has_more": False}))
         query = re.match(r"^/data_sources/([^/]+)/query$", path)
         if method == "POST" and query:
             pages = by_id.get(query.group(1))

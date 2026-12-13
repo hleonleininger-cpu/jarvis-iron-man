@@ -253,7 +253,6 @@ def _spy_client() -> tuple[NotionClient, list[str]]:
         ("PATCH", f"/data_sources/{MISSION_ID}"),
         ("DELETE", f"/data_sources/{MISSION_ID}"),
         ("GET", f"/data_sources/{MISSION_ID}/query"),
-        ("POST", "/search"),
         ("GET", "/users"),
         ("GET", f"/pages/{MISSION_ID}/../../users"),
         ("POST", f"/data_sources/{MISSION_ID}/query/../../pages"),
@@ -268,7 +267,8 @@ def test_client_refuses_everything_that_is_not_allowed(method: str, path: str) -
 
 
 def test_allowlists_contain_only_the_known_endpoints() -> None:
-    assert [m for m, _ in ALLOWED_REQUESTS] == ["POST", "GET", "GET", "GET"]
+    assert [m for m, _ in ALLOWED_REQUESTS] == ["POST", "GET", "GET", "GET", "POST"]
+    assert ALLOWED_REQUESTS[-1][1].pattern == "^/search$"  # Datenbanken suchen, nur lesend
     patterns = [rx.pattern for _, rx in ALLOWED_REQUESTS]
     assert any("data_sources" in p and p.endswith("query$") for p in patterns)
     assert any(p.startswith("^/pages/") for p in patterns) and any(
@@ -283,7 +283,7 @@ def test_package_has_no_code_for_changing_or_deleting() -> None:
     source = "\n".join(p.read_text(encoding="utf-8") for p in package.glob("*.py"))
     assert not re.search(r'["\'](PATCH|DELETE|PUT)["\']', source)
     assert set(re.findall(r'["\'](GET|POST)["\']', source)) == {"GET", "POST"}
-    assert not re.search(r"/comments|/search|/users|archive|trash", source, re.IGNORECASE)
+    assert not re.search(r"/comments|/users|archive|trash", source, re.IGNORECASE)
     names = {n.lower() for module in (server, notion_client) for n in dir(module)}
     forbidden = re.compile(
         r"update|delete|archive|append|patch|put_|insert|write(?!_denied|_requests)"
@@ -306,7 +306,7 @@ def test_only_known_paths_appear_as_request_paths() -> None:
     package = Path(notion_pkg.__file__).parent
     paths = re.findall(r'f?"(/[a-z_]+/[^"]*)"', (package / "client.py").read_text(encoding="utf-8"))
     assert all(p.startswith(("/data_sources/", "/pages/", "/blocks/")) for p in paths)
-    assert not any("/comments" in p or "/search" in p for p in paths)
+    assert not any("/comments" in p for p in paths)
 
 
 # --------------------------------------------------------------------------- Tool-Funktionen

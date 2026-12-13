@@ -211,6 +211,7 @@ Ziel: Master spricht am Mac. Das Modell, Downloads und das Öffnen von Apps und 
 ## Zusätzlich vorhanden (nicht in der ursprünglichen Liste)
 - [x] N1 Notizen, lokal gespeichert, ohne Rückfrage
 - [x] N2 Ideen, Aufträge (mit Frist, Betrag und Summen) und Entwürfe als Textdateien, für Nebeneinkünfte, alles lokal
+- [~] N3 Notion-Einrichtungshelfer: `jarvis notion discover` listet die Datenbanken der Integration und erzeugt den jarvis.toml-Block (nur lesende Suche, ADR-008 ergänzt; Probe mit echtem Token offen)
 
 ## Offene Entscheidungen von Master
 - [x] Dauerläufer-Gerät: nein (Master 12.12.: der Mac ist die Zentrale; für PC-Zugriff läuft der PC bei Bedarf mit, kein Zusatzgerät)

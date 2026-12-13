@@ -36,3 +36,6 @@ drei Werkzeugen, alle Risikoklasse READ: `notion_search`, `notion_query`, `notio
 - Die Suche lädt die konfigurierten Datenbanken (max. 300 Einträge je Datenbank) und filtert
   lokal; für sehr große Datenbanken wäre Notions serverseitige Suche der nächste Schritt.
 - Evals nutzen eine Notion-Attrappe (`mcp_servers/doubles/notion.py`).
+
+## Ergänzung 14.12.2026
+Erlaubt ist zusätzlich `POST /search` mit festem Filter auf Datenbanken (Data Sources), nur für den Einrichtungshelfer `jarvis notion discover`. Das ist eine Lese-Abfrage; Schreiben, Ändern, Löschen und Kommentieren bleiben ausgeschlossen. Die Sicherheitstests prüfen weiter, dass `/comments`, `/users`, Archivieren und Löschen im Paket fehlen.
