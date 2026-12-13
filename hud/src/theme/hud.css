@@ -610,6 +610,10 @@ html.overlay body {
   letter-spacing: 0;
 }
 
+html.mac .hud.overlay .stop-button::after {
+  content: " · ⌃⌥N";
+}
+
 /* ------------------------------------------------------------------- Pegel, Auge, Start */
 .visualizer {
   position: absolute;

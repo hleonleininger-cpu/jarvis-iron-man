@@ -3,6 +3,8 @@
 //! Strg+Alt+O, Bildschirm-Schalter Strg+Alt+B (M4.8). Tray-Menü mit HUD zeigen, Overlay,
 //! Bildschirm an/aus, Not-Aus, Autostart, Beenden. Das Schließen des
 //! Fensters versteckt es nur: Kürzel und Not-Aus bleiben aktiv, Beenden geht über das Tray.
+//! macOS (M2.14): dieselbe App in der Menüleiste; Bildschirm lesen und Vormachen gibt es im Core
+//! nur für Windows und fehlen dort deshalb im Menü und bei den Kürzeln.
 
 mod core;
 mod sse;
@@ -23,6 +25,9 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 use crate::core::{local_base, Core, DEFAULT_CORE_URL};
 use crate::sse::ServerEvent;
+
+/// Bildschirm lesen (M4.8) und Vormachen (M4.14) kann der Core nur unter Windows.
+const WINDOWS_TOOLS: bool = !cfg!(target_os = "macos");
 
 const STOP_TIMEOUT: Duration = Duration::from_secs(5);
 const RETRY_MIN: Duration = Duration::from_secs(1);
@@ -435,6 +440,9 @@ fn spawn_stop(app: &AppHandle) {
 }
 
 fn show_main(app: &AppHandle) {
+    // macOS: eine mit Cmd+H ausgeblendete App zeigt ihr Fenster sonst nicht.
+    #[cfg(target_os = "macos")]
+    let _ = app.show();
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
@@ -443,6 +451,21 @@ fn show_main(app: &AppHandle) {
 }
 
 // ------------------------------------------------------------------------------- Kürzel, Tray
+/// Anzeige eines Kürzels wie auf der Tastatur: "ctrl+alt+n" wird zu "Strg+Alt+N", auf dem Mac
+/// zu "⌃⌥N".
+pub fn key_label(key: &str, mac: bool) -> String {
+    let parts = key.split('+').map(|part| match (part, mac) {
+        ("ctrl", true) => "⌃".to_string(),
+        ("alt", true) => "⌥".to_string(),
+        ("shift", true) => "⇧".to_string(),
+        ("ctrl", false) => "Strg".to_string(),
+        ("alt", false) => "Alt".to_string(),
+        ("shift", false) => "Umschalt".to_string(),
+        _ => part.to_uppercase(),
+    });
+    parts.collect::<Vec<_>>().join(if mac { "" } else { "+" })
+}
+
 fn register_shortcuts(app: &AppHandle, hud: &Hud) {
     let mut problems = Vec::new();
     if let Err(problem) =
@@ -470,21 +493,23 @@ fn register_shortcuts(app: &AppHandle, hud: &Hud) {
             "Overlay-Kürzel {OVERLAY_KEY} nicht verfügbar. Overlay über das Tray-Symbol."
         )),
     }
-    match SCREEN_KEY.parse::<Shortcut>() {
-        Ok(shortcut) if app.global_shortcut().register(shortcut).is_ok() => {
-            *hud.screen_key.lock().expect("key") = Some(shortcut);
+    if WINDOWS_TOOLS {
+        match SCREEN_KEY.parse::<Shortcut>() {
+            Ok(shortcut) if app.global_shortcut().register(shortcut).is_ok() => {
+                *hud.screen_key.lock().expect("key") = Some(shortcut);
+            }
+            _ => problems.push(format!(
+                "Bildschirm-Kürzel {SCREEN_KEY} nicht verfügbar. Schalter über das Tray-Symbol."
+            )),
         }
-        _ => problems.push(format!(
-            "Bildschirm-Kürzel {SCREEN_KEY} nicht verfügbar. Schalter über das Tray-Symbol."
-        )),
-    }
-    match RECORD_KEY.parse::<Shortcut>() {
-        Ok(shortcut) if app.global_shortcut().register(shortcut).is_ok() => {
-            *hud.record_key.lock().expect("key") = Some(shortcut);
+        match RECORD_KEY.parse::<Shortcut>() {
+            Ok(shortcut) if app.global_shortcut().register(shortcut).is_ok() => {
+                *hud.record_key.lock().expect("key") = Some(shortcut);
+            }
+            _ => problems.push(format!(
+                "Aufnahme-Kürzel {RECORD_KEY} nicht verfügbar. Vormachen über das Tray-Symbol."
+            )),
         }
-        _ => problems.push(format!(
-            "Aufnahme-Kürzel {RECORD_KEY} nicht verfügbar. Vormachen über das Tray-Symbol."
-        )),
     }
     for problem in &problems {
         emit(app, "hud://notice", problem.clone());
@@ -517,10 +542,11 @@ fn on_shortcut(app: &AppHandle, shortcut: &Shortcut, state: ShortcutState) {
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let autostart = app.autolaunch().is_enabled().unwrap_or(false);
     let show = MenuItem::with_id(app, "show", "HUD zeigen", true, None::<&str>)?;
+    let mac = cfg!(target_os = "macos");
     let overlay = MenuItem::with_id(
         app,
         "overlay",
-        "Overlay an/aus (Strg+Alt+O)",
+        format!("Overlay an/aus ({})", key_label(OVERLAY_KEY, mac)),
         true,
         None::<&str>,
     )?;
@@ -542,7 +568,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         .try_state::<Hud>()
         .and_then(|hud| hud.stop_label.lock().ok().map(|l| l.clone()))
     {
-        Some(label) => format!("NOT-AUS ({label})"),
+        Some(label) => format!("NOT-AUS ({})", key_label(&label, mac)),
         None => "NOT-AUS".to_string(),
     };
     let stop = MenuItem::with_id(app, "stop", stop_label, true, None::<&str>)?;
@@ -551,10 +577,11 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let start = CheckMenuItem::with_id(
         app,
         "autostart",
-        if installed {
-            "Mit Windows starten"
-        } else {
-            "Mit Windows starten (nur installierte App)"
+        match (mac, installed) {
+            (false, true) => "Mit Windows starten",
+            (false, false) => "Mit Windows starten (nur installierte App)",
+            (true, true) => "Beim Anmelden starten",
+            (true, false) => "Beim Anmelden starten (nur installierte App)",
         },
         installed,
         autostart,
@@ -562,12 +589,11 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     )?;
     let quit = MenuItem::with_id(app, "quit", "Beenden", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(
-        app,
-        &[
-            &show, &overlay, &screen, &record, &stop, &separator, &start, &quit,
-        ],
-    )?;
+    let menu = Menu::with_items(app, &[&show, &overlay])?;
+    if WINDOWS_TOOLS {
+        menu.append_items(&[&screen, &record])?;
+    }
+    menu.append_items(&[&stop, &separator, &start, &quit])?;
     let mut tray = TrayIconBuilder::with_id("jarvis")
         .tooltip("JARVIS HUD")
         .menu(&menu);
@@ -655,8 +681,15 @@ pub fn run() {
             overlay_state,
             tiles
         ])
-        .run(tauri::generate_context!())
-        .expect("JARVIS HUD konnte nicht starten");
+        .build(tauri::generate_context!())
+        .expect("JARVIS HUD konnte nicht starten")
+        .run(|_app, _event| {
+            // macOS: Klick auf das Dock-Symbol holt das versteckte Fenster zurück.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                show_main(_app);
+            }
+        });
 }
 
 #[cfg(test)]
@@ -706,6 +739,13 @@ mod tests {
         let empty = serde_json::json!({"letzte": {"ok": false}});
         assert!(recording_done(&empty).contains("nichts aufgenommen"));
         assert!(recording_done(&serde_json::json!({})).contains("nichts aufgenommen"));
+    }
+
+    #[test]
+    fn key_labels_match_the_keyboard() {
+        assert_eq!(key_label("ctrl+alt+n", false), "Strg+Alt+N");
+        assert_eq!(key_label("ctrl+alt+n", true), "⌃⌥N");
+        assert_eq!(key_label("ctrl+alt+shift+q", true), "⌃⌥⇧Q");
     }
 
     #[test]

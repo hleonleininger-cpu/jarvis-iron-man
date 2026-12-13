@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { keys } from "../keys";
 import { RING_LABELS, type Ring } from "../state";
 
 interface Props {
@@ -28,7 +29,7 @@ export function StateRing({ ring, mic, children, flat = true, onDoubleClick }: P
       </div>
       <div className={`mic mic-${mic === "an" ? "on" : mic === "aus" ? "off" : "unknown"}`}>
         Mikrofon: {mic}
-        {mic === "an" ? <span className="mic-hint"> · aus mit Strg+Alt+S</span> : null}
+        {mic === "an" ? <span className="mic-hint"> · aus mit {keys("Strg+Alt+S")}</span> : null}
       </div>
     </section>
   );

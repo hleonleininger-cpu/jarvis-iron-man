@@ -54,3 +54,59 @@ Not-Aus am Mac stoppt nur den Mac; "Not-Aus am PC" ruft `pc_notaus`.
 
 Apps öffnen: Disziplin und Schach-Coach stehen in `jarvis.example.toml` als `--app` des PC-Blocks
 (sie öffnen im Standardbrowser des PCs). Weitere Apps: eine Zeile `"--app", "NAME=ZIEL"`.
+
+## Mac-App "JARVIS HUD" (M3.2, M3.14)
+
+Einmalig (braucht die Xcode Command Line Tools), im Repo-Ordner:
+
+```bash
+brew install rust
+```
+
+Bauen und installieren, auch nach jedem `git pull` mit Änderungen unter `hud/` (vorher die App
+beenden):
+
+```bash
+cd hud && npm ci --ignore-scripts && npm run tauri build && ditto "src-tauri/target/release/bundle/macos/JARVIS HUD.app" "/Applications/JARVIS HUD.app"
+```
+
+Danach öffnet `JARVIS.command` die App statt des Browsers. Sie hat ein Symbol in der Menüleiste
+(HUD zeigen, Overlay, Not-Aus, beim Anmelden starten, Beenden), den systemweiten Not-Aus ⌃⌥N, das
+Overlay ⌃⌥O und holt ihr Fenster nach vorn, sobald "Hey Jarvis" erkannt wird. Das rote X versteckt
+das Fenster nur; ein Klick auf das Dock-Symbol holt es zurück. "Beim Anmelden starten" startet nur
+das HUD, nicht den Core. Bildschirm lesen und Vormachen gibt es nur unter Windows.
+
+## Kontextfenster auf dem Mac
+
+Die Ollama-App läuft mit 4096 Tokens, eine Anfrage mit allen Werkzeugen ist rund 7.500 Tokens groß.
+Darum eine Variante desselben Modells mit 16384 Tokens (kein zusätzlicher Download):
+
+```bash
+printf 'FROM qwen3.5:4b\nPARAMETER num_ctx 16384\n' > /tmp/Modelfile && ollama create qwen3.5:4b-16k -f /tmp/Modelfile
+```
+
+In `core/jarvis.toml` ganz oben (vor dem ersten `[...]`-Block):
+
+```toml
+model = "qwen3.5:4b-16k"
+context_tokens = 16384
+```
+
+Steht `OLLAMA_CONTEXT_LENGTH` in der Shell auf einem kleineren Wert, warnt der Core beim Start
+trotzdem; maßgeblich ist die Spalte `CONTEXT` in `ollama ps`.
+
+## Werkzeugauswahl (schneller)
+
+```bash
+ollama pull nomic-embed-text
+```
+
+In `core/jarvis.toml` ganz oben:
+
+```toml
+tool_select_limit = 8
+tool_select_always = ["add_note", "list_notes", "update_note", "complete_note", "list_events", "set_timer"]
+```
+
+Findet JARVIS ein Werkzeug nicht mehr, seinen Namen in `tool_select_always` ergänzen oder das Limit
+erhöhen.

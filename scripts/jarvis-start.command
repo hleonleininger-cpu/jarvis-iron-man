@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # JARVIS auf dem Mac mit einem Doppelklick starten (M2.14): Ollama, Core, HUD und, wenn in
-# jarvis.toml eingeschaltet, die Sprachsteuerung. Das HUD öffnet sich im Browser.
+# jarvis.toml eingeschaltet, die Sprachsteuerung. Das HUD öffnet sich als Mac-App, wenn
+# "JARVIS HUD" unter /Applications liegt, sonst im Browser.
 #   Doppelklick im Finder   oder   scripts/jarvis-start.command
 #   scripts/jarvis-start.command --pruefen   prüft nur, ob alles da ist, und startet nichts.
 # Beenden: Strg+C oder das Terminal-Fenster schließen; es werden nur Programme beendet, die
@@ -11,6 +12,7 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"  # Finder 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 CORE_URL="http://127.0.0.1:8765"
 HUD_URL="http://127.0.0.1:5173"
+APP="/Applications/JARVIS HUD.app"
 LOG="$HOME/.jarvis/logs"
 mkdir -p "$LOG"
 
@@ -31,17 +33,34 @@ if [ "${1:-}" = "--pruefen" ]; then
 fi
 
 pids=()
+baum() {  # PID samt aller Kindprozesse ("uv run" reicht ein Signal nicht zuverlässig durch)
+    local kind
+    for kind in $(pgrep -P "$1" 2>/dev/null); do baum "$kind"; done
+    echo "$1"
+}
 aufraeumen() {
-    trap - INT TERM EXIT
+    trap - INT TERM HUP EXIT
     echo
     echo "JARVIS wird beendet ..."
+    local pid i alle=() rest=()
     for pid in "${pids[@]:-}"; do
-        [ -n "$pid" ] && kill "$pid" 2>/dev/null
+        [ -n "$pid" ] && alle+=($(baum "$pid"))
     done
-    wait 2>/dev/null
+    [ "${#alle[@]}" -gt 0 ] && kill "${alle[@]}" 2>/dev/null
+    # Höchstens 5 Sekunden: ein offener Ereignisstrom (HUD) hält den Server sonst am Leben, und
+    # das Mikrofon bliebe offen.
+    for ((i = 0; i < 5; i++)); do
+        rest=()
+        for pid in "${alle[@]:-}"; do
+            [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && rest+=("$pid")
+        done
+        [ "${#rest[@]}" -eq 0 ] && break
+        sleep 1
+    done
+    [ "${#rest[@]}" -gt 0 ] && kill -9 "${rest[@]}" 2>/dev/null
     exit 0
 }
-trap aufraeumen INT TERM EXIT
+trap aufraeumen INT TERM HUP EXIT
 
 warte_auf() {  # URL, Sekunden
     local i
@@ -73,8 +92,10 @@ else
     warte_auf "$CORE_URL/health" 90 || { echo "Der Core startet nicht (siehe $LOG/core.log)."; exit 1; }
 fi
 
-# 3. HUD
-if curl -fs -o /dev/null "$HUD_URL/"; then
+# 3. HUD (die installierte App bringt ihre Oberfläche selbst mit)
+if [ -d "$APP" ]; then
+    HUD_URL=""
+elif curl -fs -o /dev/null "$HUD_URL/"; then
     echo "Das HUD läuft schon."
 else
     echo "Starte das HUD ..."
@@ -93,7 +114,7 @@ else
     echo "Sprache ist aus ([voice] enabled in jarvis.toml)."
 fi
 
-open "$HUD_URL"
-echo "JARVIS läuft. HUD: $HUD_URL   Protokolle: $LOG"
+if [ -n "$HUD_URL" ]; then open "$HUD_URL"; else open "$APP"; fi
+echo "JARVIS läuft. HUD: ${HUD_URL:-App JARVIS HUD}   Protokolle: $LOG"
 echo "Zum Beenden Strg+C drücken oder dieses Fenster schließen."
 wait

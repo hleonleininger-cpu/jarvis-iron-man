@@ -1,3 +1,4 @@
+import { keys } from "../keys";
 interface Props {
   onStop: () => void;
   failed: boolean;
@@ -7,7 +8,7 @@ interface Props {
 export function StopButton({ onStop, failed }: Props) {
   return (
     <div className="stop">
-      <button type="button" className="stop-button" onClick={onStop} title="Not-Aus (Strg+.)">
+      <button type="button" className="stop-button" onClick={onStop} title={keys("Not-Aus (Strg+.)")}>
         NOT-AUS
       </button>
       {failed ? (

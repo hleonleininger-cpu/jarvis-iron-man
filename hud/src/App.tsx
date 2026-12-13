@@ -13,6 +13,7 @@ import { Visualizer } from "./components/Visualizer";
 import { loadSettings, saveSettings, type Settings } from "./settings";
 import { createSounds, type SoundName } from "./sound";
 import { wants3d } from "./hologram";
+import { keys } from "./keys";
 import { focusOf, overlayPanels } from "./situation";
 import { showFull } from "./orb";
 import { initialState, micOf, reducer, ringOf, type Ring } from "./state";
@@ -237,7 +238,7 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
           <button
             type="button"
             className="screen-switch"
-            title="JARVIS darf den Bildschirm lesen. Klicken schaltet aus (an: Tray oder Strg+Alt+B)."
+            title={keys("JARVIS darf den Bildschirm lesen. Klicken schaltet aus (an: Tray oder Strg+Alt+B).")}
             onClick={() => void transport.screenOff?.()}
           >
             Bildschirm: an · aus
@@ -253,12 +254,12 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
           </span>
         ) : null}
         {state.recording ? (
-          <span className="eye" role="status" title="Vormachen: Strg+Alt+R beendet die Aufnahme">
+          <span className="eye" role="status" title={keys("Vormachen: Strg+Alt+R beendet die Aufnahme")}>
             ● Aufnahme läuft
           </span>
         ) : null}
         {state.inputActive ? (
-          <span className="eye" role="status" title="Not-Aus: Strg+Alt+N oder Maus in die linke obere Ecke">
+          <span className="eye" role="status" title={keys("Not-Aus: Strg+Alt+N oder Maus in die linke obere Ecke")}>
             bedient Maus und Tastatur
           </span>
         ) : null}
