@@ -8,6 +8,7 @@ Werkzeuge, so wie ohne Auswahl.
 
 import asyncio
 import math
+import re
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -25,6 +26,15 @@ Embedder = Callable[[list[str]], list[list[float]]]
 # ausgefallene Ollama-Verbindung nicht jede Anfrage um die Zeitüberschreitung verzögert.
 COOLDOWN_SECONDS = 60.0
 
+# Wortabgleich als Zusatz zum Embedding: kleine Embedding-Modelle verfehlen bei deutschen
+# Sätzen ("Trag Zahnarzt in den Kalender ein") das passende Werkzeug. Jeder Wortstamm der
+# Anfrage, der in Name oder Beschreibung eines Werkzeugs vorkommt, hebt dessen Wertung an.
+STEM_LENGTH = 5
+MIN_WORD = 5
+WORD_BONUS = 0.1
+MAX_BONUS = 0.3
+_WORD = re.compile(r"[a-zäöüß]+")
+
 
 @dataclass(frozen=True)
 class Selection:
@@ -35,6 +45,17 @@ class Selection:
 def cosine(a: Sequence[float], b: Sequence[float]) -> float:
     norm = math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b))
     return sum(x * y for x, y in zip(a, b, strict=False)) / norm if norm else 0.0
+
+
+def stems(text: str) -> set[str]:
+    """Wortstämme (erste fünf Buchstaben) aller Wörter ab fünf Buchstaben."""
+    return {w[:STEM_LENGTH] for w in _WORD.findall(text.lower()) if len(w) >= MIN_WORD}
+
+
+def word_bonus(query_stems: set[str], info: ToolInfo) -> float:
+    """Aufschlag für Treffer zwischen Anfrage und Werkzeugtext (Name und Beschreibung)."""
+    hits = len(query_stems & stems(f"{info.name.replace('_', ' ')} {info.description}"))
+    return min(MAX_BONUS, WORD_BONUS * hits)
 
 
 class ToolSelector:
@@ -73,10 +94,14 @@ class ToolSelector:
             for info, vector in zip(missing, vectors, strict=True):
                 self._cache[(info.name, info.description)] = vector
         (query_vector,) = self._embedder([query])
+        query_stems = stems(query)
+        similar = {
+            i.name: cosine(query_vector, self._cache[(i.name, i.description)]) for i in infos
+        }
         scored = sorted(
-            ((cosine(query_vector, self._cache[(i.name, i.description)]), i.name) for i in infos),
+            ((similar[i.name] + word_bonus(query_stems, i), i.name) for i in infos),
             key=lambda pair: (-pair[0], pair[1]),
         )
         keep = scored if self._limit <= 0 else scored[: self._limit]
         names = frozenset(name for _, name in keep) | (self._always & {i.name for i in infos})
-        return Selection(names, scored[0][0])
+        return Selection(names, max(similar.values()))

@@ -153,3 +153,19 @@ async def test_always_offered_tools_are_added_to_the_best_matches() -> None:
     selection = await selector.choose(INFOS, "Wie wird das Wetter?")
     assert selection is not None
     assert selection.names == {"get_weather", "add_note"}  # unbekannte Namen stören nicht
+
+
+async def test_word_match_rescues_tool_the_embedding_misses() -> None:
+    infos = [
+        ToolInfo("a", "get_weather", "Wetter und Temperatur", RiskClass.READ),
+        ToolInfo("a", "create_event", "Legt einen Termin im Kalender an", RiskClass.WRITE_LOCAL),
+        ToolInfo("a", "add_note", "Notiz speichern", RiskClass.WRITE_LOCAL),
+    ]
+
+    def blind(texts: list[str]) -> list[list[float]]:  # Embedding sieht keinen Unterschied
+        return [[1.0, 0.0] for _ in texts]
+
+    selector = ToolSelector(blind, limit=1)
+    selection = await selector.choose(infos, "Trag Zahnarzt in den Kalender ein")
+    assert selection is not None
+    assert selection.names == {"create_event"}
