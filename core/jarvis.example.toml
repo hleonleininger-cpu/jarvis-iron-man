@@ -2,6 +2,9 @@
 # Präfix JARVIS_ (z. B. JARVIS_MODEL) haben Vorrang.
 host = "127.0.0.1"          # 0.0.0.0 wird abgelehnt
 port = 8765
+# Zusätzlich fürs Handy über Tailscale (Adresse dieses Rechners: tailscale ip -4). Lokal geht
+# weiter alles ohne Token, von außen nur mit `jarvis secrets generate api_token`.
+# phone_host = "100.x.y.z"
 ollama_base_url = "http://127.0.0.1:11434/v1"
 # model = "qwen3.5:4b"       # ohne Eintrag gilt die Empfehlung von `jarvis doctor`
 data_dir = "data"

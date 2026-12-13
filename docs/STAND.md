@@ -1,4 +1,6 @@
 # Stand von JARVIS (15.11.2026)
+
+Stand 13.12. (M15.1, M15.3): `jarvis evals live` misst 38 Aufgaben aus `evals/live.toml` gegen den laufenden Core. Mit `phone_host` lauscht der Core zusätzlich auf der Tailnet-Adresse (dort nur mit `api_token`, lokal ohne); fehlt Token oder Tailscale, läuft er nur lokal weiter. Die Probe am iPhone steht aus.
 (Geschrieben vom bisherigen Claude-Code-Lauf. Wo der Code etwas anderes zeigt, gilt der Code, und du meldest die Abweichung.)
 
 Was JARVIS ist: ein lokaler persönlicher Assistent. Ein Python-Server (FastAPI) steht zwischen Master und einem Ollama-Modell, dazu kommen Web-Oberfläche, Kommandozeile und Werkzeug-Server. Alles läuft auf Masters Rechner. Nur Wetter, Websuche, iCloud und Notion gehen ins Netz, und das erst, wenn Master sie einschaltet (dazu das Cloud-Gerüst, aus und ohne Anbieter).

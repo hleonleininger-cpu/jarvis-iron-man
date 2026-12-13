@@ -152,3 +152,24 @@ def test_bearer_scheme_is_case_insensitive(settings: Settings, scheme: str) -> N
 def test_token_without_scheme_is_rejected(settings: Settings) -> None:
     client = _client(settings.model_copy(update={"require_api_token": True}), TOKEN)
     assert client.delete("/v1/sessions/abc", headers={"Authorization": TOKEN}).status_code == 401
+
+
+def test_phone_address_needs_token_but_local_does_not(settings: Settings) -> None:
+    phone = settings.model_copy(update={"phone_host": "100.101.102.103"})
+    with pytest.raises(ValueError, match="Zugangstoken"):
+        create_app(phone, TestModel(), "test")
+    app = create_app(phone, TestModel(custom_output_text="Hallo"), "test", api_token=TOKEN)
+    body = {"text": "Hallo"}
+    local = TestClient(app, base_url="http://127.0.0.1:8765", client=("127.0.0.1", 50000))
+    remote = TestClient(app, base_url="http://100.101.102.103:8765", client=("100.64.0.7", 50000))
+    with local, remote:
+        assert local.post("/v1/ask", json=body).status_code == 200
+        assert remote.post("/v1/ask", json=body).status_code == 401
+        ok = remote.post("/v1/ask", json=body, headers={"Authorization": f"Bearer {TOKEN}"})
+        assert ok.status_code == 200
+
+
+@pytest.mark.parametrize("value", ["0.0.0.0", "127.0.0.1", "8.8.8.8", "gamepc"])
+def test_phone_host_must_be_a_private_address(value: str) -> None:
+    with pytest.raises(ValueError):
+        Settings(phone_host=value)

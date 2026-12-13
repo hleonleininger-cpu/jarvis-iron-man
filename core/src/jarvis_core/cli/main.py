@@ -17,7 +17,7 @@ import webbrowser
 from collections.abc import Callable
 from contextlib import suppress
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 import uvicorn
@@ -264,6 +264,8 @@ def serve(
     from jarvis_core.api.app import token_required
 
     token: str | None = None
+    if settings.phone_host and not token_required(settings):
+        settings, token = _phone_access(settings)
     if token_required(settings):
         try:
             token = read_secret_field("api_token", "token")
@@ -303,7 +305,16 @@ def serve(
     pid_file.parent.mkdir(parents=True, exist_ok=True)
     pid_file.write_text(str(os.getpid()), encoding="utf-8")
     try:
-        uvicorn.run(app_, host=settings.host, port=settings.port, log_config=None)
+        if settings.phone_host:  # zwei Adressen: dieser Rechner und das Handy
+            typer.echo(
+                f"Handy: http://{settings.phone_host}:{settings.port} (Zugang nur mit Token).",
+                err=True,
+            )
+            sockets = [_listen(settings.host, settings.port)]
+            sockets.append(_listen(settings.phone_host, settings.port))
+            uvicorn.Server(uvicorn.Config(app_, log_config=None)).run(sockets=sockets)
+        else:
+            uvicorn.run(app_, host=settings.host, port=settings.port, log_config=None)
     finally:
         with suppress(OSError):
             pid_file.unlink()
@@ -487,6 +498,37 @@ def _warn_about_context(settings: Settings) -> None:
     warning = _context_warning(settings.context_tokens)
     if warning:
         typer.echo(warning, err=True)
+
+
+def _listen(host: str, port: int) -> socket.socket:
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    sock = socket.socket(family, socket.SOCK_STREAM)
+    if os.name != "nt":
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind((host.strip("[]"), port))
+    return sock
+
+
+def _phone_access(settings: Settings) -> tuple[Settings, str | None]:
+    """Prüft vor dem Start, ob der Handy-Zugang geht. Sonst läuft JARVIS nur lokal weiter:
+    ein fehlendes Token oder getrenntes Tailscale darf den Mac nicht lahmlegen."""
+    host = settings.phone_host or ""
+    try:
+        token = read_secret_field("api_token", "token")
+    except SecretsError:
+        token = None
+    reason = None
+    if token is None:
+        reason = "kein Zugangstoken (erzeugen mit: jarvis secrets generate api_token)"
+    else:
+        try:
+            _listen(host, settings.port).close()
+        except OSError:
+            reason = f"{host}:{settings.port} nicht verfügbar (ist Tailscale verbunden?)"
+    if reason is None:
+        return settings, token
+    typer.echo(f"WARNUNG: Handy-Zugang aus: {reason}.", err=True)
+    return settings.model_copy(update={"phone_host": None}), None
 
 
 def _ensure_port_free(host: str, port: int) -> None:
@@ -983,6 +1025,37 @@ def _eval_tasks(directory: Path | None) -> tuple[list[EvalTask], Path]:
     except EvalTaskError as exc:
         typer.echo(f"Fehler: {exc}", err=True)
         raise typer.Exit(2) from None
+
+
+@evals_app.command("live")
+def evals_live(
+    only: list[str] = typer.Option([], "--task", help="Nur diese Aufgaben-ID (mehrfach möglich)"),
+    limit_s: float = typer.Option(300.0, "--timeout", help="Sekunden je Auftrag"),
+    directory: Path | None = typer.Option(None, "--dir", help="Ordner mit live.toml"),
+) -> None:
+    """Echte Aufträge gegen den laufenden Core (M15.1). Rückfragen werden abgelehnt."""
+    from jarvis_core.evals.live import load_live_tasks, run_live
+
+    settings = _settings(INTERACTIVE_LOG_LEVEL)
+    try:
+        tasks = load_live_tasks((directory or default_evals_dir()) / "live.toml")
+    except EvalTaskError as exc:
+        typer.echo(f"Fehler: {exc}", err=True)
+        raise typer.Exit(2) from None
+    if only:
+        tasks = [t for t in tasks if t.id in only]
+    url = f"http://127.0.0.1:{settings.port}"
+
+    def show(result: Any) -> None:
+        mark = "ok  " if result.ok else "FEHL"
+        tools = ", ".join(f"{n}:{s}" for n, s in result.tools) or "-"
+        why = f"  <- {'; '.join(result.reasons)}" if result.reasons else ""
+        typer.echo(f"{mark} {result.seconds:5.0f}s {result.task.id:<28} {tools}{why}")
+
+    results = run_live(tasks, url, settings.audit_db_path, limit_s, on_result=show)
+    passed = sum(r.ok for r in results)
+    average = sum(r.seconds for r in results) / max(len(results), 1)
+    typer.echo(f"\n{passed}/{len(results)} bestanden, im Schnitt {average:.0f} s")
 
 
 @evals_app.command("list")

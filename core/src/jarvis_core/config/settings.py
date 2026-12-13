@@ -383,6 +383,24 @@ class Settings(BaseSettings):
     voice: VoiceConfig = VoiceConfig()
     # Zugangstoken für /v1/* (ADR-011). None = automatisch: Pflicht, sobald host nicht lokal ist.
     require_api_token: bool | None = None
+    # Zweite Adresse nur fürs Handy (Tailnet-IP dieses Rechners). Lokal geht weiter alles ohne
+    # Token, über diese Adresse ist das Token Pflicht (M15.3).
+    phone_host: str | None = None
+
+    @field_validator("phone_host")
+    @classmethod
+    def _phone_host_private(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        try:
+            ip = ipaddress.ip_address(value.strip())
+        except ValueError:
+            raise ValueError("phone_host muss eine IP-Adresse sein (tailscale ip -4).") from None
+        if ip.is_unspecified or ip.is_loopback or not is_private_host(value.strip()):
+            raise ValueError(
+                "phone_host muss die Tailnet- oder Heimnetz-Adresse dieses Rechners sein."
+            )
+        return str(ip)
 
     @field_validator("host")
     @classmethod

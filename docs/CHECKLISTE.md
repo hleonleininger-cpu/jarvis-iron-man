@@ -177,9 +177,9 @@ Markierungen:
 ## M15 – JARVIS sauber (Woche 14. bis 20.12.2026, Masters Auftrag vom 13.12.)
 Ziel: JARVIS führt aus, was Master sagt, und meldet ehrlich, was nicht ging. Was er nicht direkt
 kann, schlägt er vor und tut es nach Masters Ja (ADR-029). Nie kaufen oder bezahlen.
-- [ ] M15.1 Messsatz: 40 echte Aufträge von Master (Apps, Disziplin, Kalender, Notizen, Fragen), automatisch gegen den laufenden Core; misst Werkzeugwahl, Erfolg, Dauer
+- [~] M15.1 Messsatz: 40 echte Aufträge von Master (Apps, Disziplin, Kalender, Notizen, Fragen), automatisch gegen den laufenden Core; misst Werkzeugwahl, Erfolg, Dauer (Messwerkzeug `jarvis evals live` gebaut, Ausgangsmessung offen)
 - [ ] M15.2 Ehrlichkeit: JARVIS sagt "erledigt" nur, wenn das Werkzeug ok meldet; sonst den Grund
-- [ ] M15.3 Rückfragen per Stimme zuverlässig (Ja, Nein, Ja ausführen; Abbruch), am Mac geprüft
+- [~] M15.3 Rückfragen zuverlässig: Master bestätigt am iPhone (Handy-Adresse mit Token gebaut, Probe am Gerät offen)
 - [ ] M15.4 Mac steuern: Apps schließen, Fenster, Lautstärke, Safari-Seiten, Kurzbefehle, Mitteilungen
 - [ ] M15.5 Freie Befehle mit Erlaubnis (ADR-029): Vorschlag, Erklärung, Sperrfilter, Rückfrage
 - [ ] M15.6 Disziplin-App vollständig: alle Schreibaktionen, Anzeige aktualisiert sich

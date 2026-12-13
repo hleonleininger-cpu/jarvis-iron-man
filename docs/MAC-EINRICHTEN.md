@@ -32,6 +32,21 @@ Ergebnis in `docs/MAC-TESTBERICHT.md` schreiben (je Punkt ok oder Fehler mit der
 Nachrichteninhalte, keine Zugangsdaten), dann committen und auf denselben Branch pushen. Fehler im
 Code nicht selbst beheben, sondern genau beschreiben: der Branch-Partner behebt sie.
 
+## Handy (Rückfragen und Fragen auf dem iPhone)
+
+1. Tailscale auf Mac und iPhone mit demselben Konto anmelden.
+2. In `core/jarvis.toml` oben: `phone_host = "<Adresse aus der Tailscale-App des Macs>"`.
+3. Einmal im Terminal (das Token erscheint nur hier, nirgends sonst einfügen):
+
+```bash
+cd ~/jarvis-iron-man/core && ~/.local/bin/uv run --no-sync jarvis secrets generate api_token
+```
+
+4. JARVIS neu starten. Auf dem iPhone in Safari `http://<Adresse>:8765` öffnen, Token eingeben,
+   Teilen, "Zum Home-Bildschirm". Die App offen lassen, dann kommen Rückfragen dort an.
+
+Fehlt das Token oder ist Tailscale getrennt, läuft JARVIS normal weiter, nur ohne Handy-Zugang.
+
 ## PC-Zugriff vom Mac (M2.14)
 
 Der Mac schickt Aufträge an den Core des Windows-PCs. Der PC behält seine Regeln: Was er

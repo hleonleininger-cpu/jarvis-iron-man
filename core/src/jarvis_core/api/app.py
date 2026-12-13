@@ -210,10 +210,12 @@ def token_required(settings: Settings) -> bool:
     return not is_loopback(settings.host)
 
 
-def allowed_hosts(host: str) -> list[str]:
+def allowed_hosts(host: str, phone_host: str | None = None) -> list[str]:
     """Host-Header, unter denen der Core antwortet. An einer Tailnet-Adresse gebunden, kommt das
     iPhone meist über den MagicDNS-Namen (pc.tailXXXX.ts.net); diese Namen vergibt nur Tailscale."""
     names = {*LOCAL_HOSTS, host.strip("[]")}
+    if phone_host:
+        names |= {phone_host, "*.ts.net"}
     if not is_loopback(host):
         names.add("*.ts.net")
     return sorted(names)
@@ -286,7 +288,7 @@ def create_app(
     reminder_poll_seconds: float | None = None,
 ) -> FastAPI:
     """`api_token`: erwartetes Token für /v1/*; None = ohne Token (nur lokal zulässig)."""
-    if token_required(settings) and not api_token:
+    if (token_required(settings) or settings.phone_host) and not api_token:
         raise ValueError("Für diesen Server ist ein Zugangstoken nötig (ADR-011).")
     audit = AuditLog(settings.audit_db_path)
     service: ChatService = build_service(settings, audit, model=model, model_name=model_name)
@@ -393,11 +395,21 @@ def create_app(
     app.state.watcher = watcher
     # Nur Anfragen an die eigene Adresse annehmen: sonst könnte eine fremde Webseite per
     # DNS-Rebinding im Browser des Nutzers mit dem Core sprechen (ADR-003).
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts(settings.host))
+    app.add_middleware(
+        TrustedHostMiddleware, allowed_hosts=allowed_hosts(settings.host, settings.phone_host)
+    )
     expected = api_token.encode() if api_token else None
 
-    async def authorized(authorization: str | None = Header(default=None)) -> None:
+    everyone_needs_token = token_required(settings)
+
+    async def authorized(
+        request: Request, authorization: str | None = Header(default=None)
+    ) -> None:
         if expected is None:
+            return
+        # Nur fürs Handy geöffnet (phone_host): Programme auf diesem Rechner brauchen kein Token.
+        local = _is_loopback(request.client.host if request.client else "")
+        if local and settings.phone_host and not everyone_needs_token:
             return
         scheme, _, value = (authorization or "").strip().partition(" ")
         given = value.strip().encode() if scheme.lower() == "bearer" else b"\0"
