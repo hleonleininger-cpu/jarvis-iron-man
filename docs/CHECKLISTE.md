@@ -174,6 +174,17 @@ Markierungen:
 - [x] M13.8 Updates für Modelle und Abhängigkeiten
 - [x] M13.9 Wächter für den PC: meldet Auffälliges
 
+## M14 – Agenten-Team (von Master genannt am 13.12.2026; Plan: docs/PLAN-M14.md)
+Vier Rollen: Jarvis (Chef), Astra (GTA-6-Clip-Kanal), Neon (Kunden, Geld, Vinted), Qwen (Schule und Disziplin-App, nur der Agentenname). Kein Agent sendet, bezahlt oder postet allein; Agenten laufen nacheinander.
+- [ ] M14.1 Tempo: Gehirn auf einem anderen Rechner im Tailnet (`ollama_base_url`), Tokens pro Sekunde messen, Eval-Lauf qwen2.5:7b gegen qwen3.5:4b; nur Messung und Bericht
+- [ ] M14.2 Rollen als Konfiguration: Name, Auftrag, erlaubte Werkzeug-Teilmenge, Farbe, Stimme (Aufbau auf /team)
+- [ ] M14.3 Board: Feld "agent" an Notizen und Aufgaben, feste Befehle ("Was hat Astra offen?"), HUD-Kachel "Nächste Aufgaben" mit einer Spalte je Agent
+- [ ] M14.4 Morgenmeeting als Routine um 7:15: jeder Agent meldet 1 bis 2 Sätze, Jarvis liest vor, je Agent eine Stimme, Text auch ins Journal
+- [ ] M14.5 Meeting-Ansicht im HUD: vier Kugeln in eigenen Farben, die sprechende pulsiert, Board daneben
+- [ ] M14.6 Übergaben zwischen Agenten nur über das Board, Absender und Empfänger (nur Namen) im Audit-Log
+- [ ] M14.7 Eval-Aufgaben fürs Team (richtige Rolle gewählt, nichts ohne Rückfrage versendet) in evals/tasks.toml
+- [ ] M14.8 Vinted-Verkauf (Neon): lokaler Server vinted_bestand, Inserat-Entwurf als Textdatei, Board-Aufgaben, Antwortvorlagen; kein Bot, Master lädt hoch und schickt ab; beginnt nach M14.3
+
 ## M15 – JARVIS sauber (Woche 14. bis 20.12.2026, Masters Auftrag vom 13.12.)
 Ziel: JARVIS führt aus, was Master sagt, und meldet ehrlich, was nicht ging. Was er nicht direkt
 kann, schlägt er vor und tut es nach Masters Ja (ADR-029). Nie kaufen oder bezahlen.
