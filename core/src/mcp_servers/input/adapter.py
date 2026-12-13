@@ -1,0 +1,105 @@
+"""Schnittstelle zu Maus und Tastatur (M4.7). Der Server `input` kennt nur diese Schnittstelle;
+die Windows-Umsetzung steht in `windows.py` (SendInput), Tests nutzen eine Attrappe. Auf anderen
+Systemen antwortet `Unsupported` ehrlich "nur unter Windows".
+"""
+
+from dataclasses import dataclass
+from typing import Literal, Protocol
+
+type Button = Literal["links", "rechts"]
+
+
+class InputError(Exception):
+    """Etwas ging am System nicht (deutsche Meldung, nie mit getipptem Text)."""
+
+
+@dataclass(frozen=True)
+class Window:
+    handle: int
+    title: str
+    exe: str  # Programmname des Fensters, z. B. "notepad.exe" ("" = unbekannt)
+
+
+class InputAdapter(Protocol):
+    def windows(self) -> list[Window]:
+        """Sichtbare Fenster mit Titel, vorderstes zuerst (minimierte eingeschlossen)."""
+        ...
+
+    def foreground(self) -> int:
+        """Kennung des Fensters im Vordergrund (0 ohne Fenster)."""
+        ...
+
+    def activate(self, window: int) -> None:
+        """Holt das Fenster nach vorne (wiederherstellen, falls minimiert)."""
+        ...
+
+    def rect(self, window: int) -> tuple[int, int, int, int]:
+        """Fenster in Bildschirmpixeln: links, oben, rechts, unten."""
+        ...
+
+    def cursor(self) -> tuple[int, int]:
+        """Mausposition in Bildschirmpixeln."""
+        ...
+
+    def click(self, x: int, y: int, button: Button, double: bool) -> None: ...
+
+    def scroll(self, x: int, y: int, notches: int) -> None:
+        """Mausrad an der Stelle; positiv nach oben, negativ nach unten."""
+        ...
+
+    def type_text(self, text: str) -> None:
+        """Tippt Text als Unicode-Zeichen (unabhängig vom Tastaturlayout)."""
+        ...
+
+    def press(self, keys: list[int]) -> None:
+        """Drückt die virtuellen Tastencodes nacheinander und lässt sie rückwärts los."""
+        ...
+
+    def password_focused(self) -> bool:
+        """Steht der Eingabefokus in einem Passwortfeld? Nur klassische Win32-Felder sicher."""
+        ...
+
+
+class Unsupported:
+    def _no(self) -> InputError:
+        return InputError("Das geht nur auf dem Windows-PC.")
+
+    def windows(self) -> list[Window]:
+        raise self._no()
+
+    def foreground(self) -> int:
+        raise self._no()
+
+    def activate(self, window: int) -> None:
+        raise self._no()
+
+    def rect(self, window: int) -> tuple[int, int, int, int]:
+        raise self._no()
+
+    def cursor(self) -> tuple[int, int]:
+        raise self._no()
+
+    def click(self, x: int, y: int, button: Button, double: bool) -> None:
+        raise self._no()
+
+    def scroll(self, x: int, y: int, notches: int) -> None:
+        raise self._no()
+
+    def type_text(self, text: str) -> None:
+        raise self._no()
+
+    def press(self, keys: list[int]) -> None:
+        raise self._no()
+
+    def password_focused(self) -> bool:
+        raise self._no()
+
+
+def default_adapter() -> InputAdapter:
+    import sys
+
+    if sys.platform == "win32":
+        from mcp_servers.input.windows import WindowsInput
+
+        return WindowsInput()
+    return Unsupported()

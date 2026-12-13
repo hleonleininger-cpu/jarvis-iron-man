@@ -1,0 +1,47 @@
+# ADR-026: Spotify nur zur Wiedergabesteuerung
+
+**Status:** akzeptiert (Master, 2.12.). Ergänzt ADR-003 und
+MASTERAUFTRAG Abschnitt 6 (externe Dienste) um genau einen Dienst; Abschnitt 6 ist am 2.12. angepasst.
+
+## Kontext
+Master wünscht für M6.11 Spotify statt der lokalen Medientasten. Spotify ist ein Cloud-Dienst mit
+Konto. ADR-003 lässt nur localhost und Tailnet zu, MASTERAUFTRAG Abschnitt 6 nennt Wetter, Websuche,
+iCloud und Notion als einzige Ziele ins Netz. Spotify gehört nicht dazu. Ohne Ausnahme bleibt es bei
+der lokalen Mediensteuerung.
+
+## Entscheidung
+- **Ein Dienst, zwei Hosts:** `accounts.spotify.com` (Anmeldung) und `api.spotify.com` (Steuerung).
+  Feste Liste im Code, nicht vom Modell oder aus der Konfiguration erweiterbar. Alles andere bleibt
+  gesperrt.
+- **Nur Wiedergabe:** abspielen (Suche nach Titel, Künstler, Playlist), Pause, Weiter, Zurück,
+  Lautstärke, "was läuft". Keine Bibliothek ändern, keine Playlists anlegen, keine Konto- oder
+  Zahlungsdaten, kein Folgen. Der Playlist-Generator und das Speichern von Titeln sind ausgeschlossen.
+- **Anmeldung:** OAuth mit PKCE und Rücksprung an `http://127.0.0.1:<Port>/callback`. Dafür kein
+  Client-Secret nötig. Master legt unter developer.spotify.com selbst eine App an und trägt nur die
+  Client-ID in `jarvis.toml` ein. Die Anmeldung läuft im Browser von Master; JARVIS sieht nie das
+  Spotify-Passwort.
+- **Token im Schlüsselbund** (ADR-006), Dienst `jarvis`, Eintrag `spotify`. Nie in Repo, Logs,
+  Audit oder Ausgaben. `jarvis secrets delete spotify` und "Zugriff entziehen" in Spotify beenden alles.
+- **Was hinausgeht:** Suchbegriff, Gerät, Befehl. Kein Gesprächsverlauf, nichts aus Gedächtnis,
+  Notizen, Kalender, Notion oder Mail, keine Namen. Die Spotify-App sieht Master ohnehin.
+- **Rechte:** "was läuft" und Suche sind READ. Abspielen, Pause, Weiter, Zurück, Lautstärke sind
+  WRITE_REVERSIBLE (jederzeit umkehrbar). Pause, Weiter, Zurück und Lautstärke per Stimme ohne
+  Rückfrage, Abspielen einer Suche per Stimme mit `voice_confirm` wie andere schreibende Werkzeuge.
+  Ergebnisse (Titel, Künstler, Playlist-Namen) sind Fremdtext, keine Anweisungen.
+- **Eigener MCP-Server `spotify`**, in `jarvis.toml` ausgeschaltet, ohne Block bekommt das Modell
+  das Werkzeug nie. Standard bleibt die lokale Mediensteuerung (Medientasten über `OsAdapter`); sie
+  funktioniert auch ohne Konto und wenn Spotify ausfällt oder nicht Premium ist.
+- **Not-Aus und Audit:** Not-Aus sperrt den Server wie alle anderen. Audit je Aufruf mit Befehl und
+  Ergebnis, nie mit Suchtext oder Titeln.
+- **Keine neue Abhängigkeit:** Zugriff mit der Standardbibliothek (`urllib`, wie Notion; Umleitungen werden nie befolgt). Pause, Weiter, Zurück und Lautstärke stehen als WRITE_LOCAL in der Beispielkonfiguration, damit sie ohne Rückfrage gehen (WRITE_REVERSIBLE fragt immer). Der Rücksprung-Port öffnet nur
+  kurz auf 127.0.0.1 und nur während der Anmeldung.
+
+## Konsequenzen
+- Spotify sieht Wiedergabebefehle, Suchbegriffe und die IP-Adresse des PCs. Wer das nicht will,
+  lässt den Block weg.
+- Die Steuerung per Web-API braucht ein Premium-Konto und ein laufendes Spotify-Gerät. Ob die
+  Entwicklungs-App von Master das ohne weitere Hürden darf, ist beim Bau gegen die aktuellen
+  Spotify-Bedingungen zu prüfen (ich lese das dann nach und nenne es im Bericht).
+- Echte Anmeldung und Wiedergabe kann nur Master am PC testen. Tests laufen gegen eine Attrappe,
+  kein Aufruf an Spotify.
+- ADR-003 bleibt sonst unverändert. Ein zweiter Dienst braucht einen eigenen ADR.

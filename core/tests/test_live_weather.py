@@ -29,6 +29,8 @@ async def test_live_weather_dortmund() -> None:
     if not _online():
         pytest.skip("Kein Netz zu Open-Meteo")
     result = get_weather_data("Dortmund")
+    if result["ok"] is False and "nicht erreichbar" in result["fehler"]:
+        pytest.skip("Open-Meteo von hier aus nicht erreichbar (z. B. Proxy)")
     assert result["ok"] is True
     assert result["ort"] == "Dortmund"
     assert -40 < result["temperatur_c"] < 50
@@ -40,14 +42,15 @@ async def test_live_agent_calls_weather_tool(tmp_path: Path) -> None:
         pytest.skip("Kein Netz zu Open-Meteo")
     base = Settings(data_dir=tmp_path / "data")
     status = check_ollama(base.ollama_base_url)
-    if not status.running or not status.models:
+    chat_models = [m for m in status.models if "embed" not in m]  # kein Auswahlmodell
+    if not status.running or not chat_models:
         pytest.skip("Ollama nicht erreichbar oder ohne Modell")
     cfg = McpServerConfig(
         command="python", args=["-m", "mcp_servers.weather"], tools={"get_weather": RiskClass.READ}
     )
     settings = base.model_copy(update={"mcp_servers": {"weather": cfg}})
     service = build_service(
-        settings, AuditLog(settings.audit_db_path), model_name=base.model or status.models[0]
+        settings, AuditLog(settings.audit_db_path), model_name=base.model or chat_models[0]
     )
     events = [e async for e in service.stream("Wie ist das Wetter in Dortmund?", channel="cli")]
     assert ToolUsed("get_weather") in events

@@ -1,0 +1,163 @@
+"""MCP-Server `pcnode`: der Mac schickt Aufträge an den Core des Windows-PCs (M2.14).
+
+Der Mac ist die Zentrale (Mikrofon, Lautsprecher, Modell). Der PC behält seinen eigenen Core mit
+allen PC-Werkzeugen und seiner Policy; dieser Server spricht nur dessen vorhandene Schnittstelle
+an (`POST /v1/ask`, `POST /v1/stop`, `GET /health`) mit dem Zugangstoken. Es gibt keinen zweiten
+Weg auf den PC: Was der PC-Core ablehnt oder bestätigen lässt, passiert nicht. Rückfragen kann
+`/v1/ask` nicht beantworten; sie werden abgelehnt, bestätigt wird am PC selbst.
+
+Adresse und Token stehen im OS-Schlüsselbund (Dienst "jarvis", Eintrag "pc_knoten", JSON
+{"url", "token"}). Die Adresse muss localhost, privat oder im Tailnet liegen (ADR-003).
+Läuft als eigener Prozess (stdio) und importiert nichts aus jarvis_core. Nachrichteninhalte
+kommen nie in Logs; Fehler nennen weder Token noch Adresse.
+"""
+
+import ipaddress
+import json
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from typing import Any, cast
+from urllib.parse import urlparse
+
+import keyring
+from keyring.errors import KeyringError
+from mcp.server.mcpserver import MCPServer
+
+KEYRING_SERVICE = "jarvis"
+KEYRING_ENTRY = "pc_knoten"
+TIMEOUT_SECONDS = 80  # der Hub bricht Werkzeugaufrufe nach 90 s ab
+STOP_TIMEOUT_SECONDS = 8
+MAX_BYTES = 200_000
+MAX_TEXT = 2_000
+SESSION_ID = "mac-zentrale"
+PRIVATE_SUFFIXES = (".local", ".lan", ".home.arpa", ".internal", ".ts.net")
+TAILNET = ipaddress.ip_network("100.64.0.0/10")
+
+mcp = MCPServer("pcnode", log_level="WARNING")
+
+Send = Callable[[str, str, str, dict[str, Any] | None, float], bytes]
+
+
+def _fail(message: str, reason: str) -> dict[str, Any]:
+    return {"ok": False, "fehler": message, "grund": reason}
+
+
+def is_private_host(host: str) -> bool:
+    name = host.strip("[]").lower().rstrip(".")
+    if not name:
+        return False
+    try:
+        ip = ipaddress.ip_address(name)
+    except ValueError:
+        return name == "localhost" or "." not in name or name.endswith(PRIVATE_SUFFIXES)
+    return ip.is_loopback or ip.is_private or ip in TAILNET
+
+
+def load_access() -> tuple[str, str] | None:
+    try:
+        raw = keyring.get_password(KEYRING_SERVICE, KEYRING_ENTRY)
+        data: Any = json.loads(raw) if raw else None
+        return (str(data["url"]).rstrip("/"), str(data["token"])) if data else None
+    except (KeyringError, ValueError, KeyError, TypeError):
+        return None
+
+
+def http_send(
+    method: str, url: str, token: str, body: dict[str, Any] | None, timeout: float
+) -> bytes:
+    request = urllib.request.Request(  # noqa: S310
+        url,
+        data=json.dumps(body).encode() if body is not None else None,
+        headers={"authorization": f"Bearer {token}", "content-type": "application/json"},
+        method=method,
+    )
+    with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
+        return response.read(MAX_BYTES)
+
+
+def _call(
+    method: str, path: str, body: dict[str, Any] | None, send: Send, timeout: float
+) -> dict[str, Any]:
+    access = load_access()
+    if access is None:
+        return _fail(
+            "Der PC ist nicht eingerichtet (jarvis secrets set pc_knoten).", "not_configured"
+        )
+    url, token = access
+    parts = urlparse(url)
+    if parts.scheme not in ("http", "https") or not is_private_host(parts.hostname or ""):
+        return _fail(
+            "Die PC-Adresse muss http(s) sein und im Heimnetz oder Tailnet liegen.",
+            "invalid_input",
+        )
+    try:
+        data: Any = json.loads(send(method, url + path, token, body, timeout))
+    except urllib.error.HTTPError as exc:
+        reason = "forbidden" if exc.code in (401, 403) else "http_error"
+        return _fail(f"Der PC antwortet mit Status {exc.code}.", reason)
+    except TimeoutError:
+        return _fail("Der PC hat nicht rechtzeitig geantwortet.", "timeout")
+    except (OSError, ValueError):
+        return _fail(
+            "Der PC ist nicht erreichbar (läuft sein Core, ist er im Tailnet?).", "unreachable"
+        )
+    if not isinstance(data, dict):
+        return _fail("Unerwartete Antwort vom PC.", "bad_response")
+    return cast("dict[str, Any]", data)
+
+
+def order_data(text: str, send: Send = http_send) -> dict[str, Any]:
+    text = text.strip()
+    if not text or len(text) > MAX_TEXT:
+        return _fail(f"Der Auftrag muss 1 bis {MAX_TEXT} Zeichen lang sein.", "invalid_input")
+    data = _call("POST", "/v1/ask", {"text": text, "session_id": SESSION_ID}, send, TIMEOUT_SECONDS)
+    if data.get("ok") is False:
+        return data
+    return {
+        "ok": True,
+        "quelle": "PC (live)",
+        "antwort": str(data.get("antwort", "")),
+        "bestaetigung_noetig": data.get("bestaetigung_noetig") is True,
+    }
+
+
+def status_data(send: Send = http_send) -> dict[str, Any]:
+    data = _call("GET", "/health", None, send, STOP_TIMEOUT_SECONDS)
+    if data.get("ok") is False:
+        return data
+    return {"ok": True, "quelle": "PC (live)", "status": str(data.get("status", "")),
+            "modell": str(data.get("model", ""))}  # fmt: skip
+
+
+def stop_data(send: Send = http_send) -> dict[str, Any]:
+    data = _call("POST", "/v1/stop", {}, send, STOP_TIMEOUT_SECONDS)
+    if data.get("ok") is False:
+        return data
+    return {"ok": True, "erledigt": "Not-Aus an den PC geschickt.",
+            "abgebrochen": data.get("abgebrochen", 0)}  # fmt: skip
+
+
+@mcp.tool()
+def pc_auftrag(text: str) -> dict[str, Any]:
+    """Schickt einen Auftrag an den Windows-PC, z. B. "Öffne Disziplin", "Stell die Lautstärke
+    auf 30 Prozent" oder "Was läuft auf dem PC?". Der PC führt ihn mit seinen eigenen Regeln aus;
+    Rückfragen kann er von hier aus nicht stellen, dann meldet er bestaetigung_noetig und der
+    Master muss am PC bestätigen. Der Ablauf bleibt unverändert, Inhalte nie im Log."""
+    return order_data(text)
+
+
+@mcp.tool()
+def pc_status() -> dict[str, Any]:
+    """Prüft, ob der PC erreichbar ist und welches Modell dort läuft. Nur lesend."""
+    return status_data()
+
+
+@mcp.tool()
+def pc_notaus() -> dict[str, Any]:
+    """Not-Aus: bricht alle laufenden und wartenden Aufträge auf dem PC ab."""
+    return stop_data()
+
+
+def main() -> None:
+    mcp.run(transport="stdio")
