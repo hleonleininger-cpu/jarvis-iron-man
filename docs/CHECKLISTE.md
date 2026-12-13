@@ -200,7 +200,7 @@ kann, schlägt er vor und tut es nach Masters Ja (ADR-029). Nie kaufen oder beza
 ## M16 – Mac als Bedienung, PC als Ausführung (Masters Wunsch vom 13.12., Entwurf, noch nicht freigegeben)
 Ziel: Master spricht am Mac. Das Modell, Downloads und das Öffnen von Apps und Suchen laufen auf dem PC
 (mehr Speicher, stärkere Grafikkarte). Löst die Entscheidung "der Mac ist die Zentrale" vom 12.12. ab; ADR nötig.
-- [ ] M16.0 Rückfrage an Master: GPU und RAM des PCs (Strg+Umschalt+Esc, "Leistung"), dann Modellwahl
+- [~] M16.0 PC-Daten (Master 14.12.): AMD Ryzen 5 3600 (6 Kerne), 16 GB DDR4, Radeon RX 570 mit 8 GB VRAM, Windows 11. Offen: läuft Ollama auf der RX 570 (Vulkan) oder nur auf der CPU? Danach Modellwahl
 - [ ] M16.1 Core und Ollama auf dem PC (Tailscale, Token, Firewall nur fürs Tailnet, Energiesparen aus)
 - [ ] M16.2 Mac-App als Client: Stimme und Tastenkürzel am Mac, Gehirn auf dem PC
 - [ ] M16.3 "Öffne/suche ..." wird auf dem PC ausgeführt, nicht am Mac
