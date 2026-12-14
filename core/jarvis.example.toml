@@ -6,6 +6,11 @@ port = 8765
 # weiter alles ohne Token, von außen nur mit `jarvis secrets generate api_token`.
 # phone_host = "100.x.y.z"
 ollama_base_url = "http://127.0.0.1:11434/v1"
+## Modell am PC mit Rückfall auf den Mac (ADR-032): oben die Tailnet-Adresse des PCs eintragen,
+## `model` auf das PC-Modell setzen und hier das Mac-Modell als Rückfall. Antwortet der PC nicht,
+## übernimmt das zweite Ollama.
+# ollama_fallback_url = "http://127.0.0.1:11434/v1"
+# model_fallback = "qwen3.5:4b-16k"
 # model = "qwen3.5:4b"       # ohne Eintrag gilt die Empfehlung von `jarvis doctor`
 data_dir = "data"
 # anrede = "Master"  # wie JARVIS dich anspricht (Standard: Master)

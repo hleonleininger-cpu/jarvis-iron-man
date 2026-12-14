@@ -38,6 +38,7 @@ from pydantic_ai.messages import (
     ToolReturnPart,
 )
 from pydantic_ai.models import Model
+from pydantic_ai.models.fallback import FallbackModel
 from pydantic_ai.models.openai import OpenAIChatModel, OpenAIChatModelSettings
 from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.tools import RunContext
@@ -1447,6 +1448,10 @@ def build_service(
     name = model_name or resolve_model_name(settings)
     if model is None:
         model = _ollama_model(name, settings)
+        if settings.ollama_fallback_url and settings.model_fallback:
+            # PC aus oder Tailscale weg: das zweite Ollama (meist am Mac) übernimmt (ADR-032).
+            backup = settings.model_copy(update={"ollama_base_url": settings.ollama_fallback_url})
+            model = FallbackModel(model, _ollama_model(settings.model_fallback, backup))
     fast = None
     if settings.model_fast:
         fast_model = _ollama_model(settings.model_fast, settings)

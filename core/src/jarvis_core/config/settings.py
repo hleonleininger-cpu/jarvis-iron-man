@@ -6,7 +6,14 @@ from pathlib import Path
 from typing import Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -348,6 +355,10 @@ class Settings(BaseSettings):
     host: str = "127.0.0.1"
     port: int = Field(default=8765, ge=1, le=65535)
     ollama_base_url: str = "http://127.0.0.1:11434/v1"
+    # Rückfall (ADR-032): antwortet das Ollama unter `ollama_base_url` nicht (PC aus, Tailscale
+    # weg), fragt JARVIS dieses zweite Ollama mit `model_fallback`. Beides oder nichts.
+    ollama_fallback_url: str | None = None
+    model_fallback: str | None = None
     model: str | None = None
     # Zwei Modelle (M1.1): kurze Fragen ohne Werkzeugbedarf gehen an `model_fast`, alles andere an
     # `model_strong` (Alias für `model`). Ohne `model_fast` gibt es keinen Router.
@@ -454,18 +465,26 @@ class Settings(BaseSettings):
             raise ValueError(f"log_level muss eines von {', '.join(LOG_LEVELS)} sein.")
         return level
 
-    @field_validator("ollama_base_url")
+    @field_validator("ollama_base_url", "ollama_fallback_url")
     @classmethod
-    def _require_http_url(cls, value: str) -> str:
+    def _require_http_url(cls, value: str | None, info: ValidationInfo) -> str | None:
+        if value is None:
+            return None
         if not value.startswith(("http://", "https://")):
-            raise ValueError("ollama_base_url muss mit http:// oder https:// beginnen.")
+            raise ValueError(f"{info.field_name} muss mit http:// oder https:// beginnen.")
         if not is_private_host(urlsplit(value).hostname or ""):
             # Gesprächsinhalte verlassen nie das eigene Netz: keine Cloud-Modelle (ADR-003).
             raise ValueError(
-                "ollama_base_url muss auf diesen Rechner, das Heimnetz oder das Tailnet zeigen "
+                f"{info.field_name} muss auf diesen Rechner, das Heimnetz oder das Tailnet zeigen "
                 "(keine Cloud-Modelle)."
             )
         return value.rstrip("/")
+
+    @model_validator(mode="after")
+    def _fallback_is_complete(self) -> Self:
+        if bool(self.ollama_fallback_url) != bool(self.model_fallback):
+            raise ValueError("ollama_fallback_url und model_fallback gehören zusammen.")
+        return self
 
     @model_validator(mode="after")
     def _tool_names_are_unique(self) -> Self:
