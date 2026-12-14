@@ -261,7 +261,10 @@ class WindowsAdapter:
         # CoUninitialize, solange pycaw-Objekte leben könnten.
         comtypes.CoInitialize()
         try:
-            endpoint = AudioUtilities.GetSpeakers().EndpointVolume
+            speakers = AudioUtilities.GetSpeakers()
+            if speakers is None:  # pycaw: kein Standard-Ausgabegerät
+                raise OSError
+            endpoint = speakers.EndpointVolume
             endpoint.SetMute(0, None)
             endpoint.SetMasterVolumeLevelScalar(percent / 100, None)
         except Exception:  # COMError ist kein OSError
