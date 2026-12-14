@@ -461,10 +461,11 @@ def update_event(
     ort: str | None = None,
     notiz: str | None = None,
 ) -> dict[str, Any]:
-    """Ändert einen bestehenden Termin. id unverändert aus list_events übernehmen (vorher dort
-    nachsehen). Nur Angaben nennen, die sich ändern; ein neuer start ohne ende behält die Dauer.
-    Zeiten wie bei create_event. ort oder notiz '-' entfernt sie. Serientermine sind nicht
-    änderbar. Direkt aufrufen: die Bestätigung holt das System selbst beim Nutzer ein."""
+    """Verschiebt oder ändert einen bestehenden Termin ("Verschiebe die Besprechung auf 11 Uhr"):
+    erst list_events aufrufen, dann dieses Werkzeug. id unverändert aus list_events übernehmen.
+    Nur Angaben nennen, die sich ändern; ein neuer start ohne ende behält die Dauer. Zeiten wie
+    bei create_event. ort oder notiz '-' entfernt sie. Serientermine sind nicht änderbar. Direkt
+    aufrufen: die Bestätigung holt das System selbst beim Nutzer ein."""
     return update_data(id, titel, start, ende, ort, notiz)
 
 
