@@ -38,4 +38,19 @@ Inhalten, keine Secrets in Chat, Repo oder Logs.
 
 ## Ergebnisse MAC chat
 
-(noch leer)
+14.12., Stand abbd77d, auf claude/gallant-carson-tp966a vorgespult (lokal, nicht gepusht).
+- pytest 1769 bestanden, 17 übersprungen; ruff, ruff format, pyright sauber.
+- **Fehler:** `set_volume leiser` geht am Mac nie: `osascript` liest den Wert `-12` als Option.
+  Lösung: in `mac._script` ein `--` vor die Argumente setzen (mit `--` kommt `-12` an, geprüft).
+- `set_volume` sonst ok (Prozent, lauter, stumm), Lautstärke wieder wie vorher.
+- `arrange_window`: alle fünf Positionen schlagen fehl; Bedienungshilfen-Freigabe fehlt
+  (geprüft im Prozess des Test-Chats, nicht im laufenden JARVIS).
+- `close_app` ok: TextEdit und Rechner beendet.
+- `lock_pc` nicht ausgeführt (Master noch nicht gefragt).
+- `run_mac_command`: `say`, `mkdir ~/Desktop/Test`, `pmset -g batt` ok (Ordner bleibt liegen).
+  Direkt über die Server-Funktion geprüft, also ohne die Rückfrage des Cores.
+- Sperrfilter (ohne Ausführung geprüft): `sudo`, `rm`, `r\m`, `"su"do`, Schlüsselbund, `.ssh`,
+  Passwort gesperrt. Durchgelassen: `/bin/r? x`, `python3 -c "... shutil.rmtree('x')"`,
+  `mv x /dev/null`, Papierkorb leeren per `osascript`. Hier schützt nur Masters Rückfrage.
+- Tempo mac, qwen3.5:4b-16k: 16,3 Tok/s, Prompt 175 Tok/s, je Auftrag 6,2 s
+  (auf Akku bei 20 %).
