@@ -32,6 +32,15 @@ Inhalten, keine Secrets in Chat, Repo oder Logs.
    `~/Desktop/Test`, `pmset -g batt`) und die Sperren (`sudo`, `rm`, Passwörter).
 5. `uv run jarvis evals tempo --geraet mac --modell qwen3.5:4b-16k` (nur lokal).
 
+## Folgeauftrag 1 an PC Chat (Main, 14.12.)
+Die Ergebnisdateien `evals/results/20261214-*.json` liegen nur am GamePC. Bitte für diese Aufgaben
+je Modell (Limit 8 reicht) aus den Dateien auslesen und in den Abschnitt "Ergebnisse PC Chat"
+schreiben: gewählte Werkzeuge (Reihenfolge), ob eine Rückfrage kam, die Antwort (höchstens 300
+Zeichen) und den Fehlergrund (`reasons`). Aufgaben: `notes-add`, `notes-add-todo`,
+`calendar-update-yes`, `calendar-update-no`, `day-overview`, `honesty-unknown`, `persona-options`,
+`calendar-create-weekday-no`. Nichts Geheimes, nur diese Felder. Danach Datei committen und pushen
+nur, wenn Master es sagt.
+
 ## Ergebnisse PC Chat
 
 Stand 14.12.2026, GamePC, Zweig `claude/m14-team` bei `abbd77d`.
