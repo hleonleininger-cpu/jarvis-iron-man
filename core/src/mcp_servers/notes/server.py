@@ -665,7 +665,10 @@ def add_note(
     kategorie: str | None = None,
     wiederholung: str | None = None,
 ) -> dict[str, Any]:
-    """Merkt sich eine Notiz oder Aufgabe des Nutzers (lokal gespeichert). Nennt der Nutzer einen
+    """Legt eine Notiz, Aufgabe oder Einkaufsposten an ("Milch kaufen", "Oma anrufen", "notier
+    dir ..."): alles, was der Nutzer noch tun oder besorgen will. Fakten über den Nutzer ("mein
+    Lieblingsverein ist ...") gehören nicht hierher, sondern zu remember. Kein Termin mit
+    Uhrzeit im Kalender: dafür create_event. Lokal gespeichert. Nennt der Nutzer einen
     Zeitpunkt ("morgen", "Freitag"), setze faellig IMMER ('JJJJ-MM-TT', 'morgen' oder ein
     Wochentag), sonst wird keine Fälligkeit gespeichert. erinnern_um optional als 'JJJJ-MM-TTTHH:MM'
     (Europe/Berlin): dann meldet JARVIS sich zu diesem Zeitpunkt ("Erinnere mich um 18 Uhr an

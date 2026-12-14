@@ -278,7 +278,9 @@ def journal_read_data(tag: str | None = None, now: datetime | None = None) -> di
 
 @mcp.tool()
 def remember(text: str, art: str | None = None) -> dict[str, Any]:
-    """Merkt sich etwas dauerhaft, aber NUR wenn der Nutzer es ausdrücklich sagt ("Merk dir ...").
+    """Merkt sich einen Fakt, eine Vorliebe oder eine Regel über den Nutzer dauerhaft ("Merk dir:
+    Mein Lieblingsverein ist der BVB"), aber NUR wenn er es ausdrücklich sagt. Keine Aufgaben und
+    keine Einkaufsposten ("Milch kaufen", "Oma anrufen"): die gehören zu add_note.
     art optional: fakt, vorliebe, person, projekt, regel (Verhalten) oder sonstiges."""
     return remember_data(text, art)
 
