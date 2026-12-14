@@ -169,3 +169,14 @@ async def test_word_match_rescues_tool_the_embedding_misses() -> None:
     selection = await selector.choose(infos, "Trag Zahnarzt in den Kalender ein")
     assert selection is not None
     assert selection.names == {"create_event"}
+
+
+async def test_confusable_twin_is_offered_with_its_partner() -> None:
+    infos = [
+        ToolInfo("m", "remember", "Merkt sich Fakten", RiskClass.WRITE_LOCAL),
+        ToolInfo("n", "add_note", "Notiz speichern", RiskClass.WRITE_LOCAL),
+        ToolInfo("a", "get_weather", "Wetter und Temperatur", RiskClass.READ),
+    ]
+    selection = await ToolSelector(fake_embed, limit=1).choose(infos, "Notiz: Milch kaufen")
+    assert selection is not None
+    assert selection.names == {"add_note", "remember"}

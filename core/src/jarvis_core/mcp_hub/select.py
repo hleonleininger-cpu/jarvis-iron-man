@@ -33,6 +33,9 @@ STEM_LENGTH = 5
 MIN_WORD = 5
 WORD_BONUS = 0.1
 MAX_BONUS = 0.3
+# Oft verwechselte Paare: wird eines angeboten, kommt das andere dazu, damit das Modell wählen
+# kann ("Merk dir: Milch kaufen" gegen "Merk dir: Mein Lieblingsverein ist der BVB").
+TWINS = {"add_note": "remember", "remember": "add_note"}
 _WORD = re.compile(r"[a-zäöüß]+")
 
 
@@ -103,5 +106,7 @@ class ToolSelector:
             key=lambda pair: (-pair[0], pair[1]),
         )
         keep = scored if self._limit <= 0 else scored[: self._limit]
-        names = frozenset(name for _, name in keep) | (self._always & {i.name for i in infos})
+        available = {i.name for i in infos}
+        names = frozenset(name for _, name in keep) | (self._always & available)
+        names |= {TWINS[n] for n in names if n in TWINS and TWINS[n] in available}
         return Selection(names, max(similar.values()))
