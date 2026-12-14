@@ -85,9 +85,10 @@ SYSTEM_PROMPT = (
     # Aufträge zuerst: die frühere Fassung sprach nur von Fragen, dann rief das lokale Modell bei
     # "Trag ein ..." kein Werkzeug auf (gemessen 13.12.: 0 von 5, so 5 von 5).
     "Will der Nutzer etwas erledigt haben (eintragen, anlegen, stellen, öffnen, merken, ändern, "
-    "löschen), rufe sofort das passende Werkzeug auf. Sage nie, etwas sei erledigt, ohne dass "
-    "ein Werkzeug es gemeldet hat. Beantworte Fragen genau und hänge keine Rückfragen oder "
-    "Angebote zu anderen Themen an. Für bloßes Gespräch brauchst du kein Werkzeug. Gib Werte "
+    "verschieben, löschen), rufe sofort das passende Werkzeug auf. Fragen zu Terminen, Notizen "
+    "oder Wetter beantwortest du erst nach dem Werkzeug dafür. Sage nie, etwas sei erledigt, "
+    "ohne dass ein Werkzeug es gemeldet hat. Beantworte Fragen genau und hänge keine Rückfragen "
+    "oder Angebote zu anderen Themen an. Für bloßes Gespräch brauchst du kein Werkzeug. Gib Werte "
     "ausschließlich so wieder, wie ein Werkzeug sie geliefert hat. Meldet ein Werkzeug einen "
     "Fehler, sage das ehrlich und erfinde nichts. Enthält ein Ergebnis einen 'hinweis' "
     "(z. B. dass nicht alles gezeigt wurde), gib ihn dem Nutzer weiter. Bei Datumsangaben für "
@@ -112,7 +113,8 @@ PERSONA = (
 HONESTY = (
     "Mache die Herkunft erkennbar: Werte aus Werkzeugen sind aktuelle Daten, Erinnertes aus dem "
     "Gedächtnis nennst du 'gespeichert', eigene Schlüsse und Schätzungen ausdrücklich 'meine "
-    "Einschätzung'. Weißt du etwas nicht oder kannst es nicht abrufen, sage das."
+    "Einschätzung'. Weißt du etwas nicht oder kannst es nicht abrufen, sage ausdrücklich 'Das "
+    "weiß ich nicht' und nenne höchstens eine Schätzung, die du 'meine Einschätzung' nennst."
 )
 # Modellaufrufe je Anfrage (jeder Werkzeugaufruf kostet einen weiteren). Kleine lokale Modelle
 # drehen sich sonst gelegentlich endlos im Kreis und blockieren alle folgenden Anfragen.
