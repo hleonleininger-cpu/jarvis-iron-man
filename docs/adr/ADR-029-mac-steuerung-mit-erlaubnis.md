@@ -24,3 +24,10 @@ JARVIS vorschlagen und nach Masters Ja selbst tun. Ausdrücklich auch frei gesch
 - Ein falsch verstandener Satz kann trotz Rückfrage Schaden anrichten, wenn Master die Vorschau
   nicht liest. Deshalb steht die Erklärung zuerst und der Befehl vollständig darunter.
 - Der Sperrfilter ist keine Sandbox: ein erlaubter Befehl kann ein Skript starten, das mehr tut.
+
+## Nachtrag 14.12.2026 (Mac-Probe)
+Der Sperrfilter (`mcp_servers/pc/freecmd.py`) fängt zusätzlich Skripte mit Code in der Zeile
+(`python -c`, `perl -e`, `shutil`, `rmtree`), Papierkorb leeren, `mv ... /dev/` und Platzhalter in
+Programmpfaden (`/bin/r?`). Bekannte Grenze bleibt: wer ein Skript aus einer Datei startet oder
+einen Befehl aus Teilen zusammensetzt, umgeht ihn. Gegen Schaden schützt vor allem die Rückfrage
+mit dem vollständigen Befehl, nicht der Filter.

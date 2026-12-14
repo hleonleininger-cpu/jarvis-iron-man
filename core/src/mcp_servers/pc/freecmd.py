@@ -54,6 +54,14 @@ _RULES: tuple[tuple[str, str], ...] = (
         "Löschen ohne Papierkorb und Formatieren macht JARVIS nicht. Dateien in den Papierkorb "
         "legen geht mit einem eigenen Werkzeug.",
     ),
+    # Umwege zum Löschen: Skriptsprachen mit Code in der Zeile, Papierkorb leeren, Ziel /dev.
+    (
+        r"\b(python\d*|perl|ruby|node|php)\s+-[a-z]*[ce]\b|shutil|rmtree|os\.remove"
+        r"|os\.system|subprocess|empty\s+(the\s+)?trash|\bmv\b[^|;&]*\s/dev/"
+        r"|/(s?bin)/\S*[?*\[]|/usr/(s?bin)/\S*[?*\[]",
+        "Skripte mit Code in der Zeile, Papierkorb leeren und Platzhalter in Programmpfaden "
+        "sind gesperrt.",
+    ),
     # Dauerhaft Code einschleusen oder Befehle verschleiern.
     (
         r"\blaunchctl\b|\bcrontab\b|\bat\s+-|\beval\b|base64\s+(-d|--decode|-D)|\|\s*(ba|z|k)?sh\b"

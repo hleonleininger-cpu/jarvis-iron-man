@@ -26,7 +26,8 @@ class Recorder:
     def last_argv(self) -> list[str]:
         args = self.calls[-1][0]
         last_e = max(i for i, a in enumerate(args) if a == "-e")
-        return args[last_e + 2 :]
+        assert args[last_e + 2] == "--"  # Optionen enden vor den Werten (negative Zahlen)
+        return args[last_e + 3 :]
 
 
 def mac(answers: dict[str, str] | None = None) -> tuple[MacAdapter, Recorder]:

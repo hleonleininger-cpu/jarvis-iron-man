@@ -79,7 +79,8 @@ def _script(runner: Runner, body: str, *args: str) -> str:
     command = ["/usr/bin/osascript"]
     for line in lines:
         command += ["-e", line]
-    return runner([*command, *args], None)
+    # "--": negative Werte (leiser = -6) liest osascript sonst als Option.
+    return runner([*command, "--", *args], None)
 
 
 class MacAdapter(Unsupported):

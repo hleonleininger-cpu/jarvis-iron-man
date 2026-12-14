@@ -31,6 +31,12 @@ BLOCKED: list[str] = [
     "defaults write com.apple.alf globalstate 0",
     "launchctl load ~/Library/LaunchAgents/x.plist",
     "osascript -e 'do shell script \"ls\" with administrator privileges'",
+    "/bin/r? -rf x",
+    "/bin/r* x",
+    "python3 -c 'import shutil; shutil.rmtree(\"x\")'",
+    "perl -e 'unlink glob(\"*\")'",
+    "mv wichtig.txt /dev/null",
+    "osascript -e 'tell application \"Finder\" to empty the trash'",
 ]
 ALLOWED: list[str] = [
     "open -a Safari https://www.google.com/search?q=wetter",
@@ -41,6 +47,7 @@ ALLOWED: list[str] = [
     "pmset -g batt",
     "osascript -e 'tell application \"Safari\" to activate'",
     "defaults write com.apple.dock autohide -bool true",
+    "python3 --version",
 ]
 
 
