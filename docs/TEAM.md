@@ -41,6 +41,18 @@ Zeichen) und den Fehlergrund (`reasons`). Aufgaben: `notes-add`, `notes-add-todo
 `calendar-create-weekday-no`. Nichts Geheimes, nur diese Felder. Danach Datei committen und pushen
 nur, wenn Master es sagt.
 
+## Folgeauftrag 2 an PC Chat (Main, 14.12., M16.1, ADR-032)
+Ziel: Der Core am GamePC läuft im Tailnet, damit der Mac Aufträge schicken kann (`pcnode`,
+Anleitung: `docs/MAC-EINRICHTEN.md`, Abschnitt "PC-Zugriff vom Mac"). Stand: Ollama am PC ist vom Mac
+aus erreichbar, der PC-Core (Port 8765) noch nicht.
+1. Prüfen, ob `core/jarvis.toml` am PC `host = "100.72.218.104"` hat. Ändern nur mit Masters Ja.
+2. Prüfen, ob ein Token existiert (`uv run jarvis secrets list`, nur ob es da ist, nie den Wert
+   ausgeben). Fehlt es: `uv run jarvis secrets generate api_token`, Wert nirgends ausgeben.
+3. Core starten (`uv run jarvis serve`), vom PC aus `http://100.72.218.104:8765/health` prüfen.
+4. Windows-Firewall: Port 8765 nur fürs Tailnet. Sag Master, was er bestätigen muss.
+5. Melden: läuft der Core, welche Fehler kamen. Das Token überträgt Master selbst an den Mac
+   (`uv run jarvis secrets set pc_knoten`); es steht in keiner Datei und keinem Chat.
+
 ## Ergebnisse PC Chat
 
 Stand 14.12.2026, GamePC, Zweig `claude/m14-team` bei `abbd77d`.

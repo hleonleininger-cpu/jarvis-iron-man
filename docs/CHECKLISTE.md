@@ -197,14 +197,15 @@ kann, schlägt er vor und tut es nach Masters Ja (ADR-029). Nie kaufen oder beza
 - [ ] M15.7 Tempo: Modellvergleich auf dem Mac (8 GB), kürzerer Systemprompt, Ziel unter 15 s
 - [ ] M15.8 Recherchebericht: was gute lokale Assistenten anders machen, umgesetzt oder begründet verworfen
 
-## M16 – Mac als Bedienung, PC als Ausführung (Masters Wunsch vom 13.12., Entwurf, noch nicht freigegeben)
-Ziel: Master spricht am Mac. Das Modell, Downloads und das Öffnen von Apps und Suchen laufen auf dem PC
-(mehr Speicher, stärkere Grafikkarte). Löst die Entscheidung "der Mac ist die Zentrale" vom 12.12. ab; ADR nötig.
-- [~] M16.0 PC-Daten (Master 14.12.): AMD Ryzen 5 3600 (6 Kerne), 16 GB DDR4, Radeon RX 570 mit 8 GB VRAM, Windows 11. Offen: läuft Ollama auf der RX 570 (Vulkan) oder nur auf der CPU? Danach Modellwahl
-- [ ] M16.1 Core und Ollama auf dem PC (Tailscale, Token, Firewall nur fürs Tailnet, Energiesparen aus)
-- [ ] M16.2 Mac-App als Client: Stimme und Tastenkürzel am Mac, Gehirn auf dem PC
-- [ ] M16.3 "Öffne/suche ..." wird auf dem PC ausgeführt, nicht am Mac
-- [ ] M16.4 Downloads für JARVIS laufen über den PC
+## M16 – Mac als Bedienung, PC als Gehirn (Master 13./14.12., ADR-032)
+Ziel: Master spricht am Mac und bekommt dort die Antworten. Das Modell und PC-Aufgaben (Öffnen,
+Suchen, Downloads) laufen auf dem PC (16 GB RAM, RX 570 mit 8 GB VRAM). Der Mac bleibt Zentrale
+mit Gedächtnis, Audit und Geheimnissen; der PC-Zugang ist `pcnode` aus M2.14.
+- [~] M16.0 PC-Daten (Master 14.12.): Ryzen 5 3600, 16 GB DDR4, RX 570 8 GB, Windows 11; Ollama läuft zu 100 % auf der GPU (gemessen: qwen3.5:4b 18,7 Tok/s, qwen2.5:7b 20,8 Tok/s)
+- [ ] M16.1 PC-Core im Tailnet: `host` = Tailnet-IP, Token (`jarvis secrets generate api_token`), Firewall nur fürs Tailnet, Energiesparen aus, Start beim Anmelden. Stand 14.12.: PC-Ollama vom Mac aus erreichbar, PC-Core Port 8765 nicht erreichbar
+- [ ] M16.2 Mac-Core nutzt das PC-Modell: `ollama_base_url` auf die Tailnet-IP (Master ändert die Mac-jarvis.toml), Rückfall auf das Mac-Modell, wenn der PC nicht antwortet (Test nötig)
+- [~] M16.3 "Öffne/suche ..." läuft auf dem PC (gebaut in M2.14: `pcnode`, Tests grün; Probe mit echtem Tailnet offen)
+- [ ] M16.4 Downloads für JARVIS laufen über den PC (Werkzeug am PC-Core, Ziel-Ordner und Größenlimit festlegen)
 - [~] M16.5 Disziplin-App und JARVIS verschmelzen: JARVIS liest die Hausaufgaben und meldet neue und fällige von selbst (Heartbeat gebaut; Probe mit echter App offen, Feldnamen "erledigt" nur geraten)
 - [~] M16.6 JARVIS meldet sich beim Handy (ADR-030: neutrale ntfy-Meldung, Tipp öffnet die JARVIS-Seite; kein echter Anruf möglich; Probe am iPhone und Spracherkennung im Safari offen)
 
