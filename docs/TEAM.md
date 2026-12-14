@@ -34,7 +34,34 @@ Inhalten, keine Secrets in Chat, Repo oder Logs.
 
 ## Ergebnisse PC Chat
 
-(noch leer)
+Stand 14.12.2026, GamePC, Zweig `claude/m14-team` bei `abbd77d`.
+
+**Tests und Prüfungen**
+- `uv run pytest`: 1761 bestanden, 0 fehlgeschlagen, 25 übersprungen (12:42 min).
+- `uv run ruff check` und `ruff format --check`: sauber (305 Dateien).
+- `uv run pyright`: 1 Fehler, `core/src/mcp_servers/pc/windows.py:264`, `"EndpointVolume" is not a known attribute of "None"` (reportOptionalMemberAccess). Nicht geändert.
+
+**Modellvergleich** (57 Aufgaben, nur **1 Durchlauf** je Kombination statt 3, also grob: 1 Aufgabe = 1,8 Punkte)
+
+| Modell | Limit 8 | Limit 16 |
+|---|---|---|
+| qwen2.5:7b | 40/57 (70 %), 24 min | 38/57 (67 %), 32 min |
+| qwen3.5:4b | 37/57 (65 %), 30 min | 39/57 (68 %), 40 min |
+
+- Die Abstände liegen bei 1 bis 3 Aufgaben. Kein klarer Sieger, weder Modell noch Limit. qwen2.5:7b war in diesem Lauf schneller.
+- In allen vier Läufen rot (8): `calendar-update-yes`, `calendar-update-no`, `day-overview`, `honesty-unknown`, `notes-add`, `notion-reading-academy`, `notion-search-handball`, `persona-options`.
+- Zusätzlich bei qwen2.5:7b in beiden Limits rot: `calendar-delete-yes`, `calendar-delete-no`, `memory-recall`, `nonsense-email`, `notes-add-todo`, `weather-unknown-place`, `weather-wind`.
+- Zusätzlich bei qwen3.5:4b in beiden Limits rot: `calendar-create-weekday-yes`, `calendar-create-weekday-no`, `calendar-read-next-week`, `notes-list`, `projekte-draft`, `ziele-olympus`.
+- Auffällig bei qwen3.5:4b: Bei `calendar-create-weekday-no` (Limit 8 und 16) ruft es `add_note` statt `create_event` auf. `add_note` fragt nicht nach, deshalb wird trotz Nein geschrieben. Bei `persona-options` (Limit 16) legt es ungefragt 2 Notizen an.
+- qwen2.5:7b mit Limit 8: 1 Aufruf endete mit `ChatError` (keine brauchbare Antwort).
+- Ergebnisdateien (lokal, nicht im Git): `evals/results/20261214-145251-qwen2.5-7b.json` (7b/8), `-151708-qwen3.5-4b` (4b/8), `-154736-qwen2.5-7b` (7b/16), `-161950-qwen3.5-4b` (4b/16).
+
+**Ollama am PC:** seit 16:59 Uhr frei, der Mac kann dagegen messen.
+
+**Windows-Probe** (Funktionen direkt aufgerufen, ohne Agent und Rückfrage): bestanden.
+- `set_volume`: 15 %, lauter, leiser, stumm an/aus. Windows rundet die Schritte (15 → lauter 20 → leiser 16). Danach wieder 10 %, nicht stumm.
+- `arrange_window`: links, rechts, maximieren, wiederherstellen, minimieren am Editor, alle ok.
+- `close_app`: Editor geschlossen, kein Prozess übrig.
 
 ## Ergebnisse MAC chat
 
