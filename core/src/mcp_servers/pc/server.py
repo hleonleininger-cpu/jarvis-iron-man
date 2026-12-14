@@ -23,6 +23,7 @@ from typing import Any, get_args
 
 from mcp.server.mcpserver import MCPServer
 
+from mcp_servers.pc import freecmd
 from mcp_servers.pc.adapter import (
     Media,
     OsAdapter,
@@ -284,6 +285,22 @@ def kill_app_data(name: str) -> dict[str, Any]:
     return result
 
 
+# ------------------------------------------------------------- freie Befehle am Mac (M15.5)
+def preview_command_data(befehl: str, erklaerung: str) -> dict[str, Any]:
+    reason = freecmd.check(befehl)
+    if reason is not None:
+        return _fail(reason, "blocked")
+    return {
+        "ok": True,
+        "vorschau": freecmd.preview(befehl, erklaerung),
+        "frage": "Diesen Befehl am Mac ausführen?",
+    }
+
+
+def run_command_data(befehl: str, erklaerung: str) -> dict[str, Any]:
+    return freecmd.execute(befehl)  # Sperrfilter und Mac-Prüfung stecken in execute()
+
+
 # --------------------------------------------------- Fenster, Ton, Bild, Ablage (M4.4)
 def arrange_data(position: str) -> dict[str, Any]:
     if position not in get_args(Position.__value__):
@@ -485,6 +502,16 @@ def kill_app(name: str) -> dict[str, Any]:
     return kill_app_data(name)
 
 
+@mcp.tool()
+def run_mac_command(befehl: str, erklaerung: str) -> dict[str, Any]:
+    """Nur am Mac, nur wenn KEIN festes Werkzeug passt: führt einen Shell-Befehl aus (zsh).
+    erklaerung: ein bis zwei einfache deutsche Sätze, was der Befehl tut. Direkt aufrufen: die
+    Rückfrage mit Erklärung und vollständigem Befehl holt das System selbst. Gesperrt, auch nach
+    einem Ja: Kaufen und Bezahlen, Passwörter und Tokens, sudo, Sicherheitseinstellungen, Löschen
+    ohne Papierkorb, Formatieren."""
+    return run_command_data(befehl, erklaerung)
+
+
 def media_data(aktion: str) -> dict[str, Any]:
     allowed = get_args(Media.__value__)
     if aktion not in allowed:
@@ -571,6 +598,12 @@ def set_wake(uhrzeit: str, schlafen: bool = False) -> dict[str, Any]:
 def cancel_wake() -> dict[str, Any]:
     """Löscht die gesetzte Weckzeit."""
     return cancel_wake_data()
+
+
+@mcp.tool()
+def preview_run_mac_command(befehl: str, erklaerung: str) -> dict[str, Any]:
+    """Interne Vorschau für run_mac_command (führt nichts aus)."""
+    return preview_command_data(befehl, erklaerung)
 
 
 @mcp.tool()

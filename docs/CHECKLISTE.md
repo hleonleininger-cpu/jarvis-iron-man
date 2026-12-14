@@ -192,7 +192,7 @@ kann, schlägt er vor und tut es nach Masters Ja (ADR-029). Nie kaufen oder beza
 - [~] M15.2 Ehrlichkeit: JARVIS sagt "erledigt" nur, wenn das Werkzeug ok meldet; sonst den Grund (gebaut: Erfolgsmeldung ohne Werkzeug bekam schon einen Hinweis, neu: Erfolgsmeldung nach einem Werkzeug mit ok=false zeigt dessen Grund; Probe mit echtem Fehler offen)
 - [~] M15.3 Rückfragen zuverlässig: Master bestätigt am iPhone (Handy-Adresse mit Token gebaut, Probe am Gerät offen)
 - [~] M15.4 Mac steuern: Apps schließen, Fenster, Lautstärke, Safari-Seiten, Kurzbefehle, Mitteilungen (gebaut im Mac-Teil von `pc`: Apps schließen und beenden, Fenster anordnen, Lautstärke, Wiedergabe Spotify/Musik, Zwischenablage, Sperren, Ruhezustand; Safari-Seiten, Kurzbefehle, Mitteilungen und die Freigabe der Werkzeuge in der Mac-jarvis.toml fehlen, Probe am Mac offen)
-- [ ] M15.5 Freie Befehle mit Erlaubnis (ADR-029): Vorschlag, Erklärung, Sperrfilter, Rückfrage
+- [~] M15.5 Freie Befehle mit Erlaubnis (ADR-029): Vorschlag, Erklärung, Sperrfilter, Rückfrage (gebaut: Werkzeug `run_mac_command` im Server `pc`, `freecmd.py` mit Sperrfilter, Vorschau mit Erklärung vor dem Befehl, Klasse IRREVERSIBLE nur am Bildschirm; Beleg: core/tests/test_pc_freecmd.py; Probe am Mac und Eintrag in der Mac-jarvis.toml offen)
 - [ ] M15.6 Disziplin-App vollständig: alle Schreibaktionen, Anzeige aktualisiert sich
 - [ ] M15.7 Tempo: Modellvergleich auf dem Mac (8 GB), kürzerer Systemprompt, Ziel unter 15 s
 - [ ] M15.8 Recherchebericht: was gute lokale Assistenten anders machen, umgesetzt oder begründet verworfen

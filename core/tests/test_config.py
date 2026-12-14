@@ -638,7 +638,10 @@ def test_example_pc_sections_are_valid_once_uncommented(tmp_path: Path) -> None:
         "sleep_pc",
         "shutdown_pc",
         "set_wake",
+        "run_mac_command",
     }
+    assert servers["pc"].tools["run_mac_command"] == "IRREVERSIBLE"
+    assert servers["pc"].voice_confirm["run_mac_command"] is False
     assert servers["pc"].voice_confirm["set_wake"] is True
     assert servers["files"].tools["sort_folder"] == "WRITE_REVERSIBLE"
     assert set(servers["files"].previews) == {"move_file", "sort_folder"}
