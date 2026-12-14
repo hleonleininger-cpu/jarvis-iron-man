@@ -95,9 +95,12 @@ def _entry(memory: Memory) -> dict[str, Any]:
 
 def remember_data(text: str, art: str | None = None) -> dict[str, Any]:
     try:
-        cleaned, kind = _text(text), _kind(art)
+        cleaned = _text(text)
     except ValueError as exc:
         return _fail(str(exc))
+    # Kleine Modelle erfinden gern eine Art ("sport"): lieber als "sonstiges" speichern als nichts.
+    kind = (art or "").strip().lower()
+    kind = kind if kind in KINDS else ("sonstiges" if kind else "fakt")
     memory, new = store().add(cleaned, kind)
     if new and _embedder is not None:
         # Ohne Embedding bleibt der Eintrag per Stichwort auffindbar (die Pflege holt nach).

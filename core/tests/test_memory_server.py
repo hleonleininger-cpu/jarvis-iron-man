@@ -43,13 +43,19 @@ def test_the_same_text_is_not_stored_twice() -> None:
     [
         (("",), "Es fehlt der Text"),
         (("x" * 1001,), "höchstens 1000"),
-        (("a", "kaputt"), "Unbekannte Art"),
     ],
 )
 def test_invalid_memories_are_rejected_without_saving(args: tuple[str, ...], message: str) -> None:
     result = server.remember_data(*args)
     assert result["ok"] is False and message in result["fehler"]
     assert server.store().count() == 0
+
+
+def test_unknown_kind_is_saved_as_misc() -> None:
+    result = server.remember_data("Ich spiele Handball", "sport")
+    assert result["ok"] is True
+    assert server.store().count() == 1
+    assert server.list_data("sonstiges")["ok"] is True
 
 
 def test_best_match_first_and_at_most_five() -> None:
