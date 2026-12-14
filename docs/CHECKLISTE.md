@@ -195,7 +195,7 @@ kann, schlägt er vor und tut es nach Masters Ja (ADR-029). Nie kaufen oder beza
 - [~] M15.5 Freie Befehle mit Erlaubnis (ADR-029): Vorschlag, Erklärung, Sperrfilter, Rückfrage (gebaut: Werkzeug `run_mac_command` im Server `pc`, `freecmd.py` mit Sperrfilter, Vorschau mit Erklärung vor dem Befehl, Klasse IRREVERSIBLE nur am Bildschirm; Beleg: core/tests/test_pc_freecmd.py; Probe am Mac und Eintrag in der Mac-jarvis.toml offen)
 - [ ] M15.6 Disziplin-App vollständig: alle Schreibaktionen, Anzeige aktualisiert sich
 - [ ] M15.7 Tempo: Modellvergleich auf dem Mac (8 GB), kürzerer Systemprompt, Ziel unter 15 s
-- [ ] M15.8 Recherchebericht: was gute lokale Assistenten anders machen, umgesetzt oder begründet verworfen
+- [~] M15.8 Recherchebericht: was gute lokale Assistenten anders machen, umgesetzt oder begründet verworfen
 
 ## M16 – Mac als Bedienung, PC als Gehirn (Master 13./14.12., ADR-032)
 Ziel: Master spricht am Mac und bekommt dort die Antworten. Das Modell und PC-Aufgaben (Öffnen,
