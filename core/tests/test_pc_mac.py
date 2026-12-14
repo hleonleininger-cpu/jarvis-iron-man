@@ -79,6 +79,15 @@ def test_volume_steps_and_percent_are_clamped() -> None:
     assert "muted" in rec.last_script()
 
 
+def test_volume_script_avoids_the_invalid_max_min_form() -> None:
+    """Am echten Mac (15.12.) ein Syntaxfehler: `max 0 of min 100 of level` gibt es nicht."""
+    adapter, rec = mac()
+    adapter.volume("lauter", 1)
+    script = rec.last_script()
+    assert "max 0 of min" not in script
+    assert "if level > 100 then set level to 100" in script
+
+
 def test_media_goes_to_the_running_player_or_says_so() -> None:
     adapter, rec = mac({"count": "0"})
     with pytest.raises(PcError):

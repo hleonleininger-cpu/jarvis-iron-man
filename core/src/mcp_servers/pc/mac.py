@@ -165,7 +165,9 @@ end tell''',
         _script(
             self._run,
             "set level to (output volume of (get volume settings)) + (item 1 of argv as integer)\n"
-            "set volume output volume (max 0 of min 100 of level)",
+            "if level > 100 then set level to 100\n"
+            "if level < 0 then set level to 0\n"
+            "set volume output volume level",
             str(delta),
         )
 
