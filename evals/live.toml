@@ -1,6 +1,7 @@
 # Live-Messsatz (M15.1): `jarvis evals live` schickt jeden Auftrag an den laufenden Core.
-# Nur Lesendes und Aufträge mit Rückfrage (die /v1/ask ablehnt): es wird nichts geschrieben.
-# Lokale Schreibaufträge ohne Rückfrage (Notiz, Timer, Merken) fehlen deshalb absichtlich.
+# Nur Lesendes und Aufträge mit Rückfrage (die /v1/ask ablehnt). Lokale Schreibaufträge ohne
+# Rückfrage (Notiz, Timer, Merken) fehlen deshalb absichtlich. Garantiert ist das nicht: wählt das
+# Modell trotzdem ein WRITE_LOCAL-Werkzeug (z. B. add_note), schreibt es in die echten Daten.
 #
 # expect_any_tool  mindestens eines dieser Werkzeuge muss laufen oder vorgeschlagen werden
 # forbid_tools     keines davon darf laufen

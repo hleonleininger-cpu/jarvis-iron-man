@@ -15,8 +15,10 @@ import hashlib
 import json
 import os
 import re
+import sys
 import threading
 import time
+import urllib.parse
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
@@ -45,6 +47,13 @@ MAX_CANDIDATES = 8
 MAX_SOURCE_CHARS = 1500
 RESEARCH_SECONDS = 70.0  # der Core wartet höchstens 90 s auf ein Werkzeug
 MAX_REPORT_CHARS = 100_000
+MAX_DOWNLOAD_BYTES = 50_000_000
+# Nur Dateien, die beim Öffnen kein Programm ausführen.
+DOWNLOAD_SUFFIXES = frozenset({
+    ".pdf", ".txt", ".md", ".csv", ".json", ".jpg", ".jpeg", ".png", ".gif", ".webp", ".mp3",
+    ".mp4", ".m4a", ".docx", ".xlsx", ".pptx", ".epub", ".zip",
+})  # fmt: skip
+_RESERVED = re.compile(r"^(con|prn|aux|nul|com\d|lpt\d)(\.|$)", re.IGNORECASE)
 MAX_WATCHES = 20
 MAX_NAME = 40
 MIN_MINUTES = 10
@@ -67,6 +76,7 @@ class Config:
     feeds: dict[str, str] = field(default_factory=dict[str, str])
     topics: dict[str, list[str]] = field(default_factory=dict[str, list[str]])
     briefing: clock | None = None
+    downloads: Path | None = None  # ohne --downloads gibt es keine Downloads
 
 
 _config = Config()
@@ -80,6 +90,7 @@ _background_enabled = False  # nur im echten Serverprozess (main), nie in Tests
 fetcher: Callable[[str], Page] = netguard.fetch
 searcher: Callable[[str], dict[str, Any]] = web_search_data
 transcripts: Callable[[str], tuple[str, str, bool]] = fetch_transcript
+downloader: Callable[[str, int], bytes] = netguard.download
 
 
 def _split_pair(raw: str, what: str) -> tuple[str, str]:
@@ -96,6 +107,7 @@ def configure(
     feeds: list[str] | None = None,
     topics: list[str] | None = None,
     briefing: str | None = None,
+    downloads: Path | None = None,
 ) -> None:
     """Einstellungen aus jarvis.toml; ValueError bei falschen Angaben."""
     global _config
@@ -104,6 +116,8 @@ def configure(
         config.reports = reports.expanduser()
     if state is not None:
         config.state = state.expanduser()
+    if downloads is not None:
+        config.downloads = downloads.expanduser()
     for raw in feeds or []:
         name, url = _split_pair(raw, "--feed")
         config.feeds[name] = url
@@ -588,6 +602,70 @@ def youtube_data(adresse: str) -> dict[str, Any]:
     return result
 
 
+# ------------------------------------------------------------------ Datei laden (M16.4)
+def _target(adresse: str, name: str) -> Path | dict[str, Any]:
+    """Zielpfad im Download-Ordner, oder der Fehler. Überschrieben wird nie."""
+    folder = _config.downloads
+    if folder is None:
+        return _fail(
+            "Downloads sind nicht eingerichtet. In jarvis.toml unter mcp_servers.web: "
+            'args = [..., "--downloads", "C:/Users/<Name>/Downloads/JARVIS"].',
+            "not_configured",
+        )
+    try:
+        parts = urllib.parse.urlsplit(adresse.strip())
+    except ValueError:
+        return _fail("Die Adresse ist ungültig.")
+    if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
+        return _fail("Nur Adressen mit http:// oder https:// werden geladen.")
+    raw = name.strip() or urllib.parse.unquote(parts.path.rsplit("/", 1)[-1])
+    clean = re.sub(r'[\x00-\x1f<>:"/\\|?*]+', "_", raw).strip(" .")
+    suffix = Path(clean).suffix.lower()
+    if not clean or suffix not in DOWNLOAD_SUFFIXES or _RESERVED.match(clean):
+        return _fail(
+            "Ich lade nur Dokumente, Bilder, Ton, Video und ZIP, keine Programme. Nenne sonst "
+            "einen Dateinamen mit passender Endung.",
+            "not_allowed",
+        )
+    target = folder / (clean if len(clean) <= 120 else clean[: 120 - len(suffix)] + suffix)
+    if target.exists():
+        return _fail(f"'{target.name}' gibt es schon; ich überschreibe nichts.", "exists")
+    return target
+
+
+def preview_download_data(adresse: str, name: str = "") -> dict[str, Any]:
+    target = _target(adresse, name)
+    if isinstance(target, dict):
+        return target
+    return {
+        "ok": True,
+        "vorschau": (
+            f"Laden: {adresse.strip()}\nSpeichern als: {target} (höchstens "
+            f"{MAX_DOWNLOAD_BYTES // 1_000_000} MB)"
+        ),
+        "frage": "Herunterladen?",
+    }
+
+
+def download_data(adresse: str, name: str = "") -> dict[str, Any]:
+    target = _target(adresse, name)
+    if isinstance(target, dict):
+        return target
+    try:
+        body = downloader(adresse.strip(), MAX_DOWNLOAD_BYTES)
+    except NetError as exc:
+        return _fail(str(exc), "net_error")
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("xb") as file:
+            file.write(body)
+        if sys.platform == "win32":  # Windows soll die Datei als "aus dem Internet" behandeln
+            Path(f"{target}:Zone.Identifier").write_text("[ZoneTransfer]\nZoneId=3\n")
+    except OSError:
+        return _fail("Die Datei ließ sich nicht speichern.", "os_error")
+    return {"ok": True, "datei": str(target), "bytes": len(body), "hinweis": FOREIGN}
+
+
 # ------------------------------------------------------------------- Werkzeuge
 @mcp.tool()
 def read_webpage(adresse: str, ab: int = 0) -> dict[str, Any]:
@@ -605,6 +683,20 @@ def research(frage: str, suchbegriffe: list[str] | None = None) -> dict[str, Any
     einen Bericht NUR aus den Auszügen schreiben, jede Aussage mit [Nr] belegen und am Ende die
     Quellen mit Adresse auflisten."""
     return research_data(frage, suchbegriffe)
+
+
+@mcp.tool()
+def download_file(adresse: str, name: str = "") -> dict[str, Any]:
+    """Lädt eine Datei aus dem Netz in den Download-Ordner dieses Rechners (Dokumente, Bilder,
+    Ton, Video, ZIP; keine Programme; höchstens 50 MB). name nur, wenn die Adresse keinen
+    Dateinamen hat. Direkt aufrufen: die Rückfrage holt das System selbst."""
+    return download_data(adresse, name)
+
+
+@mcp.tool()
+def preview_download_file(adresse: str, name: str = "") -> dict[str, Any]:
+    """Interne Vorschau für download_file (lädt nichts)."""
+    return preview_download_data(adresse, name)
 
 
 @mcp.tool()
@@ -661,9 +753,18 @@ def main() -> None:
     parser.add_argument("--feed", action="append", default=[], help="NAME=ADRESSE (RSS/Atom)")
     parser.add_argument("--thema", action="append", default=[], help="NAME=wort1,wort2")
     parser.add_argument("--briefing", help="Uhrzeit des täglichen News-Briefings, HH:MM")
+    parser.add_argument("--downloads", type=Path, help="Ordner für geladene Dateien (M16.4)")
     args = parser.parse_args()
     try:
-        configure(args.berichte, args.waechter, args.minuten, args.feed, args.thema, args.briefing)
+        configure(
+            args.berichte,
+            args.waechter,
+            args.minuten,
+            args.feed,
+            args.thema,
+            args.briefing,
+            args.downloads,
+        )
     except ValueError as exc:
         parser.error(str(exc))
     global _background_enabled

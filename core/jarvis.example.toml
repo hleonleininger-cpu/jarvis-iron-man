@@ -455,10 +455,10 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 #   "--app", "Disziplin=https://app-nils-disziplin.vercel.app",
 #   "--app", "Schach-Coach=https://schach-coach-henna.vercel.app",
 #   "--gesperrt", "Steam"]
-# previews = { close_app = "preview_close_app", kill_app = "preview_kill_app", sleep_pc = "preview_sleep_pc", shutdown_pc = "preview_shutdown_pc", set_wake = "preview_set_wake", run_mac_command = "preview_run_mac_command" }
+# previews = { close_app = "preview_close_app", kill_app = "preview_kill_app", sleep_pc = "preview_sleep_pc", shutdown_pc = "preview_shutdown_pc", set_wake = "preview_set_wake", run_mac_command = "preview_run_mac_command", open_page = "preview_open_page", run_shortcut = "preview_run_shortcut" }
 ## Per Stimme bestätigen (ADR-025, nur mit Sprecherprüfung): Herunterfahren mit "Ja, ausführen",
 ## Schließen und Energiesparen mit "Ja, bestätigt". Hart beenden nur am Bildschirm.
-# voice_confirm = { shutdown_pc = true, sleep_pc = true, close_app = true, kill_app = false, set_wake = true, run_mac_command = false }
+# voice_confirm = { shutdown_pc = true, sleep_pc = true, close_app = true, kill_app = false, set_wake = true, run_mac_command = false, open_page = false, run_shortcut = false }
 #
 # [mcp_servers.pc.tools]
 # list_apps = "READ"
@@ -467,6 +467,11 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 # kill_app = "IRREVERSIBLE"
 ## Freie Befehle am Mac (ADR-029): nur Rückfrage am Bildschirm, Sperrfilter im Server.
 # run_mac_command = "IRREVERSIBLE"
+## Nur am Mac (M15.4): Seite in Safari (mit Rückfrage), Kurzbefehle, Mitteilungen.
+# open_page = "WRITE_REVERSIBLE"
+# list_shortcuts = "READ"
+# run_shortcut = "IRREVERSIBLE"
+# show_notification = "WRITE_LOCAL"
 # arrange_window = "WRITE_LOCAL"
 # set_volume = "WRITE_LOCAL"
 ## Musik über die Medientasten (M6.11): Start/Pause, weiter, zurück, stopp. Ohne Konto, wirkt auf
@@ -544,6 +549,9 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 ## 30 Minuten, "--minuten" ab 10), News-Briefing aus RSS-Feeds und YouTube-Untertitel. Jede Adresse
 ## wird geprüft (nur öffentliche Seiten, nie das eigene Netz, M5.6). Nur die Feed-Adressen gehen
 ## ins Netz, die Themen bleiben auf dem Rechner. Briefing täglich zur Uhrzeit von "--briefing".
+## Downloads (M16.4): mit "--downloads", "C:/Users/<Name>/Downloads/JARVIS" (höchstens 50 MB, keine
+## Programme, nie überschreiben, immer mit Rückfrage). Dazu in [mcp_servers.web]:
+## previews = { download_file = "preview_download_file" } und voice_confirm = { download_file = false }
 # [mcp_servers.web]
 # command = "python"
 # args = ["-m", "mcp_servers.web", "--feed", "Tagesschau=https://www.tagesschau.de/index~rss2.xml", "--feed", "heise=https://www.heise.de/rss/heise-atom.xml", "--feed", "WDR Ruhrgebiet=https://www1.wdr.de/nachrichten/ruhrgebiet/uebersicht-ruhrgebiet-100.feed", "--thema", "KI=KI,künstliche Intelligenz,OpenAI,ChatGPT,Anthropic", "--thema", "Technik=Technik,Smartphone,Apple,Windows,Chip", "--thema", "Dortmund=Dortmund,BVB,Ruhrgebiet", "--briefing", "07:00"]
@@ -560,6 +568,7 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 # list_watches = "READ"
 # news_briefing = "READ"
 # youtube_summary_source = "READ"
+# download_file = "WRITE_REVERSIBLE"
 
 # Notion (lesen, und NEUE Einträge anlegen mit Vorschau und Rückfrage; ändern/löschen gibt es nicht,
 # ADR-017). Token: `jarvis secrets set notion` (OS-Schlüsselbund).

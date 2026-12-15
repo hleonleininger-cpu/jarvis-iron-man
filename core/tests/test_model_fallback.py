@@ -2,6 +2,7 @@
 
 import json
 import threading
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from pydantic_ai.messages import ModelRequest, TextPart, UserPromptPart
 from pydantic_ai.models import ModelRequestParameters
 from pydantic_ai.models.fallback import FallbackModel
 
+from jarvis_core.agent import service as service_module
 from jarvis_core.agent.service import build_service
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings
@@ -91,3 +93,30 @@ async def test_dead_primary_hands_over_to_the_fallback(tmp_path: Path) -> None:
         assert [p.content for p in answer.parts if isinstance(p, TextPart)] == ["Antwort vom Mac"]
     finally:
         server.shutdown()
+
+
+def test_tool_selection_embeds_at_the_fallback_ollama(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    used: list[str] = []
+
+    def fake(base_url: str, model: str) -> Callable[[list[str]], list[list[float]]]:
+        used.append(base_url)
+        return lambda texts: [[1.0] for _ in texts]
+
+    monkeypatch.setattr("mcp_servers.memory.embed.make_embedder", fake)
+    pc = "http://100.72.218.104:11434/v1"
+    mac = "http://127.0.0.1:11434/v1"
+    service_module._tool_selector(  # pyright: ignore[reportPrivateUsage]
+        settings(tmp_path, tool_select_limit=6, ollama_base_url=pc)
+    )
+    service_module._tool_selector(  # pyright: ignore[reportPrivateUsage]
+        settings(
+            tmp_path,
+            tool_select_limit=6,
+            ollama_base_url=pc,
+            ollama_fallback_url=mac,
+            model_fallback="klein",
+        )
+    )
+    assert used == [pc, mac]

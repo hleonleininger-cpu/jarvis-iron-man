@@ -1414,7 +1414,11 @@ def _tool_selector(settings: Settings) -> ToolSelector | None:
         return None
     from mcp_servers.memory.embed import make_embedder  # lokal: nur diese eine Stelle braucht es
 
-    embedder = make_embedder(settings.ollama_base_url, settings.embed_model)
+    # Mit Rückfall ist das zweite Ollama das eigene: dort rechnet auch die Werkzeugauswahl, damit
+    # sie weiterläuft, wenn der PC fehlt (gemessen 15.12.: tool_select_failed beim toten PC).
+    embedder = make_embedder(
+        settings.ollama_fallback_url or settings.ollama_base_url, settings.embed_model
+    )
     return ToolSelector(embedder, settings.tool_select_limit, always=settings.tool_select_always)
 
 

@@ -19,6 +19,7 @@ import ssl
 import urllib.parse
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 
 MAX_BYTES = 3_000_000
 TIMEOUT_SECONDS = 15.0
@@ -130,7 +131,7 @@ class _PinnedHTTPS(http.client.HTTPSConnection):
 
 
 def direct_open(
-    scheme: str, host: str, port: int, ip: str, path: str
+    scheme: str, host: str, port: int, ip: str, path: str, limit: int = MAX_BYTES
 ) -> tuple[int, dict[str, str], bytes]:
     connection = (_PinnedHTTPS if scheme == "https" else _PinnedHTTP)(host, ip, port)
     try:
@@ -146,14 +147,15 @@ def direct_open(
         )
         response = connection.getresponse()
         headers = {k.lower(): v for k, v in response.getheaders()}
-        return response.status, headers, response.read(MAX_BYTES + 1)
+        return response.status, headers, response.read(limit + 1)
     except (OSError, http.client.HTTPException):
         raise NetError("Die Seite ist gerade nicht erreichbar.") from None
     finally:
         connection.close()
 
 
-def fetch(url: str, resolver: Resolver = system_resolver, opener: Opener = direct_open) -> Page:
+def _follow(url: str, resolver: Resolver, opener: Opener) -> tuple[str, dict[str, str], bytes]:
+    """(Adresse, Kopfzeilen, Körper) nach Weiterleitungen; jede Station wird geprüft."""
     current = url.strip()
     for _ in range(MAX_REDIRECTS + 1):
         scheme, host, port, ip, path = check_url(current, resolver)
@@ -166,15 +168,31 @@ def fetch(url: str, resolver: Resolver = system_resolver, opener: Opener = direc
             continue
         if status >= 400:
             raise NetError(f"Die Seite antwortet mit Fehler {status}.")
-        raw_type = headers.get("content-type", "text/html")
-        content_type = raw_type.split(";", 1)[0].strip().lower()
-        if not content_type.startswith(ALLOWED_TYPES):
-            raise NetError("Diese Art von Datei lese ich nicht (nur Text, Webseiten und PDF).")
-        charset = None
-        for part in raw_type.split(";")[1:]:
-            key, _, value = part.partition("=")
-            if key.strip().lower() == "charset" and value.strip():
-                charset = value.strip().strip('"').lower()
-        truncated = len(body) > MAX_BYTES
-        return Page(current, content_type, charset, body[:MAX_BYTES], truncated)
+        return current, headers, body
     raise NetError("Zu viele Weiterleitungen.")
+
+
+def fetch(url: str, resolver: Resolver = system_resolver, opener: Opener = direct_open) -> Page:
+    current, headers, body = _follow(url, resolver, opener)
+    raw_type = headers.get("content-type", "text/html")
+    content_type = raw_type.split(";", 1)[0].strip().lower()
+    if not content_type.startswith(ALLOWED_TYPES):
+        raise NetError("Diese Art von Datei lese ich nicht (nur Text, Webseiten und PDF).")
+    charset = None
+    for part in raw_type.split(";")[1:]:
+        key, _, value = part.partition("=")
+        if key.strip().lower() == "charset" and value.strip():
+            charset = value.strip().strip('"').lower()
+    truncated = len(body) > MAX_BYTES
+    return Page(current, content_type, charset, body[:MAX_BYTES], truncated)
+
+
+def download(
+    url: str, limit: int, resolver: Resolver = system_resolver, opener: Opener | None = None
+) -> bytes:
+    """Datei bis `limit` Bytes, mit denselben Adressprüfungen. Zu groß ist ein Fehler, nie eine
+    abgeschnittene Datei."""
+    _, _, body = _follow(url, resolver, opener or partial(direct_open, limit=limit))
+    if len(body) > limit:
+        raise NetError(f"Die Datei ist größer als {limit // 1_000_000} MB.")
+    return body

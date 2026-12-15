@@ -23,7 +23,7 @@ from typing import Any, get_args
 
 from mcp.server.mcpserver import MCPServer
 
-from mcp_servers.pc import freecmd
+from mcp_servers.pc import freecmd, macextras
 from mcp_servers.pc.adapter import (
     Media,
     OsAdapter,
@@ -510,6 +510,45 @@ def run_mac_command(befehl: str, erklaerung: str) -> dict[str, Any]:
     einem Ja: Kaufen und Bezahlen, Passwörter und Tokens, sudo, Sicherheitseinstellungen, Löschen
     ohne Papierkorb, Formatieren."""
     return run_command_data(befehl, erklaerung)
+
+
+# ----------------------------------------- Safari, Kurzbefehle, Mitteilungen am Mac (M15.4)
+@mcp.tool()
+def open_page(adresse: str) -> dict[str, Any]:
+    """Nur am Mac: öffnet eine Webseite (http/https) in Safari. Direkt aufrufen: die Rückfrage
+    mit der Adresse holt das System selbst."""
+    return macextras.open_page(adresse)
+
+
+@mcp.tool()
+def list_shortcuts() -> dict[str, Any]:
+    """Nur am Mac: Namen der Kurzbefehle aus der Kurzbefehle-App."""
+    return macextras.list_shortcuts()
+
+
+@mcp.tool()
+def run_shortcut(name: str) -> dict[str, Any]:
+    """Nur am Mac: führt einen Kurzbefehl aus der Kurzbefehle-App aus (name wie in
+    list_shortcuts). Direkt aufrufen: die Rückfrage holt das System selbst."""
+    return macextras.run_shortcut(name)
+
+
+@mcp.tool()
+def show_notification(text: str) -> dict[str, Any]:
+    """Nur am Mac: zeigt eine Mitteilung oben rechts am Bildschirm."""
+    return macextras.notify(text)
+
+
+@mcp.tool()
+def preview_open_page(adresse: str) -> dict[str, Any]:
+    """Interne Vorschau für open_page (tut nichts)."""
+    return macextras.preview_page(adresse)
+
+
+@mcp.tool()
+def preview_run_shortcut(name: str) -> dict[str, Any]:
+    """Interne Vorschau für run_shortcut (führt nichts aus)."""
+    return macextras.preview_shortcut(name)
 
 
 def media_data(aktion: str) -> dict[str, Any]:
