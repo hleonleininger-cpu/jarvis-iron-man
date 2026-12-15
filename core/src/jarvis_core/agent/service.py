@@ -1305,6 +1305,30 @@ class ChatService:
                     queue.put_nowait(None)
                     return
                 command = None  # keine solche App (oder kein Server `pc`): Frage ans Modell
+            if command is not None and command.befehl is befehle.Befehl.TIMER:
+                async with self._turn(queue), self.hub:
+                    started = await self.hub.call_internal_args(
+                        "set_timer", {"sekunden": command.seconds}
+                    )
+                if started is not None:
+                    queue.put_nowait(
+                        TextDelta(befehle.timer_started_text(command.seconds, started))
+                    )
+                    queue.put_nowait(None)
+                    return
+                command = None  # kein Notizen-Server oder nicht erlaubt: Frage ans Modell
+            if command is not None and command.befehl is befehle.Befehl.WEATHER:
+                place = command.text or self.home or ""
+                weather: str | None = None
+                if place and self.hub.has_read_tool("get_weather"):
+                    async with self._turn(queue), self.hub:
+                        found = await self.hub.read_tool("get_weather", {"ort": place})
+                    weather = befehle.weather_text(found, command.tomorrow)
+                if weather is not None:
+                    queue.put_nowait(TextDelta(weather))
+                    queue.put_nowait(None)
+                    return
+                command = None  # kein Ort, kein Wetterserver oder Fehler: Frage ans Modell
             if command is not None:  # Status, Now, Focus, Suit Up, Arc Reactor: ohne Modell (M6.7)
                 async with self._turn(queue), self.hub:
                     await self._run_befehl(command, queue)

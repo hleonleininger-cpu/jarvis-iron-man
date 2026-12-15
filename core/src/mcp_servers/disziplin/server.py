@@ -136,6 +136,29 @@ def water_data(ml: int, send: Send = http_post) -> dict[str, Any]:
     return _write({"aktion": "wasser", "ml": ml}, send)
 
 
+def _homework_id(hw_id: str) -> str | None:
+    hw_id = hw_id.strip()
+    return hw_id if re.fullmatch(r"[A-Za-z0-9_-]{1,64}", hw_id) else None
+
+
+def preview_homework_state_data(hw_id: str, aktion: str) -> dict[str, Any]:
+    if _homework_id(hw_id) is None:
+        return _fail("Die Nummer der Hausaufgabe fehlt (siehe disziplin_heute).", "invalid_input")
+    what = "als erledigt markieren" if aktion == "erledigt" else "löschen"
+    return {
+        "ok": True,
+        "vorschau": f"Hausaufgabe {hw_id.strip()} in der Disziplin-App {what}",
+        "frage": "Ausführen?",
+    }
+
+
+def homework_state_data(hw_id: str, aktion: str, send: Send = http_post) -> dict[str, Any]:
+    clean = _homework_id(hw_id)
+    if clean is None or aktion not in ("erledigt", "loeschen"):
+        return _fail("Die Nummer der Hausaufgabe fehlt (siehe disziplin_heute).", "invalid_input")
+    return _write({"aktion": f"hausaufgabe_{aktion}", "id": clean}, send)
+
+
 def today_data(fetch: Fetch = http_fetch) -> dict[str, Any]:
     access = load_access()
     if access is None:
@@ -193,6 +216,32 @@ def disziplin_wasser(ml: int) -> dict[str, Any]:
     """Trägt in Masters Disziplin-App Wasser für heute ein (1 bis 2000 ml). Direkt aufrufen: die
     Rückfrage holt das System selbst ein."""
     return water_data(ml)
+
+
+@mcp.tool()
+def preview_disziplin_hausaufgabe_erledigt(id: str) -> dict[str, Any]:
+    """Interne Vorschau für disziplin_hausaufgabe_erledigt (schreibt nichts)."""
+    return preview_homework_state_data(id, "erledigt")
+
+
+@mcp.tool()
+def disziplin_hausaufgabe_erledigt(id: str) -> dict[str, Any]:
+    """Markiert in Masters Disziplin-App eine Hausaufgabe als erledigt. id steht in
+    disziplin_heute unter hausaufgaben. Direkt aufrufen: die Rückfrage holt das System ein."""
+    return homework_state_data(id, "erledigt")
+
+
+@mcp.tool()
+def preview_disziplin_hausaufgabe_loeschen(id: str) -> dict[str, Any]:
+    """Interne Vorschau für disziplin_hausaufgabe_loeschen (schreibt nichts)."""
+    return preview_homework_state_data(id, "loeschen")
+
+
+@mcp.tool()
+def disziplin_hausaufgabe_loeschen(id: str) -> dict[str, Any]:
+    """Löscht in Masters Disziplin-App eine Hausaufgabe. id steht in disziplin_heute unter
+    hausaufgaben. Direkt aufrufen: die Rückfrage holt das System selbst ein."""
+    return homework_state_data(id, "loeschen")
 
 
 def main() -> None:

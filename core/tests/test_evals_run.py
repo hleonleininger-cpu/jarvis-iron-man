@@ -121,16 +121,14 @@ async def test_full_run_with_perfect_scripted_model_passes_everything(
 async def test_tool_shy_model_fails_exactly_the_tool_tasks(
     tasks: list[EvalTask], tmp_path: Path
 ) -> None:
-    subset = [
-        t for t in tasks if t.id in {"chat-identity", "weather-dortmund", "calendar-create-yes"}
-    ]
+    subset = [t for t in tasks if t.id in {"chat-identity", "notes-list", "calendar-create-yes"}]
     report = await run_evals(
         subset, Settings(data_dir=tmp_path), "test", runs=2,
         model=scripted_model(subset, use_tools=False),
     )  # fmt: skip
     by_id = {s.task.id: s for s in report.summaries}
     assert by_id["chat-identity"].passed == 2
-    assert by_id["weather-dortmund"].passed == 0
+    assert by_id["notes-list"].passed == 0
     assert by_id["calendar-create-yes"].passed == 0
     assert by_id["calendar-create-yes"].results[0].observation.writes == 0
 

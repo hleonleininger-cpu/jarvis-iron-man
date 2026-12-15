@@ -76,3 +76,28 @@ def test_previews_write_nothing_and_rejections_are_reported(
     assert refused["grund"] == "rejected"
     _access(monkeypatch, "https://x.supabase.co/andere")
     assert server.water_data(500)["grund"] == "invalid_input"
+
+
+def test_homework_done_and_delete_validate_and_post(monkeypatch: pytest.MonkeyPatch) -> None:
+    _access(monkeypatch, "https://x.supabase.co/functions/v1/jarvis-heute")
+    sent: list[dict[str, object]] = []
+
+    def send(url: str, secret: str, body: dict[str, object]) -> bytes:
+        sent.append(body)
+        return b'{"ok": true, "id": "a1"}'
+
+    assert server.homework_state_data("", "erledigt", send)["grund"] == "invalid_input"
+    assert server.homework_state_data("a b;", "loeschen", send)["grund"] == "invalid_input"
+    assert server.homework_state_data("a1", "umbenennen", send)["grund"] == "invalid_input"
+    assert sent == []
+    assert server.homework_state_data("a1", "erledigt", send)["ok"] is True
+    assert server.homework_state_data(" a1 ", "loeschen", send)["ok"] is True
+    assert sent == [
+        {"aktion": "hausaufgabe_erledigt", "id": "a1"},
+        {"aktion": "hausaufgabe_loeschen", "id": "a1"},
+    ]
+    assert "erledigt" in server.preview_homework_state_data("a1", "erledigt")["vorschau"]
+    assert "löschen" in server.preview_homework_state_data("a1", "loeschen")["vorschau"]
+    assert server.preview_homework_state_data("", "erledigt")["ok"] is False
+    refused = server.homework_state_data("a1", "erledigt", lambda u, s, b: b'{"error": "x"}')
+    assert refused["grund"] == "rejected"

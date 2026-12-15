@@ -530,3 +530,14 @@ async def test_service_adds_the_failure_reason_to_a_false_success_claim(tmp_path
     _text, events = await _reply(service, "Speichere die Notiz Milch")
     # ohne Werkzeugaufruf gilt weiter der alte Hinweis, nicht der neue
     assert not any(isinstance(e, Notice) and "nicht erfolgreich" in e.message for e in events)
+
+
+@pytest.mark.anyio
+async def test_weather_command_falls_back_to_the_model_without_weather_server(
+    tmp_path: Path,
+) -> None:
+    settings = Settings(data_dir=tmp_path / "data", home_location="Berlin")
+    model = TestModel(call_tools=[], custom_output_text="MODELL")
+    service = build_service(settings, AuditLog(settings.audit_db_path), model, "test")
+    reply, _events = await _reply(service, "Wie ist das Wetter in Berlin?")
+    assert reply == "MODELL"

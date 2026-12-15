@@ -111,7 +111,7 @@ Markierungen:
 - [x] M6.11 Musiksteuerung (lokal über Medientasten: control_media; "was läuft" und Suche über Spotify, ADR-026: spotify_search/play/pause/next/previous/volume/now, Anmeldung `jarvis spotify login`; mit Attrappe getestet, echte Anmeldung nur am PC)
 - [x] M6.12 Disziplin-App einbinden, lesend (gebaut: Server `disziplin` mit Werkzeug disziplin_heute (Tageslog, Serie, Hausaufgaben) über die neue Edge Function `jarvis-heute`; Adresse und Geheimnis im Schlüsselbund (`jarvis secrets set disziplin`). Die Änderung an der App liegt als Branch claude/jarvis-heute im Repo App-Nils-Disziplin (Pull Request macht Master). Schreiben (10.12.): disziplin_hausaufgabe und disziplin_wasser über die Edge Function `jarvis-schreiben` (Branch claude/jarvis-schreiben in der App), jedes Mal mit Rückfrage. Der Tagesplan selbst wird im Browser der App berechnet und ist nicht dabei. Beleg: core/src/mcp_servers/disziplin/server.py, core/tests/test_disziplin_server.py)
 - [x] M1.17 Schnelle feste Befehle ohne Modell (gebaut: "Was steht heute an?", "Was habe ich heute vor?", "Wie sieht mein Tag aus?", "Tagesübersicht" liefern den Tagesstart aus Wetter, Terminen, Aufgaben ohne Modell; Wetter und Timerliste kommen darin vor. Beleg: core/src/jarvis_core/agent/befehle.py, core/tests/test_befehle.py)
-- [ ] M1.18 Modellentscheidung: Eval-Lauf qwen2.5:7b gegen qwen3.5:4b (Master hat den Download freigegeben, 9.12.)
+- [~] M1.18 Modellentscheidung (Vorschlag 15.12.: qwen3.5:4b-16k bleibt, siehe STAND; wartet auf Masters Ja): Eval-Lauf qwen2.5:7b gegen qwen3.5:4b (Master hat den Download freigegeben, 9.12.)
 
 ## M7 – Proaktivität
 - [x] M7.1 Scheduler für geplante Routinen
@@ -193,8 +193,8 @@ kann, schlägt er vor und tut es nach Masters Ja (ADR-029). Nie kaufen oder beza
 - [~] M15.3 Rückfragen zuverlässig: Master bestätigt am iPhone (Handy-Adresse mit Token gebaut, Probe am Gerät offen)
 - [~] M15.4 Mac steuern: Apps schließen, Fenster, Lautstärke, Safari-Seiten, Kurzbefehle, Mitteilungen (gebaut im Mac-Teil von `pc`: Apps schließen und beenden, Fenster anordnen, Lautstärke, Wiedergabe Spotify/Musik, Zwischenablage, Sperren, Ruhezustand; Safari-Seiten `open_page`, Kurzbefehle `run_shortcut` und Mitteilungen `show_notification` gebaut, Beleg: core/tests/test_pc_macextras.py; die Freigabe der Werkzeuge in der Mac-jarvis.toml und die Probe am Mac fehlen)
 - [~] M15.5 Freie Befehle mit Erlaubnis (ADR-029): Vorschlag, Erklärung, Sperrfilter, Rückfrage (gebaut: Werkzeug `run_mac_command` im Server `pc`, `freecmd.py` mit Sperrfilter, Vorschau mit Erklärung vor dem Befehl, Klasse IRREVERSIBLE nur am Bildschirm; Beleg: core/tests/test_pc_freecmd.py; Probe am Mac und Eintrag in der Mac-jarvis.toml offen)
-- [ ] M15.6 Disziplin-App vollständig: alle Schreibaktionen, Anzeige aktualisiert sich
-- [ ] M15.7 Tempo: Modellvergleich auf dem Mac (8 GB), kürzerer Systemprompt, Ziel unter 15 s
+- [~] M15.6 Disziplin-App vollständig: Schreibaktionen Hausaufgabe anlegen, abhaken, löschen und Wasser gebaut (Beleg: tests/test_disziplin_server.py, Funktion `jarvis-schreiben` Version 3); Aktualisieren-Knopf in der App gemerged; Probe am Mac und Quelltext-Abgleich im App-Repo offen. Tagesplan-Blöcke (Sport, Lesen, Verspätung) bewusst nicht dabei: sie rechnet die App im Browser.
+- [~] M15.7 Tempo: Modellvergleich auf dem Mac (8 GB), kürzerer Systemprompt, Ziel unter 15 s. Entscheidung 15.12.: Prompt kürzen bringt nur 2 bis 4 s, Flash-Attention nichts; stattdessen mehr feste Befehle (Wetter, Timer gebaut, belegt in test_befehl_wetter.py), freie Fragen mit Werkzeug bleiben bei 20 bis 35 s. Probe am Mac offen.
 - [~] M15.8 Recherchebericht: was gute lokale Assistenten anders machen, umgesetzt oder begründet verworfen
 
 ## M16 – Mac als Bedienung, PC als Gehirn (Master 13./14.12., ADR-032)

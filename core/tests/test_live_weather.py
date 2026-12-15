@@ -52,7 +52,9 @@ async def test_live_agent_calls_weather_tool(tmp_path: Path) -> None:
     service = build_service(
         settings, AuditLog(settings.audit_db_path), model_name=base.model or chat_models[0]
     )
-    events = [e async for e in service.stream("Wie ist das Wetter in Dortmund?", channel="cli")]
+    events = [
+        e async for e in service.stream("Brauche ich in Dortmund einen Regenschirm?", channel="cli")
+    ]
     assert ToolUsed("get_weather") in events
     assert "".join(e.text for e in events if isinstance(e, TextDelta)).strip()
     with sqlite3.connect(settings.audit_db_path) as conn:

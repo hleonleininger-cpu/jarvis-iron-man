@@ -31,7 +31,7 @@ def _settings(tmp_path: Path, command: str = "python", args: list[str] | None = 
 
 
 async def _collect(
-    service: ChatService, text: str = "Wie ist das Wetter in Dortmund?"
+    service: ChatService, text: str = "Brauche ich in Dortmund einen Regenschirm?"
 ) -> list[StreamEvent]:
     return [event async for event in service.stream(text, channel="cli")]
 
@@ -137,7 +137,12 @@ async def test_text_before_a_tool_call_does_not_end_the_answer(tmp_path: Path) -
     service = build_service(
         settings, AuditLog(settings.audit_db_path), FunctionModel(stream_function=stream_fn), "test"
     )
-    events = [e async for e in service.stream("Wetter in Dortmund?", channel="cli", session_id="s")]
+    events = [
+        e
+        async for e in service.stream(
+            "Brauche ich in Dortmund einen Regenschirm?", channel="cli", session_id="s"
+        )
+    ]
     text = [e.text for e in events if isinstance(e, TextDelta)]
     assert text == ["Ich schaue kurz nach. ", "In Dortmund sind es ", "12.5 Grad."]
     assert events.index(ToolUsed("get_weather")) == 1  # zwischen Vorrede und Antwort

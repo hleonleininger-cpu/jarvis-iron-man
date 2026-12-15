@@ -43,6 +43,8 @@ class Befehl(StrEnum):
     TIME = "uhrzeit"
     DATE = "datum"
     OPEN_APP = "app_oeffnen"
+    WEATHER = "wetter"
+    TIMER = "timer"
 
 
 _PHRASES: dict[str, Befehl] = {
@@ -167,6 +169,21 @@ _OPEN_APP_END = re.compile(
     + r"(?: bitte)? auf[.!]?\s*$",
     re.IGNORECASE,
 )
+# "Wie ist das Wetter in Berlin?", "Wetter morgen", "Wie wird das Wetter morgen in Köln": ohne
+# Ortsangabe gilt der Wohnort. Ein kleines Modell braucht dafür über 30 s (gemessen 15.12.).
+_WEATHER = re.compile(
+    r"^(?:wie (?:ist|wird|sieht) (?:es |das )?(?:denn )?wetter(?: aus)?|wetter(?:bericht)?)"
+    r"(?: (.*))?$"
+)
+_WEATHER_FILLER = frozenset(
+    {"in", "für", "fuer", "bei", "von", "jetzt", "gerade", "aktuell", "heute"}
+)
+# "Timer 5 Minuten", "Stell einen Timer auf 10 Minuten", "Stelle mir einen Timer für 90 Sekunden".
+_TIMER = re.compile(
+    r"^(?:(?:stell|stelle|setz|setze|mach|starte)(?: mir)?(?: einen| nen| mal)* )?timer"
+    r"(?: auf| für| fuer| mit)? (\d{1,4}|ein|eine) (sekunden?|sek|minuten?|min|stunden?|std|h)$"
+)
+_TIMER_SECONDS = {"sek": 1, "sekunde": 1, "sekunden": 1, "min": 60, "minute": 60, "minuten": 60}
 _NIGHT_ADD = re.compile(r"^\s*/?nachtschicht\s*:\s*(\S.*)$", re.IGNORECASE | re.DOTALL)
 
 
@@ -174,7 +191,9 @@ _NIGHT_ADD = re.compile(r"^\s*/?nachtschicht\s*:\s*(\S.*)$", re.IGNORECASE | re.
 class Request:
     befehl: Befehl
     minutes: int = FOCUS_DEFAULT_MINUTES  # nur bei Focus
-    text: str = ""  # nur bei "Nachtschicht: <Auftrag>"
+    text: str = ""  # nur bei "Nachtschicht: <Auftrag>", App- und Projektname, Wetterort
+    tomorrow: bool = False  # nur beim Wetter
+    seconds: int = 0  # nur beim Timer
 
 
 def _focus(minutes: str | None) -> Request:
@@ -189,6 +208,27 @@ def _with_name(message: str) -> str:
     for lead in ("hey jarvis ", "jarvis "):
         text = text.removeprefix(lead)
     return text
+
+
+def _weather(text: str) -> Request | None:
+    match = _WEATHER.match(text)
+    if match is None:
+        return None
+    words = (match.group(1) or "").split()
+    tomorrow = "morgen" in words
+    place = [w for w in words if w != "morgen" and w not in _WEATHER_FILLER]
+    if len(place) > 2 or any(w in ("und", "oder", "dann", "wenn", "ob") for w in place):
+        return None  # kein reiner Wetterbefehl: Frage ans Modell
+    return Request(Befehl.WEATHER, text=" ".join(place), tomorrow=tomorrow)
+
+
+def _timer(text: str) -> Request | None:
+    match = _TIMER.match(text)
+    if match is None:
+        return None
+    amount = 1 if match.group(1) in ("ein", "eine") else int(match.group(1))
+    unit = _TIMER_SECONDS.get(match.group(2), 3600)  # alles andere: Stunden
+    return Request(Befehl.TIMER, seconds=amount * unit)
 
 
 def parse_befehl(message: str) -> Request | None:
@@ -210,6 +250,12 @@ def parse_befehl(message: str) -> Request | None:
     match = _FOCUS.match(text)
     if match:
         return _focus(match.group(1))
+    timer = _timer(text)
+    if timer is not None:
+        return timer
+    weather = _weather(_with_name(message))
+    if weather is not None:
+        return weather
     project = _PROJECT.match(_with_name(message)) or _PROJECT.match(text)
     return Request(Befehl.PROJECT, text=project.group(1)) if project else None
 
@@ -349,6 +395,51 @@ def clock_text(kind: Befehl, now: datetime) -> str:
     if kind is Befehl.TIME:
         return f"Es ist {now:%H:%M} Uhr."
     return f"Heute ist {_WEEKDAYS[now.weekday()]}, der {now:%d.%m.%Y}."
+
+
+def timer_started_text(seconds: int, result: object) -> str:
+    """Antwort auf "Timer 5 Minuten": echte Meldung des Werkzeugs, nie ein erfundenes Ja."""
+    mapping: dict[str, Any] = result if isinstance(result, dict) else {}  # pyright: ignore[reportUnknownVariableType]
+    if mapping.get("ok") is not True:
+        return str(mapping.get("fehler") or "Der Timer konnte nicht gestellt werden.")
+    hours, rest = divmod(seconds, 3600)
+    minutes, secs = divmod(rest, 60)
+    parts = [
+        f"{value} {name}"
+        for value, name in ((hours, "Std"), (minutes, "Min"), (secs, "Sek"))
+        if value
+    ]
+    return f"Timer gestellt: {' '.join(parts)}."
+
+
+def weather_text(result: object, tomorrow: bool) -> str | None:
+    """Wetter aus get_weather, oder None (Ort unbekannt, kein Netz): dann antwortet das Modell."""
+    found = _ok(result if isinstance(result, dict) else None)  # pyright: ignore[reportUnknownArgumentType]
+    if found is None:
+        return None
+    place = str(found.get("ort", ""))
+    days = _list(found.get("vorhersage"))
+    if tomorrow:
+        if len(days) < 2:
+            return None
+        day = days[1]
+        rain = day.get("regen_prozent")
+        rain_text = f", Regen {rain} %" if rain is not None else ""
+        return (
+            f"Wetter morgen in {place}: {day.get('zustand', '?')}, "
+            f"{day.get('min_c', '?')} bis {day.get('max_c', '?')} Grad{rain_text}."
+        )
+    text = (
+        f"Wetter in {place}: {found.get('temperatur_c', '?')} Grad "
+        f"(gefühlt {found.get('gefuehlt_c', '?')}), {found.get('zustand', '?')}, "
+        f"Wind {found.get('wind_kmh', '?')} km/h."
+    )
+    if days:
+        today = days[0]
+        rain = today.get("regen_prozent")
+        text += f" Heute {today.get('min_c', '?')} bis {today.get('max_c', '?')} Grad"
+        text += f", Regen {rain} %." if rain is not None else "."
+    return text
 
 
 def status_text(data: Data) -> str:
