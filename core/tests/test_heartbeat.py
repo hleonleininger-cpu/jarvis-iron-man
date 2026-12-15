@@ -407,6 +407,17 @@ def _disziplin(*entries: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "hausaufgaben": list(entries)}
 
 
+def test_homework_fields_under_v_as_the_app_stores_them() -> None:
+    from jarvis_core.agent.heartbeat import homework
+
+    entry = {"id": "a1", "v": {"id": "a1", "subject": "Informatik", "title": "Test", "due": "2026-12-07", "done": False}}  # fmt: skip
+    finished = {"id": "b2", "v": {"id": "b2", "subject": "Alt", "title": "Fertig", "done": True}}
+    deleted = {"id": "c3", "v": None}  # in der App gelöscht
+    found = homework(Data(now=NOW, disziplin=_disziplin(entry, finished, deleted)))
+    assert [f.key for f in found] == ["hausaufgabe-frist:a1:2026-12-07"]
+    assert "Informatik Test" in found[0].text
+
+
 def test_homework_new_and_due() -> None:
     from jarvis_core.agent.heartbeat import homework
 

@@ -15,7 +15,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from zoneinfo import ZoneInfo
 
 import structlog
@@ -139,6 +139,14 @@ def _open_homework(data: Data) -> list[dict[str, Any]]:
     for item in items:
         if isinstance(item, dict):
             entry: dict[str, Any] = item  # pyright: ignore[reportUnknownVariableType]
+            # Die App legt die Felder unter "v" ab (gemessen 15.12.: {"id", "v": {...}}); ältere
+            # oder flache Einträge bleiben lesbar.
+            inner: object = entry.get("v")
+            if "v" in entry and inner is None:
+                continue  # gelöscht (Tombstone der App)
+            if isinstance(inner, dict):
+                fields = cast("dict[str, Any]", inner)
+                entry = {**fields, "id": entry.get("id", fields.get("id"))}
             done = entry.get("done") is True
             if entry.get("id") is not None and not done:
                 result.append(entry)
