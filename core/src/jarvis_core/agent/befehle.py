@@ -7,11 +7,11 @@ Daten holt der Dienst über die vorhandenen Werkzeuge (Hub, Policy, Audit).
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from enum import StrEnum
-from typing import Any
+from typing import Any, cast
 
 from jarvis_core.agent.diagnose import Check, normalized
 
@@ -45,6 +45,9 @@ class Befehl(StrEnum):
     OPEN_APP = "app_oeffnen"
     WEATHER = "wetter"
     TIMER = "timer"
+    TIMER_LIST = "timer_liste"
+    HOMEWORK = "hausaufgaben"
+    WATER = "wasser"
 
 
 _PHRASES: dict[str, Befehl] = {
@@ -128,6 +131,27 @@ _PHRASES: dict[str, Befehl] = {
     "fokus ende": Befehl.FOCUS_END,
     "beende den fokus": Befehl.FOCUS_END,
     "beende focus": Befehl.FOCUS_END,
+    "/timer": Befehl.TIMER_LIST,
+    "timer": Befehl.TIMER_LIST,
+    "welche timer laufen": Befehl.TIMER_LIST,
+    "laufen timer": Befehl.TIMER_LIST,
+    "wie lange läuft der timer": Befehl.TIMER_LIST,
+    "wie lange läuft der timer noch": Befehl.TIMER_LIST,
+    "/hausaufgaben": Befehl.HOMEWORK,
+    "hausaufgaben": Befehl.HOMEWORK,
+    "offene hausaufgaben": Befehl.HOMEWORK,
+    "meine hausaufgaben": Befehl.HOMEWORK,
+    "welche hausaufgaben habe ich": Befehl.HOMEWORK,
+    "welche hausaufgaben sind offen": Befehl.HOMEWORK,
+    "was habe ich an hausaufgaben": Befehl.HOMEWORK,
+    "was sind meine hausaufgaben": Befehl.HOMEWORK,
+    "habe ich hausaufgaben": Befehl.HOMEWORK,
+    "/wasser": Befehl.WATER,
+    "wasserstand": Befehl.WATER,
+    "wie viel wasser habe ich getrunken": Befehl.WATER,
+    "wie viel wasser habe ich heute getrunken": Befehl.WATER,
+    "wieviel wasser habe ich getrunken": Befehl.WATER,
+    "wieviel wasser habe ich heute getrunken": Befehl.WATER,
 }
 # Aufgabenansichten: Befehl -> (Ansicht für list_notes, Überschrift, Text ohne Treffer). Feste
 # Befehle statt Modell, weil ein kleines Modell list_notes nicht zuverlässig aufruft (T10).
@@ -294,10 +318,83 @@ def timer_list(result: object) -> list[dict[str, Any]]:
     return _list(mapping.get("timer"))
 
 
+def open_homework(result: object) -> list[dict[str, Any]] | None:
+    """Offene Hausaufgaben aus disziplin_heute; None, wenn die Antwort nicht lesbar ist."""
+    answer: dict[str, Any] = result if isinstance(result, dict) else {}  # pyright: ignore[reportUnknownVariableType]
+    if answer.get("ok") is not True:
+        return None
+    found: list[dict[str, Any]] = []
+    for entry in _list(answer.get("hausaufgaben")):
+        # Die App legt die Felder unter "v" ab (gemessen 15.12.: {"id", "v": {...}}); ältere
+        # oder flache Einträge bleiben lesbar.
+        inner: object = entry.get("v")
+        if "v" in entry and inner is None:
+            continue  # gelöscht (Tombstone der App)
+        if isinstance(inner, dict):
+            fields = cast("dict[str, Any]", inner)
+            entry = {**fields, "id": entry.get("id", fields.get("id"))}
+        if entry.get("id") is not None and entry.get("done") is not True:
+            found.append(entry)
+    return found
+
+
+def homework_text(result: object) -> str | None:
+    """Offene Hausaufgaben als Text, die nächste Frist zuerst."""
+    entries = open_homework(result)
+    if entries is None:
+        return None
+    if not entries:
+        return "Keine offenen Hausaufgaben."
+    entries.sort(key=lambda e: str(e.get("due") or "9999"))
+    lines = [f"Offene Hausaufgaben ({len(entries)}):"]
+    for entry in entries[:MAX_TASKS_LISTED]:
+        name = ": ".join(str(x) for x in (entry.get("subject"), entry.get("title")) if x)
+        due = str(entry.get("due") or "")[:10]
+        when = f" (fällig {due[8:10]}.{due[5:7]}.)" if len(due) == 10 else ""
+        lines.append(f"- {name or 'Hausaufgabe'}{when}")
+    if len(entries) > MAX_TASKS_LISTED:
+        lines.append(f"- und {len(entries) - MAX_TASKS_LISTED} weitere")
+    return "\n".join(lines)
+
+
+def water_text(result: object) -> str | None:
+    """Heute getrunkenes Wasser aus dem Tageslog von disziplin_heute."""
+    answer: dict[str, Any] = result if isinstance(result, dict) else {}  # pyright: ignore[reportUnknownVariableType]
+    if answer.get("ok") is not True or "tageslog" not in answer:
+        return None
+    log: object = answer.get("tageslog")
+    if isinstance(log, dict) and "v" in log:
+        log = cast("dict[str, Any]", log)["v"]
+    if log is not None and not isinstance(log, dict):
+        return None
+    ml = cast("dict[str, Any]", log or {}).get("water") or 0
+    if not isinstance(ml, int | float):
+        return None
+    return f"Heute sind {int(ml)} ml Wasser eingetragen."
+
+
+def timers_text(result: object) -> str | None:
+    """Laufende Timer und Wecker mit Restzeit."""
+    if not succeeded(result):
+        return None
+    timers = timer_list(result)
+    if not timers:
+        return "Es läuft kein Timer."
+    return "\n".join(f"{t.get('text', 'Timer')}: noch {t.get('restzeit', '?')}" for t in timers)
+
+
 def succeeded(result: object) -> bool:
     """Meldet eine Werkzeugantwort Erfolg ({"ok": true})?"""
     mapping: dict[str, Any] = result if isinstance(result, dict) else {}  # pyright: ignore[reportUnknownVariableType]
     return mapping.get("ok") is True
+
+
+# Nachschlagen ohne Modell: Befehl -> (lesendes Werkzeug, Textbau; None = Modell fragen).
+LOOKUPS: dict[Befehl, tuple[str, Callable[[object], str | None]]] = {
+    Befehl.TIMER_LIST: ("list_timers", timers_text),
+    Befehl.HOMEWORK: ("disziplin_heute", homework_text),
+    Befehl.WATER: ("disziplin_heute", water_text),
+}
 
 
 def _ok(result: dict[str, Any] | None) -> dict[str, Any] | None:

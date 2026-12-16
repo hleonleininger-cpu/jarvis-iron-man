@@ -1329,6 +1329,17 @@ class ChatService:
                     queue.put_nowait(None)
                     return
                 command = None  # kein Ort, kein Wetterserver oder Fehler: Frage ans Modell
+            if command is not None and command.befehl in befehle.LOOKUPS:
+                tool, as_text = befehle.LOOKUPS[command.befehl]
+                answer: str | None = None
+                if self.hub.has_read_tool(tool):
+                    async with self._turn(queue), self.hub:
+                        answer = as_text(await self.hub.read_tool(tool, {}))
+                if answer is not None:
+                    queue.put_nowait(TextDelta(answer))
+                    queue.put_nowait(None)
+                    return
+                command = None  # Server aus oder nicht lesbar: Frage ans Modell
             if command is not None:  # Status, Now, Focus, Suit Up, Arc Reactor: ohne Modell (M6.7)
                 async with self._turn(queue), self.hub:
                     await self._run_befehl(command, queue)

@@ -15,11 +15,12 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import structlog
 
+from jarvis_core.agent import befehle
 from jarvis_core.agent.routinen import guarded
 from jarvis_core.config.settings import HeartbeatConfig
 
@@ -129,35 +130,11 @@ def deadlines(data: Data) -> list[Finding]:
     return found
 
 
-def _open_homework(data: Data) -> list[dict[str, Any]]:
-    answer = data.disziplin
-    if answer is None or answer.get("ok") is not True:
-        return []
-    entries: object = answer.get("hausaufgaben")
-    items: list[object] = list(entries) if isinstance(entries, list) else []  # pyright: ignore[reportUnknownArgumentType]
-    result: list[dict[str, Any]] = []
-    for item in items:
-        if isinstance(item, dict):
-            entry: dict[str, Any] = item  # pyright: ignore[reportUnknownVariableType]
-            # Die App legt die Felder unter "v" ab (gemessen 15.12.: {"id", "v": {...}}); ältere
-            # oder flache Einträge bleiben lesbar.
-            inner: object = entry.get("v")
-            if "v" in entry and inner is None:
-                continue  # gelöscht (Tombstone der App)
-            if isinstance(inner, dict):
-                fields = cast("dict[str, Any]", inner)
-                entry = {**fields, "id": entry.get("id", fields.get("id"))}
-            done = entry.get("done") is True
-            if entry.get("id") is not None and not done:
-                result.append(entry)
-    return result
-
-
 def homework(data: Data) -> list[Finding]:
     """Disziplin-App (M16.5): neue offene Hausaufgaben (je Eintrag einmal) und fällige."""
     found: list[Finding] = []
     today = data.now.date().isoformat()
-    for entry in _open_homework(data):
+    for entry in befehle.open_homework(data.disziplin) or []:
         title = _clean(f"{entry.get('subject', '')} {entry.get('title', '')}") or "Hausaufgabe"
         due = str(entry.get("due") or "")[:10]
         if due and due <= today:
