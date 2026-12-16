@@ -65,4 +65,6 @@ def test_timers_text() -> None:
     running = {"ok": True, "timer": [{"text": "Nudeln", "restzeit": "3 Min."}]}
     assert befehle.timers_text(running) == "Nudeln: noch 3 Min."
     assert befehle.timers_text({"ok": True, "timer": []}) == "Es läuft kein Timer."
+    expired = {"ok": True, "timer": [{"text": "Alt", "restzeit": "0 Sek."}]}
+    assert befehle.timers_text(expired) == "Es läuft kein Timer."
     assert befehle.timers_text({"ok": False}) is None

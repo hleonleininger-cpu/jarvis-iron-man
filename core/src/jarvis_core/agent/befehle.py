@@ -377,7 +377,8 @@ def timers_text(result: object) -> str | None:
     """Laufende Timer und Wecker mit Restzeit."""
     if not succeeded(result):
         return None
-    timers = timer_list(result)
+    # Abgelaufene, nie abgeholte Timer bleiben offen stehen (Mac 16.12.): nicht als laufend nennen.
+    timers = [t for t in timer_list(result) if t.get("restzeit") != "0 Sek."]
     if not timers:
         return "Es läuft kein Timer."
     return "\n".join(f"{t.get('text', 'Timer')}: noch {t.get('restzeit', '?')}" for t in timers)
@@ -507,6 +508,12 @@ def timer_started_text(seconds: int, result: object) -> str:
         if value
     ]
     return f"Timer gestellt: {' '.join(parts)}."
+
+
+NO_PLACE_TEXT = (
+    'Für welchen Ort? Sag zum Beispiel "Wetter morgen in Dortmund". Dauerhaft geht das mit '
+    "home_location in jarvis.toml."
+)
 
 
 def weather_text(result: object, tomorrow: bool) -> str | None:

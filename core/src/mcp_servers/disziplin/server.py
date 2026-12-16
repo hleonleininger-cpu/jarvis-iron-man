@@ -178,7 +178,16 @@ def today_data(fetch: Fetch = http_fetch) -> dict[str, Any]:
         return _fail("Die Disziplin-App ist nicht erreichbar.", "unreachable")
     if not isinstance(data, dict):
         return _fail("Unerwartete Antwort der Disziplin-App.", "bad_response")
-    return {"ok": True, "quelle": "Disziplin-App (live)", **data}
+    result = cast("dict[str, Any]", data)
+    entries: object = result.get("hausaufgaben")
+    if isinstance(entries, list):
+        # Gelöschte bleiben als {"v": null} in der Datenbank; das Modell hielt sie für offen.
+        result["hausaufgaben"] = [
+            e
+            for e in cast("list[object]", entries)
+            if not (isinstance(e, dict) and "v" in e and cast("dict[str, Any]", e)["v"] is None)
+        ]
+    return {"ok": True, "quelle": "Disziplin-App (live)", **result}
 
 
 @mcp.tool()

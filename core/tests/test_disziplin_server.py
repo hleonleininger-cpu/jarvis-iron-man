@@ -101,3 +101,10 @@ def test_homework_done_and_delete_validate_and_post(monkeypatch: pytest.MonkeyPa
     assert server.preview_homework_state_data("", "erledigt")["ok"] is False
     refused = server.homework_state_data("a1", "erledigt", lambda u, s, b: b'{"error": "x"}')
     assert refused["grund"] == "rejected"
+
+
+def test_deleted_homework_is_not_listed(monkeypatch: pytest.MonkeyPatch) -> None:
+    _access(monkeypatch)
+    body = {"hausaufgaben": [{"id": "a", "v": None}, {"id": "b", "v": {"title": "x"}}]}
+    result = server.today_data(lambda url, secret: json.dumps(body).encode())
+    assert [e["id"] for e in result["hausaufgaben"]] == ["b"]

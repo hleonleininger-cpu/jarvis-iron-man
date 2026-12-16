@@ -148,7 +148,9 @@ FOLLOW_UP_CHARS = 80  # kürzere Fragen gelten als Folgefrage zur vorigen
 # gespeichert). Nur Ich-Form mit verändernden Verben; Verneinungen zählen nicht.
 _UNBACKED_CLAIM = re.compile(
     r"\bich habe\b[^.!?\n]{0,80}?\b(?:gespeichert|angelegt|eingetragen|notiert|gelöscht|"
-    r"hinzugefügt|gesetzt)\b",
+    r"hinzugefügt|gesetzt)\b"
+    # Passivform nur beim Löschen (Mac 16.12.: "Hausaufgabe gelöscht", ohne Löschwerkzeug).
+    r"|\b(?:hausaufgabe|notiz|termin|eintrag)\b[^.!?\n]{0,60}?\bgelöscht\b",
     re.IGNORECASE,
 )
 UNBACKED_CLAIM_NOTICE = (
@@ -157,12 +159,21 @@ UNBACKED_CLAIM_NOTICE = (
 )
 
 
-def claims_unbacked_change(output: str, messages: Sequence[ModelMessage]) -> bool:
-    """True, wenn die Antwort eine Änderung meldet, obwohl die Runde kein Werkzeug aufrief."""
+def claims_unbacked_change(
+    output: str,
+    messages: Sequence[ModelMessage],
+    is_read: Callable[[str], bool] = lambda tool: False,
+) -> bool:
+    """True, wenn die Antwort eine Änderung meldet, obwohl die Runde kein Werkzeug aufrief, das
+    etwas ändern kann (nur lesende zählen nicht)."""
     claim = _UNBACKED_CLAIM.search(output)
     if claim is None or re.search(r"\b(?:nicht|kein\w*|noch nie)\b", claim.group(0), re.IGNORECASE):
         return False
-    return not any(isinstance(part, ToolCallPart) for message in messages for part in message.parts)
+    return not any(
+        isinstance(part, ToolCallPart) and not is_read(part.tool_name)
+        for message in messages
+        for part in message.parts
+    )
 
 
 # Erfolgsmeldung trotz Fehler (M15.2): das Werkzeug lief, meldete aber ok=false. Dann gilt sein
@@ -1320,6 +1331,11 @@ class ChatService:
             if command is not None and command.befehl is befehle.Befehl.WEATHER:
                 place = command.text or self.home or ""
                 weather: str | None = None
+                if command.tomorrow and not place and self.hub.has_read_tool("get_weather"):
+                    # "Wetter morgen" ohne Ort: das Modell riet einen (Mac 16.12.: Louisiana).
+                    queue.put_nowait(TextDelta(befehle.NO_PLACE_TEXT))
+                    queue.put_nowait(None)
+                    return
                 if place and self.hub.has_read_tool("get_weather"):
                     async with self._turn(queue), self.hub:
                         found = await self.hub.read_tool("get_weather", {"ort": place})
@@ -1393,7 +1409,9 @@ class ChatService:
                     usage_limits=UsageLimits(request_limit=MAX_MODEL_REQUESTS),
                 )
                 usage[0] = result.usage.total_tokens or None
-                if claims_unbacked_change(result.output, result.new_messages()):
+                if claims_unbacked_change(
+                    result.output, result.new_messages(), self.hub.has_read_tool
+                ):
                     queue.put_nowait(Notice(UNBACKED_CLAIM_NOTICE))
                 elif (
                     why := failed_change_reason(result.output, result.new_messages())

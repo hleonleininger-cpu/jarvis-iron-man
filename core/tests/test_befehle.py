@@ -455,10 +455,17 @@ def _messages(*, with_tool: bool) -> list[ModelMessage]:
         ("Ich habe das nicht gespeichert.", False, False),  # Verneinung
         ("Ich habe leider keinen Eintrag angelegt.", False, False),
         ("Das Wetter ist gut.", False, False),
+        ("Die Hausaufgabe wurde gelöscht.", False, True),
     ],
 )
 def test_unbacked_change_claims_are_flagged(output: str, with_tool: bool, expected: bool) -> None:
     assert claims_unbacked_change(output, _messages(with_tool=with_tool)) is expected
+
+
+def test_read_tools_do_not_back_a_change_claim() -> None:
+    messages: list[ModelMessage] = [ModelResponse(parts=[ToolCallPart("disziplin_heute", {})])]
+    assert claims_unbacked_change("Die Hausaufgabe ist gelöscht.", messages, lambda t: True)
+    assert not claims_unbacked_change("Die Hausaufgabe ist gelöscht.", messages, lambda t: False)
 
 
 @pytest.mark.anyio
@@ -541,3 +548,24 @@ async def test_weather_command_falls_back_to_the_model_without_weather_server(
     service = build_service(settings, AuditLog(settings.audit_db_path), model, "test")
     reply, _events = await _reply(service, "Wie ist das Wetter in Berlin?")
     assert reply == "MODELL"
+
+
+@pytest.mark.anyio
+async def test_weather_tomorrow_without_a_place_asks_instead_of_guessing(tmp_path: Path) -> None:
+    from jarvis_core.config.settings import McpServerConfig
+    from jarvis_core.policy import RiskClass
+
+    fake = str(Path(__file__).parent / "fake_mcp_server.py")
+    weather = McpServerConfig(command="python", args=[fake], tools={"get_weather": RiskClass.READ})
+    settings = Settings(data_dir=tmp_path / "data", mcp_servers={"weather": weather})
+    service = build_service(
+        settings, AuditLog(settings.audit_db_path), TestModel(custom_output_text="MODELL"), "t"
+    )
+    reply = "".join(
+        [
+            e.text
+            async for e in service.stream("Wetter morgen", channel="cli")
+            if isinstance(e, TextDelta)
+        ]
+    )
+    assert reply == befehle.NO_PLACE_TEXT

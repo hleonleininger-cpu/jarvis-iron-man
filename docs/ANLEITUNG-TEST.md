@@ -612,7 +612,8 @@ save_message_draft = "WRITE_LOCAL"
 
 3. App-spezifisches Passwort: appleid.apple.com, Anmelden, "App-spezifische Passwörter", neues
    anlegen (Name z. B. "JARVIS"). Nie dein normales Passwort. Dann `jarvis secrets set mail`
-   (Apple-ID einfügen mit Strg+V, nicht tippen; Passwort wird nicht angezeigt).
+   (Als Benutzer die iCloud-Adresse, also `@icloud.com`, `@me.com` oder `@mac.com`, auch wenn die
+   Apple-ID eine Gmail-Adresse ist; mit Strg+V einfügen, nicht tippen; Passwort wird nicht angezeigt).
 4. In `core\jarvis.toml` den ganzen Mail-Block aus `jarvis.example.toml` (Überschrift "iCloud-Mail
    (M6.4)") kopieren und die `# ` vor den Zeilen entfernen. Hat deine iCloud-Adresse einen anderen
    Namen als die Apple-ID, ergänze bei `args` hinten `, "--absender", "name@icloud.com"`.
