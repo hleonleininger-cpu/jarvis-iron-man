@@ -85,3 +85,11 @@ def test_photo_is_read_without_model() -> None:
     assert befehle.parse_befehl("Lies das Foto von gestern") is None
     assert "Hallo" in str(befehle.photo_text({"ok": True, "text": "Hallo"}))
     assert befehle.photo_text({"ok": False, "fehler": "Nicht gefunden."}) == "Nicht gefunden."
+
+
+def test_appointment_is_recognized_so_no_note_is_offered() -> None:
+    assert befehle.is_appointment("Trag am Montag 15 Uhr Zahnarzt ein.")
+    assert befehle.is_appointment("Jarvis, trage morgen 9:30 Training ein")
+    assert not befehle.is_appointment("Trag Milch in die Einkaufsliste ein")
+    assert not befehle.is_appointment("Trag die Aufgabe um 15 Uhr ein")
+    assert not befehle.is_appointment("Erinnere mich um 18 Uhr an Oma")

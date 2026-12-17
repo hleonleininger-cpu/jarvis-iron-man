@@ -777,6 +777,10 @@ class ChatService:
             self.hub.select_tools(selection.names)
         else:  # ohne Bewertung: alles anbieten, bei Simulationen alles Lesende
             self.hub.select_tools(frozenset(i.name for i in infos) if read_only else None)
+        if not read_only and befehle.is_appointment(message):
+            calendar = frozenset(i.name for i in infos) & {"create_event", "list_events"}
+            if "create_event" in calendar:
+                self.hub.select_tools(calendar)
         return selection
 
     async def _run_team(

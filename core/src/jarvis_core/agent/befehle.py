@@ -263,6 +263,20 @@ _SHOPPING = re.compile(
 )
 
 
+# "Trag am Montag 15 Uhr Zahnarzt ein": das Modell legte dafür jedes Mal eine Notiz an (Eval).
+_APPOINTMENT = re.compile(
+    r"^\s*(?:jarvis\s*,?\s*)?trag(?:e)?\b"
+    r"(?!.*\b(?:notiz\w*|\w*liste|\w*aufgabe\w*|todo|erinner\w*|kaufen|wasser)\b)"
+    r".*\b\d{1,2}(?::\d{2}\b|\s*uhr\b).*\bein\b",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def is_appointment(message: str) -> bool:
+    """Eindeutig ein Kalendereintrag: dann bekommt das Modell nur die Kalender-Werkzeuge."""
+    return _APPOINTMENT.match(message) is not None
+
+
 @dataclass(frozen=True)
 class Request:
     befehl: Befehl
