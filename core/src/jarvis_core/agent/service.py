@@ -1345,6 +1345,15 @@ class ChatService:
                     queue.put_nowait(None)
                     return
                 command = None  # kein Ort, kein Wetterserver oder Fehler: Frage ans Modell
+            if command is not None and command.befehl in befehle.ACTIONS:
+                tool, done = befehle.ACTIONS[command.befehl]
+                async with self._turn(queue), self.hub:
+                    result = await self.hub.call_internal_args(tool, {})
+                if befehle.succeeded(result):
+                    queue.put_nowait(TextDelta(done))
+                    queue.put_nowait(None)
+                    return
+                command = None  # kein Spotify oder Fehler: Frage ans Modell
             if command is not None and command.befehl in befehle.LOOKUPS:
                 tool, as_text = befehle.LOOKUPS[command.befehl]
                 answer: str | None = None

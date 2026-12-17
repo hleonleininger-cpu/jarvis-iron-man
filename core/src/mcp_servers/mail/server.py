@@ -195,7 +195,9 @@ def preview_create_draft_data(
         to, subject, body, copy, blind, reply = _clean_draft_input(
             an, betreff, text, cc, bcc, antwort_an
         )
-        sender = make_client().sender
+        client = make_client()
+        client.require_drafts_folder()  # sonst käme der Fehler erst nach Masters Ja
+        sender = client.sender
     except (MailError, ValueError) as exc:
         return _fail(exc)
     shown = _preview_text(sender, to, copy, blind, reply, subject, body)

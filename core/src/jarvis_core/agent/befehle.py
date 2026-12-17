@@ -48,6 +48,11 @@ class Befehl(StrEnum):
     TIMER_LIST = "timer_liste"
     HOMEWORK = "hausaufgaben"
     WATER = "wasser"
+    MAILS = "mails"
+    NOW_PLAYING = "was_laeuft"
+    PAUSE = "musik_pause"
+    NEXT = "musik_weiter"
+    PREVIOUS = "musik_zurueck"
 
 
 _PHRASES: dict[str, Befehl] = {
@@ -152,6 +157,35 @@ _PHRASES: dict[str, Befehl] = {
     "wie viel wasser habe ich heute getrunken": Befehl.WATER,
     "wieviel wasser habe ich getrunken": Befehl.WATER,
     "wieviel wasser habe ich heute getrunken": Befehl.WATER,
+    "/mails": Befehl.MAILS,
+    "neue mails": Befehl.MAILS,
+    "ungelesene mails": Befehl.MAILS,
+    "habe ich neue mails": Befehl.MAILS,
+    "habe ich ungelesene mails": Befehl.MAILS,
+    "welche ungelesenen mails habe ich": Befehl.MAILS,
+    "welche neuen mails habe ich": Befehl.MAILS,
+    "was läuft gerade": Befehl.NOW_PLAYING,
+    "was läuft bei spotify": Befehl.NOW_PLAYING,
+    "was läuft gerade bei spotify": Befehl.NOW_PLAYING,
+    "welches lied läuft": Befehl.NOW_PLAYING,
+    "welches lied läuft gerade": Befehl.NOW_PLAYING,
+    "welcher song läuft gerade": Befehl.NOW_PLAYING,
+    "pause": Befehl.PAUSE,
+    "musik pause": Befehl.PAUSE,
+    "pause musik": Befehl.PAUSE,
+    "pausiere die musik": Befehl.PAUSE,
+    "pausier die musik": Befehl.PAUSE,
+    "spotify pause": Befehl.PAUSE,
+    "stopp die musik": Befehl.PAUSE,
+    "nächstes lied": Befehl.NEXT,
+    "nächster titel": Befehl.NEXT,
+    "nächster song": Befehl.NEXT,
+    "überspring das lied": Befehl.NEXT,
+    "spotify weiter": Befehl.NEXT,
+    "voriges lied": Befehl.PREVIOUS,
+    "vorheriges lied": Befehl.PREVIOUS,
+    "voriger titel": Befehl.PREVIOUS,
+    "letztes lied nochmal": Befehl.PREVIOUS,
 }
 # Aufgabenansichten: Befehl -> (Ansicht für list_notes, Überschrift, Text ohne Treffer). Feste
 # Befehle statt Modell, weil ein kleines Modell list_notes nicht zuverlässig aufruft (T10).
@@ -390,11 +424,44 @@ def succeeded(result: object) -> bool:
     return mapping.get("ok") is True
 
 
+def mails_text(result: object) -> str | None:
+    """Ungelesene Mails: Absender und Betreff. Geht nur an Master, nie in den Modellverlauf."""
+    if not succeeded(result):
+        return None
+    mails = _list(cast("dict[str, Any]", result).get("mails"))
+    if not mails:
+        return "Keine ungelesenen Mails."
+    lines = [f"Ungelesene Mails ({len(mails)}):"]
+    for mail in mails:
+        lines.append(f"- {mail.get('von') or '?'}: {mail.get('betreff') or '(ohne Betreff)'}")
+    return "\n".join(lines)
+
+
+def now_playing_text(result: object) -> str | None:
+    if not succeeded(result):
+        return None
+    found = cast("dict[str, Any]", result)
+    if not found.get("titel"):
+        return "Gerade läuft nichts."
+    state = "Läuft" if found.get("spielt") else "Pausiert"
+    return f"{state}: {found['titel']} von {found.get('von') or '?'}."
+
+
+# Musik ohne Modell: Befehl -> (lokales Werkzeug ohne Rückfrage, Meldung bei ok).
+ACTIONS: dict[Befehl, tuple[str, str]] = {
+    Befehl.PAUSE: ("spotify_pause", "Pausiert."),
+    Befehl.NEXT: ("spotify_next", "Nächstes Lied."),
+    Befehl.PREVIOUS: ("spotify_previous", "Voriges Lied."),
+}
+
+
 # Nachschlagen ohne Modell: Befehl -> (lesendes Werkzeug, Textbau; None = Modell fragen).
 LOOKUPS: dict[Befehl, tuple[str, Callable[[object], str | None]]] = {
     Befehl.TIMER_LIST: ("list_timers", timers_text),
     Befehl.HOMEWORK: ("disziplin_heute", homework_text),
     Befehl.WATER: ("disziplin_heute", water_text),
+    Befehl.MAILS: ("list_mails", mails_text),
+    Befehl.NOW_PLAYING: ("spotify_now", now_playing_text),
 }
 
 

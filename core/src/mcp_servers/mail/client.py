@@ -294,6 +294,11 @@ class MailClient:
             raise MailError("not_found")
         return _parse(raw)
 
+    def require_drafts_folder(self) -> None:
+        with self._imap() as conn:
+            if self._special(self._folders(conn), "\\drafts", "Drafts") is None:
+                raise MailError("no_drafts_folder")
+
     def list_drafts(self, limit: int) -> list[tuple[Header, tuple[str, ...]]]:
         """Entwürfe mit Empfängern. Der Betreff fehlt absichtlich: bei Antworten stammt er aus
         einer fremden Mail und stünde sonst ungesperrt im Verlauf."""

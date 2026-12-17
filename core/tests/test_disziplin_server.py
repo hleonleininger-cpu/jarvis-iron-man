@@ -68,7 +68,8 @@ def test_homework_and_water_validate_and_post(monkeypatch: pytest.MonkeyPatch) -
 def test_previews_write_nothing_and_rejections_are_reported(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    assert "Hausaufgabe" in server.preview_homework_data("Mathe", "", "", 30)["vorschau"]
+    assert "Hausaufgabe" in server.preview_homework_data("Mathe", "Blatt", "", 30)["vorschau"]
+    assert server.preview_homework_data("Mathe", " ", "", 30)["ok"] is False
     assert "500 ml" in server.preview_water_data(500)["vorschau"]
     assert server.preview_water_data(5000)["ok"] is False
     _access(monkeypatch, "https://x.supabase.co/functions/v1/jarvis-heute")
@@ -81,6 +82,11 @@ def test_previews_write_nothing_and_rejections_are_reported(
 def test_homework_done_and_delete_validate_and_post(monkeypatch: pytest.MonkeyPatch) -> None:
     _access(monkeypatch, "https://x.supabase.co/functions/v1/jarvis-heute")
     sent: list[dict[str, object]] = []
+
+    def unreadable(fetch: server.Fetch = server.http_fetch) -> dict[str, object]:
+        return {"ok": False}
+
+    monkeypatch.setattr(server, "today_data", unreadable)
 
     def send(url: str, secret: str, body: dict[str, object]) -> bytes:
         sent.append(body)
@@ -108,3 +114,30 @@ def test_deleted_homework_is_not_listed(monkeypatch: pytest.MonkeyPatch) -> None
     body = {"hausaufgaben": [{"id": "a", "v": None}, {"id": "b", "v": {"title": "x"}}]}
     result = server.today_data(lambda url, secret: json.dumps(body).encode())
     assert [e["id"] for e in result["hausaufgaben"]] == ["b"]
+
+
+def test_homework_is_found_by_title(monkeypatch: pytest.MonkeyPatch) -> None:
+    _access(monkeypatch, "https://x.supabase.co/functions/v1/jarvis-heute")
+    listed = {
+        "hausaufgaben": [
+            {"id": "a1", "v": {"subject": "Mathe", "title": "Blatt 3"}},
+            {"id": "b2", "v": {"subject": "Bio", "title": "Blatt 4"}},
+        ]
+    }
+    sent: list[dict[str, object]] = []
+
+    def fetch(url: str, secret: str) -> bytes:
+        return json.dumps(listed).encode()
+
+    def send(url: str, secret: str, body: dict[str, object]) -> bytes:
+        sent.append(body)
+        return b'{"ok": true}'
+
+    assert server.homework_state_data("blatt 3", "loeschen", send, fetch)["ok"] is True
+    assert server.homework_state_data("b2", "erledigt", send, fetch)["ok"] is True
+    assert [b["id"] for b in sent] == ["a1", "b2"]
+    preview = server.preview_homework_state_data("Blatt 4", "loeschen", fetch)
+    assert "Bio: Blatt 4" in preview["vorschau"]
+    assert "Mehrere" in server.homework_state_data("Blatt", "loeschen", send, fetch)["fehler"]
+    assert server.homework_state_data("Vokabeln", "loeschen", send, fetch)["ok"] is False
+    assert len(sent) == 2

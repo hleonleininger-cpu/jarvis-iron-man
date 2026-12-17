@@ -92,6 +92,8 @@ def _write(body: dict[str, Any], send: Send) -> dict[str, Any]:
 def _homework_body(fach: str, titel: str, faellig: str, minuten: int) -> dict[str, Any] | str:
     if not fach.strip():
         return "Das Fach fehlt."
+    if not titel.strip():
+        return "Der Titel fehlt (was ist zu tun?)."
     if faellig and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", faellig):
         return "Fällig bitte als JJJJ-MM-TT."
     if not 5 <= minuten <= MAX_MINUTES:
@@ -112,7 +114,7 @@ def preview_homework_data(fach: str, titel: str, faellig: str, minuten: int) -> 
     due = f", fällig {faellig}" if faellig else ""
     text = (
         f"Hausaufgabe in der Disziplin-App anlegen: {body['fach']}, "
-        f"{titel.strip() or 'Hausaufgabe'}{due}, {minuten} Minuten"
+        f"{titel.strip()}{due}, {minuten} Minuten"
     )
     return {"ok": True, "vorschau": text, "frage": "Anlegen?"}
 
@@ -141,22 +143,65 @@ def _homework_id(hw_id: str) -> str | None:
     return hw_id if re.fullmatch(r"[A-Za-z0-9_-]{1,64}", hw_id) else None
 
 
-def preview_homework_state_data(hw_id: str, aktion: str) -> dict[str, Any]:
-    if _homework_id(hw_id) is None:
-        return _fail("Die Nummer der Hausaufgabe fehlt (siehe disziplin_heute).", "invalid_input")
+def _find_homework(value: str, fetch: Fetch) -> tuple[str, str] | dict[str, Any]:
+    """(id, Name) zu einer id oder einem Titel; sonst eine Fehlermeldung. Ist die Liste nicht
+    lesbar, zählt nur eine id."""
+    wanted = value.strip()
+    listed: object = today_data(fetch).get("hausaufgaben")
+    if not wanted or not isinstance(listed, list):
+        clean = _homework_id(wanted)
+        if clean is None:
+            return _fail("Welche Hausaufgabe? (id oder Titel)", "invalid_input")
+        return clean, clean
+    entries: list[tuple[str, str, str]] = []  # id, Titel, Fach
+    for item in cast("list[object]", listed):
+        if isinstance(item, dict):
+            entry = cast("dict[str, Any]", item)
+            inner: object = entry.get("v")
+            fields = cast("dict[str, Any]", inner) if isinstance(inner, dict) else entry
+            found = _homework_id(str(entry.get("id") or fields.get("id") or ""))
+            if found is not None:
+                title, subject = (str(fields.get(k) or "") for k in ("title", "subject"))
+                entries.append((found, title, subject))
+    text = wanted.casefold()
+    hits = [e for e in entries if e[0] == wanted]
+    hits = hits or [
+        e
+        for e in entries
+        if text in (e[1].casefold(), f"{e[2]} {e[1]}".casefold(), f"{e[2]}: {e[1]}".casefold())
+    ]
+    if not hits and len(text) >= 3:
+        hits = [e for e in entries if text in e[1].casefold()]
+    if len(hits) == 1:
+        return hits[0][0], ": ".join(x for x in (hits[0][2], hits[0][1]) if x) or hits[0][0]
+    names = "; ".join(f"{e[2]}: {e[1]} (id {e[0]})" for e in (hits or entries)[:10])
+    what = "Mehrere passen, welche" if hits else "Keine passende Hausaufgabe. Vorhanden"
+    return _fail(f"{what}: {names or 'keine'}", "invalid_input")
+
+
+def preview_homework_state_data(
+    hw_id: str, aktion: str, fetch: Fetch = http_fetch
+) -> dict[str, Any]:
+    found = _find_homework(hw_id, fetch)
+    if isinstance(found, dict):
+        return found
     what = "als erledigt markieren" if aktion == "erledigt" else "löschen"
     return {
         "ok": True,
-        "vorschau": f"Hausaufgabe {hw_id.strip()} in der Disziplin-App {what}",
+        "vorschau": f"Hausaufgabe {found[1]} in der Disziplin-App {what}",
         "frage": "Ausführen?",
     }
 
 
-def homework_state_data(hw_id: str, aktion: str, send: Send = http_post) -> dict[str, Any]:
-    clean = _homework_id(hw_id)
-    if clean is None or aktion not in ("erledigt", "loeschen"):
-        return _fail("Die Nummer der Hausaufgabe fehlt (siehe disziplin_heute).", "invalid_input")
-    return _write({"aktion": f"hausaufgabe_{aktion}", "id": clean}, send)
+def homework_state_data(
+    hw_id: str, aktion: str, send: Send = http_post, fetch: Fetch = http_fetch
+) -> dict[str, Any]:
+    if aktion not in ("erledigt", "loeschen"):
+        return _fail("Unbekannte Aktion.", "invalid_input")
+    found = _find_homework(hw_id, fetch)
+    if isinstance(found, dict):
+        return found
+    return _write({"aktion": f"hausaufgabe_{aktion}", "id": found[0]}, send)
 
 
 def today_data(fetch: Fetch = http_fetch) -> dict[str, Any]:
@@ -199,7 +244,7 @@ def disziplin_heute() -> dict[str, Any]:
 
 @mcp.tool()
 def preview_disziplin_hausaufgabe(
-    fach: str, titel: str = "", faellig: str = "", minuten: int = 60
+    fach: str, titel: str, faellig: str = "", minuten: int = 60
 ) -> dict[str, Any]:
     """Interne Vorschau für disziplin_hausaufgabe (schreibt nichts)."""
     return preview_homework_data(fach, titel, faellig, minuten)
@@ -207,9 +252,10 @@ def preview_disziplin_hausaufgabe(
 
 @mcp.tool()
 def disziplin_hausaufgabe(
-    fach: str, titel: str = "", faellig: str = "", minuten: int = 60
+    fach: str, titel: str, faellig: str = "", minuten: int = 60
 ) -> dict[str, Any]:
-    """Legt in Masters Disziplin-App eine Hausaufgabe an. fällig als JJJJ-MM-TT (optional),
+    """Legt in Masters Disziplin-App eine Hausaufgabe an. titel = was zu tun ist, wörtlich wie
+    Master es nennt. fällig als JJJJ-MM-TT (optional),
     minuten = geschätzter Aufwand. Direkt aufrufen: die Rückfrage holt das System selbst ein."""
     return homework_data(fach, titel, faellig, minuten)
 
@@ -235,8 +281,8 @@ def preview_disziplin_hausaufgabe_erledigt(id: str) -> dict[str, Any]:
 
 @mcp.tool()
 def disziplin_hausaufgabe_erledigt(id: str) -> dict[str, Any]:
-    """Markiert in Masters Disziplin-App eine Hausaufgabe als erledigt. id steht in
-    disziplin_heute unter hausaufgaben. Direkt aufrufen: die Rückfrage holt das System ein."""
+    """Markiert in Masters Disziplin-App eine Hausaufgabe als erledigt. id = id oder Titel
+    der Hausaufgabe (nicht erst nachfragen). Direkt aufrufen: die Rückfrage holt das System ein."""
     return homework_state_data(id, "erledigt")
 
 
