@@ -1324,6 +1324,17 @@ class ChatService:
                     queue.put_nowait(None)
                     return
                 command = None  # keine solche App (oder kein Server `pc`): Frage ans Modell
+            if command is not None and command.befehl is befehle.Befehl.PHOTO:
+                seen: str | None = None
+                if self.hub.has_read_tool("read_image"):
+                    async with self._turn(queue), self.hub:
+                        read = await self.hub.read_tool("read_image", {"pfad": command.text})
+                    seen = befehle.photo_text(read)
+                if seen is not None:
+                    queue.put_nowait(TextDelta(seen))
+                    queue.put_nowait(None)
+                    return
+                command = None  # keine Akademie: Frage ans Modell
             if command is not None and command.befehl is befehle.Befehl.SHOPPING:
                 async with self._turn(queue), self.hub:
                     noted = await self.hub.call_internal_args("add_note", {"text": command.text})
@@ -1355,7 +1366,9 @@ class ChatService:
                 if place and self.hub.has_read_tool("get_weather"):
                     async with self._turn(queue), self.hub:
                         found = await self.hub.read_tool("get_weather", {"ort": place})
-                    weather = befehle.weather_text(found, command.tomorrow)
+                    # "api" ist die Sprechtaste am iPhone: wird vorgelesen, also kürzer.
+                    spoken = current_channel.get() in ("api", "voice")
+                    weather = befehle.weather_text(found, command.tomorrow, spoken)
                 if weather is not None:
                     queue.put_nowait(TextDelta(weather))
                     queue.put_nowait(None)

@@ -33,6 +33,7 @@ class Befehl(StrEnum):
     LERNSTAND = "lernstand"
     NIGHT_ADD = "nacht_neu"
     SHOPPING = "einkauf"
+    PHOTO = "foto"
     NIGHT_LIST = "nacht_liste"
     NIGHT_CLEAR = "nacht_leeren"
     NIGHT_REPORT = "nacht_bericht"
@@ -243,6 +244,13 @@ _TIMER = re.compile(
     r"(?: auf| für| fuer| mit)? (\d{1,4}|ein|eine) (sekunden?|sek|minuten?|min|stunden?|std|h)$"
 )
 _TIMER_SECONDS = {"sek": 1, "sekunde": 1, "sekunden": 1, "min": 60, "minute": 60, "minuten": 60}
+# "Lies das Foto Schule/tafel.png": der erkannte Text wird direkt gezeigt. Das kleine Modell fasste
+# ihn zusammen, statt ihn wiederzugeben (PC 17.12.).
+_PHOTO = re.compile(
+    r"^\s*(?:jarvis\s*,?\s*)?lies(?: mir)?(?: bitte)?(?: das)? (?:foto|bild)\s+"
+    r"(\S[^\n]{0,150}?\.(?:png|jpe?g))\s*[.!]?\s*$",
+    re.IGNORECASE,
+)
 _NIGHT_ADD = re.compile(r"^\s*/?nachtschicht\s*:\s*(\S.*)$", re.IGNORECASE | re.DOTALL)
 
 # "Merk dir: Milch kaufen" ist eine Notiz, das Modell nahm dafür das Gedächtnis (Eval). Mit
@@ -305,6 +313,9 @@ def parse_befehl(message: str) -> Request | None:
     job = _NIGHT_ADD.match(message)
     if job is not None:
         return Request(Befehl.NIGHT_ADD, text=job.group(1).strip())
+    photo = _PHOTO.match(message)
+    if photo is not None:
+        return Request(Befehl.PHOTO, text=photo.group(1))
     bought = _SHOPPING.match(message)
     if bought is not None:
         return Request(Befehl.SHOPPING, text=bought.group(1).strip())
@@ -469,6 +480,19 @@ def failure_text(result: object) -> str | None:
     return str(message) if message else None
 
 
+def photo_text(result: object) -> str | None:
+    """Der erkannte Text eines Fotos, oder die Meldung des Werkzeugs. Geht nur an Master, nie in
+    den Modellverlauf (Fremdinhalt)."""
+    if not succeeded(result):
+        return failure_text(result)
+    found = cast("dict[str, Any]", result)
+    more = "\n(Gekürzt, das Bild enthält noch mehr.)" if found.get("weiter_ab") else ""
+    return (
+        "Auf dem Foto steht (Texterkennung, Handschrift oft fehlerhaft):\n"
+        f"{found.get('text', '')}{more}"
+    )
+
+
 # Musik ohne Modell: Befehl -> (lokales Werkzeug ohne Rückfrage, Meldung bei ok).
 ACTIONS: dict[Befehl, tuple[str, str]] = {
     Befehl.PAUSE: ("spotify_pause", "Pausiert."),
@@ -605,7 +629,7 @@ NO_PLACE_TEXT = (
 )
 
 
-def weather_text(result: object, tomorrow: bool) -> str | None:
+def weather_text(result: object, tomorrow: bool, spoken: bool = False) -> str | None:
     """Wetter aus get_weather, oder None (Ort unbekannt, kein Netz): dann antwortet das Modell."""
     found = _ok(result if isinstance(result, dict) else None)  # pyright: ignore[reportUnknownArgumentType]
     if found is None:
@@ -622,11 +646,10 @@ def weather_text(result: object, tomorrow: bool) -> str | None:
             f"Wetter morgen in {place}: {day.get('zustand', '?')}, "
             f"{day.get('min_c', '?')} bis {day.get('max_c', '?')} Grad{rain_text}."
         )
-    text = (
-        f"Wetter in {place}: {found.get('temperatur_c', '?')} Grad "
-        f"(gefühlt {found.get('gefuehlt_c', '?')}), {found.get('zustand', '?')}, "
-        f"Wind {found.get('wind_kmh', '?')} km/h."
-    )
+    felt = "" if spoken else f" (gefühlt {found.get('gefuehlt_c', '?')})"
+    wind = "" if spoken else f", Wind {found.get('wind_kmh', '?')} km/h"
+    now = found.get("temperatur_c", "?")
+    text = f"Wetter in {place}: {now} Grad{felt}, {found.get('zustand', '?')}{wind}."
     if days:
         today = days[0]
         rain = today.get("regen_prozent")

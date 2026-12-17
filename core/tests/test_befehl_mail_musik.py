@@ -67,3 +67,21 @@ def test_click_claim_without_click_tool() -> None:
     assert not claims_unbacked_change("Der Link wurde nicht angeklickt.", [])
     clicked = ModelResponse(parts=[ToolCallPart("browser_click", {})])
     assert not claims_unbacked_change("Der Link wurde angeklickt.", [clicked])
+
+
+def test_spoken_weather_is_shorter() -> None:
+    found = {"ok": True, "ort": "Dortmund", "temperatur_c": 5, "gefuehlt_c": 2, "wind_kmh": 20}
+    shown = befehle.weather_text(found, False)
+    spoken = befehle.weather_text(found, False, spoken=True)
+    assert shown is not None and spoken is not None
+    assert "Wind" in shown and "gefühlt" in shown
+    assert "Wind" not in spoken and "gefühlt" not in spoken and "5 Grad" in spoken
+
+
+def test_photo_is_read_without_model() -> None:
+    request = befehle.parse_befehl("Lies das Foto Schule/tafel.png")
+    assert request is not None and request.befehl is Befehl.PHOTO
+    assert request.text == "Schule/tafel.png"
+    assert befehle.parse_befehl("Lies das Foto von gestern") is None
+    assert "Hallo" in str(befehle.photo_text({"ok": True, "text": "Hallo"}))
+    assert befehle.photo_text({"ok": False, "fehler": "Nicht gefunden."}) == "Nicht gefunden."
