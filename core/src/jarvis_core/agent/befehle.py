@@ -32,6 +32,7 @@ class Befehl(StrEnum):
     COUNTDOWN = "countdown"
     LERNSTAND = "lernstand"
     NIGHT_ADD = "nacht_neu"
+    SHOPPING = "einkauf"
     NIGHT_LIST = "nacht_liste"
     NIGHT_CLEAR = "nacht_leeren"
     NIGHT_REPORT = "nacht_bericht"
@@ -244,6 +245,15 @@ _TIMER = re.compile(
 _TIMER_SECONDS = {"sek": 1, "sekunde": 1, "sekunden": 1, "min": 60, "minute": 60, "minuten": 60}
 _NIGHT_ADD = re.compile(r"^\s*/?nachtschicht\s*:\s*(\S.*)$", re.IGNORECASE | re.DOTALL)
 
+# "Merk dir: Milch kaufen" ist eine Notiz, das Modell nahm dafür das Gedächtnis (Eval). Mit
+# Zeitangabe bleibt es beim Modell, das die Fälligkeit setzt.
+_SHOPPING = re.compile(
+    r"^\s*(?:jarvis\s*,?\s*)?(?:merk(?:e)? dir|notier(?:e)?(?: dir)?)\s*:\s*"
+    r"(?!.*\b(?:heute|morgen|übermorgen|um|am|bis|in|nächste\w*|\w+tag)\b)"
+    r"([^\n]{1,100}?\bkaufen)\s*[.!]?\s*$",
+    re.IGNORECASE,
+)
+
 
 @dataclass(frozen=True)
 class Request:
@@ -295,6 +305,9 @@ def parse_befehl(message: str) -> Request | None:
     job = _NIGHT_ADD.match(message)
     if job is not None:
         return Request(Befehl.NIGHT_ADD, text=job.group(1).strip())
+    bought = _SHOPPING.match(message)
+    if bought is not None:
+        return Request(Befehl.SHOPPING, text=bought.group(1).strip())
     app = _OPEN_APP.match(message) or _OPEN_APP_END.match(message)
     if app is not None:
         return Request(Befehl.OPEN_APP, text=app.group(1).strip(" .!"))

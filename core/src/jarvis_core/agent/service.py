@@ -153,6 +153,7 @@ _UNBACKED_CLAIM = re.compile(
     r"|\b(?:hausaufgabe|notiz|termin|eintrag)\b[^.!?\n]{0,60}?\bgelöscht\b",
     re.IGNORECASE,
 )
+_CLICK_CLAIM = re.compile(r"\bwurde\b(?:(?!nicht)[^.!?\n]){0,60}?\bangeklickt\b", re.IGNORECASE)
 UNBACKED_CLAIM_NOTICE = (
     "Hinweis: Dabei wurde kein Werkzeug aufgerufen, es wurde also nichts gespeichert oder "
     "geändert. Bitte die Anweisung noch einmal konkret geben."
@@ -166,6 +167,13 @@ def claims_unbacked_change(
 ) -> bool:
     """True, wenn die Antwort eine Änderung meldet, obwohl die Runde kein Werkzeug aufrief, das
     etwas ändern kann (nur lesende zählen nicht)."""
+    # Klick ohne Klickwerkzeug (PC 17.12.: nur browser_open, dann "wurde angeklickt").
+    if _CLICK_CLAIM.search(output) and not any(
+        isinstance(part, ToolCallPart) and part.tool_name == "browser_click"
+        for message in messages
+        for part in message.parts
+    ):
+        return True
     claim = _UNBACKED_CLAIM.search(output)
     if claim is None or re.search(r"\b(?:nicht|kein\w*|noch nie)\b", claim.group(0), re.IGNORECASE):
         return False
@@ -1316,6 +1324,14 @@ class ChatService:
                     queue.put_nowait(None)
                     return
                 command = None  # keine solche App (oder kein Server `pc`): Frage ans Modell
+            if command is not None and command.befehl is befehle.Befehl.SHOPPING:
+                async with self._turn(queue), self.hub:
+                    noted = await self.hub.call_internal_args("add_note", {"text": command.text})
+                if befehle.succeeded(noted):
+                    queue.put_nowait(TextDelta(f"Notiert: {command.text}."))
+                    queue.put_nowait(None)
+                    return
+                command = None  # kein Notizen-Server: Frage ans Modell
             if command is not None and command.befehl is befehle.Befehl.TIMER:
                 async with self._turn(queue), self.hub:
                     started = await self.hub.call_internal_args(

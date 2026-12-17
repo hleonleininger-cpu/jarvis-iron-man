@@ -1,9 +1,11 @@
 """Feste Befehle für Mail und Musik (ohne Modell)."""
 
 import pytest
+from pydantic_ai.messages import ModelResponse, ToolCallPart
 
 from jarvis_core.agent import befehle
 from jarvis_core.agent.befehle import Befehl
+from jarvis_core.agent.service import claims_unbacked_change
 
 
 @pytest.mark.parametrize(
@@ -50,3 +52,18 @@ def test_failure_text() -> None:
     assert befehle.failure_text({"ok": False, "fehler": "Kein Gerät."}) == "Kein Gerät."
     assert befehle.failure_text(None) is None
     assert befehle.failure_text({"ok": False}) is None
+
+
+def test_shopping_note_without_model() -> None:
+    request = befehle.parse_befehl("Merk dir: Milch kaufen")
+    assert request is not None and request.befehl is Befehl.SHOPPING
+    assert request.text == "Milch kaufen"
+    assert befehle.parse_befehl("Merk dir: morgen Milch kaufen") is None
+    assert befehle.parse_befehl("Merk dir: ich mag Kaffee") is None
+
+
+def test_click_claim_without_click_tool() -> None:
+    assert claims_unbacked_change('Der Link "Learn more" wurde angeklickt.', [])
+    assert not claims_unbacked_change("Der Link wurde nicht angeklickt.", [])
+    clicked = ModelResponse(parts=[ToolCallPart("browser_click", {})])
+    assert not claims_unbacked_change("Der Link wurde angeklickt.", [clicked])

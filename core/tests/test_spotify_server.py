@@ -402,3 +402,12 @@ def test_example_spotify_section_is_valid_once_uncommented(
         "spotify_search", "spotify_now", "spotify_play", "spotify_pause",
         "spotify_next", "spotify_previous", "spotify_volume",
     }  # fmt: skip
+
+
+def test_player_command_with_non_json_body_is_a_success() -> None:
+    def transport(method: str, url: str, headers: dict[str, str], body: bytes | None) -> Response:
+        if url.endswith("/api/token"):
+            return Response(200, '{"access_token":"a"}')
+        return Response(200, "xyz")
+
+    SpotifyClient("cid", REFRESH, transport).pause()

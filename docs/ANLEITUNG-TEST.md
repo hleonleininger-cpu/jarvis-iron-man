@@ -723,7 +723,10 @@ Zuruf. Das Fenster hat ein frisches, leeres Profil: keine Logins, keine Cookies 
 **Tests:**
 - "Öffne example.com im Browser." Erwartung: Fenster geht auf, JARVIS nennt Titel und die
   nummerierten Links und Felder.
-- "Klick auf den Link 'More information'." Erwartung: Vorschau mit Beschriftung und Zielseite,
+- Der Browser schließt sich nach jeder Antwort: Öffnen und Klicken in EINEM Satz sagen
+  ("Öffne example.com im Browser und klick dort auf den Link Learn more"). Ohne eigenes Token geht
+  das im Terminal mit `uv run jarvis chat`.
+- "Klick auf den Link 'Learn more'." Erwartung: Vorschau mit Beschriftung und Zielseite,
   Rückfrage (am Bildschirm, nie nur per Stimme, weil der Seitentext von außen kommt), dann
   wechselt die Seite.
 - "Such bei duckduckgo.com nach Katzen": öffnen, Feld füllen (Vorschau zeigt den Text), danach
@@ -837,6 +840,8 @@ und `TOKEN` für dein Token.
 3. **Sprechtaste (M8.3):** Kurzbefehle-App, neuer Kurzbefehl: "Text diktieren" -> "Inhalte von URL
    abrufen" (`PC/v1/ask`, Methode POST, Kopfzeile `Authorization: Bearer TOKEN`, Anfragetext JSON,
    Feld `text` = diktierter Text) -> "Wert für Schlüssel `antwort` abrufen" -> "Text sprechen".
+   Im Anfragetext muss beim Feld `text` die Variable "Diktierter Text" stehen, nicht getippter Text.
+   Wer die Antwort auch lesen will, setzt "Mitteilung anzeigen" vor "Text sprechen".
    In Einstellungen, Aktionstaste, "Kurzbefehl" diesen wählen. **Erwartet:** Taste halten, Frage
    sprechen, Antwort wird vorgelesen. Braucht die Frage eine Rückfrage (z. B. Mail senden), sagt
    Jarvis, dass du am PC bestätigen sollst; es wird nichts ausgeführt.
@@ -856,6 +861,10 @@ und `TOKEN` für dein Token.
 6. **Widget (M8.6):** Scriptable (kostenlose App) oder Kurzbefehl-Widget: `PC/v1/widget` mit Token
    abrufen, Feld `text` anzeigen. **Erwartet:** Zeilen wie "Termin: 15:10 Zahnarzt", "Offene
    Aufgaben: 3", "PC: CPU 23 %, RAM 61 %". Ohne Daten steht "Keine Daten.".
+
+Am Mac (M15.3) steht die Tailnet-Adresse in `phone_host` statt in `host`; lokal braucht es dann
+kein Token. Mit `phone_token = false` (ADR-011) braucht auch das iPhone keins, dann kann jedes
+Gerät in deinem Tailnet JARVIS bedienen.
 
 Melde Fehler mit der Nummer (T19). Nicht Teil von M8: Telegram (M8.8).
 

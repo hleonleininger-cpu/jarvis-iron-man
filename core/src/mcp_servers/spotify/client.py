@@ -329,7 +329,10 @@ class SpotifyClient:
         if not 200 <= status < 300:
             log_error(step, status, "error")
             raise SpotifyError("unavailable")
-        if status == 204 or not response.body.strip():
+        # Steuerbefehle (Pause, Weiter ...) antworten auch mit 200 und Text ohne JSON (Mac 17.12.:
+        # Pause wirkte, gemeldet wurde "unerwartete Antwort").
+        command = method != "GET" and path.startswith("/me/player")
+        if command or status == 204 or not response.body.strip():
             return None
         try:
             data = _dict(json.loads(response.body))
