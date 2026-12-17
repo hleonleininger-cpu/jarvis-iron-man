@@ -5,6 +5,7 @@ port = 8765
 # Zusätzlich fürs Handy über Tailscale (Adresse dieses Rechners: tailscale ip -4). Lokal geht
 # weiter alles ohne Token, von außen nur mit `jarvis secrets generate api_token`.
 # phone_host = "100.x.y.z"
+# phone_token = false   # Handy ohne Token: dann darf JEDES Gerät in deinem Tailnet JARVIS bedienen
 ollama_base_url = "http://127.0.0.1:11434/v1"
 ## Modell am PC mit Rückfall auf den Mac (ADR-032): oben die Tailnet-Adresse des PCs eintragen,
 ## `model` auf das PC-Modell setzen und hier das Mac-Modell als Rückfall. Antwortet der PC nicht,

@@ -44,3 +44,9 @@ def test_now_playing_text() -> None:
     assert befehle.now_playing_text(song | {"spielt": False}) == "Pausiert: Lied von Band."
     assert befehle.now_playing_text({"ok": True, "spielt": False}) == "Gerade läuft nichts."
     assert befehle.now_playing_text({"ok": False}) is None
+
+
+def test_failure_text() -> None:
+    assert befehle.failure_text({"ok": False, "fehler": "Kein Gerät."}) == "Kein Gerät."
+    assert befehle.failure_text(None) is None
+    assert befehle.failure_text({"ok": False}) is None

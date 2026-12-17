@@ -447,6 +447,15 @@ def now_playing_text(result: object) -> str | None:
     return f"{state}: {found['titel']} von {found.get('von') or '?'}."
 
 
+def failure_text(result: object) -> str | None:
+    """Die Fehlermeldung eines Werkzeugs; das Modell wüsste dazu nichts Besseres (Mac 17.12.:
+    "Pause" lief bei einem Fehler 30 s ins Modell)."""
+    if not isinstance(result, dict):
+        return None
+    message = cast("dict[str, Any]", result).get("fehler")
+    return str(message) if message else None
+
+
 # Musik ohne Modell: Befehl -> (lokales Werkzeug ohne Rückfrage, Meldung bei ok).
 ACTIONS: dict[Befehl, tuple[str, str]] = {
     Befehl.PAUSE: ("spotify_pause", "Pausiert."),

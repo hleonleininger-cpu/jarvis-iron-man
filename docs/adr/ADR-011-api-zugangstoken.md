@@ -16,6 +16,10 @@ Tailnet JARVIS bedienen, Kalender und Notion lesen und Termine bestätigen.
 - Vergleich in konstanter Zeit (`hmac.compare_digest`); Antwort 401 mit `WWW-Authenticate: Bearer`.
 - Offen bleiben `/`, die statischen Dateien und `/health`: sie enthalten keine Nutzerdaten.
 
+Ergänzung 17.12. (Masters Entscheidung): `phone_token = false` schaltet die Token-Pflicht für die
+Handy-Adresse (`phone_host`) ab. Voreinstellung bleibt `true`. Folge: Jedes Gerät im Tailnet kann
+JARVIS bedienen und Rückfragen selbst bestätigen. Nur mit einer Tailscale-Adresse erlaubt.
+
 ## Konsequenzen
 - Auf localhost ändert sich nichts.
 - Token-Wechsel: neu erzeugen, Server neu starten, im Browser einmal neu eingeben.

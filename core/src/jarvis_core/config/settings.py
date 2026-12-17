@@ -411,6 +411,9 @@ class Settings(BaseSettings):
     # Zweite Adresse nur fürs Handy (Tailnet-IP dieses Rechners). Lokal geht weiter alles ohne
     # Token, über diese Adresse ist das Token Pflicht (M15.3).
     phone_host: str | None = None
+    # Masters Entscheidung 17.12.: false = das Handy braucht kein Token. Dann darf JEDES Gerät im
+    # Tailnet JARVIS bedienen; erlaubt nur für eine Tailscale-Adresse (100.64.0.0/10).
+    phone_token: bool = True
 
     @field_validator("phone_host")
     @classmethod
@@ -426,6 +429,14 @@ class Settings(BaseSettings):
                 "phone_host muss die Tailnet- oder Heimnetz-Adresse dieses Rechners sein."
             )
         return str(ip)
+
+    @model_validator(mode="after")
+    def _open_phone_only_in_tailnet(self) -> Self:
+        tailnet = ipaddress.ip_network("100.64.0.0/10")
+        open_phone = None if self.phone_token else self.phone_host
+        if open_phone and ipaddress.ip_address(open_phone) not in tailnet:
+            raise ValueError("phone_token = false geht nur mit einer Tailscale-Adresse.")
+        return self
 
     @field_validator("host")
     @classmethod

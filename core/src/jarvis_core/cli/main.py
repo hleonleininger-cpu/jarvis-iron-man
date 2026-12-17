@@ -308,8 +308,9 @@ def serve(
     pid_file.write_text(str(os.getpid()), encoding="utf-8")
     try:
         if settings.phone_host:  # zwei Adressen: dieser Rechner und das Handy
+            access = "mit Token" if settings.phone_token else "OHNE Token, für jedes Tailnet-Gerät"
             typer.echo(
-                f"Handy: http://{settings.phone_host}:{settings.port} (Zugang nur mit Token).",
+                f"Handy: http://{settings.phone_host}:{settings.port} (Zugang {access}).",
                 err=True,
             )
             sockets = [_listen(settings.host, settings.port)]
@@ -515,6 +516,15 @@ def _phone_access(settings: Settings) -> tuple[Settings, str | None]:
     """Prüft vor dem Start, ob der Handy-Zugang geht. Sonst läuft JARVIS nur lokal weiter:
     ein fehlendes Token oder getrenntes Tailscale darf den Mac nicht lahmlegen."""
     host = settings.phone_host or ""
+    if not settings.phone_token:
+        try:
+            _listen(host, settings.port).close()
+        except OSError:
+            typer.echo(
+                f"WARNUNG: Handy-Zugang aus: {host}:{settings.port} nicht verfügbar.", err=True
+            )
+            return settings.model_copy(update={"phone_host": None}), None
+        return settings, None
     try:
         token = read_secret_field("api_token", "token")
     except SecretsError:

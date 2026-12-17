@@ -62,6 +62,10 @@ ERROR_TEXTS: dict[str, str] = {
         "kurz starten, dann erneut versuchen."
     ),
     "premium_required": "Spotify erlaubt diese Steuerung nur mit Premium-Konto.",
+    "restricted": (
+        "Spotify lässt das gerade nicht zu (zum Beispiel schon pausiert, oder das Gerät erlaubt "
+        "keine Fernsteuerung)."
+    ),
     "not_found": "Dazu hat Spotify nichts gefunden.",
     "invalid_request": "Spotify hat die Anfrage abgelehnt.",
     "rate_limited": "Spotify begrenzt gerade die Anfragen. Bitte später erneut versuchen.",
@@ -313,8 +317,12 @@ class SpotifyClient:
             log_error(step, 404, "no_device")
             raise SpotifyError("no_device")
         if status == 403:
-            log_error(step, 403, "forbidden")
-            raise SpotifyError("premium_required")
+            # 403 heißt nicht immer "kein Premium": auch "Restriction violated" (z. B. Pause, obwohl
+            # schon pausiert ist) kommt so.
+            premium = "premium" in response.body.lower()
+            reason = "premium_required" if premium else "restricted"
+            log_error(step, 403, reason)
+            raise SpotifyError(reason)
         if status in (400, 404):
             log_error(step, status, "invalid_request")
             raise SpotifyError("invalid_request")

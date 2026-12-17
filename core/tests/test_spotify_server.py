@@ -170,7 +170,7 @@ def test_rejected_refresh_means_login_again() -> None:
 
 @pytest.mark.parametrize(
     ("status", "reason"),
-    [(404, "no_device"), (403, "premium_required"), (429, "rate_limited"), (500, "unavailable")],
+    [(404, "no_device"), (403, "restricted"), (429, "rate_limited"), (500, "unavailable")],
 )
 def test_error_classes(status: int, reason: str) -> None:
     def transport(method: str, url: str, headers: dict[str, str], body: bytes | None) -> Response:
@@ -181,6 +181,17 @@ def test_error_classes(status: int, reason: str) -> None:
     with pytest.raises(SpotifyError) as err:
         SpotifyClient("cid", REFRESH, transport).pause()
     assert err.value.reason == reason
+
+
+def test_missing_premium_is_named() -> None:
+    def transport(method: str, url: str, headers: dict[str, str], body: bytes | None) -> Response:
+        if url.endswith("/api/token"):
+            return Response(200, '{"access_token":"a"}')
+        return Response(403, '{"error":{"reason":"PREMIUM_REQUIRED"}}')
+
+    with pytest.raises(SpotifyError) as err:
+        SpotifyClient("cid", REFRESH, transport).pause()
+    assert err.value.reason == "premium_required"
 
 
 def test_network_failure_is_unavailable_without_details() -> None:

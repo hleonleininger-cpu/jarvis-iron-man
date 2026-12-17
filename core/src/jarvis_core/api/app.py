@@ -289,7 +289,9 @@ def create_app(
     reminder_poll_seconds: float | None = None,
 ) -> FastAPI:
     """`api_token`: erwartetes Token für /v1/*; None = ohne Token (nur lokal zulässig)."""
-    if (token_required(settings) or settings.phone_host) and not api_token:
+    if (
+        token_required(settings) or (settings.phone_host and settings.phone_token)
+    ) and not api_token:
         raise ValueError("Für diesen Server ist ein Zugangstoken nötig (ADR-011).")
     audit = AuditLog(settings.audit_db_path)
     service: ChatService = build_service(settings, audit, model=model, model_name=model_name)
@@ -412,7 +414,8 @@ def create_app(
             return
         # Nur fürs Handy geöffnet (phone_host): Programme auf diesem Rechner brauchen kein Token.
         local = _is_loopback(request.client.host if request.client else "")
-        if local and settings.phone_host and not everyone_needs_token:
+        open_for_phone = local or not settings.phone_token
+        if open_for_phone and settings.phone_host and not everyone_needs_token:
             return
         scheme, _, value = (authorization or "").strip().partition(" ")
         given = value.strip().encode() if scheme.lower() == "bearer" else b"\0"

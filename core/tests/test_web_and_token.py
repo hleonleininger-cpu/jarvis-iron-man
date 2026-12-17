@@ -169,6 +169,16 @@ def test_phone_address_needs_token_but_local_does_not(settings: Settings) -> Non
         assert ok.status_code == 200
 
 
+def test_phone_without_token_only_when_switched_off(settings: Settings) -> None:
+    phone = settings.model_copy(update={"phone_host": "100.101.102.103", "phone_token": False})
+    app = create_app(phone, TestModel(custom_output_text="Hallo"), "test")
+    remote = TestClient(app, base_url="http://100.101.102.103:8765", client=("100.64.0.7", 50000))
+    with remote:
+        assert remote.post("/v1/ask", json={"text": "Hallo"}).status_code == 200
+    with pytest.raises(ValueError, match="Tailscale"):
+        Settings(phone_host="192.168.0.5", phone_token=False)
+
+
 @pytest.mark.parametrize("value", ["0.0.0.0", "127.0.0.1", "8.8.8.8", "gamepc"])
 def test_phone_host_must_be_a_private_address(value: str) -> None:
     with pytest.raises(ValueError):

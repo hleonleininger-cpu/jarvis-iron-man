@@ -348,7 +348,8 @@ def create_mail_draft(
     bcc: str | None = None,
     antwort_an: str | None = None,
 ) -> dict[str, Any]:
-    """Legt einen Mail-Entwurf an (sendet nie). an/cc/bcc: reine Adressen mit Komma, höchstens
+    """Schreibt eine neue Mail als Entwurf. Auch für "schreib/schick eine Mail": zuerst dieses
+    Werkzeug, dann send_mail mit der gelieferten id. an/cc/bcc: reine Adressen mit Komma, höchstens
     fünf Empfänger insgesamt."""
     return create_draft_data(an, betreff, text, cc, bcc, antwort_an)
 
@@ -368,8 +369,8 @@ def preview_create_mail_draft(
 
 @mcp.tool()
 def send_mail(id: str) -> dict[str, Any]:
-    """Sendet einen vorhandenen Entwurf (id aus list_mail_drafts oder create_mail_draft), genau
-    so, wie er in der Vorschau steht. Nie ein neuer Text."""
+    """Sendet eine Mail: den Entwurf mit dieser id (aus create_mail_draft oder list_mail_drafts),
+    genau so, wie er in der Vorschau steht. Gibt es noch keinen, zuerst create_mail_draft."""
     return send_mail_data(id)
 
 
