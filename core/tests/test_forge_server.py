@@ -98,6 +98,7 @@ def test_example_config_wires_forge_with_confirmation_for_tests() -> None:
     assert forge["args"][:2] == ["-m", "mcp_servers.forge"]
     assert forge["tools"]["run_tests"] == "WRITE_REVERSIBLE"
     assert forge["tools"]["claude_task"] == "EXTERNAL_COMMUNICATION"
+    assert forge["tools"]["claude_push"] == "EXTERNAL_COMMUNICATION"
     assert forge["fremdinhalt"] is True
     assert {k for k, v in forge["tools"].items() if v == "READ"} == {
         "git_status",
@@ -112,6 +113,7 @@ def test_example_config_wires_forge_with_confirmation_for_tests() -> None:
         "test_skill": "preview_test_skill",
         "activate_skill": "preview_activate_skill",
         "claude_task": "preview_claude_task",
+        "claude_push": "preview_claude_push",
     }
     assert forge["tools"]["activate_skill"] == "WRITE_REVERSIBLE"
 
@@ -139,6 +141,7 @@ def test_example_config_has_a_longer_timeout_and_no_voice_confirmation_for_forei
         "activate_skill": False,
         "run_tests": False,
         "claude_task": False,
+        "claude_push": False,
     }
 
 

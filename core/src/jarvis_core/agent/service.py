@@ -1396,6 +1396,19 @@ class ChatService:
                     queue.put_nowait(None)
                     return
                 command = None  # kein Mail-Server: Frage ans Modell
+            if command is not None and command.befehl is befehle.Befehl.IMPROVE:
+                async with self._turn(queue), self.hub:
+                    started = await self.hub.call_confirmed(
+                        "claude_task",
+                        {"projekt": command.text, "auftrag": befehle.IMPROVE_TASK},
+                    )
+                if started is not None:
+                    queue.put_nowait(
+                        TextDelta(befehle.improve_reply(started, USER_DECLINED_MESSAGE))
+                    )
+                    queue.put_nowait(None)
+                    return
+                command = None  # kein Forge-Server: Frage ans Modell
             if command is not None and command.befehl is befehle.Befehl.SHOPPING:
                 async with self._turn(queue), self.hub:
                     noted = await self.hub.call_internal_args("add_note", {"text": command.text})

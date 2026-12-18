@@ -36,6 +36,7 @@ class Befehl(StrEnum):
     PHOTO = "foto"
     MAIL_SELF = "mail_an_mich"
     IMAGES = "bilder"
+    IMPROVE = "projekt_verbessern"
     TABS = "tabs"
     NIGHT_LIST = "nacht_liste"
     NIGHT_CLEAR = "nacht_leeren"
@@ -369,6 +370,43 @@ def _timer(text: str) -> Request | None:
     return Request(Befehl.TIMER, seconds=amount * unit)
 
 
+_IMPROVE = re.compile(
+    _APP_LEAD
+    + r"(?:mach|mache|verbessere)(?: mir)?(?: mal)?(?: bitte)?"
+    + r" (?:das |die |den |meine |meinen )?([\w .+-]{2,40}?)"
+    + r"(?: (?:bitte )?(?:besser|schöner|moderner|ein bisschen besser))?[.!?]?\s*$",
+    re.IGNORECASE,
+)
+_IMPROVE_END = re.compile(r"\b(?:besser|schöner|moderner)[.!?]?\s*$", re.IGNORECASE)
+IMPROVE_TASK = (
+    "Verbessere dieses Projekt. Lies zuerst README und Code. Wähle die drei wichtigsten "
+    "Verbesserungen (Aussehen, Bedienung auf dem Handy, Geschwindigkeit, Fehler) und setze sie um. "
+    "Bestehende Funktionen müssen weiter gehen. Keine neuen Abhängigkeiten ohne guten Grund, keine "
+    "Zugangsdaten oder Schlüssel anfassen, nichts veröffentlichen. Führe vorhandene Tests aus, "
+    "wenn ein Testbefehl erlaubt ist. Schreibe am Ende eine kurze Zusammenfassung deiner "
+    "Änderungen in die Datei AENDERUNGEN-JARVIS.md."
+)
+
+
+def improve_project(name: str) -> str:
+    """'Euro Wellness' -> 'euro-wellness' (so heißt das Projekt in der Konfiguration)."""
+    return re.sub(r"[\s_]+", "-", name.strip().casefold())
+
+
+def improve_reply(result: object, declined: str) -> str:
+    """Antwort auf "Mach <Projekt> besser": gestartet, abgelehnt oder die Fehlermeldung."""
+    if isinstance(result, str):
+        return "Abgebrochen, es wurde nichts gestartet." if result == declined else result
+    if succeeded(result):
+        found = cast("dict[str, Any]", result)
+        return (
+            f"Auftrag {found.get('auftrag_id', '')} läuft im Hintergrund auf dem Zweig "
+            f"{found.get('zweig', '')}. Hochgeladen wird nichts, bevor du es gesehen hast. "
+            "Frag später: Wie steht der Auftrag?"
+        )
+    return failure_text(result) or "Der Auftrag konnte nicht gestartet werden."
+
+
 _NUMBER_WORDS = {"ein": 1, "eine": 1, "zwei": 2, "drei": 3, "vier": 4, "fünf": 5, "sechs": 6}
 MAX_TABS = 5  # so viele Treffer liefert die Websuche
 _IMAGES = re.compile(
@@ -444,6 +482,9 @@ def parse_befehl(message: str) -> Request | None:
     bought = _SHOPPING.match(message)
     if bought is not None:
         return Request(Befehl.SHOPPING, text=bought.group(1).strip())
+    better = _IMPROVE.match(message)
+    if better is not None and _IMPROVE_END.search(message.strip()):
+        return Request(Befehl.IMPROVE, text=improve_project(better.group(1)))
     pictures = _IMAGES.match(message)
     if pictures is not None:
         subject = re.sub(

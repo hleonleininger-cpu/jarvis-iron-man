@@ -48,12 +48,14 @@ die Zuordnung.
 | Proaktivität | Heartbeat, Briefing, Wächter | PARTIAL |
 | Vision | `screen`-Server, Foto lesen (OCR) | PARTIAL |
 | Sicherheit | Policy, Audit, Rückfragen, Fremdinhalt-Regel, Token | COMPLETE |
-| Alltagswünsche 18.12. | M10.9 bis M10.12 | NOT STARTED |
+| Alltagswünsche 18.12. | M10.11, M10.12 fertig; M10.9 gebaut, Einrichtung offen; M10.10 offen | PARTIAL |
 
 ## Fortschritt
 
 Neue Einträge oben. Jede Zeile: Zeit, was, Beleg.
 
+- 18.12. 17:50 Block 2 fertig und am PC echt geprüft (6c33bf9): Server `seiten` mit `open_site`, `open_tabs`, `open_images` (nur http/https, nichts Lokales, höchstens 8 Tabs), feste Befehle "Öffne die Schach-App" (chess.com), "Zeig mir Bilder von ...", "Such mir 3 Autos raus für 5.000 €" (Suche, ein Treffer je Seite, Tabs). Am PC mit dem echten Core: Seite offen in 9 s, Bilder in 9 s, 3 Tabs in 10,6 s. Block `seiten` in `core/jarvis.toml` mit Masters Ja eingetragen (Sicherung `jarvis.toml.bak-20261218-seiten`).
+- 18.12. 18:05 Block 3 begonnen (M10.9): `claude_push` (nur Zweig `jarvis/<id>` eines fertigen Auftrags, feste Refspec, nie main, Rückfrage, nie per Stimme), fester Befehl "Mach <Projekt> besser" (Rückfrage mit vollem Auftragstext), ADR-028 ergänzt, Windows-Wettlauf beim Lesen der Statusdatei behoben (zwei Forge-Tests waren im Volllauf sporadisch rot). Die fünf Web-Projekte liegen geklont unter `~/jarvis-projekte`. Offen: forge-Block in `jarvis.toml` (braucht Masters Ja), Test mit echtem Claude Code.
 - 18.12. 17:25 Block 0 fast fertig: Voll-Lauf 1863 bestanden, gepusht (670e75a, Mail an mich fest, Sprachtest-Hänger behoben).
 - 18.12. 17:25 Block 1 Design: neuer Kern (Grafikkarten-Shader, Leuchtkern, Bogenringe, Skalenring, goldene Funken, Abtastlinie), sechs Zustände (neu: FÜHRT AUS gold, FEHLER rot), Cyan/Gold als Standard, Demo-Modus `?demo`. HUD: 93 Tests, tsc, eslint, Build grün. Bildrate noch nicht auf echter Hardware gemessen (Browser-Fenster im Hintergrund zeigt nur 30).
 - 18.12. 17:07 Mission begonnen.

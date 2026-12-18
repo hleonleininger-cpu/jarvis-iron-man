@@ -24,7 +24,12 @@ zuverlässigen, getesteten Code. Claude Code (Masters Abo) kann es, läuft aber 
   Ob Claude Code die Pfadregeln wie beschrieben anwendet, ist nicht von uns geprüft.
 - Klasse `EXTERNAL_COMMUNICATION` (Daten verlassen den PC), nie per Stimme bestätigbar.
   Der Server gilt als Fremdinhalt (Ausgabe des Laufs ist nicht vertrauenswürdig).
-- Nach dem Lauf prüft Master das Ergebnis; Push und Veröffentlichung (z. B. Vercel) macht er selbst.
+- Nach dem Lauf prüft Master das Ergebnis. Veröffentlichung (Merge, Vercel) macht er selbst.
+- **Ergänzung 18.12.2026 (Masters Freigabe):** JARVIS darf den Zweig `jarvis/<id>` eines fertigen
+  Auftrags hochladen (`claude_push`), aber erst, wenn Master das Ergebnis gesehen hat und es sagt,
+  nach Rückfrage (`EXTERNAL_COMMUNICATION`, nie per Stimme bestätigbar). Immer eine feste Refspec auf
+  genau diesen Zweig, nie `main`, nie erzwungen, kein Merge. Der Lauf selbst darf weiterhin nicht
+  pushen.
 - Zeitgrenze eine Stunde; `claude_stop` beendet Claude samt Nachfahren. Auftragstext und Ausgabe
   liegen mit Rechten nur für Master unter `~/.jarvis/claude-auftraege/` und werden nicht
   automatisch gelöscht (Ausgabe kann Dateiinhalte enthalten). Audit: Werkzeugname und Klasse, nie der Text.

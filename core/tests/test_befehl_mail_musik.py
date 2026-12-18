@@ -173,3 +173,36 @@ def test_tab_targets_one_per_site_and_only_web_addresses() -> None:
     assert befehle.tab_targets(None, 5) == ([], [])
     assert befehle.tabs_reply(2, titles) == "2 Tabs sind offen. 1. A; 2. B"
     assert befehle.tabs_reply(0, []) == "Es wurde nichts geöffnet."
+
+
+def test_improve_project_command() -> None:
+    cases = {
+        "Mach Euro-Wellness besser": "euro-wellness",
+        "Mach Euro Wellness besser": "euro-wellness",
+        "mach bitte Schach Coach besser.": "schach-coach",
+        "Verbessere meine Fitness-Pro schöner": "fitness-pro",
+    }
+    for message, project in cases.items():
+        request = befehle.parse_befehl(message)
+        assert request is not None, message
+        assert request.befehl is befehle.Befehl.IMPROVE
+        assert request.text == project
+    for message in ("Mach Notion auf", "Mach das Licht aus", "Mach mir ein Foto"):
+        request = befehle.parse_befehl(message)
+        assert request is None or request.befehl is not befehle.Befehl.IMPROVE
+
+
+def test_improve_reply() -> None:
+    started = {"ok": True, "auftrag_id": "ab12cd34", "zweig": "jarvis/ab12cd34"}
+    text = befehle.improve_reply(started, "declined")
+    assert "ab12cd34" in text
+    assert "jarvis/ab12cd34" in text
+    assert "Hochgeladen wird nichts" in text
+    assert (
+        befehle.improve_reply("declined", "declined") == "Abgebrochen, es wurde nichts gestartet."
+    )
+    unknown = {"ok": False, "fehler": "Unbekanntes Projekt 'x'. Eingerichtet: a, b."}
+    assert "Eingerichtet: a, b" in befehle.improve_reply(unknown, "declined")
+    assert befehle.improve_reply({"ok": False}, "declined") == (
+        "Der Auftrag konnte nicht gestartet werden."
+    )

@@ -45,7 +45,7 @@ def _fail(message: str, reason: str = "invalid_input") -> dict[str, Any]:
     return {"ok": False, "fehler": message, "grund": reason}
 
 
-def _git(repo: Path, *args: str) -> tuple[int, str]:
+def _git(repo: Path, *args: str, timeout: int = 30) -> tuple[int, str]:
     try:
         done = subprocess.run(  # noqa: S603 - feste Argumente, kein Shell
             [
@@ -66,7 +66,7 @@ def _git(repo: Path, *args: str) -> tuple[int, str]:
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=30,
+            timeout=timeout,
             env={
                 **minimal_env(),
                 "GIT_TERMINAL_PROMPT": "0",
@@ -167,7 +167,15 @@ def _write_private(path: Path, text: str) -> None:
     temp = path.with_name(f"{path.name}.tmp")
     temp.write_text(text, encoding="utf-8")
     temp.chmod(PRIVATE_FILE)
-    temp.replace(path)
+    for attempt in range(10):
+        try:
+            temp.replace(path)
+        except PermissionError:  # Windows: ein Leser hält die Datei gerade offen
+            if attempt == 9:
+                raise
+            time.sleep(0.02)
+        else:
+            return
 
 
 def _created(pid: int) -> float | None:
@@ -182,11 +190,16 @@ def _write_status(folder: Path, data: dict[str, Any]) -> None:
 
 
 def _read_status(folder: Path) -> dict[str, Any]:
-    try:
-        data = json.loads((folder / STATUS).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}  # pyright: ignore[reportUnknownVariableType]
+    for attempt in range(10):
+        try:
+            data = json.loads((folder / STATUS).read_text(encoding="utf-8"))
+        except (OSError, ValueError):  # Windows: Austausch der Datei läuft gerade
+            if attempt < 9 and (folder / STATUS).exists():
+                time.sleep(0.02)
+                continue
+            return {}
+        return data if isinstance(data, dict) else {}  # pyright: ignore[reportUnknownVariableType]
+    return {}
 
 
 def _alive(state: dict[str, Any]) -> bool:
@@ -237,6 +250,70 @@ def status(base: Path, task_id: str | None = None) -> dict[str, Any]:
         "ausgabe_ende": tail,
         "ordner": str(work),
     }
+
+
+BRANCH = re.compile(r"jarvis/[0-9a-f]{8}")
+PUSH_SECONDS = 120
+
+
+def _finished_branch(base: Path, task_id: str) -> tuple[Path, str] | dict[str, Any]:
+    """Arbeitsordner und Zweig eines fertigen Auftrags, sonst die Fehlerantwort."""
+    if not ID.fullmatch(task_id):
+        return _fail("Ungültige Auftragsnummer.")
+    folder = base / task_id
+    try:
+        spec = json.loads((folder / "auftrag.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return _fail("Diesen Auftrag gibt es nicht.", "not_found")
+    branch = str(spec.get("zweig", ""))
+    if not BRANCH.fullmatch(branch) or branch != f"jarvis/{task_id}":
+        return _fail("Der Zweig dieses Auftrags ist ungültig.")
+    if _read_status(folder).get("zustand") != "fertig":
+        return _fail(
+            "Der Auftrag ist nicht fertig. Nur fertige Aufträge werden hochgeladen.", "not_done"
+        )
+    work = folder / WORK
+    _, count = _git(work, "rev-list", "--count", f"{spec.get('basis', 'HEAD')}..{branch}")
+    if count.strip() in ("", "0"):
+        return _fail(
+            "Der Zweig enthält keine Änderungen, es gibt nichts hochzuladen.", "no_changes"
+        )
+    return work, branch
+
+
+def preview_push(base: Path, task_id: str) -> dict[str, Any]:
+    found = _finished_branch(base, task_id)
+    if isinstance(found, dict):
+        return found
+    work, branch = found
+    _, remote = _git(work, "remote", "get-url", "origin")
+    shown = re.sub(r"//[^/@]*@", "//", remote)  # nie Zugangsdaten in der Vorschau
+    _, files = _git(work, "diff", "--shortstat", f"origin/HEAD...{branch}")
+    return {
+        "ok": True,
+        "vorschau": (
+            f"Zweig '{branch}' nach '{shown}' hochladen (git push). Es wird nur dieser neue Zweig "
+            "hochgeladen, nie main, nichts wird zusammengeführt und nichts veröffentlicht. "
+            f"{files or 'Änderungen: siehe claude_status.'}"
+        ),
+        "frage": f"Zweig {branch} hochladen?",
+    }
+
+
+def push(base: Path, task_id: str) -> dict[str, Any]:
+    """Lädt den Zweig `jarvis/<id>` eines fertigen Auftrags hoch (ADR-028: nur auf Masters Wort nach
+    Durchsicht). Immer eine feste Refspec auf genau diesen Zweig, nie main, nie erzwungen."""
+    found = _finished_branch(base, task_id)
+    if isinstance(found, dict):
+        return found
+    work, branch = found
+    code, out = _git(
+        work, "push", "--no-verify", "origin", f"refs/heads/{branch}:refs/heads/{branch}",
+        timeout=PUSH_SECONDS,
+    )  # fmt: skip
+    if code != 0:
+        return _fail(f"Das Hochladen schlug fehl ({out[:200]}).", "git_failed")
+    return {"ok": True, "zweig": branch, "erledigt": f"Zweig {branch} ist hochgeladen."}
 
 
 def _mtime(path: Path) -> float:

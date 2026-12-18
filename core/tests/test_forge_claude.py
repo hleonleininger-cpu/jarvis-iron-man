@@ -201,3 +201,57 @@ def test_private_files_and_cleanup_after_a_failed_worktree(
     before = {p.name for p in server._tasks_dir.iterdir()}  # pyright: ignore[reportPrivateUsage]
     assert server.claude_task("proj", "Nochmal")["grund"] == "git_failed"
     assert {p.name for p in server._tasks_dir.iterdir()} == before  # pyright: ignore[reportPrivateUsage]
+
+
+def _remote(setup: Path, tmp_path: Path) -> Path:
+    bare = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True, capture_output=True)
+    _git(setup, "remote", "add", "origin", str(bare))
+    _git(setup, "push", "-q", "origin", "main")
+    return bare
+
+
+def _branches(bare: Path) -> list[str]:
+    out = subprocess.run(
+        ["git", "-C", str(bare), "for-each-ref", "--format=%(refname:short)", "refs/heads"],
+        check=True, capture_output=True, text=True,
+    ).stdout  # fmt: skip
+    return sorted(out.split())
+
+
+def test_push_uploads_only_the_task_branch_after_it_is_finished(
+    setup: Path, tmp_path: Path
+) -> None:
+    bare = _remote(setup, tmp_path)
+    started = server.claude_task("proj", "Baue eine Seite")
+    task_id = started["auftrag_id"]
+    early = server.claude_push(task_id)
+    assert early["ok"] is False  # solange er läuft oder nicht fertig ist, wird nichts hochgeladen
+    assert _wait(task_id)["zustand"] == "fertig"
+    shown = server.preview_claude_push(task_id)
+    assert shown["ok"] is True
+    assert f"jarvis/{task_id}" in shown["vorschau"]
+    assert "nie main" in shown["vorschau"]
+    assert _branches(bare) == ["main"]  # die Vorschau lädt nichts hoch
+    done = server.claude_push(task_id)
+    assert done["ok"] is True
+    assert _branches(bare) == ["jarvis/" + task_id, "main"]
+
+
+def test_push_refuses_unknown_failed_and_empty_tasks(setup: Path, tmp_path: Path) -> None:
+    _remote(setup, tmp_path)
+    assert server.claude_push("../../etc")["ok"] is False
+    assert server.claude_push("deadbeef")["grund"] == "not_found"
+    (tmp_path / "code.txt").write_text("1", encoding="utf-8")
+    failed = server.claude_task("proj", "Baue etwas")["auftrag_id"]
+    assert _wait(failed)["zustand"] == "fehlgeschlagen"
+    assert server.claude_push(failed)["grund"] == "not_done"
+
+
+def test_push_failure_is_reported_without_leaking_the_remote_credentials(
+    setup: Path, tmp_path: Path
+) -> None:
+    _git(setup, "remote", "add", "origin", "https://user:geheim@invalid.invalid/x.git")
+    task_id = server.claude_task("proj", "Baue eine Seite")["auftrag_id"]
+    assert _wait(task_id)["zustand"] == "fertig"
+    assert "geheim" not in server.preview_claude_push(task_id)["vorschau"]

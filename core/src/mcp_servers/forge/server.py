@@ -330,6 +330,19 @@ def claude_task(projekt: str, auftrag: str) -> dict[str, Any]:
 
 
 @mcp.tool()
+def preview_claude_push(auftrag_id: str) -> dict[str, Any]:
+    """Interne Vorschau für claude_push (lädt nichts hoch)."""
+    return claude_tasks.preview_push(_tasks_dir, auftrag_id)
+
+
+@mcp.tool()
+def claude_push(auftrag_id: str) -> dict[str, Any]:
+    """Lädt den Zweig jarvis/<Nummer> eines fertigen Bau-Auftrags zu GitHub hoch, nach Rückfrage
+    und erst nachdem Master das Ergebnis gesehen hat. Nie main, kein Zusammenführen."""
+    return claude_tasks.push(_tasks_dir, auftrag_id)
+
+
+@mcp.tool()
 def claude_status(auftrag_id: str | None = None) -> dict[str, Any]:
     """Stand eines Bau-Auftrags (läuft, fertig, fehlgeschlagen) mit Ausgabe und geänderten Dateien.
     Ohne Nummer der letzte Auftrag."""
