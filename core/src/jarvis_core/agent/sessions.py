@@ -14,7 +14,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
-from pydantic_ai.messages import ModelMessage, ModelRequest, UserPromptPart
+from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, TextPart, UserPromptPart
 
 DEFAULT_MAX_TURNS = 10
 DEFAULT_MAX_CHARS = 16_000
@@ -110,6 +110,23 @@ class SessionStore:
                     if isinstance(part, UserPromptPart) and isinstance(part.content, str):
                         return part.content
         return ""
+
+    def last_reply_text(self, session_id: str) -> str:
+        """Letzte Antwort an Master in der Sitzung (leer, wenn es keine gibt)."""
+        for message in reversed(self.history(session_id)):
+            if isinstance(message, ModelResponse):
+                for part in message.parts:
+                    if isinstance(part, TextPart):
+                        return part.content
+        return ""
+
+    def append_exchange(self, session_id: str, question: str, reply: str) -> None:
+        """Hängt eine Runde an, die ohne Modell lief (fester Befehl), damit die nächste Nachricht
+        den Zusammenhang kennt (Webseite: Fragen, dann Antworten)."""
+        self.append(
+            session_id,
+            [ModelRequest.user_text_prompt(question), ModelResponse(parts=[TextPart(reply)])],
+        )
 
     def append(self, session_id: str, messages: Sequence[ModelMessage]) -> None:
         """Hängt eine abgeschlossene Runde an und kürzt den Verlauf von vorn."""

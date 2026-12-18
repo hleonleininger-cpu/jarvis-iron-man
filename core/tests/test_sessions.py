@@ -430,3 +430,13 @@ async def test_oversized_request_gets_a_warning(settings: Settings) -> None:
     service = _service(settings, _Recorder())
     events = [e async for e in service.stream("z" * 19_000, channel="cli")]
     assert any(isinstance(e, Notice) and "OLLAMA_CONTEXT_LENGTH" in e.message for e in events)
+
+
+def test_last_reply_text_and_exchange_without_model() -> None:
+    store = SessionStore()
+    session = store.new_id()
+    assert store.last_reply_text(session) == ""
+    store.append_exchange(session, "Frage", "Antwort eins")
+    store.append_exchange(session, "Noch eine", "Antwort zwei")
+    assert store.last_reply_text(session) == "Antwort zwei"
+    assert store.last_user_text(session) == "Noch eine"

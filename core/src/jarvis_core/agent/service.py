@@ -1329,6 +1329,22 @@ class ChatService:
                 queue.put_nowait(None)
                 return
             command = befehle.parse_befehl(message)
+            pending_site = (
+                befehle.site_pending_topic(self.sessions.last_reply_text(session_id))
+                if session_id
+                else None
+            )
+            if command is None and pending_site is not None:
+                command = befehle.Request(
+                    befehle.Befehl.SITE_BUILD, text=pending_site, answers=message
+                )
+            if (
+                command is not None
+                and command.befehl
+                in (befehle.Befehl.SITE_ASK, befehle.Befehl.SITE_BUILD, befehle.Befehl.IMPROVE)
+                and self.hub.server_declaring("claude_task") is None
+            ):
+                command = None  # kein Forge eingerichtet: Frage ans Modell
             if (
                 command is not None
                 and command.befehl is befehle.Befehl.PROJECT
@@ -1396,6 +1412,50 @@ class ChatService:
                     queue.put_nowait(None)
                     return
                 command = None  # kein Mail-Server: Frage ans Modell
+            if command is not None and command.befehl is befehle.Befehl.SITE_ASK:
+                reply = befehle.site_questions_text(command.text)
+                if session_id:
+                    self.sessions.append_exchange(session_id, message, reply)
+                queue.put_nowait(TextDelta(reply))
+                queue.put_nowait(None)
+                return
+            if command is not None and command.befehl is befehle.Befehl.SITE_BUILD:
+                reply = ""
+                if command.answers.strip(" .!").casefold() in befehle.SITE_CANCEL:
+                    reply = "Gut, ich baue keine Webseite."
+                else:
+                    async with self._turn(queue), self.hub:
+                        research = ""
+                        if self.hub.has_read_tool("web_search"):
+                            research = befehle.site_research(
+                                await self.hub.read_tool(
+                                    "web_search",
+                                    {
+                                        "suchbegriff": befehle.site_query(
+                                            command.text, command.answers
+                                        )
+                                    },
+                                )
+                            )
+                        started = await self.hub.call_confirmed(
+                            "claude_task",
+                            {
+                                "projekt": befehle.SITE_PROJECT,
+                                "auftrag": befehle.site_task(
+                                    command.text, command.answers, research
+                                ),
+                            },
+                        )
+                    reply = (
+                        befehle.improve_reply(started, USER_DECLINED_MESSAGE)
+                        if started is not None
+                        else "Dafür ist kein Bau-Auftrag eingerichtet."
+                    )
+                if session_id:
+                    self.sessions.append_exchange(session_id, message, reply)
+                queue.put_nowait(TextDelta(reply))
+                queue.put_nowait(None)
+                return
             if command is not None and command.befehl is befehle.Befehl.IMPROVE:
                 async with self._turn(queue), self.hub:
                     started = await self.hub.call_confirmed(

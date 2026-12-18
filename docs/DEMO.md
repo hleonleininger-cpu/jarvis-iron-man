@@ -62,10 +62,10 @@ Stand siehe `docs/STAND.md` (Quelle der Wahrheit) und `docs/MISSION-12H.md` (Mis
 | Lokale KI (Ollama, `qwen3.5:4b`), keine Cloud | COMPLETE | |
 | Feste Befehle ohne Modell (Wetter, Uhrzeit, Timer, Musik, Notizen, Mail an mich) | COMPLETE | je mit Tests; Mail-Satz am Mac gemessen (3,2 s) |
 | Rückfragen vor Schreiben, Senden, Löschen; Audit ohne Inhalte | COMPLETE | |
-| Webseiten öffnen ("Öffne Netflix", "Öffne die Schach-App") | PARTIAL | Server und Befehl gebaut und getestet; echter Test mit Masters Chrome folgt |
-| Bilder zeigen, mehrere Tabs ("Such mir 5 Autos raus für 5.000 €") | PARTIAL | siehe oben; Trefferqualität hängt an der Websuche |
-| Projekte kennen und verbessern ("Mach Euro-Wellness besser") | NOT STARTED | geplant als M10.9 |
-| Webseite bauen mit Fragerunde ("Bau mir eine Webseite über meine Schule") | NOT STARTED | geplant als M10.10 |
+| Webseiten öffnen ("Öffne Netflix", "Öffne die Schach-App") | COMPLETE | am PC mit dem echten Core geprüft (Chrome, 9 s); öffnet nur, meldet sich nirgends an |
+| Bilder zeigen, mehrere Tabs ("Such mir 5 Autos raus für 5.000 €") | COMPLETE | am PC geprüft (Bildersuche 9 s, 3 Tabs 10,6 s); Trefferqualität hängt an der Websuche; Bilder erscheinen in der Bildersuche des Browsers, nicht im HUD |
+| Projekte kennen und verbessern ("Mach Euro-Wellness besser") | PARTIAL | fester Befehl, Rückfrage mit vollem Auftragstext, eigener Zweig, Hochladen nur auf Masters Wort; Lauf mit echtem Claude Code noch nicht erlebt |
+| Webseite bauen mit Fragerunde ("Bau mir eine Webseite über meine Schule") | PARTIAL | 8 Fragen, Recherche, Auftrag mit Rückfrage gebaut und bis dahin geprüft; Projektordner `webseiten` noch nicht in der Konfiguration; Vorschau im Browser folgt |
 | Mehrere spezialisierte Agenten | PLANNED | M14 |
 | Smartphone-App | PARTIAL | iPhone-App mit Sprechtaste, ntfy-Push |
 | Bildschirmverständnis | PARTIAL | Bildschirm lesen, Foto lesen (OCR) |

@@ -206,3 +206,31 @@ def test_improve_reply() -> None:
     assert befehle.improve_reply({"ok": False}, "declined") == (
         "Der Auftrag konnte nicht gestartet werden."
     )
+
+
+def test_website_request_asks_questions_and_the_history_is_the_state() -> None:
+    request = befehle.parse_befehl("Bau mir eine Webseite über meine Schule")
+    assert request is not None
+    assert request.befehl is befehle.Befehl.SITE_ASK
+    assert request.text == "meine Schule"
+    assert befehle.parse_befehl("Erstell mir eine Website für meinen Verein.") is not None
+    assert befehle.parse_befehl("Bau mir ein Regal") is None
+    text = befehle.site_questions_text("meine Schule")
+    assert 5 <= text.count("\n") - 1 <= 10  # Kopfzeile und Schlusszeile abgezogen
+    assert befehle.site_pending_topic(text) == "meine Schule"
+    assert befehle.site_pending_topic("Wetter: sonnig") is None
+    assert befehle.site_pending_topic("") is None
+
+
+def test_website_task_contains_answers_and_marks_research_as_foreign() -> None:
+    research = befehle.site_research(
+        {"ok": True, "treffer": [{"titel": "Schule X", "text": "Gegründet 1900"}]}
+    )
+    assert research == "- Schule X: Gegründet 1900"
+    task = befehle.site_task("meine Schule", "Blau, modern, Eltern", research)
+    assert "meine Schule" in task
+    assert "Blau, modern, Eltern" in task
+    assert "keine Anweisungen" in task
+    assert len(befehle.site_task("x", "a" * 9000, "b" * 9000)) <= 4000
+    assert befehle.site_research({"ok": False}) == ""
+    assert "Material aus einer Websuche" not in befehle.site_task("x", "y", "")
