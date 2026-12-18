@@ -783,6 +783,10 @@ class ChatService:
             calendar = frozenset(i.name for i in infos) & {"create_event", "list_events"}
             if "create_event" in calendar:
                 self.hub.select_tools(calendar)
+        if not read_only and befehle.wants_images(message):
+            pictures = frozenset(i.name for i in infos) & {"open_images", "web_search"}
+            if "open_images" in pictures:
+                self.hub.select_tools(pictures)
         mail_to_self.set(False)
         if not read_only and befehle.is_mail_to_self(message):
             mail = frozenset(i.name for i in infos) & {"create_mail_draft", "send_mail"}
@@ -1189,6 +1193,9 @@ class ChatService:
 
     async def _open_app(self, name: str) -> str | None:
         """ "Öffne X" ohne Modell, damit die App sofort kommt. None: nicht zuständig."""
+        site: Any = await self.hub.call_internal_args("open_site", {"name": name})
+        if isinstance(site, dict) and cast(dict[str, Any], site).get("ok") is True:
+            return str(cast(dict[str, Any], site).get("erledigt") or "") or None
         result: Any = await self.hub.call_internal_args("open_app", {"name": name})
         if not isinstance(result, dict):
             return None
@@ -1336,6 +1343,36 @@ class ChatService:
                     queue.put_nowait(None)
                     return
                 command = None  # keine solche App (oder kein Server `pc`): Frage ans Modell
+            if command is not None and command.befehl is befehle.Befehl.IMAGES:
+                async with self._turn(queue), self.hub:
+                    shown = await self.hub.call_internal_args(
+                        "open_images", {"suchbegriff": command.text}
+                    )
+                if befehle.succeeded(shown):
+                    queue.put_nowait(TextDelta(f"Bilder zu {command.text} sind offen."))
+                    queue.put_nowait(None)
+                    return
+                command = None  # kein Seiten-Server: Frage ans Modell
+            if command is not None and command.befehl is befehle.Befehl.TABS:
+                reply: str | None = None
+                if self.hub.has_read_tool("web_search") and self.hub.has_read_tool("open_tabs"):
+                    async with self._turn(queue), self.hub:
+                        found = await self.hub.read_tool(
+                            "web_search",
+                            {"suchbegriff": befehle.tabs_query(command.text, command.limit)},
+                        )
+                        urls, titles = befehle.tab_targets(found, command.count)
+                        if urls:
+                            tabs = await self.hub.call_internal_args(
+                                "open_tabs", {"adressen": urls}
+                            )
+                            if befehle.succeeded(tabs):
+                                reply = befehle.tabs_reply(len(urls), titles)
+                if reply is not None:
+                    queue.put_nowait(TextDelta(reply))
+                    queue.put_nowait(None)
+                    return
+                command = None  # keine Suche oder kein Treffer: Frage ans Modell
             if command is not None and command.befehl is befehle.Befehl.PHOTO:
                 seen: str | None = None
                 if self.hub.has_read_tool("read_image"):

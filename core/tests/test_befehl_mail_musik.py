@@ -124,3 +124,52 @@ def test_mail_to_self_reply() -> None:
     assert befehle.mail_self_reply({"ok": False, "fehler": "Kein Entwurfsordner."}, declined) == (
         "Kein Entwurfsordner."
     )
+
+
+def test_images_command() -> None:
+    cases = {
+        "Zeig mir mal Bilder von einem Audi A1": "Audi A1",
+        "Zeig mir Bilder vom Eiffelturm": "Eiffelturm",
+        "Such mir ein paar Bilder zu Katzen": "Katzen",
+    }
+    for message, subject in cases.items():
+        request = befehle.parse_befehl(message)
+        assert request is not None, message
+        assert request.befehl is befehle.Befehl.IMAGES
+        assert request.text == subject
+    assert befehle.parse_befehl("Wie viel PS hat ein Audi A1 und zeig mir mal Bilder") is None
+    assert befehle.wants_images("Wie viel PS hat ein Audi A1 und zeig mir mal Bilder")
+    assert not befehle.wants_images("Wie viele Bildschirme habe ich?")
+
+
+def test_tabs_command() -> None:
+    request = befehle.parse_befehl("Such mir 5 Autos raus für 5.000 €")
+    assert request is not None
+    assert request.befehl is befehle.Befehl.TABS
+    assert (request.text, request.count, request.limit) == ("Autos", 5, "5.000")
+    assert befehle.tabs_query("Autos", "5.000") == "Autos gebraucht kaufen bis 5000 Euro"
+    assert befehle.tabs_query("Rezepte", "") == "Rezepte"
+    words = befehle.parse_befehl("Such mir fünf Autos für 5000 Euro")
+    assert words is not None
+    assert words.count == 5
+    assert befehle.parse_befehl("Such mir 12 Autos raus") is None  # mehr als die Suche liefert
+    assert befehle.parse_befehl("Such mir einen Termin") is None
+
+
+def test_tab_targets_one_per_site_and_only_web_addresses() -> None:
+    result = {
+        "ok": True,
+        "treffer": [
+            {"titel": "A", "adresse": "https://a.example/1"},
+            {"titel": "A2", "adresse": "https://a.example/2"},
+            {"titel": "Js", "adresse": "javascript:alert(1)"},
+            {"titel": "B", "adresse": "http://b.example/x"},
+        ],
+    }
+    urls, titles = befehle.tab_targets(result, 5)
+    assert urls == ["https://a.example/1", "http://b.example/x"]
+    assert titles == ["A", "B"]
+    assert befehle.tab_targets({"ok": False}, 5) == ([], [])
+    assert befehle.tab_targets(None, 5) == ([], [])
+    assert befehle.tabs_reply(2, titles) == "2 Tabs sind offen. 1. A; 2. B"
+    assert befehle.tabs_reply(0, []) == "Es wurde nichts geöffnet."

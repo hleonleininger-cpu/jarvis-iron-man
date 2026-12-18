@@ -1,0 +1,212 @@
+"""MCP-Server `seiten`: öffnet Webseiten im normalen Browser (Chrome mit Masters Profil).
+
+Drei Werkzeuge: `open_site` (eine benannte Seite wie "Netflix" oder "Schach-App"), `open_tabs`
+(mehrere Adressen, je ein Tab) und `open_images` (Bildersuche). Der Server öffnet nur Seiten:
+kein Klicken, keine Anmeldung, kein Absenden. Adressen müssen http/https sein, ohne Zugangsdaten und
+nicht auf den eigenen Rechner oder das Heimnetz zeigen.
+
+Läuft als eigener Prozess (stdio) und importiert nichts aus jarvis_core.
+"""
+
+import argparse
+import ipaddress
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.parse
+import webbrowser
+from collections.abc import Callable
+from typing import Any
+
+from mcp.server.mcpserver import MCPServer
+
+MAX_TABS = 8
+MAX_URL_LENGTH = 800
+MAX_QUERY_LENGTH = 200
+TAB_DELAY_SECONDS = 0.35  # Chrome nimmt schnell aufeinanderfolgende Tabs sonst manchmal nicht an
+IMAGES_URL = "https://www.google.com/search?tbm=isch&q="
+
+# Name (klein, ohne Sonderzeichen) -> Adresse. Eigene Einträge kommen per `--seite NAME=ADRESSE`.
+BUILTIN_SITES: dict[str, str] = {
+    "schach": "https://www.chess.com",
+    "chess": "https://www.chess.com",
+    "chesscom": "https://www.chess.com",
+    "netflix": "https://www.netflix.com",
+    "youtube": "https://www.youtube.com",
+    "amazon": "https://www.amazon.de",
+    "google": "https://www.google.com",
+    "github": "https://github.com",
+    "vercel": "https://vercel.com/dashboard",
+    "wikipedia": "https://de.wikipedia.org",
+    "maps": "https://www.google.com/maps",
+}
+
+mcp = MCPServer("seiten", log_level="WARNING")
+
+_sites: dict[str, str] = {}
+_opener: Callable[[str], bool] | None = None
+
+
+def site_key(name: str) -> str:
+    """'Schach-App' -> 'schach', 'Chess.com' -> 'chesscom': nur Buchstaben und Ziffern, ohne
+    das Wort App oder Seite am Ende."""
+    key = re.sub(r"[^a-z0-9äöüß]", "", name.casefold())
+    for suffix in ("app", "seite", "webseite"):
+        if key.endswith(suffix) and len(key) > len(suffix):
+            key = key[: -len(suffix)]
+    return key
+
+
+def configure(specs: list[str]) -> None:
+    _sites.clear()
+    _sites.update(BUILTIN_SITES)
+    for spec in specs:
+        name, sep, address = spec.partition("=")
+        if not sep or not site_key(name):
+            raise ValueError(f"Seiten-Eintrag '{spec}' ist ungültig. Erwartet NAME=ADRESSE.")
+        checked = check_url(address.strip())
+        if isinstance(checked, dict):
+            raise ValueError(f"Seiten-Eintrag '{spec}': {checked['fehler']}")
+        _sites[site_key(name)] = checked
+
+
+def _fail(message: str, reason: str = "invalid_input") -> dict[str, Any]:
+    return {"ok": False, "fehler": message, "grund": reason}
+
+
+def check_url(address: str) -> str | dict[str, Any]:
+    """Prüft eine Adresse: nur http/https, ohne Zugangsdaten, nicht lokal oder im Heimnetz."""
+    address = address.strip()
+    if not address or len(address) > MAX_URL_LENGTH:
+        return _fail("Die Adresse fehlt oder ist zu lang.")
+    if "://" not in address:
+        if re.match(r"^[a-z][a-z0-9+.-]*:(?!\d)", address, re.IGNORECASE):
+            return _fail("Es werden nur Webadressen (http oder https) geöffnet.")
+        address = f"https://{address}"
+    parsed = urllib.parse.urlparse(address)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return _fail("Es werden nur Webadressen (http oder https) geöffnet.")
+    if parsed.username or parsed.password:
+        return _fail("Adressen mit Zugangsdaten öffne ich nicht.")
+    host = parsed.hostname.casefold()
+    if host == "localhost" or host.endswith((".local", ".internal", ".localhost")):
+        return _fail("Adressen auf den eigenen Rechner oder das Heimnetz öffne ich nicht.")
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        if not ip.is_global:
+            return _fail("Adressen auf den eigenen Rechner oder das Heimnetz öffne ich nicht.")
+    return parsed.geturl()
+
+
+def _chrome() -> str | None:
+    if sys.platform == "win32":
+        roots = [os.environ.get(v) for v in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA")]
+        for root in roots:
+            if root:
+                path = os.path.join(root, "Google", "Chrome", "Application", "chrome.exe")
+                if os.path.isfile(path):
+                    return path
+        return shutil.which("chrome")
+    return shutil.which("google-chrome") or shutil.which("chromium")
+
+
+def open_in_browser(url: str) -> bool:
+    """Öffnet die Adresse in Chrome (Masters normales Profil), sonst im Standardbrowser."""
+    if _opener is not None:
+        return _opener(url)
+    try:
+        if sys.platform == "darwin":
+            return subprocess.run(["open", "-a", "Google Chrome", url], check=False).returncode == 0  # noqa: S603, S607
+        chrome = _chrome()
+        if chrome:
+            subprocess.Popen([chrome, url])  # noqa: S603
+            return True
+    except OSError:
+        pass
+    return webbrowser.open(url)
+
+
+def set_opener(opener: Callable[[str], bool] | None) -> None:
+    """Nur für Tests: statt eines Browsers wird dieser Aufruf benutzt."""
+    global _opener
+    _opener = opener
+
+
+def _sites_now() -> dict[str, str]:
+    return _sites or BUILTIN_SITES
+
+
+def open_site_data(name: str) -> dict[str, Any]:
+    address = _sites_now().get(site_key(name))
+    if address is None:
+        return _fail(f"Die Seite '{name}' kenne ich nicht.", "not_found")
+    if not open_in_browser(address):
+        return _fail("Der Browser ließ sich nicht öffnen.", "failed")
+    return {"ok": True, "erledigt": f"{name.strip()} ist offen.", "adresse": address}
+
+
+def open_tabs_data(adressen: list[str]) -> dict[str, Any]:
+    if not adressen:
+        return _fail("Es wurde keine Adresse angegeben.")
+    if len(adressen) > MAX_TABS:
+        return _fail(f"Höchstens {MAX_TABS} Tabs auf einmal.")
+    checked: list[str] = []
+    for address in adressen:
+        result = check_url(address)
+        if isinstance(result, dict):
+            return result
+        checked.append(result)
+    opened = 0
+    for index, url in enumerate(checked):
+        if index:
+            time.sleep(TAB_DELAY_SECONDS)
+        if open_in_browser(url):
+            opened += 1
+    if opened == 0:
+        return _fail("Der Browser ließ sich nicht öffnen.", "failed")
+    return {"ok": True, "erledigt": f"{opened} Tabs sind offen.", "anzahl": opened}
+
+
+def open_images_data(suchbegriff: str) -> dict[str, Any]:
+    query = " ".join(suchbegriff.split())[:MAX_QUERY_LENGTH]
+    if not query:
+        return _fail("Es wurde kein Suchbegriff angegeben.")
+    url = IMAGES_URL + urllib.parse.quote_plus(query)
+    if not open_in_browser(url):
+        return _fail("Der Browser ließ sich nicht öffnen.", "failed")
+    return {"ok": True, "erledigt": f"Bilder zu {query} sind offen.", "suchbegriff": query}
+
+
+@mcp.tool()
+def open_site(name: str) -> dict[str, Any]:
+    """Öffnet eine bekannte Webseite im normalen Browser, z. B. "Netflix", "Schach-App" (chess.com),
+    "YouTube". Nur öffnen: kein Anmelden, kein Klicken."""
+    return open_site_data(name)
+
+
+@mcp.tool()
+def open_tabs(adressen: list[str]) -> dict[str, Any]:
+    """Öffnet mehrere Webadressen (http/https), je einen Tab im normalen Browser, höchstens 8.
+    Nur öffnen: nichts kaufen, nichts absenden."""
+    return open_tabs_data(adressen)
+
+
+@mcp.tool()
+def open_images(suchbegriff: str) -> dict[str, Any]:
+    """Öffnet die Bildersuche zu einem Begriff im Browser, wenn Master Bilder sehen will. Der
+    Suchbegriff ist nur der Gegenstand, z. B. "Audi A1", kurz und ohne persönliche Daten."""
+    return open_images_data(suchbegriff)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="mcp_servers.seiten")
+    parser.add_argument("--seite", action="append", default=[], help="eigene Seite: NAME=ADRESSE")
+    args = parser.parse_args()
+    configure(args.seite)
+    mcp.run(transport="stdio")

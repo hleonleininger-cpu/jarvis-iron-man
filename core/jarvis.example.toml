@@ -96,6 +96,21 @@ netz = true
 [mcp_servers.websearch.tools]
 web_search = "READ"
 
+# Webseiten im normalen Browser öffnen (Chrome mit deinem Profil): "Öffne Netflix", "Öffne die
+# Schach-App" (chess.com), "Zeig mir Bilder von ...", "Such mir 5 Autos raus für 5.000 €".
+# Es wird nur geöffnet: kein Klicken, keine Anmeldung, nichts absenden. Eigene Namen mit
+# args = [..., "--seite", "Schule=https://meine-schule.example"].
+# netz = true: Adressen aus dem Netz öffnet das Modell nach Fremdinhalt nur mit Rückfrage.
+[mcp_servers.seiten]
+command = "python"
+args = ["-m", "mcp_servers.seiten"]
+netz = true
+
+[mcp_servers.seiten.tools]
+open_site = "READ"
+open_tabs = "READ"
+open_images = "READ"
+
 # Apple-Kalender (iCloud/CalDAV). Zugangsdaten: `jarvis secrets set apple_caldav` (OS-Schlüsselbund).
 # Schreibende Werkzeuge -> Policy: CONFIRM (Vorschau + Rückfrage vor dem Anlegen/Ändern/Löschen).
 # `previews` nennt das Vorschau-Werkzeug (schreibt nichts, wird dem Modell nicht angeboten).

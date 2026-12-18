@@ -393,6 +393,7 @@ def test_init_creates_a_valid_config_and_never_overwrites(
         "calendar",
         "notes",
         "memory",
+        "seiten",
         "projekte",
         "kunden",
         "disziplin",

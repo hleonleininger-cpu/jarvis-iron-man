@@ -35,6 +35,8 @@ class Befehl(StrEnum):
     SHOPPING = "einkauf"
     PHOTO = "foto"
     MAIL_SELF = "mail_an_mich"
+    IMAGES = "bilder"
+    TABS = "tabs"
     NIGHT_LIST = "nacht_liste"
     NIGHT_CLEAR = "nacht_leeren"
     NIGHT_REPORT = "nacht_bericht"
@@ -328,6 +330,8 @@ class Request:
     text: str = ""  # nur bei "Nachtschicht: <Auftrag>", App- und Projektname, Wetterort
     tomorrow: bool = False  # nur beim Wetter
     seconds: int = 0  # nur beim Timer
+    count: int = 0  # nur bei "Such mir 5 Autos raus": Anzahl der Tabs
+    limit: str = ""  # nur dort: Preisgrenze in Euro (Ziffern), leer ohne Angabe
 
 
 def _focus(minutes: str | None) -> Request:
@@ -365,6 +369,66 @@ def _timer(text: str) -> Request | None:
     return Request(Befehl.TIMER, seconds=amount * unit)
 
 
+_NUMBER_WORDS = {"ein": 1, "eine": 1, "zwei": 2, "drei": 3, "vier": 4, "fünf": 5, "sechs": 6}
+MAX_TABS = 5  # so viele Treffer liefert die Websuche
+_IMAGES = re.compile(
+    _APP_LEAD
+    + r"(?:zeig|zeige|such|suche)(?: mir)?(?: mal)?(?: bitte)?(?: ein paar)? bilder"
+    + r"(?: von| vom| zu| zum| über| der| des| vom)? (.{2,80}?)[.!?]?\s*$",
+    re.IGNORECASE,
+)
+_TABS = re.compile(
+    _APP_LEAD
+    + r"(?:such|suche|finde|find)(?: mir)?(?: mal)?(?: bitte)?"
+    + r" (\d{1,2}|ein|eine|zwei|drei|vier|fünf|sechs)"
+    + r" ([\w .+-]{2,60}?)(?: raus| heraus)?"
+    + r"(?: (?:für|bis|unter|bis zu)(?: maximal| höchstens)? ([\d.,]+) ?(?:€|euro|eur))?[.!?]?\s*$",
+    re.IGNORECASE,
+)
+
+
+def tabs_query(thing: str, limit: str) -> str:
+    """Suchbegriff für "Such mir 5 Autos raus für 5.000 €"."""
+    digits = re.sub(r"\D", "", limit.split(",")[0])
+    return f"{thing} gebraucht kaufen bis {digits} Euro" if digits else thing
+
+
+def wants_images(message: str) -> bool:
+    """Will Master Bilder sehen ("... und zeig mir Bilder")? Dann nur Suche und Bildersuche."""
+    return re.search(r"\bbilder\b", message, re.IGNORECASE) is not None
+
+
+def tab_targets(result: object, count: int) -> tuple[list[str], list[str]]:
+    """Adressen und Titel der ersten Treffer einer Websuche (nur Webadressen, je Seite einmal)."""
+    mapping: dict[str, Any] = result if isinstance(result, dict) else {}  # pyright: ignore[reportUnknownVariableType]
+    hits: Any = mapping.get("treffer") if mapping.get("ok") is True else None
+    urls: list[str] = []
+    titles: list[str] = []
+    seen: set[str] = set()
+    for hit in hits if isinstance(hits, list) else []:  # pyright: ignore[reportUnknownVariableType]
+        entry: dict[str, Any] = hit if isinstance(hit, dict) else {}  # pyright: ignore[reportUnknownVariableType]
+        address = str(entry.get("adresse") or "")
+        host = (
+            address.split("/")[2]
+            if address.startswith(("http://", "https://")) and address.count("/") >= 2
+            else ""
+        )
+        if not host or host in seen:
+            continue
+        seen.add(host)
+        urls.append(address)
+        titles.append(str(entry.get("titel") or host))
+        if len(urls) >= count:
+            break
+    return urls, titles
+
+
+def tabs_reply(opened: int, titles: list[str]) -> str:
+    """Antwort nach dem Öffnen: nur was wirklich geöffnet wurde."""
+    names = "; ".join(f"{i + 1}. {t[:60]}" for i, t in enumerate(titles[:opened]))
+    return f"{opened} Tabs sind offen. {names}" if opened else "Es wurde nichts geöffnet."
+
+
 def parse_befehl(message: str) -> Request | None:
     """Der Befehl, wenn die GANZE Nachricht einer ist. "Wie ist der Status der Bahn?" ist keiner.
     Mit "/" darf ein Zusatz folgen ("/focus 45")."""
@@ -380,6 +444,26 @@ def parse_befehl(message: str) -> Request | None:
     bought = _SHOPPING.match(message)
     if bought is not None:
         return Request(Befehl.SHOPPING, text=bought.group(1).strip())
+    pictures = _IMAGES.match(message)
+    if pictures is not None:
+        subject = re.sub(
+            r"^(?:ein|einem|einen|eine|einer|dem|den|die|das)\s+",
+            "",
+            pictures.group(1).strip(),
+            flags=re.IGNORECASE,
+        )
+        return Request(Befehl.IMAGES, text=subject)
+    several = _TABS.match(message)
+    if several is not None:
+        raw = several.group(1)
+        amount = _NUMBER_WORDS.get(raw.casefold()) or int(raw)
+        if 1 <= amount <= MAX_TABS:
+            return Request(
+                Befehl.TABS,
+                text=several.group(2).strip(),
+                count=amount,
+                limit=several.group(3) or "",
+            )
     app = _OPEN_APP.match(message) or _OPEN_APP_END.match(message)
     if app is not None:
         return Request(Befehl.OPEN_APP, text=app.group(1).strip(" .!"))
