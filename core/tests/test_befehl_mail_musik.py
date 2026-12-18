@@ -93,3 +93,8 @@ def test_appointment_is_recognized_so_no_note_is_offered() -> None:
     assert not befehle.is_appointment("Trag Milch in die Einkaufsliste ein")
     assert not befehle.is_appointment("Trag die Aufgabe um 15 Uhr ein")
     assert not befehle.is_appointment("Erinnere mich um 18 Uhr an Oma")
+
+
+def test_shopping_note_allows_please() -> None:
+    request = befehle.parse_befehl("Merk dir bitte: Milch kaufen")
+    assert request is not None and request.text == "Milch kaufen"

@@ -256,7 +256,7 @@ _NIGHT_ADD = re.compile(r"^\s*/?nachtschicht\s*:\s*(\S.*)$", re.IGNORECASE | re.
 # "Merk dir: Milch kaufen" ist eine Notiz, das Modell nahm dafür das Gedächtnis (Eval). Mit
 # Zeitangabe bleibt es beim Modell, das die Fälligkeit setzt.
 _SHOPPING = re.compile(
-    r"^\s*(?:jarvis\s*,?\s*)?(?:merk(?:e)? dir|notier(?:e)?(?: dir)?)\s*:\s*"
+    r"^\s*(?:jarvis\s*,?\s*)?(?:merk(?:e)? dir|notier(?:e)?(?: dir)?)(?:\s+bitte)?\s*:\s*"
     r"(?!.*\b(?:heute|morgen|übermorgen|um|am|bis|in|nächste\w*|\w+tag)\b)"
     r"([^\n]{1,100}?\bkaufen)\s*[.!]?\s*$",
     re.IGNORECASE,
