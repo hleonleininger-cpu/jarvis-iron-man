@@ -1196,6 +1196,10 @@ class ChatService:
         site: Any = await self.hub.call_internal_args("open_site", {"name": name})
         if isinstance(site, dict) and cast(dict[str, Any], site).get("ok") is True:
             return str(cast(dict[str, Any], site).get("erledigt") or "") or None
+        if isinstance(site, dict) and cast(dict[str, Any], site).get("grund") == "failed":
+            return str(
+                cast(dict[str, Any], site).get("fehler") or "Der Browser ließ sich nicht öffnen."
+            )
         result: Any = await self.hub.call_internal_args("open_app", {"name": name})
         if not isinstance(result, dict):
             return None
@@ -1366,6 +1370,10 @@ class ChatService:
                     )
                 if befehle.succeeded(shown):
                     queue.put_nowait(TextDelta(f"Bilder zu {command.text} sind offen."))
+                    queue.put_nowait(None)
+                    return
+                if shown is not None and befehle.failure_text(shown):
+                    queue.put_nowait(TextDelta(str(befehle.failure_text(shown))))
                     queue.put_nowait(None)
                     return
                 command = None  # kein Seiten-Server: Frage ans Modell

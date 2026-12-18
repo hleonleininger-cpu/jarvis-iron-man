@@ -122,7 +122,10 @@ def open_in_browser(url: str) -> bool:
         return _opener(url)
     try:
         if sys.platform == "darwin":
-            return subprocess.run(["open", "-a", "Google Chrome", url], check=False).returncode == 0  # noqa: S603, S607
+            if subprocess.run(["open", "-a", "Google Chrome", url], check=False).returncode == 0:  # noqa: S603, S607
+                return True
+            # Kein Chrome installiert: Standardbrowser des Macs
+            return subprocess.run(["open", url], check=False).returncode == 0  # noqa: S603, S607
         chrome = _chrome()
         if chrome:
             subprocess.Popen([chrome, url])  # noqa: S603

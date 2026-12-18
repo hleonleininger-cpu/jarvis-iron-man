@@ -50,6 +50,28 @@ die Zuordnung.
 | Sicherheit | Policy, Audit, Rückfragen, Fremdinhalt-Regel, Token | COMPLETE |
 | Alltagswünsche 18.12. | M10.11, M10.12 fertig; M10.9 gebaut, Einrichtung offen; M10.10 offen | PARTIAL |
 
+## Arbeiter und Aufgabenverteilung (Stand 18.12. 22:00)
+
+Masters Erweiterung (parallele Entwicklung mit Mac, PC und weiteren Arbeitern) gilt. Regeln daraus:
+Zentrale bleibt Architekt und integriert; je Arbeiter eigene Dateien und eigener Zweig oder
+Worktree; **keine Commits, Pushes, Merges oder Deployments ohne Masters ausdrückliches Ja** (strenger
+als die frühere Dauerfreigabe; gilt ab jetzt, bis er etwas anderes sagt). Die Entwicklung hängt nie
+am Mac.
+
+| Arbeiter | Aufgabe | Stand |
+|---|---|---|
+| Zentrale (PC, diese Sitzung) | Blöcke 2 bis 6, Integration, Volltests | M10.9 bis M10.12 gebaut, Stand 0f9e077 (vor der Erweiterung gepusht) |
+| MAC Arbeiter | Stand ziehen, Seiten-Befehle am Mac prüfen, Mail-Satz (3,2 s gemessen) | Nachricht gesendet, Antwort offen |
+| PC Arbeiter | frei | bei Bedarf Mission-Control-Ansichten (nur `hud/`) |
+
+Bewusst keine weiteren Arbeiter gestartet: der PC trägt Ollama, Core und den 15-Minuten-Volltest;
+zusätzliche Sitzungen würden Messungen verfälschen und Dateien überschneiden. Sinnvoll parallel
+wären zwei getrennte Bereiche: (1) HUD-Ansichten für "analysiere meinen Computer" (nur `hud/`),
+(2) Vorschau der gebauten Webseite (nur `mcp_servers/seiten`). Start nur mit Masters Ja.
+
+Fortsetzen nach Abbruch: diese Datei lesen, `git log`, `docs/STAND.md`; offen sind forge-Eintrag
+`webseiten`, Lauf mit echtem Claude Code, Bildrate messen, Block 4 (Sprache), Abschlussbericht.
+
 ## Fortschritt
 
 Neue Einträge oben. Jede Zeile: Zeit, was, Beleg.
