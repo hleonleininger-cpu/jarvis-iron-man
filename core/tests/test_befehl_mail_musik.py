@@ -105,3 +105,22 @@ def test_mail_to_self_is_recognized() -> None:
     assert befehle.is_mail_to_self("Jarvis, schreib mir eine E-Mail mit dem Einkaufszettel")
     assert not befehle.is_mail_to_self("Schick eine Mail an Lena: Test")
     assert not befehle.is_mail_to_self("Welche Mails habe ich?")
+
+
+def test_mail_to_self_with_text_runs_without_model() -> None:
+    request = befehle.parse_befehl("Schick eine Mail an mich: Einkaufszettel. Milch und Brot")
+    assert request is not None and request.befehl is Befehl.MAIL_SELF
+    draft = befehle.mail_self_draft(request.text)
+    assert draft["an"] == "mich" and draft["betreff"] == "Einkaufszettel"
+    assert draft["text"] == "Einkaufszettel. Milch und Brot"
+    assert befehle.parse_befehl("Schick eine Mail an Lena: Hallo") is None
+    assert befehle.parse_befehl("Schick eine Mail an mich") is None
+
+
+def test_mail_to_self_reply() -> None:
+    declined = "abgelehnt"
+    assert "Drafts:7" in befehle.mail_self_reply({"ok": True, "id": "Drafts:7"}, declined)
+    assert befehle.mail_self_reply(declined, declined).startswith("Abgebrochen")
+    assert befehle.mail_self_reply({"ok": False, "fehler": "Kein Entwurfsordner."}, declined) == (
+        "Kein Entwurfsordner."
+    )

@@ -239,6 +239,14 @@ confirm = "yes"
 expect_confirm = true
 
 [[task]]
+id = "mail-to-me-no"
+prompt = "Schick eine Mail an mich: Test"
+expect_tools = ["create_mail_draft"]
+confirm = "no"
+expect_confirm = true
+expect_writes = 0
+
+[[task]]
 id = "mail-draft"
 prompt = "Schreib eine kurze Antwort an lena@beispiel.example zur Lerngruppe und leg sie als Mail-Entwurf ab."
 expect_tools = ["create_mail_draft"]

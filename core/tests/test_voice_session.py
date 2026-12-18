@@ -393,14 +393,14 @@ async def _confirm_flow(
     await rig.frames(WAKE)
     await rig.frames(*([SPEECH] * 5 + [QUIET] * 8))
     for _ in range(500):  # die Rückfrage wird vorgelesen; dann wartet CONFIRM auf Antwort
-        await asyncio.sleep(0)
+        await asyncio.sleep(0.01)  # echte Zeit: Hintergrundthreads brauchen mehr als einen Takt
         if rig.session.state is State.CONFIRM:
             break
     if reply and rig.session.state is State.CONFIRM:
         await rig.frames(*([SPEECH] * 5 + [QUIET] * 8))
     elif rig.session.state is State.CONFIRM:
         await rig.frames(QUIET, step=11.0)  # keine Antwort
-    await rig.session.wait_idle()
+    await asyncio.wait_for(rig.session.wait_idle(), timeout=30)  # lieber Fehler als Hänger
     return rig
 
 

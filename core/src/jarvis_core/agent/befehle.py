@@ -34,6 +34,7 @@ class Befehl(StrEnum):
     NIGHT_ADD = "nacht_neu"
     SHOPPING = "einkauf"
     PHOTO = "foto"
+    MAIL_SELF = "mail_an_mich"
     NIGHT_LIST = "nacht_liste"
     NIGHT_CLEAR = "nacht_leeren"
     NIGHT_REPORT = "nacht_bericht"
@@ -280,6 +281,36 @@ _MAIL_TO_SELF = re.compile(
 )
 
 
+# Mit Text nach dem Doppelpunkt läuft es ohne Modell: Entwurfsvorschau, Rückfrage, Entwurf.
+_MAIL_SELF_TEXT = re.compile(
+    r"^\s*(?:jarvis\s*,?\s*)?(?:schick|schreib|send|verschick)\w*\b"
+    r"(?:.*?\b(?:e-?mail|mail)\s+an\s+(?:mich|mir)|\s+mir\s+(?:eine\s+)?(?:e-?mail|mail))"
+    r"\s*:\s*(\S[^\n]{0,499})\s*$",
+    re.IGNORECASE,
+)
+
+
+def mail_self_draft(text: str) -> dict[str, str]:
+    """Betreff (erste Worte) und Text einer Mail an sich selbst."""
+    body = text.strip()
+    subject = body.split(".")[0].strip()[:60].rstrip(" ,;:") or body[:60]
+    return {"an": "mich", "betreff": subject, "text": body}
+
+
+def mail_self_reply(result: object, declined: str) -> str:
+    """Antwort auf den Entwurf an sich selbst. Gesendet wird nie hier, nur auf eigene Rückfrage."""
+    if isinstance(result, str):
+        return "Abgebrochen, es wurde nichts angelegt." if result == declined else result
+    if succeeded(result):
+        found = cast("dict[str, Any]", result)
+        draft_id = found.get("id", "")
+        return (
+            f"Entwurf an dich angelegt ({draft_id}). Gesendet ist noch nichts; "
+            f"zum Senden sag: Sende den Entwurf {draft_id}."
+        )
+    return failure_text(result) or "Der Entwurf konnte nicht angelegt werden."
+
+
 def is_mail_to_self(message: str) -> bool:
     """Eine Mail an die eigene Adresse: das Modell bekommt nur die Mail-Werkzeuge zum Schreiben."""
     return _MAIL_TO_SELF.match(message) is not None
@@ -343,6 +374,9 @@ def parse_befehl(message: str) -> Request | None:
     photo = _PHOTO.match(message)
     if photo is not None:
         return Request(Befehl.PHOTO, text=photo.group(1))
+    own_mail = _MAIL_SELF_TEXT.match(message)
+    if own_mail is not None:
+        return Request(Befehl.MAIL_SELF, text=own_mail.group(1).strip())
     bought = _SHOPPING.match(message)
     if bought is not None:
         return Request(Befehl.SHOPPING, text=bought.group(1).strip())

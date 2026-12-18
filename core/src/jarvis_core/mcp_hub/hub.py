@@ -639,6 +639,25 @@ class McpHub:
             self._record("system", tool, risk, Decision.ALLOW, "ok")
         return data
 
+    async def call_confirmed(self, tool: str, args: dict[str, Any]) -> Any:
+        """Ein Werkzeug ohne Modell aufrufen, aber mit allem, was sonst gilt: Policy, Vorschau,
+        Rückfrage an Master, Audit (feste Befehle mit Rückfrage). Gibt das Ergebnis oder eine
+        Meldung zurück, None, wenn das Werkzeug nicht verbunden ist."""
+        server = self.server_declaring(tool)
+        toolset = self._connected.get(server) if server else None
+        if server is None or toolset is None:
+            return None
+
+        async def call_tool(name: str, arguments: dict[str, Any]) -> Any:
+            return (await toolset.client.call_tool(name, arguments)).data
+
+        previous = self._selected
+        self._selected = frozenset({tool})
+        try:
+            return await self.gated_call(server, call_tool, tool, args)
+        finally:
+            self._selected = previous
+
     async def call_internal_args(self, tool: str, args: dict[str, Any]) -> Any:
         """Ein lokales Werkzeug mit Argumenten ohne Modell aufrufen (feste Befehle, M6.7). Nur
         Werkzeuge, die in jarvis.toml als READ oder WRITE_LOCAL deklariert sind, also ohne

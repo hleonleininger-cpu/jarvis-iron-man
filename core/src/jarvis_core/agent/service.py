@@ -72,6 +72,7 @@ from jarvis_core.mcp_hub import (
     mail_to_self,
     safe_tool_name,
 )
+from jarvis_core.mcp_hub.hub import USER_DECLINED_MESSAGE
 from jarvis_core.mcp_hub.select import Selection, ToolSelector
 from jarvis_core.policy import RiskClass
 from jarvis_core.status import StatusBus
@@ -1346,6 +1347,18 @@ class ChatService:
                     queue.put_nowait(None)
                     return
                 command = None  # keine Akademie: Frage ans Modell
+            if command is not None and command.befehl is befehle.Befehl.MAIL_SELF:
+                async with self._turn(queue), self.hub:
+                    drafted = await self.hub.call_confirmed(
+                        "create_mail_draft", befehle.mail_self_draft(command.text)
+                    )
+                if drafted is not None:
+                    queue.put_nowait(
+                        TextDelta(befehle.mail_self_reply(drafted, USER_DECLINED_MESSAGE))
+                    )
+                    queue.put_nowait(None)
+                    return
+                command = None  # kein Mail-Server: Frage ans Modell
             if command is not None and command.befehl is befehle.Befehl.SHOPPING:
                 async with self._turn(queue), self.hub:
                     noted = await self.hub.call_internal_args("add_note", {"text": command.text})
