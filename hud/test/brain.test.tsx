@@ -60,13 +60,13 @@ const button = (text: string) =>
   [...container.querySelectorAll("button")].find((b) => b.textContent === text) as HTMLButtonElement;
 
 describe("Einstellungen", () => {
-  it("Standard: Rot/Pink und nur das Gehirn; Unbekanntes fällt auf den Standard zurück", () => {
-    expect(DEFAULT_SETTINGS.scheme).toBe("rot");
+  it("Standard: Cyan/Gold und nur das Gehirn; Unbekanntes fällt auf den Standard zurück", () => {
+    expect(DEFAULT_SETTINGS.scheme).toBe("cyan");
     expect(DEFAULT_SETTINGS.view).toBe("gehirn");
     localStorage.setItem("jarvis.hud.settings", JSON.stringify({ scheme: "grün", view: 3 }));
-    expect(loadSettings()).toMatchObject({ scheme: "rot", view: "gehirn" });
-    localStorage.setItem("jarvis.hud.settings", JSON.stringify({ scheme: "cyan", view: "voll" }));
-    expect(loadSettings()).toMatchObject({ scheme: "cyan", view: "voll" });
+    expect(loadSettings()).toMatchObject({ scheme: "cyan", view: "gehirn" });
+    localStorage.setItem("jarvis.hud.settings", JSON.stringify({ scheme: "rot", view: "voll" }));
+    expect(loadSettings()).toMatchObject({ scheme: "rot", view: "voll" });
   });
 });
 
@@ -126,7 +126,7 @@ describe("Gehirn-Ansicht", () => {
 
   it("setzt das Farbschema am Dokument und die Ansicht 'alles' zeigt wieder alles", () => {
     render();
-    expect(document.documentElement.dataset.scheme).toBe("rot");
+    expect(document.documentElement.dataset.scheme).toBe("cyan");
     const selects = [...container.querySelectorAll(".settings select")] as HTMLSelectElement[];
     const set = (select: HTMLSelectElement, value: string) =>
       act(() => {
@@ -134,11 +134,11 @@ describe("Gehirn-Ansicht", () => {
         setter?.call(select, value);
         select.dispatchEvent(new Event("change", { bubbles: true }));
       });
-    set(selects[1]!, "cyan");
-    expect(document.documentElement.dataset.scheme).toBe("cyan");
+    set(selects[1]!, "rot");
+    expect(document.documentElement.dataset.scheme).toBe("rot");
     set(selects[0]!, "voll");
     expect(container.querySelector(".hud.brain")).toBeNull();
     expect(container.querySelector(".chat")).not.toBeNull();
-    expect(JSON.parse(localStorage.getItem("jarvis.hud.settings") ?? "{}")).toMatchObject({ scheme: "cyan", view: "voll" });
+    expect(JSON.parse(localStorage.getItem("jarvis.hud.settings") ?? "{}")).toMatchObject({ scheme: "rot", view: "voll" });
   });
 });

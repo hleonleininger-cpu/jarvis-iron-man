@@ -16,7 +16,7 @@ export function SettingsMenu({ settings, onChange }: { settings: Settings; onCha
         Farbschema
         <select value={settings.scheme} onChange={(e) => onChange({ ...settings, scheme: e.target.value as Settings["scheme"] })}>
           <option value="rot">Rot/Pink</option>
-          <option value="cyan">Cyan</option>
+          <option value="cyan">Cyan/Gold</option>
         </select>
       </label>
       <label>

@@ -10,6 +10,7 @@
   --text: #d8f3ff;
   --muted: #7fa6bd;
   --orange: #ffa63c;
+  --gold: #ffc24d;
   --red: #ff3b3b;
   --green: #4dffb0;
   --font: "Bahnschrift", "Segoe UI", system-ui, sans-serif;
@@ -25,9 +26,13 @@ html,
 body {
   margin: 0;
   min-height: 100%;
+  /* tiefes Schwarzblau, feines Raster, Lichtschein hinter dem Kern, dunkler Rand */
   background:
-    radial-gradient(ellipse at 50% 30%, rgba(63, 208, 255, 0.08), transparent 60%),
-    repeating-linear-gradient(0deg, transparent 0 3px, rgba(63, 208, 255, 0.025) 3px 4px),
+    radial-gradient(ellipse at 50% 42%, rgba(47, 184, 255, 0.13), transparent 55%),
+    radial-gradient(ellipse at 50% 120%, rgba(255, 194, 77, 0.05), transparent 50%),
+    linear-gradient(rgba(63, 208, 255, 0.035) 1px, transparent 1px) 0 0 / 56px 56px,
+    linear-gradient(90deg, rgba(63, 208, 255, 0.035) 1px, transparent 1px) 0 0 / 56px 56px,
+    repeating-linear-gradient(0deg, transparent 0 3px, rgba(63, 208, 255, 0.02) 3px 4px),
     var(--bg);
   color: var(--text);
   font-family: var(--font);
@@ -254,6 +259,7 @@ main {
 
 .ring-label {
   position: relative;
+  text-transform: uppercase;
   pointer-events: none; /* Ziehen in der 3D-Ansicht soll drehen, nicht Text markieren */
   user-select: none;
   font-size: 1rem;
@@ -295,7 +301,7 @@ main {
 }
 
 .ring-listening {
-  --ring: var(--green);
+  --ring: #7df9ff;
 }
 
 .ring-listening .ring-core {
@@ -317,6 +323,28 @@ main {
 .ring-confirm,
 .ring-dictation {
   --ring: var(--orange);
+}
+
+.ring-executing {
+  --ring: var(--gold);
+}
+
+.ring-executing .ring-sweep {
+  animation-duration: 0.9s;
+}
+
+.ring-error {
+  --ring: var(--red);
+}
+
+.ring-error .ring-label {
+  animation: flicker 0.5s steps(2, end) 3;
+}
+
+@keyframes flicker {
+  50% {
+    opacity: 0.35;
+  }
 }
 
 @keyframes spin {
@@ -851,13 +879,6 @@ html.mac .hud.overlay .stop-button::after {
 }
 
 /* --------------------------------------------------------------------------- 3D (M3.10) */
-.hologram {
-  position: absolute;
-  inset: 0;
-  cursor: grab;
-  touch-action: none; /* Ziehen dreht, statt die Seite zu scrollen */
-}
-
 /* In der 3D-Ansicht steht der Zustand unter dem Gitter statt darauf, auf dunklem Grund. */
 .ring-3d .ring-label {
   position: absolute;
@@ -870,16 +891,6 @@ html.mac .hud.overlay .stop-button::after {
 
 .ring-3d .mic {
   bottom: -46px;
-}
-
-.hologram:active {
-  cursor: grabbing;
-}
-
-.hologram canvas {
-  width: 100% !important;
-  height: 100% !important;
-  display: block;
 }
 
 .settings select {
@@ -985,6 +996,28 @@ html.overlay[data-scheme="rot"] body {
 
 .hud.brain .ring-3d .ring-label {
   bottom: -8px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: none;
+  white-space: nowrap;
+  letter-spacing: 0.4em;
+  font-weight: 500;
+  font-size: 0.95rem;
+}
+
+/* feine goldene Linien links und rechts vom Zustandswort */
+.hud.brain .ring-3d .ring-label::before,
+.hud.brain .ring-3d .ring-label::after {
+  content: "";
+  width: clamp(24px, 7vmin, 90px);
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gold));
+  opacity: 0.8;
+}
+
+.hud.brain .ring-3d .ring-label::after {
+  transform: scaleX(-1);
 }
 
 .hud.brain .ring-3d .mic {

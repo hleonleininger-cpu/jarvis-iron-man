@@ -18,7 +18,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sound: true,
   volume: 0.4,
   threeD: "auto",
-  scheme: "rot",
+  scheme: "cyan",
   view: "gehirn",
 };
 const KEY = "jarvis.hud.settings";

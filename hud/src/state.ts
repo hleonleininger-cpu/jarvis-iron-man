@@ -58,6 +58,8 @@ export interface HudState {
   stopFailed: boolean;
   /** Zeitpunkt der letzten Erinnerung (Timer, Wecker; M4.13), damit das HUD einen Ton spielt. */
   remindedAt: number | null;
+  /** Zeitpunkt des letzten Fehlers (Werkzeug-Fehler, Chat-Fehler): der Kern zeigt kurz FEHLER. */
+  errorAt: number | null;
 }
 
 export const initialState: HudState = {
@@ -82,13 +84,17 @@ export const initialState: HudState = {
   stoppedAt: null,
   stopFailed: false,
   remindedAt: null,
+  errorAt: null,
 };
+
+/** So lange zeigt der Kern nach einem Fehler seinen eigenen Zustand. */
+export const ERROR_SHOWN_MS = 5000;
 
 export type Action =
   | { type: "connection"; connected: boolean; problem?: string | undefined }
   | { type: "server"; event: ServerEvent; now: number }
   | { type: "chat_start"; message: string }
-  | { type: "chat"; event: ServerEvent }
+  | { type: "chat"; event: ServerEvent; now?: number }
   | { type: "chat_end" }
   | { type: "confirm_answered"; id: string }
   | { type: "confirm_failed"; id: string }
@@ -190,11 +196,12 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
     case "tool_end": {
       const call = num(data.call);
       const done = { status: str(data.status, "?"), ms: num(data.ms) };
+      const failed = done.status === "error" || done.status === "timeout";
       const known = state.activities.some((a) => a.call === call);
       const activities = known
         ? state.activities.map((a) => (a.call === call ? { ...a, ...done } : a))
         : [{ call: call ?? 0, tool: str(data.tool, "?"), risk: str(data.risk), ...done }, ...state.activities];
-      return { ...state, activities: activities.slice(0, MAX_ACTIVITIES) };
+      return { ...state, activities: activities.slice(0, MAX_ACTIVITIES), errorAt: failed ? now : state.errorAt };
     }
     case "stop":
       return { ...state, stoppedAt: now, thinking: false, inputActive: false };
@@ -215,7 +222,7 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
   }
 }
 
-function applyChat(state: HudState, { event, data }: ServerEvent): HudState {
+function applyChat(state: HudState, { event, data }: ServerEvent, now: number | undefined): HudState {
   switch (event) {
     case "delta": {
       const text = str(data.text);
@@ -234,7 +241,11 @@ function applyChat(state: HudState, { event, data }: ServerEvent): HudState {
         messages: addMessage(state.messages, { role: "info", text: `${str(data.kind)}: ${str(data.text)}` }),
       };
     case "error":
-      return { ...state, messages: addMessage(state.messages, { role: "error", text: str(data.message) }) };
+      return {
+        ...state,
+        messages: addMessage(state.messages, { role: "error", text: str(data.message) }),
+        errorAt: now ?? state.errorAt,
+      };
     case "confirm":
       return { ...state, confirms: withConfirm(state.confirms, confirmOf(data)) };
     case "done": {
@@ -262,7 +273,7 @@ export function reducer(state: HudState, action: Action): HudState {
     case "chat_start":
       return { ...state, chatting: true, messages: addMessage(state.messages, { role: "me", text: action.message }) };
     case "chat":
-      return applyChat(state, action.event);
+      return applyChat(state, action.event, action.now);
     case "chat_end":
       return { ...state, chatting: false };
     case "confirm_answered":
@@ -291,7 +302,23 @@ export function voiceAlive(state: HudState, now: number): boolean {
   return state.voiceSeenAt !== null && now - state.voiceSeenAt < VOICE_STALE_MS;
 }
 
-export type Ring = "offline" | "sleep" | "idle" | "listening" | "thinking" | "speaking" | "confirm" | "dictation";
+export type Ring =
+  | "offline"
+  | "sleep"
+  | "idle"
+  | "listening"
+  | "thinking"
+  | "speaking"
+  | "executing"
+  | "error"
+  | "confirm"
+  | "dictation";
+
+/** Fehler (kurz nach dem Vorfall) oder laufende Werkzeuge; sonst nichts Besonderes. */
+function busyRing(state: HudState, now: number): Ring | null {
+  if (state.errorAt !== null && now - state.errorAt < ERROR_SHOWN_MS) return "error";
+  return state.activities.some((a) => a.status === "läuft") ? "executing" : null;
+}
 
 /** Was der große Ring zeigt. Der Sprachclient hat Vorrang, solange er lebt; sonst der Core. */
 export function ringOf(state: HudState, now: number): Ring {
@@ -303,7 +330,7 @@ export function ringOf(state: HudState, now: number): Ring {
       case "HÖRT ZU":
         return "listening";
       case "DENKT":
-        return "thinking";
+        return busyRing(state, now) ?? "thinking";
       case "SPRICHT":
         return "speaking";
       case "WARTET AUF JA/NEIN":
@@ -313,6 +340,8 @@ export function ringOf(state: HudState, now: number): Ring {
     }
   }
   if (state.confirms.length > 0) return "confirm";
+  const busy = busyRing(state, now);
+  if (busy) return busy;
   return state.thinking ? "thinking" : "idle";
 }
 
@@ -323,6 +352,8 @@ export const RING_LABELS: Record<Ring, string> = {
   listening: "HÖRT ZU",
   thinking: "DENKT",
   speaking: "SPRICHT",
+  executing: "FÜHRT AUS",
+  error: "FEHLER",
   confirm: "WARTET AUF JA/NEIN",
   dictation: "DIKTAT",
 };

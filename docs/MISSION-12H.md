@@ -1,0 +1,59 @@
+# Mission 12 Stunden (Master, 18.12.2026)
+
+Auftrag von Master: den Entwicklungs-Prompt "JARVIS OS – Ultimate Iron Man Edition" umsetzen, aber an
+**unserem** JARVIS (`jarvis-iron-man`), nicht am alten `jarvis-os`. Alles, was geht, übernehmen.
+
+- Beginn: 18.12.2026 17:07, Ende: 19.12.2026 05:07 (zwölf produktive Stunden). Danach läuft die
+  Weiterentwicklung weiter; dieses Dokument ist der Fortschrittsstand für jede neue Sitzung.
+- Der PC muss laufen. Ohne Strom oder Ruhezustand steht auch die Arbeit.
+- Es gelten weiter `CLAUDE.md`, `docs/MASTERAUFTRAG.md` und `docs/TEAM.md`. Zusätzlich gilt aus dem
+  Prompt: keine erfundenen Erfolgsmeldungen, keine Tests fälschen, Status je Funktion nur
+  COMPLETE (gebaut und getestet), PARTIAL, NOT STARTED, BLOCKED oder PLANNED.
+- Git: Commit und Push auf `claude/m14-team` nach grünen Tests (Freigabe Master 16.12.). Nie auf
+  `main`, nie Reset, nie `git clean`, nie Branch löschen. JARVIS selbst pusht nur Zweige `jarvis/…`
+  nach Masters Ja (Freigabe 18.12.).
+- Keine Cloud-Modelle (ADR-003), keine Geheimnisse in Repo, Logs oder Chat. Kein Kauf, keine
+  Zahlung, keine ungefragten Mails.
+
+## Reihenfolge (Design zuerst, wie im Prompt)
+
+| Block | Inhalt | Stunden |
+|---|---|---|
+| 0 | Offene Reste von heute: Testlauf, Push, Mac-Mailprobe | 0,5 |
+| 1 | Design: HUD (`hud/`), Holographic Core mit sechs Zuständen, Mission Control | 3,5 |
+| 2 | Alltag: "Öffne <Seite>" im Chrome, Bilder und mehrere Tabs (M10.11, M10.12) | 1,5 |
+| 3 | Projekte kennen und verbessern (M10.9), Webseite bauen mit Fragerunde (M10.10) | 3 |
+| 4 | Sprache natürlicher: Antwortlänge, Wortwahl, Rückfragen, Unterbrechen | 1,5 |
+| 5 | Demo und Tester: Startanleitung, Demo-Ablauf, Featureliste, Einschränkungen | 1 |
+| 6 | Fortschrittsstand, Messungen, Abschlussbericht | 1 |
+
+Die Reihenfolge darf sich ändern, wenn etwas blockiert (dann steht es unten im Log).
+
+## Was der Prompt verlangt und was es schon gibt
+
+Stand vor der Mission. Statusangaben stehen in `docs/STAND.md` und `docs/CHECKLISTE.md`; hier nur
+die Zuordnung.
+
+| Prompt | In unserem JARVIS | Status |
+|---|---|---|
+| Mission Control, Holographic Core, sechs Zustände | HUD mit Orb, Hologramm, Zustandsring (`hud/src`) | PARTIAL, wird im Block 1 überarbeitet |
+| Sprache, Wake Word, Push-to-Talk | `jarvis voice run`, "Hey Jarvis" (PC und Mac bestätigt) | COMPLETE, Feinschliff Block 4 |
+| KI lokal, Provider austauschbar, Cloud aus | Ollama, `qwen3.5:4b`, ADR-003 | COMPLETE |
+| Gedächtnis | `memory`-Server (SQLite, sqlite-vec) | COMPLETE, Ausbau später |
+| Computersteuerung, Browser, Bildschirm | `pc`, `input`, `screen`, `browser`, `pcnode` | PARTIAL |
+| Agenten | `/team`, Sub-Agenten; Rollen in M14 | PARTIAL, M14 später (Master 17.12.) |
+| Developer Intelligence | Server `forge` (Git, Tests, `claude_task`) | PARTIAL, M10.9 |
+| Hintergrundarbeit, Nachtschicht, Routinen | Nachtschicht, Routinen, Wächter | PARTIAL |
+| Smartphone, Benachrichtigungen | iPhone-App, ntfy-Push, Sprechtaste | PARTIAL |
+| Proaktivität | Heartbeat, Briefing, Wächter | PARTIAL |
+| Vision | `screen`-Server, Foto lesen (OCR) | PARTIAL |
+| Sicherheit | Policy, Audit, Rückfragen, Fremdinhalt-Regel, Token | COMPLETE |
+| Alltagswünsche 18.12. | M10.9 bis M10.12 | NOT STARTED |
+
+## Fortschritt
+
+Neue Einträge oben. Jede Zeile: Zeit, was, Beleg.
+
+- 18.12. 17:25 Block 0 fast fertig: Voll-Lauf 1863 bestanden, gepusht (670e75a, Mail an mich fest, Sprachtest-Hänger behoben).
+- 18.12. 17:25 Block 1 Design: neuer Kern (Grafikkarten-Shader, Leuchtkern, Bogenringe, Skalenring, goldene Funken, Abtastlinie), sechs Zustände (neu: FÜHRT AUS gold, FEHLER rot), Cyan/Gold als Standard, Demo-Modus `?demo`. HUD: 93 Tests, tsc, eslint, Build grün. Bildrate noch nicht auf echter Hardware gemessen (Browser-Fenster im Hintergrund zeigt nur 30).
+- 18.12. 17:07 Mission begonnen.

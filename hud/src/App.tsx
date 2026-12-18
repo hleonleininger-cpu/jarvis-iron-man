@@ -20,8 +20,7 @@ import { initialState, micOf, reducer, ringOf, type Ring } from "./state";
 import { parseTiles, type Tiles } from "./tiles";
 
 // three.js nur laden, wenn die 3D-Ansicht gebraucht wird (M3.10): das HUD bleibt sonst schlank.
-const Hologram = lazy(() => import("./components/Hologram"));
-const Orb = lazy(() => import("./components/Orb")); // Partikelkugel der Gehirn-Ansicht (M3.11)
+const Orb = lazy(() => import("./components/Orb")); // holografischer Kern (M3.11), in beiden Ansichten
 const CAPTION_CHARS = 320; // längste Antwort, die unter der Kugel steht (der Rest im Gespräch)
 
 const TICK_MS = 2000; // prüft, ob der Sprachclient noch lebt
@@ -156,7 +155,7 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
     chatAbort.current = controller;
     dispatch({ type: "chat_start", message });
     void transport
-      .chat(message, state.sessionId, (event) => dispatch({ type: "chat", event }), controller.signal)
+      .chat(message, state.sessionId, (event) => dispatch({ type: "chat", event, now: now() }), controller.signal)
       .finally(() => dispatch({ type: "chat_end" }));
   };
 
@@ -176,7 +175,7 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   const shown = overlay || brain ? overlayPanels(focus) : { activity: true, tiles: true };
   const spoken = [...state.messages].reverse().find((m) => m.role !== "me");
   const caption = spoken ? (spoken.text.length > CAPTION_CHARS ? `${spoken.text.slice(0, CAPTION_CHARS)} …` : spoken.text) : null;
-  const orbOn = brain && !webglFailed;
+  const orbOn = (brain || threeD) && !webglFailed;
   const toggleFullscreen = () => {
     try {
       if (document.fullscreenElement) void document.exitFullscreen();
@@ -204,7 +203,7 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
     if (state.connected && !before.connected) play("boot");
     if (state.confirms.length > before.confirms) play("confirm");
     if (state.stoppedAt !== null && state.stoppedAt !== before.stoppedAt) play("stop");
-    if (state.stopFailed && !before.failed) play("error");
+    if ((state.stopFailed && !before.failed) || (ring === "error" && before.ring !== "error")) play("error");
     if (state.remindedAt !== null && state.remindedAt !== before.remindedAt) play("alarm");
     previous.current = {
       connected: state.connected,
@@ -278,12 +277,6 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
               <SafeBoundary onError={noWebgl}>
                 <Suspense fallback={null}>
                   <Orb ring={ring} scheme={settings.scheme} level={state.level} now={now} onFail={noWebgl} />
-                </Suspense>
-              </SafeBoundary>
-            ) : threeD ? (
-              <SafeBoundary onError={noWebgl}>
-                <Suspense fallback={null}>
-                  <Hologram ring={ring} onFail={noWebgl} />
                 </Suspense>
               </SafeBoundary>
             ) : null}

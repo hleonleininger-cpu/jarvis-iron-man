@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ServerEvent } from "../src/api/sse";
 import {
+  ERROR_SHOWN_MS,
   initialState,
   micOf,
   reducer,
@@ -119,5 +120,50 @@ describe("Gespräch", () => {
     ]);
     expect(state.sessionId).toBe("abc");
     expect(state.chatting).toBe(false);
+  });
+});
+
+describe("Zustände Führt aus und Fehler (Kern)", () => {
+  it("laufendes Werkzeug zeigt FÜHRT AUS, danach wieder bereit", () => {
+    const start = run(connected, server("tool_start", { call: 1, tool: "web_search", risk: "READ" }));
+    expect(ringOf(start, 1500)).toBe("executing");
+    const end = reducer(start, server("tool_end", { call: 1, tool: "web_search", risk: "READ", status: "ok", ms: 300 }));
+    expect(ringOf(end, 1500)).toBe("idle");
+  });
+
+  it("ein Werkzeugfehler zeigt kurz FEHLER und läuft dann ab", () => {
+    const failed = run(
+      connected,
+      server("tool_start", { call: 1, tool: "send_mail", risk: "EXTERNAL_COMMUNICATION" }),
+      server("tool_end", { call: 1, tool: "send_mail", risk: "EXTERNAL_COMMUNICATION", status: "error", ms: 10 }, 2000),
+    );
+    expect(ringOf(failed, 2500)).toBe("error");
+    expect(ringOf(failed, 2000 + ERROR_SHOWN_MS + 1)).toBe("idle");
+  });
+
+  it("Blockiert und Abgelehnt sind keine Fehler (die Regeln arbeiten)", () => {
+    const blocked = run(
+      connected,
+      server("tool_end", { call: 1, tool: "send_mail", risk: "EXTERNAL_COMMUNICATION", status: "blocked", ms: 1 }),
+    );
+    expect(ringOf(blocked, 1500)).toBe("idle");
+  });
+
+  it("ein Chat-Fehler zeigt FEHLER", () => {
+    const failed = reducer(connected ? run(connected) : initialState, {
+      type: "chat",
+      event: { event: "error", data: { message: "kaputt" } } as ServerEvent,
+      now: 3000,
+    });
+    expect(ringOf(failed, 3500)).toBe("error");
+  });
+
+  it("mit lebendem Sprachclient gilt DENKT plus laufendes Werkzeug als FÜHRT AUS", () => {
+    const state = run(
+      connected,
+      server("state", { state: "DENKT" }),
+      server("tool_start", { call: 1, tool: "list_events", risk: "READ" }),
+    );
+    expect(ringOf(state, 1500)).toBe("executing");
   });
 });

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   baseAmplitude,
+  coreGlow,
   fibonacciSphere,
   levelStrength,
+  ORB_ACCENT,
   ORB_COLORS,
   orbSpin,
   pointRadius,
@@ -10,7 +12,7 @@ import {
 } from "../src/orb";
 import type { Ring } from "../src/state";
 
-const RINGS: Ring[] = ["offline", "sleep", "idle", "listening", "thinking", "speaking", "confirm", "dictation"];
+const RINGS: Ring[] = ["offline", "sleep", "idle", "listening", "thinking", "speaking", "executing", "error", "confirm", "dictation"];
 
 describe("Partikelkugel", () => {
   it("verteilt Punkte auf der Einheitskugel", () => {
@@ -55,6 +57,14 @@ describe("Partikelkugel", () => {
       expect(ORB_COLORS[scheme].confirm).toBe(0xffa63c);
     }
     expect(ORB_COLORS.rot.idle).not.toBe(ORB_COLORS.cyan.idle);
+  });
+
+  it("der Kern leuchtet bei Arbeit und Fehler stärker als im Leerlauf", () => {
+    expect(coreGlow("executing")).toBeGreaterThan(coreGlow("idle"));
+    expect(coreGlow("error")).toBeGreaterThan(coreGlow("thinking"));
+    expect(coreGlow("sleep")).toBeLessThan(coreGlow("idle"));
+    expect(ORB_COLORS.cyan.executing).not.toBe(ORB_COLORS.cyan.idle);
+    expect(ORB_ACCENT.cyan).toBeGreaterThan(0);
   });
 
   it("nur 'voll' zeigt alles", () => {

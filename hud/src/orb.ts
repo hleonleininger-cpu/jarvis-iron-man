@@ -33,6 +33,10 @@ export function baseAmplitude(ring: Ring): number {
   switch (ring) {
     case "thinking":
       return 0.18;
+    case "executing":
+      return 0.14;
+    case "error":
+      return 0.2;
     case "listening":
     case "speaking":
     case "dictation":
@@ -52,6 +56,10 @@ export function orbSpin(ring: Ring): number {
   switch (ring) {
     case "thinking":
       return 0.12;
+    case "executing":
+      return 0.09;
+    case "error":
+      return 0.02;
     case "listening":
     case "speaking":
       return 0.06;
@@ -78,20 +86,48 @@ export const ORB_COLORS: Record<Scheme, Record<Ring, number>> = {
     listening: 0xff7aa8,
     thinking: 0xff2e4d,
     speaking: 0xff5c8a,
+    executing: 0xffc24d,
+    error: 0xffffff,
     confirm: 0xffa63c,
     dictation: 0xffa63c,
   },
   cyan: {
     offline: 0x5a6b78,
     sleep: 0x3a6d8a,
-    idle: 0x3fd0ff,
-    listening: 0x4dffb0,
-    thinking: 0x3fd0ff,
+    idle: 0x2fb8ff,
+    listening: 0x7df9ff,
+    thinking: 0x4fd8ff,
     speaking: 0x3fd0ff,
+    executing: 0xffc24d,
+    error: 0xff3b3b,
     confirm: 0xffa63c,
     dictation: 0xffa63c,
   },
 };
+
+/** Goldene Akzente (Ringe, Funken) je Farbschema: Cyan/Gold ist der Iron-Man-Stil. */
+export const ORB_ACCENT: Record<Scheme, number> = { rot: 0xffb347, cyan: 0xffc24d };
+
+/** Wie hell der Kern leuchtet (0..1): ruhig im Leerlauf, hell beim Arbeiten, stark beim Fehler. */
+export function coreGlow(ring: Ring): number {
+  switch (ring) {
+    case "offline":
+    case "sleep":
+      return 0.12;
+    case "idle":
+      return 0.3;
+    case "listening":
+    case "speaking":
+      return 0.55;
+    case "thinking":
+    case "executing":
+      return 0.7;
+    case "error":
+      return 0.85;
+    default:
+      return 0.4;
+  }
+}
 
 /** Gibt es nichts zu bedienen, reicht die Kugel: Rückfragen und Arbeit holen Panels vor. */
 export function showFull(view: View): boolean {
