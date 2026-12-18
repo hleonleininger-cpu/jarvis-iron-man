@@ -7,6 +7,7 @@ Daten holt der Dienst über die vorhandenen Werkzeuge (Hub, Policy, Audit).
 """
 
 import re
+import unicodedata
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -455,6 +456,17 @@ def site_query(topic: str, answers: str) -> str:
     return f"{topic} Webseite Inhalte Beispiele {answers}"[:200]
 
 
+def _plain(text: str) -> str:
+    """Ohne Steuer- und unsichtbare Zeichen (Webtext und Spracheingabe enthalten sie manchmal; der
+    Bau-Auftrag lehnt sie ab)."""
+    kept = (
+        c
+        for c in text.replace("\r", "")
+        if c in "\n\t" or unicodedata.category(c) not in ("Cc", "Cf")
+    )
+    return "".join(kept)
+
+
 def site_research(result: object) -> str:
     """Titel und Textauszug der ersten Treffer, als Material für den Auftrag (Fremdinhalt)."""
     mapping: dict[str, Any] = result if isinstance(result, dict) else {}  # pyright: ignore[reportUnknownVariableType]
@@ -463,7 +475,7 @@ def site_research(result: object) -> str:
     for hit in hits[:5] if isinstance(hits, list) else []:  # pyright: ignore[reportUnknownVariableType]
         entry: dict[str, Any] = hit if isinstance(hit, dict) else {}  # pyright: ignore[reportUnknownVariableType]
         lines.append(f"- {entry.get('titel', '')}: {entry.get('text', '')}")
-    return "\n".join(lines)[:MAX_RESEARCH]
+    return _plain("\n".join(lines))[:MAX_RESEARCH]
 
 
 def site_task(topic: str, answers: str, research: str) -> str:
@@ -481,7 +493,7 @@ def site_task(topic: str, answers: str, research: str) -> str:
         "und Metaangaben, deutsch). Erfinde keine Fakten: Fehlendes als klaren Platzhalter "
         "kennzeichnen. Keine Zugangsdaten, nichts veröffentlichen. Schreibe am Ende in "
         "AENDERUNGEN-JARVIS.md, was gebaut wurde und was Master noch liefern muss.\n"
-        f"Masters Antworten auf die Fragerunde:\n{answers[:MAX_ANSWERS]}\n{material}"
+        f"Masters Antworten auf die Fragerunde:\n{_plain(answers)[:MAX_ANSWERS]}\n{material}"
     )[:4_000]
 
 

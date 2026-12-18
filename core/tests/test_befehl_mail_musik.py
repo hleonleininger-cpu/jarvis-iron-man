@@ -234,3 +234,12 @@ def test_website_task_contains_answers_and_marks_research_as_foreign() -> None:
     assert len(befehle.site_task("x", "a" * 9000, "b" * 9000)) <= 4000
     assert befehle.site_research({"ok": False}) == ""
     assert "Material aus einer Websuche" not in befehle.site_task("x", "y", "")
+
+
+def test_website_task_drops_hidden_characters_from_web_text_and_answers() -> None:
+    research = befehle.site_research(
+        {"ok": True, "treffer": [{"titel": "Sch​ule", "text": "Text‮oben\x07"}]}
+    )
+    assert research == "- Schule: Textoben"
+    task = befehle.site_task("Schule", "blau​ und modern", research)
+    assert not any(ch in task for ch in "​‮\x07")

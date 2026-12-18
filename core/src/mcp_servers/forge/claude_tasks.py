@@ -10,6 +10,7 @@ Veröffentlichen (Push, Vercel) bleibt Masters Schritt nach Durchsicht des Ergeb
 
 import contextlib
 import json
+import os
 import re
 import shlex
 import shutil
@@ -31,10 +32,16 @@ TAIL_CHARS = 1_500
 ID = re.compile(r"[0-9a-f]{8}")
 # Nur im Arbeitsordner lesen und schreiben; kein git add/commit/diff (Hooks, --output): der Läufer
 # committet nach dem Lauf selbst, ohne Hooks. Testbefehle kommen nur aus der Konfiguration.
-BASE_TOOLS = ("Read(./**)", "Glob", "Grep", "Edit(./**)", "Write(./**)", "Bash(git status:*)")
+BASE_TOOLS = (
+    "Read(./**)",
+    "Glob",
+    "Grep",
+    "Edit(./**)",
+    "Bash(git status:*)",
+)  # Edit deckt auch Write ab
 DENIED_TOOLS = (
     "Bash(git push:*)", "Bash(git commit:*)", "Bash(git add:*)", "Bash(git config:*)",
-    "Edit(.git/**)", "Write(.git/**)", "Edit(.claude/**)", "Write(.claude/**)",
+    "Edit(.git/**)", "Edit(.claude/**)",
     "WebFetch", "WebSearch", "Bash(curl:*)", "Bash(wget:*)",
 )  # fmt: skip
 STATUS, OUTPUT, WORK = "status.json", "ausgabe.txt", "arbeit"
@@ -111,6 +118,32 @@ def preview(repo_name: str, task: str, tools: list[str]) -> dict[str, Any]:
     }
 
 
+def _spawn_outside_job(folder: Path, command_line: list[str], env: dict[str, str]) -> str:
+    """Startet den Läufer unter Windows außerhalb des Jobs des Werkzeug-Servers. Der Core führt
+    jeden Server in einem Job mit KILL_ON_JOB_CLOSE (ohne Breakaway): ein gewöhnlich gestarteter
+    Kindprozess stirbt, sobald der Server nach dem Aufruf schließt. Über WMI (Win32_Process.Create)
+    entsteht der Prozess außerhalb davon. Gibt eine Fehlermeldung zurück, sonst ''."""
+    lines = ["@echo off", f'cd /d "{folder}"']
+    lines += [f'set "{key}={value.replace("%", "%%")}"' for key, value in env.items()]
+    lines.append(subprocess.list2cmdline(command_line) + f' 2>"{folder / "fehler.txt"}" <nul')
+    script = folder / "start.cmd"
+    _write_private(script, "\r\n".join(lines) + "\r\n")
+    ps = (
+        "$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments "
+        f"@{{CommandLine='cmd.exe /c \"{script}\"'; CurrentDirectory='{folder}'}}; "
+        "exit $r.ReturnValue"
+    )
+    try:
+        done = subprocess.run(  # noqa: S603, S607 - feste Argumente, kein Nutzertext
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
+            capture_output=True, timeout=30, check=False,
+            creationflags=0x08000000,  # CREATE_NO_WINDOW
+        )  # fmt: skip
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return type(exc).__name__
+    return "" if done.returncode == 0 else f"WMI-Code {done.returncode}"
+
+
 def start(
     base: Path, repo: Path, repo_name: str, task: str, command: list[str], tools: list[str]
 ) -> dict[str, Any]:
@@ -138,21 +171,31 @@ def start(
     }  # fmt: skip
     _write_private(folder / "auftrag.json", json.dumps(spec, ensure_ascii=False))
     _write_status(folder, {"zustand": "laeuft", "start": time.time()})
-    flags: dict[str, Any] = (
-        {"creationflags": 0x00000008 | 0x00000200}  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
-        if sys.platform == "win32"
-        else {"start_new_session": True}
-    )
     package_root = str(Path(__file__).resolve().parents[1])  # Ordner, der mcp_servers enthält
-    subprocess.Popen(  # noqa: S603 - eigener Läufer, Argumente fest
-        [sys.executable, "-m", "mcp_servers.forge.claude_runner", str(folder)],
-        cwd=folder,
-        env={**minimal_env(), "PYTHONPATH": package_root},
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        **flags,
-    )
+    # Unter Windows startet der Venv-Starter den Basis-Interpreter: die Pakete der Umgebung (psutil)
+    # müssen ausdrücklich mitgegeben werden, sonst stirbt der Läufer lautlos.
+    env = {
+        **minimal_env(),
+        "PYTHONPATH": os.pathsep.join(
+            [package_root, str(Path(psutil.__file__).resolve().parents[1])]
+        ),
+    }
+    command_line = [sys.executable, "-m", "mcp_servers.forge.claude_runner", str(folder)]
+    if sys.platform == "win32":
+        error = _spawn_outside_job(folder, command_line, env)
+        if error:
+            shutil.rmtree(folder, ignore_errors=True)
+            return _fail(f"Der Läufer ließ sich nicht starten ({error}).", "start_failed")
+    else:
+        subprocess.Popen(  # noqa: S603 - eigener Läufer, Argumente fest
+            command_line,
+            cwd=folder,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=(folder / "fehler.txt").open("wb"),  # Startfehler sind sonst unsichtbar
+            start_new_session=True,
+        )
     return {
         "ok": True,
         "auftrag_id": task_id,
