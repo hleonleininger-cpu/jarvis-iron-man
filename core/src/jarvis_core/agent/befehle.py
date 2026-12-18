@@ -272,6 +272,19 @@ _APPOINTMENT = re.compile(
 )
 
 
+# "Schick eine Mail an mich: Test": das kleine Modell wählte das Mail-Werkzeug nicht (Mac 18.12.).
+_MAIL_TO_SELF = re.compile(
+    r"^\s*(?:jarvis\s*,?\s*)?(?:schick|schreib|send|verschick)\w*\b"
+    r"(?:.*\b(?:e-?mail|mail)\s+an\s+(?:mich|mir)\b|\s+mir\s+(?:eine\s+)?(?:e-?mail|mail)\b)",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def is_mail_to_self(message: str) -> bool:
+    """Eine Mail an die eigene Adresse: das Modell bekommt nur die Mail-Werkzeuge zum Schreiben."""
+    return _MAIL_TO_SELF.match(message) is not None
+
+
 def is_appointment(message: str) -> bool:
     """Eindeutig ein Kalendereintrag: dann bekommt das Modell nur die Kalender-Werkzeuge."""
     return _APPOINTMENT.match(message) is not None

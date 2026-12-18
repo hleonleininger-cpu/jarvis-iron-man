@@ -135,8 +135,11 @@ _SELF_WORDS = frozenset({"mich", "mir", "mich selbst", "mir selbst", "ich", "sel
 def _clean_draft_input(
     an: str, betreff: str, text: str, cc: str | None, bcc: str | None, antwort_an: str | None
 ) -> tuple[list[str], str, str, list[str], list[str], list[str]]:
-    if (an or "").strip().lower() in _SELF_WORDS:
+    to_self = (an or "").strip().lower() in _SELF_WORDS
+    if to_self:
         an = make_client().sender
+        if not (text or "").strip():
+            text = betreff  # "Mail an mich: Test": ohne eigenen Text steht der Betreff drin
     to, copy, blind, reply = (parse_addresses(v) for v in (an, cc, bcc, antwort_an))
     subject = one_line(betreff or "", MAX_SUBJECT_LENGTH)
     body = (text or "").strip()

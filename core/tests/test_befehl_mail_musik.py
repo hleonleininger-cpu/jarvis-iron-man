@@ -98,3 +98,10 @@ def test_appointment_is_recognized_so_no_note_is_offered() -> None:
 def test_shopping_note_allows_please() -> None:
     request = befehle.parse_befehl("Merk dir bitte: Milch kaufen")
     assert request is not None and request.text == "Milch kaufen"
+
+
+def test_mail_to_self_is_recognized() -> None:
+    assert befehle.is_mail_to_self("Schick eine Mail an mich: Test")
+    assert befehle.is_mail_to_self("Jarvis, schreib mir eine E-Mail mit dem Einkaufszettel")
+    assert not befehle.is_mail_to_self("Schick eine Mail an Lena: Test")
+    assert not befehle.is_mail_to_self("Welche Mails habe ich?")

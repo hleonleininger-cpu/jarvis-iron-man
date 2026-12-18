@@ -5,6 +5,7 @@ from jarvis_core.mcp_hub.hub import (
     current_channel,
     current_confirmer,
     current_guard,
+    mail_to_self,
     safe_tool_name,
 )
 
@@ -13,6 +14,7 @@ __all__ = [
     "RequestGuard",
     "ToolInfo",
     "current_channel",
+    "mail_to_self",
     "current_confirmer",
     "current_guard",
     "safe_tool_name",

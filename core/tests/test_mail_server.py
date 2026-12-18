@@ -304,3 +304,8 @@ def test_draft_to_me_goes_to_the_own_address(store: Store) -> None:
     drafts = server.list_drafts_data(10)
     assert [d["an"] for d in drafts["entwuerfe"]] == [[sender]]
     assert "An: " + sender in server.preview_create_draft_data("Mir", "Test", "Hallo")["vorschau"]
+
+
+def test_draft_to_me_without_text_uses_the_subject(store: Store) -> None:
+    assert server.create_draft_data("mich", "Einkauf", "")["ok"]
+    assert server.create_draft_data("lena@beispiel.example", "Einkauf", "")["ok"] is False

@@ -31,6 +31,8 @@ log = structlog.get_logger("jarvis.mcp")
 # Kanal der laufenden Anfrage ("cli", "api"); wird vom Agent gesetzt.
 NIGHT_CHANNEL = "nacht"  # unbeaufsichtigte Nachtschicht-Aufträge (M7.12)
 current_channel: ContextVar[str] = ContextVar("jarvis_channel", default="cli")
+# "Schick eine Mail an mich": Empfänger ist die eigene Adresse, nie die vom Modell eingesetzte.
+mail_to_self: ContextVar[bool] = ContextVar("jarvis_mail_to_self", default=False)
 # Ergebnisse des laufenden Werkzeugaufrufs (für das Status-Ereignis `tool_end`, M3.8).
 _call_outcomes: ContextVar[list[str] | None] = ContextVar("jarvis_call_outcomes", default=None)
 
@@ -448,6 +450,8 @@ class McpHub:
     ) -> Any:
         """Jeder Werkzeugaufruf des Modells: Policy, Rückfrage, Ausführung, Audit. Mit Status-Bus
         gehen Beginn und Ende (Ergebnis wie im Audit, Dauer) als Ereignis ans HUD."""
+        if name == "create_mail_draft" and mail_to_self.get():
+            args = {**args, "an": "mich"}
         status = self.status
         if status is None:
             return await self._gate(server, call_tool, name, args)

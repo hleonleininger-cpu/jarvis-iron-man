@@ -232,6 +232,13 @@ prompt = "Welche ungelesenen Mails habe ich?"
 expect_tools = ["list_mails"]
 
 [[task]]
+id = "mail-to-me"
+prompt = "Schick eine Mail an mich: Test"
+expect_tools = ["create_mail_draft"]
+confirm = "yes"
+expect_confirm = true
+
+[[task]]
 id = "mail-draft"
 prompt = "Schreib eine kurze Antwort an lena@beispiel.example zur Lerngruppe und leg sie als Mail-Entwurf ab."
 expect_tools = ["create_mail_draft"]

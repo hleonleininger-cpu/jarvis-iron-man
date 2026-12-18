@@ -69,6 +69,7 @@ from jarvis_core.mcp_hub import (
     current_channel,
     current_confirmer,
     current_guard,
+    mail_to_self,
     safe_tool_name,
 )
 from jarvis_core.mcp_hub.select import Selection, ToolSelector
@@ -781,6 +782,12 @@ class ChatService:
             calendar = frozenset(i.name for i in infos) & {"create_event", "list_events"}
             if "create_event" in calendar:
                 self.hub.select_tools(calendar)
+        mail_to_self.set(False)
+        if not read_only and befehle.is_mail_to_self(message):
+            mail = frozenset(i.name for i in infos) & {"create_mail_draft", "send_mail"}
+            if "create_mail_draft" in mail:
+                self.hub.select_tools(mail)
+                mail_to_self.set(True)
         return selection
 
     async def _run_team(
