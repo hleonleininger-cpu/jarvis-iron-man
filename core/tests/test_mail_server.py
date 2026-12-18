@@ -295,3 +295,12 @@ def test_address_and_id_parsing() -> None:
     assert split_id("Sent Messages:12") == ("Sent Messages", "12")
     with pytest.raises(MailError):
         split_id("INBOX:")
+
+
+def test_draft_to_me_goes_to_the_own_address(store: Store) -> None:
+    sender = server.make_client().sender
+    result = server.create_draft_data("mich", "Test", "Hallo")
+    assert result["ok"]
+    drafts = server.list_drafts_data(10)
+    assert [d["an"] for d in drafts["entwuerfe"]] == [[sender]]
+    assert "An: " + sender in server.preview_create_draft_data("Mir", "Test", "Hallo")["vorschau"]

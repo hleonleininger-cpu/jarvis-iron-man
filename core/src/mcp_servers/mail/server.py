@@ -128,9 +128,15 @@ def read_mail_data(id: str) -> dict[str, Any]:
     return result
 
 
+# "Schick eine Mail an mich": das heißt das eigene Postfach, nie eine fremde Adresse.
+_SELF_WORDS = frozenset({"mich", "mir", "mich selbst", "mir selbst", "ich", "selbst", "me"})
+
+
 def _clean_draft_input(
     an: str, betreff: str, text: str, cc: str | None, bcc: str | None, antwort_an: str | None
 ) -> tuple[list[str], str, str, list[str], list[str], list[str]]:
+    if (an or "").strip().lower() in _SELF_WORDS:
+        an = make_client().sender
     to, copy, blind, reply = (parse_addresses(v) for v in (an, cc, bcc, antwort_an))
     subject = one_line(betreff or "", MAX_SUBJECT_LENGTH)
     body = (text or "").strip()
@@ -350,7 +356,7 @@ def create_mail_draft(
 ) -> dict[str, Any]:
     """Schreibt eine neue Mail als Entwurf. Auch für "schreib/schick eine Mail": zuerst dieses
     Werkzeug, dann send_mail mit der gelieferten id. an/cc/bcc: reine Adressen mit Komma, höchstens
-    fünf Empfänger insgesamt."""
+    fünf Empfänger insgesamt. "an mich" geht an die eigene Adresse."""
     return create_draft_data(an, betreff, text, cc, bcc, antwort_an)
 
 

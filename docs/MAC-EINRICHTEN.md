@@ -91,6 +91,16 @@ Overlay ⌃⌥O und holt ihr Fenster nach vorn, sobald "Hey Jarvis" erkannt wird
 das Fenster nur; ein Klick auf das Dock-Symbol holt es zurück. "Beim Anmelden starten" startet nur
 das HUD, nicht den Core. Bildschirm lesen und Vormachen gibt es nur unter Windows.
 
+## Nach einem Neustart: Core und Sprachclient starten
+
+Der Mac startet Core und Sprachclient nicht von selbst; "Beim Anmelden starten" öffnet nur das HUD.
+Nach jedem Neustart `JARVIS.command` auf dem Schreibtisch doppelklicken. Das Skript
+`scripts/jarvis-start.command` startet Ollama, Core, HUD und, wenn `[voice] enabled = true` gilt,
+auch den Sprachclient (Mikrofon). Läuft der Core schon, startet es nur das Fehlende. Wird der Core
+allein gestartet (`uv run jarvis serve`), hört JARVIS nichts, weil der Sprachclient (`uv run jarvis
+voice run`) ein eigener Prozess ist. Prüfen: `pgrep -fl "jarvis voice run"` zeigt genau einen Prozess;
+`~/.jarvis/logs/voice.log` endet mit "Bereit. Sage "Hey Jarvis"".
+
 ## Kontextfenster auf dem Mac
 
 Die Ollama-App läuft mit 4096 Tokens, eine Anfrage mit allen Werkzeugen ist rund 7.500 Tokens groß.
