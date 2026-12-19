@@ -64,8 +64,9 @@ Stand siehe `docs/STAND.md` (Quelle der Wahrheit) und `docs/MISSION-12H.md` (Mis
 | Rückfragen vor Schreiben, Senden, Löschen; Audit ohne Inhalte | COMPLETE | |
 | Webseiten öffnen ("Öffne Netflix", "Öffne die Schach-App") | COMPLETE | am PC mit dem echten Core geprüft (Chrome, 9 s); öffnet nur, meldet sich nirgends an |
 | Bilder zeigen, mehrere Tabs ("Such mir 5 Autos raus für 5.000 €") | COMPLETE | am PC geprüft (Bildersuche 9 s, 3 Tabs 10,6 s); Trefferqualität hängt an der Websuche; Bilder erscheinen in der Bildersuche des Browsers, nicht im HUD |
-| Projekte kennen und verbessern ("Mach Euro-Wellness besser") | PARTIAL | fester Befehl, Rückfrage mit vollem Auftragstext, eigener Zweig, Hochladen nur auf Masters Wort; Lauf mit echtem Claude Code noch nicht erlebt |
-| Webseite bauen mit Fragerunde ("Bau mir eine Webseite über meine Schule") | PARTIAL | 8 Fragen, Recherche, Auftrag mit Rückfrage gebaut und bis dahin geprüft; Projektordner `webseiten` noch nicht in der Konfiguration; Vorschau im Browser folgt |
+| Projekte kennen und verbessern ("Mach Euro-Wellness besser") | COMPLETE | am PC mit echtem Claude Code erlebt: Rückfrage mit vollem Auftragstext, Arbeit im eigenen Zweig (rund 2 Minuten, 15 Dateien), Hochladen nur auf Masters Wort (einmal getan, nie `main`); die Qualität der Änderungen prüft Master selbst |
+| Webseite bauen mit Fragerunde ("Bau mir eine Webseite über meine Schule") | PARTIAL | 8 Fragen, Recherche und Auftrag mit Rückfrage laufen bis zur Bestätigung; Projektordner `webseiten` eingetragen; der komplette Lauf mit echten Antworten wurde noch nicht erlebt |
+| Vorschau der gebauten Seite ("Zeig mir die Vorschau") | PARTIAL | öffnet `index.html` des letzten Bau-Auftrags; Seiten, die erst gebaut werden müssen (z. B. Vite), meldet er ehrlich als "braucht erst einen Build"; echtes Öffnen im Browser nur mit Tests, nicht live gesehen |
 | Mehrere spezialisierte Agenten | PLANNED | M14 |
 | Smartphone-App | PARTIAL | iPhone-App mit Sprechtaste, ntfy-Push |
 | Bildschirmverständnis | PARTIAL | Bildschirm lesen, Foto lesen (OCR) |

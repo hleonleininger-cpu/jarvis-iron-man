@@ -1,7 +1,8 @@
 """MCP-Server `seiten`: öffnet Webseiten im normalen Browser (Chrome mit Masters Profil).
 
-Drei Werkzeuge: `open_site` (eine benannte Seite wie "Netflix" oder "Schach-App"), `open_tabs`
-(mehrere Adressen, je ein Tab) und `open_images` (Bildersuche). Der Server öffnet nur Seiten:
+Vier Werkzeuge: `open_site` (eine benannte Seite wie "Netflix" oder "Schach-App"), `open_tabs`
+(mehrere Adressen, je ein Tab), `open_images` (Bildersuche) und `open_preview` (die fertige Seite
+eines Bau-Auftrags aus dem Auftragsordner, nur `index.html`). Der Server öffnet nur Seiten:
 kein Klicken, keine Anmeldung, kein Absenden. Adressen müssen http/https sein, ohne Zugangsdaten und
 nicht auf den eigenen Rechner oder das Heimnetz zeigen.
 
@@ -19,11 +20,14 @@ import time
 import urllib.parse
 import webbrowser
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 
 MAX_TABS = 8
+JOB_ID = re.compile(r"[0-9a-f]{8}")  # Auftragsnummer des Servers `forge`
+_preview_base: Path | None = None
 MAX_URL_LENGTH = 800
 MAX_QUERY_LENGTH = 200
 TAB_DELAY_SECONDS = 0.35  # Chrome nimmt schnell aufeinanderfolgende Tabs sonst manchmal nicht an
@@ -186,6 +190,34 @@ def open_images_data(suchbegriff: str) -> dict[str, Any]:
     return {"ok": True, "erledigt": f"Bilder zu {query} sind offen.", "suchbegriff": query}
 
 
+def open_preview_data(auftrag_id: str) -> dict[str, Any]:
+    """Öffnet die Seite eines fertigen Bau-Auftrags (`<Ordner>/<id>/arbeit`) im Browser. Nur diese
+    Ordner, nur `index.html`; eine Seite, die erst gebaut werden muss, wird nicht geraten."""
+    if _preview_base is None:
+        return _fail("Eine Vorschau ist nicht eingerichtet.", "not_found")
+    if not JOB_ID.fullmatch(auftrag_id.strip()):
+        return _fail("Ungültige Auftragsnummer.")
+    work = _preview_base / auftrag_id.strip() / "arbeit"
+    if not work.is_dir():
+        return _fail("Diesen Auftrag gibt es nicht.", "not_found")
+    built = work / "dist" / "index.html"
+    plain = work / "index.html"
+    if built.is_file():
+        page = built
+    elif plain.is_file() and not (work / "package.json").is_file():
+        page = plain
+    elif plain.is_file():
+        return _fail(
+            "Die Seite braucht erst einen Build (npm), eine Vorschau ohne Build gibt es nicht.",
+            "needs_build",
+        )
+    else:
+        return _fail("Der Auftrag hat keine index.html.", "not_found")
+    if not open_in_browser(page.resolve().as_uri()):
+        return _fail("Der Browser ließ sich nicht öffnen.", "failed")
+    return {"ok": True, "erledigt": "Die Vorschau ist offen.", "datei": str(page)}
+
+
 @mcp.tool()
 def open_site(name: str) -> dict[str, Any]:
     """Öffnet eine bekannte Webseite im normalen Browser, z. B. "Netflix", "Schach-App" (chess.com),
@@ -207,9 +239,23 @@ def open_images(suchbegriff: str) -> dict[str, Any]:
     return open_images_data(suchbegriff)
 
 
+@mcp.tool()
+def open_preview(auftrag_id: str) -> dict[str, Any]:
+    """Öffnet die fertige Seite eines Bau-Auftrags (Nummer aus claude_status) im Browser, damit
+    Master sie vor dem Hochladen ansehen kann. Nur lokale Auftragsordner, nur index.html."""
+    return open_preview_data(auftrag_id)
+
+
+def set_preview_base(folder: str | None) -> None:
+    global _preview_base
+    _preview_base = Path(folder).expanduser().resolve() if folder else None
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="mcp_servers.seiten")
+    parser.add_argument("--vorschau-ordner", default=None, help="Ordner der Bau-Aufträge (forge)")
     parser.add_argument("--seite", action="append", default=[], help="eigene Seite: NAME=ADRESSE")
     args = parser.parse_args()
     configure(args.seite)
+    set_preview_base(args.vorschau_ordner)
     mcp.run(transport="stdio")

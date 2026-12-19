@@ -1,6 +1,7 @@
 """Seiten-Server: Namen, Adressprüfung, Tabs, Bildersuche. Kein Browser (Öffner wird ersetzt)."""
 
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 
@@ -9,6 +10,7 @@ from mcp_servers.seiten.server import (
     check_url,
     configure,
     open_images_data,
+    open_preview_data,
     open_site_data,
     open_tabs_data,
     site_key,
@@ -118,3 +120,46 @@ def test_failing_browser_is_reported() -> None:
         assert open_tabs_data(["https://a.example"])["grund"] == "failed"
     finally:
         server.set_opener(None)
+
+
+def _job(base: Path, files: dict[str, str], name: str = "0123abcd") -> str:
+    work = base / name / "arbeit"
+    for rel, text in files.items():
+        (work / rel).parent.mkdir(parents=True, exist_ok=True)
+        (work / rel).write_text(text, encoding="utf-8")
+    work.mkdir(parents=True, exist_ok=True)
+    return name
+
+
+def test_preview_opens_plain_index_but_never_guesses_a_build(
+    opened: list[str], tmp_path: Path
+) -> None:
+    server.set_preview_base(str(tmp_path))
+    try:
+        plain = _job(tmp_path, {"index.html": "<h1>Hallo</h1>"}, "0123abcd")
+        result = open_preview_data(plain)
+        assert result["ok"] is True
+        assert opened and opened[0].startswith("file:///") and opened[0].endswith("/index.html")
+        opened.clear()
+        built = _job(tmp_path, {"index.html": "x", "package.json": "{}"}, "1123abcd")
+        assert open_preview_data(built)["grund"] == "needs_build"
+        both = _job(
+            tmp_path, {"index.html": "x", "package.json": "{}", "dist/index.html": "y"}, "2123abcd"
+        )
+        assert open_preview_data(both)["ok"] is True
+        assert opened[-1].endswith("/dist/index.html")
+        assert open_preview_data(_job(tmp_path, {"a.txt": "x"}, "3123abcd"))["grund"] == "not_found"
+    finally:
+        server.set_preview_base(None)
+
+
+def test_preview_rejects_bad_ids_and_missing_setup(opened: list[str], tmp_path: Path) -> None:
+    assert open_preview_data("0123abcd")["grund"] == "not_found"  # nicht eingerichtet
+    server.set_preview_base(str(tmp_path))
+    try:
+        for bad in ("../x", "0123ABCD", "abc", "0123abcd/../..", ""):
+            assert open_preview_data(bad)["ok"] is False, bad
+        assert open_preview_data("deadbeef")["grund"] == "not_found"
+        assert opened == []
+    finally:
+        server.set_preview_base(None)

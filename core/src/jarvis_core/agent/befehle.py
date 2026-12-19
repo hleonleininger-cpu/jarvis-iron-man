@@ -41,6 +41,7 @@ class Befehl(StrEnum):
     SITE_ASK = "webseite_fragen"
     SITE_BUILD = "webseite_bauen"
     TABS = "tabs"
+    PREVIEW = "vorschau"
     NIGHT_LIST = "nacht_liste"
     NIGHT_CLEAR = "nacht_leeren"
     NIGHT_REPORT = "nacht_bericht"
@@ -505,6 +506,13 @@ _IMAGES = re.compile(
     + r"(?: von| vom| zu| zum| über| der| des| vom)? (.{2,80}?)[.!?]?\s*$",
     re.IGNORECASE,
 )
+_PREVIEW = re.compile(
+    _APP_LEAD
+    + r"(?:zeig|zeige|öffne|oeffne)(?: mir)?(?: mal)?(?: bitte)?(?: die| den| das)?"
+    + r"(?: fertige| neue| gebaute)? (?:vorschau|webseite|seite|ergebnis)"
+    + r"(?: an| jetzt)?(?: bitte)?[.!?]?\s*$",
+    re.IGNORECASE,
+)
 _TABS = re.compile(
     _APP_LEAD
     + r"(?:such|suche|finde|find)(?: mir)?(?: mal)?(?: bitte)?"
@@ -587,6 +595,8 @@ def parse_befehl(message: str) -> Request | None:
             flags=re.IGNORECASE,
         )
         return Request(Befehl.IMAGES, text=subject)
+    if _PREVIEW.match(message) is not None:
+        return Request(Befehl.PREVIEW)
     several = _TABS.match(message)
     if several is not None:
         raw = several.group(1)

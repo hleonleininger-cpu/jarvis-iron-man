@@ -156,6 +156,18 @@ def test_tabs_command() -> None:
     assert befehle.parse_befehl("Such mir einen Termin") is None
 
 
+def test_preview_command() -> None:
+    for message in (
+        "Zeig mir die Vorschau",
+        "Jarvis, öffne die Webseite bitte",
+        "Zeig mir mal das Ergebnis",
+    ):
+        request = befehle.parse_befehl(message)
+        assert request is not None, message
+        assert request.befehl is befehle.Befehl.PREVIEW
+    assert befehle.parse_befehl("Zeig mir die Seite von Netflix im Detail") is None
+
+
 def test_tab_targets_one_per_site_and_only_web_addresses() -> None:
     result = {
         "ok": True,

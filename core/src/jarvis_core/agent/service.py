@@ -1377,6 +1377,29 @@ class ChatService:
                     queue.put_nowait(None)
                     return
                 command = None  # kein Seiten-Server: Frage ans Modell
+            if command is not None and command.befehl is befehle.Befehl.PREVIEW:
+                reply = None
+                if self.hub.has_read_tool("claude_status") and self.hub.has_read_tool(
+                    "open_preview"
+                ):
+                    async with self._turn(queue), self.hub:
+                        last = await self.hub.read_tool("claude_status", {})
+                        fields = cast("dict[str, Any]", last) if isinstance(last, dict) else {}
+                        job = fields.get("auftrag_id")
+                        if isinstance(job, str):
+                            shown = await self.hub.call_internal_args(
+                                "open_preview", {"auftrag_id": job}
+                            )
+                            reply = (
+                                "Die Vorschau ist offen."
+                                if befehle.succeeded(shown)
+                                else str(befehle.failure_text(shown) or "")
+                            ) or None
+                if reply is not None:
+                    queue.put_nowait(TextDelta(reply))
+                    queue.put_nowait(None)
+                    return
+                command = None  # kein Bau-Auftrag oder keine Vorschau: Frage ans Modell
             if command is not None and command.befehl is befehle.Befehl.TABS:
                 reply: str | None = None
                 if self.hub.has_read_tool("web_search") and self.hub.has_read_tool("open_tabs"):
