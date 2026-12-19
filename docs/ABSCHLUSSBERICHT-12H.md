@@ -23,7 +23,7 @@ verbessern, Webseiten per Sprache bauen.
 | 0f9e077 | Webseite bauen per Sprache: Fragerunde, Recherche, Auftrag mit Rückfrage |
 | 1373872 | Seiten am Mac über Standardbrowser, Browserfehler ohne Umweg über das Modell |
 | 1a161e2 | Bau-Aufträge laufen unter Windows (Läufer startet außerhalb des Server-Jobs), Fehlerdatei |
-| nach 1a161e2 (noch nicht committet, siehe 13) | Vorschau der gebauten Seite (`open_preview`, "Zeig mir die Vorschau") |
+| 768055c | Vorschau der gebauten Seite (`open_preview`, "Zeig mir die Vorschau") |
 
 Wichtigster Fund: Bau-Aufträge am PC liefen nie. Der Läufer starb mit dem Werkzeug-Server, weil
 dessen Windows-Job beim Schließen alle Kindprozesse beendet. Behoben und mit einem echten Auftrag
@@ -124,9 +124,8 @@ Ja laufen lassen), danach "Wie steht der Auftrag?".
 
 ## 13. Aktueller Git-Status
 
-Zweig `claude/m14-team`, bis `1a161e2` gepusht. Ungepusht und noch nicht committet: Vorschau
-(`seiten/server.py`, `befehle.py`, `service.py`, Tests, `jarvis.example.toml`), `DEMO.md`,
-`MISSION-12H.md` und dieser Bericht. Der Zweig `jarvis/d124152e` liegt auf Masters GitHub-Repo
+Zweig `claude/m14-team`, sauber, alles gepusht (Vorschau in 768055c, Bericht-Korrektur danach).
+Nicht im Repository: `core/jarvis.toml` (Masters PC-Konfiguration, Sicherungen `.bak-*`). Der Zweig `jarvis/d124152e` liegt auf Masters GitHub-Repo
 Euro-Wellness (nichts zusammengeführt).
 
 ## 14. Offene Aufgaben
