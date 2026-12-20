@@ -124,3 +124,8 @@ async def test_status_and_convert_run_without_asking(tmp_path: Path) -> None:
     used = [e.name for e in events if isinstance(e, ToolUsed)]
     assert used == ["system_status", "convert_units"]
     assert any(isinstance(e, TextDelta) for e in events)
+
+
+def test_status_names_the_device_and_its_scope() -> None:
+    status = server.status_data()
+    assert status["geraet"] in status["gilt_fuer"] and "anderen Rechner" in status["gilt_fuer"]

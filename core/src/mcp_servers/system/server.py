@@ -3,6 +3,7 @@
 Läuft als eigener Prozess (stdio) und importiert nichts aus jarvis_core. Nur lesend, kein Netz.
 """
 
+import platform
 import time
 from collections.abc import Callable
 from datetime import datetime
@@ -35,7 +36,21 @@ def status_data() -> dict[str, Any]:
         hints.append("Kein Akku gefunden (Desktop-PC) oder das System meldet ihn nicht.")
     if status["cpu_temperatur"] is None:
         hints.append("Die CPU-Temperatur meldet dieses System nicht: keine Daten.")
-    return {"ok": True, **status, **({"hinweise": hints} if hints else {})}
+    system = {"Darwin": "Mac (macOS)", "Windows": "Windows-PC"}.get(
+        platform.system(), platform.system()
+    )
+    note = (
+        f"Diese Werte gelten nur für den Rechner, auf dem dieser Core läuft: {system}. "
+        "Fragt der Nutzer nach einem anderen Rechner, sagen, dass dessen Werte hier nicht "
+        "vorliegen."
+    )
+    return {
+        "ok": True,
+        "geraet": system,
+        "gilt_fuer": note,
+        **status,
+        **({"hinweise": hints} if hints else {}),
+    }
 
 
 def convert_data(wert: float, von: str, nach: str) -> dict[str, Any]:
@@ -76,7 +91,8 @@ def take_warnings_data(
 
 @mcp.tool()
 def system_status() -> dict[str, Any]:
-    """Zustand des Rechners jetzt: CPU-Last, CPU-Temperatur, Arbeitsspeicher (RAM), Akku,
+    """Zustand NUR des Rechners, auf dem dieser Core läuft (Feld `geraet`; nie für einen anderen
+    Rechner ausgeben): CPU-Last, CPU-Temperatur, Arbeitsspeicher (RAM), Akku,
     Festplatten (freier Speicher) und Netz. `warnungen` nennt, was kritisch ist (Speicher fast
     voll, RAM knapp, Akku leer, CPU heiß). Fehlende Werte sind None: dann sagen, dass es keine
     Daten gibt, nichts schätzen."""
