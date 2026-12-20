@@ -1148,3 +1148,34 @@ def test_lone_carriage_return_cannot_inject_ics_lines() -> None:
 def test_extreme_start_is_a_message_not_an_exception() -> None:
     result = server.preview_event_data("x", "0001-01-01T00:00+05:00", None, None, None)
     assert result["ok"] is False and result["grund"] == "invalid_input"
+
+
+def test_parse_when_accepts_relative_day_with_time() -> None:
+    from datetime import datetime, timedelta
+
+    from mcp_servers.calendar.timeutil import TZ, parse_when
+
+    tomorrow = datetime.now(TZ).date() + timedelta(days=1)
+    for said in ("morgen 15:00", "Morgen um 15 Uhr", "morgen,15:00", "morgen T15:00"):
+        found = parse_when(said)
+        assert isinstance(found, datetime)
+        assert found.date() == tomorrow and (found.hour, found.minute) == (15, 0)
+    today = parse_when("heute 9 Uhr")
+    assert isinstance(today, datetime) and today.hour == 9
+    for bad in ("15:00", "morgen 25:00", "irgendwann 15:00", "morgen"):
+        with pytest.raises(ValueError):
+            parse_when(bad)
+
+
+def test_parse_when_accepts_a_missing_t_between_date_and_time() -> None:
+    from datetime import datetime
+
+    from mcp_servers.calendar.timeutil import parse_when
+
+    for said in ("2026-12-2115:00", "2026-12-21 15:00", "2026-12-21T15:00", "2026-12-21 9:05"):
+        found = parse_when(said)
+        assert isinstance(found, datetime) and found.date().isoformat() == "2026-12-21"
+    nine = parse_when("2026-12-21 9:05")
+    assert isinstance(nine, datetime) and (nine.hour, nine.minute) == (9, 5)
+    with pytest.raises(ValueError):
+        parse_when("2026-12-2125:00")

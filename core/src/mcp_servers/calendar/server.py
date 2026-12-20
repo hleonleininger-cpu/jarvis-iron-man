@@ -434,9 +434,9 @@ def create_event(
 ) -> dict[str, Any]:
     """Legt einen Termin im Apple-Kalender an. Direkt aufrufen: die Bestätigung holt das System
     selbst beim Nutzer ein. start/ende als
-    konkretes Datum 'JJJJ-MM-TTTHH:MM' (Europe/Berlin) oder 'JJJJ-MM-TT' für ganztägig (ende ist
-    dann der letzte Tag); ohne ende dauert der Termin 1 Stunde bzw. 1 Tag. Relative Angaben wie
-    'Montag' vorher in ein Datum umrechnen."""
+    konkretes Datum mit Zeit wie '2026-12-21T15:00' (Europe/Berlin, das T gehört dazu) oder
+    'JJJJ-MM-TT' für ganztägig (ende ist dann der letzte Tag); ohne ende dauert der Termin
+    1 Stunde bzw. 1 Tag. Relative Angaben wie 'Montag' vorher in ein Datum umrechnen."""
     return create_event_data(titel, start, ende, ort, notiz)
 
 

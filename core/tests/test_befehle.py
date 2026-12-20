@@ -681,3 +681,21 @@ def test_question_about_the_other_device_is_answered_honestly(
     # Das eigene Gerät und allgemeine Fragen bleiben beim Modell.
     assert befehle.parse_befehl("Wie viel Speicher ist am PC frei?") is None
     assert befehle.parse_befehl("Wie viel Speicher hat ein Mac?") is None
+
+
+def test_views_with_one_source_start_only_that_server() -> None:
+    termine = befehle.parse_befehl("Zeig mir meine Termine")
+    aufgaben = befehle.parse_befehl("Zeig mir meine Aufgaben")
+    alles = befehle.parse_befehl("Mission Control")
+    assert termine and befehle.hub_tools(termine) == ("list_events",)
+    assert aufgaben and befehle.hub_tools(aufgaben) == ("list_notes",)
+    assert alles and befehle.hub_tools(alles) is None
+    status = befehle.parse_befehl("Status")
+    assert status and befehle.hub_tools(status) is None
+
+
+def test_reminders_are_recognized_but_alarms_are_not() -> None:
+    assert befehle.is_reminder("Erinnere mich morgen um 18 Uhr daran, den Müll rauszubringen.")
+    assert befehle.is_reminder("Jarvis, erinner mich bitte an die Hausaufgaben")
+    assert not befehle.is_reminder("Weck mich um 7 Uhr")
+    assert not befehle.is_reminder("Wie viel Uhr ist es?")

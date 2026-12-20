@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 
 from mcp.server.mcpserver import MCPServer
 
+from mcp_servers.calendar.timeutil import normalize_when
 from mcp_servers.notes.store import NORMAL_PRIORITY, TIMER, Habit, Note, NoteStore
 
 TZ = ZoneInfo("Europe/Berlin")
@@ -102,17 +103,17 @@ def _parse_due(faellig: str | None, today: date | None = None) -> date | None:
 
 
 def _parse_reminder(erinnern_um: str | None, now: datetime) -> datetime | None:
-    """'JJJJ-MM-TTTHH:MM' (Europe/Berlin) -> Zeitpunkt; muss in der Zukunft liegen."""
+    """'2026-12-21T15:00' (Europe/Berlin) -> Zeitpunkt; muss in der Zukunft liegen."""
     if erinnern_um is None or not erinnern_um.strip():
         return None
-    text = erinnern_um.strip()
+    text = normalize_when(erinnern_um.strip())
     try:
         if len(text) == 10:
             raise ValueError
         when = datetime.fromisoformat(text)
     except ValueError:
         raise ValueError(
-            f"Ungültiger Erinnerungszeitpunkt '{erinnern_um}'. Erwartet JJJJ-MM-TTTHH:MM "
+            f"Ungültiger Erinnerungszeitpunkt '{erinnern_um}'. Erwartet 2026-12-21T15:00 "
             "(mit Uhrzeit)."
         ) from None
     when = when.replace(tzinfo=TZ) if when.tzinfo is None else when.astimezone(TZ)
@@ -612,7 +613,9 @@ def set_timer(
 
 @mcp.tool()
 def set_alarm(uhrzeit: str, datum: str | None = None, text: str | None = None) -> dict[str, Any]:
-    """Stellt einen Wecker auf eine Uhrzeit 'HH:MM' (Europe/Berlin), z. B. "Weck mich um 7" ->
+    """NUR für "Wecker" und "Weck mich ...". "Erinnere mich ... daran, etwas zu tun" ist KEIN
+    Wecker, sondern add_note mit erinnern_um (bleibt auch nach einem Neustart erhalten).
+    Stellt einen Wecker auf eine Uhrzeit 'HH:MM' (Europe/Berlin), z. B. "Weck mich um 7" ->
     uhrzeit='07:00'. Ohne datum das nächste Mal (heute oder morgen), sonst datum 'JJJJ-MM-TT'.
     Klingelt nur, solange JARVIS läuft."""
     return alarm_data(uhrzeit, datum, text)
@@ -670,10 +673,10 @@ def add_note(
     Lieblingsverein ist ...") gehören nicht hierher, sondern zu remember. Kein Termin mit
     Uhrzeit im Kalender: dafür create_event. Lokal gespeichert. Nennt der Nutzer einen
     Zeitpunkt ("morgen", "Freitag"), setze faellig IMMER ('JJJJ-MM-TT', 'morgen' oder ein
-    Wochentag), sonst wird keine Fälligkeit gespeichert. erinnern_um optional als 'JJJJ-MM-TTTHH:MM'
-    (Europe/Berlin): dann meldet JARVIS sich zu diesem Zeitpunkt ("Erinnere mich um 18 Uhr an
-    ..."). prioritaet optional 'niedrig', 'normal' oder 'hoch'. kategorie optional (Projekt oder
-    Ziel). wiederholung optional
+    Wochentag), sonst wird keine Fälligkeit gespeichert. erinnern_um optional als
+    '2026-12-21T15:00' (mit T, Europe/Berlin): dann meldet JARVIS sich zu diesem Zeitpunkt
+    ("Erinnere mich um 18 Uhr an ..."). prioritaet optional 'niedrig', 'normal' oder 'hoch'.
+    kategorie optional (Projekt oder Ziel). wiederholung optional
     'taeglich' oder 'woechentlich': beim Abhaken entsteht die nächste Aufgabe."""
     return add_data(text, faellig, erinnern_um, None, prioritaet, kategorie, wiederholung)
 

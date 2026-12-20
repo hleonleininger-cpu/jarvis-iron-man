@@ -74,6 +74,15 @@ Fortsetzen nach Abbruch: diese Datei lesen, `git log`, `docs/STAND.md`; offen si
 
 ## Fortschritt
 
+- 20.12. 19:30 Neuer Auftrag "Persönlicher Daily Assistant bis 31.12." (Master): Bestandsaufnahme gemacht, Liste unten. Zuerst Kalender-Erstellung an der Ursache behoben: das Modell übergab `2026-12-2115:00` (ohne T), weil die Werkzeugbeschreibung `JJJJ-MM-TTTHH:MM` wörtlich zeigte; jetzt Beispiel mit T, tolerante Zeitangabe (auch "morgen 15:00") im Kalender und bei Erinnerungen der Notizen. Eval `calendar-create-yes` 3 von 6 vorher, 7 von 8 nachher; `calendar-create-weekday-yes` 6 von 6 bzw. 3 von 4, `calendar-create-details-yes` 4 von 4 (Attrappen, kein echter iCloud-Termin). Nicht live am echten Kalender geprüft. Außerdem: feste Antwort bei Fragen nach dem anderen Rechner (1e2ad71, gepusht), Termine starten nur den Kalender-Server (6,7 s), Spiegel am PC eingeschaltet (Mac schlief, nichts gespiegelt gesehen).
+
+### Offene Punkte bis 31.12. (priorisiert, Stand 20.12. 19:30)
+P0 Stabilität auf Geräten: 1 HUD und Autostart nach echtem Windows-Neustart; 2 Sprachclient plus HUD mit echten Sprachbefehlen (braucht AirPods oder `mic_device`); 3 Spiegel mit wachem Mac-Core; 4 Mac schläft und wacht: Wiederverbindung; 5 PC ohne Mac voll nutzbar prüfen; 6 Mac-`pcnode` (Token macht Master).
+P0 Alltag: 7 Kalender live am echten iCloud-Kalender (anlegen, ändern, absagen, doppelte verhindern); 8 Aufgaben und Erinnerungen inkl. Neustart; 9 Mail lesen, Entwurf, Versand nur mit Ja; 10 Gedächtnis über Neustarts.
+P1: 11 kürzere, natürlichere Sprachantworten, keine IDs; 12 Fehlerverhalten (Ollama oder Kalender nicht erreichbar, Core-Absturz, halb ausgeführte Aktion).
+Danach: ADR-033 Schritt 4, M14 und Telefonanrufe NICHT starten (Masters Auftrag).
+Größte Risiken: (a) das 4B-Modell scheitert bei Werkzeugargumenten (Zeitformate), (b) nichts davon ist nach einem echten Neustart und mit echter Sprache gesehen, (c) Tempo: Anfragen mit Modell dauern 10 bis 20 s.
+
 Neue Einträge oben. Jede Zeile: Zeit, was, Beleg.
 
 - 20.12. 15:30 Weiter nach Liste: (2) HUD-Release-Build und Autostart im Skript (nicht gestartet, um Master nicht zu stören), (5) Tempo: Ursache der 5 s bei festen Befehlen am Mac gefunden (Hub startet bei jeder Anfrage alle Server), Befehle ohne Server brauchen ihn nicht mehr. Volltest 1935 bestanden, 25 übersprungen, 1 Ausreißer (`test_live_weather`, Live-Modell; allein grün). Push 22c5316 erledigt, MAC Arbeiter hat die festen Befehle am Mac bestätigt.

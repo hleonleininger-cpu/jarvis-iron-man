@@ -337,6 +337,20 @@ def is_appointment(message: str) -> bool:
     return _APPOINTMENT.match(message) is not None
 
 
+# "Erinnere mich morgen um 18 Uhr daran, den Müll rauszubringen": das Modell nahm set_alarm (ein
+# Wecker, der nur klingelt, solange JARVIS läuft); gemeint ist eine Notiz mit Erinnerung (Eval
+# reminder-add, 1 von 3). Wecker bleiben "Weck mich ...".
+_REMINDER = re.compile(
+    r"^\s*(?:jarvis\s*,?\s*)?(?:bitte\s+)?erinner(?:e|st)?\s+(?:mich|mir)\b.*\b(?:an|dass|daran)\b",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def is_reminder(message: str) -> bool:
+    """ "Erinnere mich ... daran/an ...": dann bekommt das Modell nur add_note."""
+    return _REMINDER.match(message) is not None
+
+
 @dataclass(frozen=True)
 class Request:
     befehl: Befehl
@@ -1017,6 +1031,17 @@ def needs_hub(request: Request) -> bool:
     if request.befehl in (Befehl.TIME, Befehl.DATE, Befehl.OTHER_DEVICE):
         return False
     return not (request.befehl is Befehl.VIEW and request.text in ("ruhe", "system"))
+
+
+_VIEW_TOOLS = {"termine": ("list_events",), "missionen": ("list_notes",)}
+
+
+def hub_tools(request: Request) -> tuple[str, ...] | None:
+    """Die Werkzeuge, die ein Befehl braucht, wenn es nur wenige sind: dann startet der Hub nur
+    deren Server (Termine: Kalender statt aller Server). None = alle."""
+    if request.befehl is Befehl.VIEW:
+        return _VIEW_TOOLS.get(request.text)
+    return None
 
 
 def view_text(view: str, data: Data) -> str:

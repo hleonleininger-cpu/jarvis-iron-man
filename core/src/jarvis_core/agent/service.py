@@ -783,6 +783,10 @@ class ChatService:
             calendar = frozenset(i.name for i in infos) & {"create_event", "list_events"}
             if "create_event" in calendar:
                 self.hub.select_tools(calendar)
+        if not read_only and befehle.is_reminder(message):
+            notes = frozenset(i.name for i in infos) & {"add_note"}
+            if notes:
+                self.hub.select_tools(notes)
         if not read_only and befehle.wants_images(message):
             pictures = frozenset(i.name for i in infos) & {"open_images", "web_search"}
             if "open_images" in pictures:
@@ -1583,8 +1587,15 @@ class ChatService:
                 command = None  # Server aus oder nicht lesbar: Frage ans Modell
             if command is not None:  # Status, Now, Focus, Suit Up, Arc Reactor: ohne Modell (M6.7)
                 servers = self.hub if befehle.needs_hub(command) else nullcontext()
-                async with self._turn(queue), servers:
-                    await self._run_befehl(command, queue)
+                tools = befehle.hub_tools(command)
+                async with self._turn(queue):
+                    # Wenige Werkzeuge: nur deren Server starten (Termine ohne alle anderen).
+                    self.hub.only = self.hub.servers_for(tools) if tools else None
+                    try:
+                        async with servers:
+                            await self._run_befehl(command, queue)
+                    finally:
+                        self.hub.only = None
                 queue.put_nowait(None)
                 return
             async with self._turn(queue), self.hub:
