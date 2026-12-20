@@ -785,6 +785,12 @@ class ChatService:
             self.hub.select_tools(selection.names)
         else:  # ohne Bewertung: alles anbieten, bei Simulationen alles Lesende
             self.hub.select_tools(frozenset(i.name for i in infos) if read_only else None)
+        if not read_only and befehle.is_memory_question(message):
+            names = frozenset(i.name for i in infos) & {"recall"}
+            if names and selection is not None:
+                self.hub.select_tools(selection.names | names)
+            elif names:
+                self.hub.select_tools(None)
         if not read_only and befehle.is_small_talk(message):
             self.hub.select_tools(frozenset())  # nur reden: keine Werkzeugbeschreibungen (Tempo)
         if not read_only and befehle.is_appointment(message):

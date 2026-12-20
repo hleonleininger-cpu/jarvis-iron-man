@@ -732,3 +732,18 @@ def test_day_overview_variants(said: str, expected: befehle.Befehl | None) -> No
 )
 def test_small_talk_gets_no_tools(said: str, talk: bool) -> None:
     assert befehle.is_small_talk(said) is talk
+
+
+@pytest.mark.parametrize(
+    ("said", "memory"),
+    [
+        ("Was ist mein JARVIS-Testfakt?", True),
+        ("Wie heißt mein Lieblingsverein?", True),
+        ("Weißt du noch, was ich gestern gesagt habe?", True),
+        ("Was weißt du über mich?", True),
+        ("Was ist die Hauptstadt von Spanien?", False),
+        ("Wie wird das Wetter morgen?", False),
+    ],
+)
+def test_memory_question_is_detected(said: str, memory: bool) -> None:
+    assert befehle.is_memory_question(said) is memory

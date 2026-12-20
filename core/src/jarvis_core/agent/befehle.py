@@ -371,6 +371,18 @@ _NOT_CHAT = re.compile(
     re.IGNORECASE,
 )
 MAX_CHAT_CHARS = 90
+# Frage nach Eigenem ("Was ist mein Testfakt?", "Weißt du noch ..."): das Gedächtnis-Werkzeug muss
+# angeboten werden, sonst antwortet das kleine Modell "weiß ich nicht" (gemessen 20.12.).
+_MEMORY_QUESTION = re.compile(
+    r"^\s*(?:was|wie|wo|wann|wer|welche\w*|wie\s+heißt|wie\s+heisst)\b.*\b(?:mein|meine|meinen|meinem|meiner|"
+    r"meines)\b|\b(?:weißt|weisst)\s+du\s+noch\b|\berinnerst\s+du\s+dich\b|\bwas\s+weißt\s+du\s+über\s+mich\b",
+    re.IGNORECASE,
+)
+
+
+def is_memory_question(message: str) -> bool:
+    """Frage nach einem gemerkten Fakt oder einer Vorliebe des Nutzers."""
+    return _MEMORY_QUESTION.search(message.strip()) is not None
 
 
 def is_small_talk(message: str) -> bool:
