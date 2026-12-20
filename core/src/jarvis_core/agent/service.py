@@ -141,9 +141,11 @@ CONTEXT_WARNING = (
 MAX_WAITING = 3
 # Zusatz im Systemprompt für den Kanal "voice": die Antwort wird vorgelesen.
 VOICE_STYLE = (
-    "Deine Antwort wird vorgelesen: höchstens drei kurze Sätze, keine Listen, kein Markdown, "
-    "keine Links, Zahlen und Uhrzeiten so schreiben, wie man sie spricht. Gibt es mehr zu sagen, "
-    "biete an, es aufzuschreiben."
+    "Deine Antwort wird vorgelesen: bei einfachen Fragen ein Satz, sonst höchstens drei kurze "
+    "Sätze, keine Listen, kein Markdown, keine Links, keine Nummern oder Kennungen, Zahlen und "
+    "Uhrzeiten so schreiben, wie man sie spricht. Sprich natürlich wie ein Mensch, ohne "
+    "technische Erklärungen. Ist der Auftrag unklar, stelle eine kurze Rückfrage. Schlägt etwas "
+    "fehl, sage kurz, was nicht ging. Gibt es mehr zu sagen, biete an, es aufzuschreiben."
 )
 FOLLOW_UP_CHARS = 80  # kürzere Fragen gelten als Folgefrage zur vorigen
 # Erfolgsmeldung ohne Werkzeugaufruf (T17: "Ich habe den Lernzettel gespeichert", nichts war
@@ -353,13 +355,16 @@ def resolve_model_name(settings: Settings) -> str:
     return recommend(detect_hardware()).model
 
 
-def _translate(exc: Exception, model_name: str, base_url: str) -> ChatError:
+def _translate(exc: Exception, model_name: str, base_url: str, spoken: bool = False) -> ChatError:
     if isinstance(exc, BaseExceptionGroup):  # z. B. ein Sub-Agent ist gescheitert
         inner: list[BaseException] = list(exc.exceptions)  # pyright: ignore[reportUnknownArgumentType, reportUnknownMemberType]
         if inner and isinstance(inner[0], Exception):
-            return _translate(inner[0], model_name, base_url)
+            return _translate(inner[0], model_name, base_url, spoken)
     if isinstance(exc, ChatError):  # schon nutzerlesbar (z. B. ausgelastet)
         return exc
+    if spoken and isinstance(exc, ModelAPIError | OSError | ModelTimeoutError):
+        # Gesprochen: kurz und ohne Adressen oder Befehle (Masters Auftrag 20.12.: natürlich).
+        return ChatError("Mein Sprachmodell antwortet gerade nicht. Versuch es gleich noch einmal.")
     if isinstance(exc, ModelTimeoutError):
         return ChatError(
             f"Das Modell '{model_name}' hat {MODEL_TIMEOUT_SECONDS:.0f} s lang nicht geantwortet. "
@@ -682,7 +687,7 @@ class ChatService:
             log.warning(
                 "chat_failed", channel=channel, model=self.model_name, error=type(exc).__name__
             )
-            raise _translate(exc, self.model_name, self._base_url) from None
+            raise _translate(exc, self.model_name, self._base_url, channel == "voice") from None
         finally:
             if not task.done():
                 task.cancel()

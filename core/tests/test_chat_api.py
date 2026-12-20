@@ -289,3 +289,14 @@ def test_dialog_turns_survive_keep_alive_connections(settings: Settings) -> None
     finally:
         server.shutdown()
         server.server_close()
+
+
+@pytest.mark.anyio
+async def test_unreachable_ollama_is_short_and_plain_when_spoken(settings: Settings) -> None:
+    unreachable = settings.model_copy(update={"ollama_base_url": "http://127.0.0.1:1/v1"})
+    service = build_service(unreachable, AuditLog(settings.audit_db_path), None, "qwen3.5:4b")
+    with pytest.raises(ChatError) as caught:
+        async for _ in service.stream("Hallo", channel="voice"):
+            pass
+    text = str(caught.value)
+    assert "Sprachmodell" in text and "127.0.0.1" not in text and "ollama" not in text.casefold()
