@@ -143,6 +143,50 @@ def test_stop_ends_claude_and_its_children(
     assert server.claude_stop(task_id)["grund"] == "not_running"
 
 
+def test_one_task_per_area_and_the_list_shows_what_runs(
+    setup: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    slow = tmp_path / "slow.py"
+    slow.write_text("import time\ntime.sleep(60)\n", encoding="utf-8")
+    monkeypatch.setattr(server, "_claude_command", [sys.executable, str(slow)])
+    first = server.claude_task("proj", "HUD ändern", "hud")
+    assert first["ok"] is True
+    # derselbe Bereich und ein Unterbereich sind besetzt, ein anderer Bereich nicht
+    busy = server.claude_task("proj", "Noch etwas am HUD", "hud")
+    assert (
+        busy["ok"] is False
+        and busy["grund"] == "area_busy"
+        and first["auftrag_id"] in busy["fehler"]
+    )
+    assert server.claude_task("proj", "HUD-Kachel", "hud/src")["grund"] == "area_busy"
+    second = server.claude_task("proj", "Doku", "docs")
+    assert second["ok"] is True
+    # ohne Bereich gibt es keine Sperre (bisheriges Verhalten)
+    assert server.claude_task("proj", "Irgendwas")["ok"] is True
+    listed = server.claude_list()
+    assert listed["ok"] is True and listed["laufend"] == 3
+    by_id = {e["auftrag_id"]: e for e in listed["auftraege"]}
+    assert by_id[first["auftrag_id"]]["bereich"] == "hud"
+    assert by_id[first["auftrag_id"]]["zustand"] == "laeuft"
+    assert "auftrag" not in by_id[first["auftrag_id"]]  # nie der Auftragstext
+    for entry in listed["auftraege"]:
+        server.claude_stop(entry["auftrag_id"])
+    # nach dem Beenden ist der Bereich wieder frei
+    assert server.claude_task("proj", "HUD nochmal", "hud")["ok"] is True
+    for entry in server.claude_list()["auftraege"]:
+        server.claude_stop(entry["auftrag_id"])
+
+
+@pytest.mark.parametrize("area", ["../x", "a b", "hud/../core", "x" * 80])
+def test_invalid_areas_are_refused(setup: Path, area: str) -> None:
+    assert server.claude_task("proj", "Baue etwas", area)["ok"] is False
+    assert server.preview_claude_task("proj", "Baue etwas", area)["ok"] is False
+
+
+def test_the_list_is_empty_without_tasks(setup: Path) -> None:
+    assert server.claude_list() == {"ok": True, "laufend": 0, "auftraege": []}
+
+
 def test_a_task_with_a_leading_dash_goes_through_stdin(setup: Path) -> None:
     task_id = server.claude_task("proj", "- eine Aufzählung\n--version")["auftrag_id"]
     state = _wait(task_id)

@@ -34,6 +34,7 @@ FIELDS: Final[dict[str, frozenset[str]]] = {
     "recording": frozenset({"on"}),  # Vormachen: Aufnahme läuft (M4.14)
     "profile": frozenset({"name"}),  # Hardware-Profil S/M/L (z. B. 3D-Ansicht nur ab M)
     "mode": frozenset({"name"}),  # aktiver Modus: normal, match, gym, school, focus (M6.8)
+    "view": frozenset({"name"}),  # Ansicht per Sprache: system, termine, missionen, alles, ruhe
 }
 # Arten, deren letzter Stand im Snapshot steht.
 SNAPSHOT_KINDS: Final = (

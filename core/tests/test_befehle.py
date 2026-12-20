@@ -2,6 +2,7 @@
 
 from datetime import date, datetime
 from pathlib import Path
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -537,6 +538,46 @@ async def test_service_adds_the_failure_reason_to_a_false_success_claim(tmp_path
     _text, events = await _reply(service, "Speichere die Notiz Milch")
     # ohne Werkzeugaufruf gilt weiter der alte Hinweis, nicht der neue
     assert not any(isinstance(e, Notice) and "nicht erfolgreich" in e.message for e in events)
+
+
+@pytest.mark.parametrize(
+    ("said", "view"),
+    [
+        ("Analysiere meinen Computer", "system"),
+        ("Jarvis, zeig mir meine Termine bitte", "termine"),
+        ("Zeig mir meine Aufgaben", "missionen"),
+        ("Mission Control", "alles"),
+        ("Schließ die Ansicht", "ruhe"),
+    ],
+)
+def test_view_phrases_are_recognized(said: str, view: str) -> None:
+    request = befehle.parse_befehl(said)
+    assert request is not None and request.befehl is befehle.Befehl.VIEW
+    assert request.text == view
+
+
+def test_view_phrases_need_the_whole_sentence() -> None:
+    assert befehle.parse_befehl("Zeig mir meine Aufgaben von gestern Abend im Detail") is None
+
+
+@pytest.mark.anyio
+async def test_view_command_tells_the_hud_and_answers_from_real_data(tmp_path: Path) -> None:
+    servers = eval_servers(tmp_path / "w.jsonl", tmp_path / "n.sqlite3")
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        mcp_servers={"notes": servers["notes"]},
+        ollama_base_url="http://127.0.0.1:9/v1",
+    )
+    model = TestModel(call_tools=[], custom_output_text="MODELL")
+    service = build_service(settings, AuditLog(settings.audit_db_path), model, "test")
+    with service.status.listen() as queue:
+        reply, _events = await _reply(service, "Zeig mir meine Aufgaben")
+        kinds: list[tuple[str, dict[str, Any]]] = []
+        while not queue.empty():
+            event = queue.get_nowait()
+            kinds.append((event.kind, dict(event.data)))
+    assert reply == "Aufgaben: keine offenen." and "MODELL" not in reply
+    assert ("view", {"name": "missionen"}) in kinds
 
 
 @pytest.mark.anyio

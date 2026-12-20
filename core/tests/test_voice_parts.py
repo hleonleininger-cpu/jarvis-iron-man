@@ -65,6 +65,15 @@ def test_speakable_drops_ids_but_keeps_numbers_and_words() -> None:
     assert speakable("deadbeef ist ein Wort ohne Ziffer") == "deadbeef ist ein Wort ohne Ziffer"
 
 
+def test_speakable_drops_list_dashes_but_keeps_hyphenated_words() -> None:
+    assert speakable("- System: CPU 3 %\n- Aufgaben: keine offenen") == (
+        "System: CPU 3 % Aufgaben: keine offenen"
+    )
+    assert speakable("Das ist ein E-Mail-Entwurf - nichts gesendet") == (
+        "Das ist ein E-Mail-Entwurf - nichts gesendet"
+    )
+
+
 def test_speakable_drops_markdown_and_links() -> None:
     assert speakable("**Wichtig:** siehe https://example.com `code`") == "Wichtig: siehe code"
 

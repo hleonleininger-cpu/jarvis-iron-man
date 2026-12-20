@@ -4,7 +4,7 @@
 import type { HudState } from "./state";
 import type { EventEntry, Tiles } from "./tiles";
 
-export type Focus = "confirm" | "activity" | "termin" | "ruhe";
+export type Focus = "confirm" | "ansicht" | "activity" | "termin" | "ruhe";
 
 export interface Context {
   state: HudState;
@@ -20,6 +20,7 @@ export interface Rule {
 
 export const SOON_MS = 15 * 60_000; // ein Termin in den nächsten 15 Minuten
 export const STARTED_MS = 5 * 60_000; // oder seit höchstens 5 Minuten
+export const VIEW_MS = 30_000; // eine Ansicht per Sprache bleibt so lange vorn
 
 /** Der nächste Termin, der gleich beginnt (ganztägige zählen nicht). */
 export function soonEvent(tiles: Tiles | null, now: number): EventEntry | null {
@@ -35,6 +36,11 @@ export function soonEvent(tiles: Tiles | null, now: number): EventEntry | null {
 export const RULES: Rule[] = [
   { focus: "confirm", why: "Rückfrage offen", when: ({ state }) => state.confirms.length > 0 },
   {
+    focus: "ansicht",
+    why: "Ansicht per Sprache",
+    when: ({ state, now }) => state.view !== null && now - state.view.at < VIEW_MS,
+  },
+  {
     focus: "activity",
     why: "Jarvis arbeitet",
     when: ({ state }) => state.thinking || state.activities.some((a) => a.status === "läuft"),
@@ -49,5 +55,5 @@ export function focusOf(context: Context): { focus: Focus; why: string } {
 
 /** Was im Overlay sichtbar ist: nur das Gebrauchte. Im Fenster ist immer alles sichtbar. */
 export function overlayPanels(focus: Focus): { activity: boolean; tiles: boolean } {
-  return { activity: focus === "activity", tiles: focus === "termin" };
+  return { activity: focus === "activity", tiles: focus === "termin" || focus === "ansicht" };
 }

@@ -307,25 +307,26 @@ def activate_skill(name: str) -> dict[str, Any]:
 
 
 @mcp.tool()
-def preview_claude_task(projekt: str, auftrag: str) -> dict[str, Any]:
+def preview_claude_task(projekt: str, auftrag: str, bereich: str = "") -> dict[str, Any]:
     """Interne Vorschau für claude_task (startet nichts)."""
     repo = _repo(projekt)
     if isinstance(repo, dict):
         return repo
     name = projekt.strip().lower()
-    return claude_tasks.preview(name, auftrag, _claude_tools.get(name, []))
+    return claude_tasks.preview(name, auftrag, _claude_tools.get(name, []), bereich)
 
 
 @mcp.tool()
-def claude_task(projekt: str, auftrag: str) -> dict[str, Any]:
+def claude_task(projekt: str, auftrag: str, bereich: str = "") -> dict[str, Any]:
     """Beauftragt Claude Code, in einem eingerichteten Projekt etwas zu bauen (Seite, Funktion,
-    Korrektur). Nach Rückfrage; Arbeit in eigenem Zweig, kein Push. Stand mit claude_status."""
+    Korrektur). Nach Rückfrage; Arbeit in eigenem Zweig, kein Push. Stand mit claude_status.
+    Optional ein Bereich (Pfad im Projekt, z. B. hud): dort läuft höchstens ein Auftrag."""
     repo = _repo(projekt)
     if isinstance(repo, dict):
         return repo
     name = projekt.strip().lower()
     return claude_tasks.start(
-        _tasks_dir, repo, name, auftrag, _claude_command, _claude_tools.get(name, [])
+        _tasks_dir, repo, name, auftrag, _claude_command, _claude_tools.get(name, []), bereich
     )
 
 
@@ -347,6 +348,12 @@ def claude_status(auftrag_id: str | None = None) -> dict[str, Any]:
     """Stand eines Bau-Auftrags (läuft, fertig, fehlgeschlagen) mit Ausgabe und geänderten Dateien.
     Ohne Nummer der letzte Auftrag."""
     return claude_tasks.status(_tasks_dir, auftrag_id)
+
+
+@mcp.tool()
+def claude_list() -> dict[str, Any]:
+    """Alle Bau-Aufträge mit Projekt, Bereich, Zustand und Alter (nur lesen): was läuft gerade."""
+    return claude_tasks.list_tasks(_tasks_dir)
 
 
 @mcp.tool()

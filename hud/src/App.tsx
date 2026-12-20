@@ -301,7 +301,13 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
           {typing ? "Schließen" : "Tastatur"}
         </button>
       ) : null}
-      {shown.tiles ? <TileGrid tiles={tiles} focus={focus} problem={tilesProblem} only={overlay ? "termine" : null} /> : null}
+      {shown.tiles ? <TileGrid
+          tiles={tiles}
+          focus={focus}
+          problem={tilesProblem}
+          only={overlay && focus !== "ansicht" ? "termine" : null}
+          view={focus === "ansicht" ? (state.view?.name ?? null) : null}
+        /> : null}
     </div>
   );
 }

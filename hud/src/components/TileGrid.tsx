@@ -39,13 +39,17 @@ export function TileGrid({
   focus,
   problem,
   only = null,
+  view = null,
 }: {
   tiles: Tiles | null;
   focus: Focus;
   problem: string | null;
   /** Im Overlay nur eine Kachel (M3.7: nur das Gebrauchte). */
   only?: "termine" | null;
+  /** Ansicht per Sprache: die genannte Kachel (oder alle bei "alles") wird hervorgehoben. */
+  view?: string | null;
 }) {
+  const lit = (name: string) => view === name || view === "alles";
   if (!tiles) {
     return (
       <section className="tiles" aria-label="Lage">
@@ -56,7 +60,7 @@ export function TileGrid({
   const { system, termine, missionen, fokus } = tiles;
   return (
     <section className="tiles" aria-label="Lage">
-      {only ? null : <article className="panel tile">
+      {only ? null : <article className={`panel tile${lit("system") ? " tile-focus" : ""}`}>
         <h2>System</h2>
         {system.ok ? (
           <>
@@ -77,7 +81,7 @@ export function TileGrid({
           <Empty tile={system} />
         )}
       </article>}
-      <article className={`panel tile${focus === "termin" ? " tile-focus" : ""}`}>
+      <article className={`panel tile${focus === "termin" || lit("termine") ? " tile-focus" : ""}`}>
         <h2>Termine</h2>
         {termine.ok ? (
           termine.eintraege.length === 0 ? (
@@ -96,7 +100,7 @@ export function TileGrid({
           <Empty tile={termine} />
         )}
       </article>
-      {only ? null : <article className="panel tile">
+      {only ? null : <article className={`panel tile${lit("missionen") ? " tile-focus" : ""}`}>
         <h2>Missionen</h2>
         {missionen.ok ? (
           missionen.eintraege.length === 0 ? (

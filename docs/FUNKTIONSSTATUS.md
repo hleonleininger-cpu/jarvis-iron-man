@@ -14,7 +14,7 @@ Meilensteine bleibt `docs/STAND.md`; hier steht, was ich am 18./19.12. selbst be
 | HUD: Holographic Core, sechs Zustände | COMPLETE | 93 HUD-Tests, `tsc`, `eslint`, Build; Demo-Modus `?demo` am 18.12. gesehen | Bildrate nicht gemessen |
 | HUD live mit echtem Core | PARTIAL | HUD-Code und Tests; vom Core-Anschluss habe ich nichts live gesehen (Token gehört Master) | Zusammenspiel Stimme, HUD, Core nur von Master prüfbar |
 | Gespräch mit Verlauf | PARTIAL | Verlauf je Sitzung im Arbeitsspeicher | Nach einem Core-Neustart ist der Verlauf weg (eine laufende Fragerunde müsste neu beginnen) |
-| Mission-Control-Ansichten per Sprache ("analysiere meinen Computer") | PLANNED | HUD hat Situationsfokus (Bestätigung, Aktivität, Termin, Ruhe) | braucht ein Ereignis vom Server |
+| Mission-Control-Ansichten per Sprache ("Analysiere meinen Computer", "Zeig mir meine Termine/Aufgaben", "Mission Control", "Schließ die Ansicht") | PARTIAL | 20.12. live am Core: alle fünf Sätze antworten ohne Modell aus echten Daten. Server-Ereignis `view` (nur der Name), HUD-Regel "Ansicht" mit 30 s Anzeigedauer und hervorgehobener Kachel: Tests grün (94 HUD-Tests, Build) | Das Aufleuchten im echten HUD habe ich nicht gesehen (Token ist deins); bitte einmal mit Stimme und HUD ausprobieren |
 
 ## KI und feste Befehle (ohne Modell)
 
@@ -54,7 +54,8 @@ Meilensteine bleibt `docs/STAND.md`; hier steht, was ich am 18./19.12. selbst be
 
 | Funktion | Status | Anmerkung |
 |---|---|---|
-| Arbeitsteilung Entwicklungsagenten (Mac, PC, weitere) | PLANNED | `docs/adr/ADR-033-entwicklungsagenten-arbeitsteilung.md` (Vorschlag) |
+| Arbeitsteilung Entwicklungsagenten (Mac, PC, weitere) | PARTIAL | `docs/adr/ADR-033-entwicklungsagenten-arbeitsteilung.md` (Vorschlag); Schritte 1 und 2 gebaut (Liste, Bereichssperre) | Schritte 3 und 4 offen |
 | Assistenten-Agenten Astra, Neon, Qwen (M14) | PLANNED | `docs/PLAN-M14.md`, nicht beauftragt |
 | Echte Telefonanrufe | NOT STARTED | |
-| Bildrate und Last des Kerns | NOT STARTED | braucht ein sichtbares HUD-Fenster auf echter Hardware |
+| Bildrate und Last des Kerns | PARTIAL | 20.12. von PC Arbeiter gemessen im sichtbaren Fenster (Demo-Schleife, 88 s): 60 fps (min 59), GPU etwa 7 bis 11 %, Claude-Prozesse etwa 25 % eines Kerns. Ryzen 5 3600, RX 570, 1920x1080 | Es war das Browser-Pane der Claude-App, nicht das Tauri-Fenster (WebView2); die Last ist die des ganzen Prozessbündels; BEREIT und FEHLER nicht gemessen |
+| Mehrere Bau-Aufträge parallel mit Bereichssperre, `claude_list` | PARTIAL | 20.12. Tests: höchstens ein Auftrag je Bereich (auch Unterbereich), Liste ohne Auftragstext | `claude_list` fehlt in der PC-`jarvis.toml` (Masters Ja); Zusammenführungs-Vorschau fehlt |

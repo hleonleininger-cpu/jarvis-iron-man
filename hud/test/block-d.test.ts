@@ -42,6 +42,19 @@ describe("Situatives HUD", () => {
     expect(focusOf({ state: asking, tiles: soon, now: NOW })).toEqual({ focus: "confirm", why: "Rückfrage offen" });
   });
 
+  it("eine Ansicht per Sprache steht vorn, läuft ab und 'ruhe' schließt sie", () => {
+    const shown = reducer(initialState, server("view", { name: "system" }));
+    expect(focusOf({ state: shown, tiles: null, now: NOW })).toEqual({ focus: "ansicht", why: "Ansicht per Sprache" });
+    expect(focusOf({ state: shown, tiles: null, now: NOW + 31_000 }).focus).toBe("ruhe");
+    const working = reducer(shown, server("tool_start", { call: 1, tool: "t", risk: "READ" }));
+    expect(focusOf({ state: working, tiles: null, now: NOW }).focus).toBe("ansicht");
+    const asking = reducer(shown, server("confirm", { id: "r", tool: "t", preview: "", question: "", risk: "WRITE_REVERSIBLE" }));
+    expect(focusOf({ state: asking, tiles: null, now: NOW }).focus).toBe("confirm");
+    expect(reducer(shown, server("view", { name: "ruhe" })).view).toBeNull();
+    expect(reducer(shown, server("snapshot", {})).view).toBeNull();
+    expect(overlayPanels("ansicht")).toEqual({ activity: false, tiles: true });
+  });
+
   it("im Overlay erscheint nur das Gebrauchte", () => {
     expect(overlayPanels("ruhe")).toEqual({ activity: false, tiles: false });
     expect(overlayPanels("activity")).toEqual({ activity: true, tiles: false });

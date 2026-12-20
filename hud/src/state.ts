@@ -48,6 +48,8 @@ export interface HudState {
   /** Hardware-Profil des Core (S/M/L), z. B. für die 3D-Ansicht (M3.10). */
   profile: string | null;
   mode: string;
+  /** Ansicht per Sprache ("analysiere meinen Computer"): welche Kachel vorn steht, seit wann. */
+  view: { name: string; at: number } | null;
   thinking: boolean;
   activities: Activity[];
   confirms: ConfirmItem[];
@@ -75,6 +77,7 @@ export const initialState: HudState = {
   recording: false,
   profile: null,
   mode: "normal",
+  view: null,
   thinking: false,
   activities: [],
   confirms: [],
@@ -153,6 +156,7 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
         profile: profile ? str(profile.name) || null : state.profile,
         mode: mode ? str(mode.name) || "normal" : "normal",
         level: null,
+        view: null,
         confirms: [],
         activities: [],
       };
@@ -181,6 +185,10 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
       return { ...state, profile: str(data.name) || null };
     case "mode":
       return { ...state, mode: str(data.name) || "normal" };
+    case "view": {
+      const name = str(data.name);
+      return { ...state, view: name && name !== "ruhe" ? { name, at: now } : null };
+    }
     case "thinking":
       return { ...state, thinking: data.active === true };
     case "tool_start": {

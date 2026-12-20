@@ -121,6 +121,8 @@ def test_mail_to_self_reply() -> None:
     declined = "abgelehnt"
     assert "Drafts:7" in befehle.mail_self_reply({"ok": True, "id": "Drafts:7"}, declined)
     assert befehle.mail_self_reply(declined, declined).startswith("Abgebrochen")
+    spoken = befehle.mail_self_reply({"ok": True, "id": "Drafts:7"}, declined, spoken=True)
+    assert "Drafts" not in spoken and "Gesendet ist noch nichts" in spoken
     assert befehle.mail_self_reply({"ok": False, "fehler": "Kein Entwurfsordner."}, declined) == (
         "Kein Entwurfsordner."
     )

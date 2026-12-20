@@ -42,6 +42,7 @@ class Befehl(StrEnum):
     SITE_BUILD = "webseite_bauen"
     TABS = "tabs"
     PREVIEW = "vorschau"
+    VIEW = "ansicht"
     NIGHT_LIST = "nacht_liste"
     NIGHT_CLEAR = "nacht_leeren"
     NIGHT_REPORT = "nacht_bericht"
@@ -307,13 +308,16 @@ def mail_self_draft(text: str) -> dict[str, str]:
 MAIL_UNAVAILABLE = "E-Mail ist an diesem Rechner nicht eingerichtet oder gerade nicht erreichbar."
 
 
-def mail_self_reply(result: object, declined: str) -> str:
-    """Antwort auf den Entwurf an sich selbst. Gesendet wird nie hier, nur auf eigene Rückfrage."""
+def mail_self_reply(result: object, declined: str, spoken: bool = False) -> str:
+    """Antwort auf den Entwurf an sich selbst. Gesendet wird nie hier, nur auf eigene Rückfrage.
+    Vorgelesen entfällt die Nummer (sie steht im Fenster), sonst bliebe ein leerer Satz."""
     if isinstance(result, str):
         return "Abgebrochen, es wurde nichts angelegt." if result == declined else result
     if succeeded(result):
         found = cast("dict[str, Any]", result)
         draft_id = found.get("id", "")
+        if spoken:
+            return "Der Entwurf an dich liegt bereit. Gesendet ist noch nichts."
         return (
             f"Entwurf an dich angelegt ({draft_id}). Gesendet ist noch nichts; "
             f"zum Senden sag: Sende den Entwurf {draft_id}."
@@ -568,6 +572,29 @@ def tabs_reply(opened: int, titles: list[str]) -> str:
     return f"{opened} Tabs sind offen. {names}" if opened else "Es wurde nichts geöffnet."
 
 
+# Mission-Control-Ansichten per Sprache (HUD zeigt die passende Kachel): Satz -> Ansicht. "ruhe"
+# schließt die Ansicht wieder. Nur ganze Sätze, wie bei allen festen Befehlen.
+VIEWS: dict[str, str] = {
+    "analysiere meinen computer": "system",
+    "analysier meinen computer": "system",
+    "zeig mir den systemstatus": "system",
+    "zeig mir das system": "system",
+    "wie geht es meinem computer": "system",
+    "zeig mir meine termine": "termine",
+    "zeig mir den kalender": "termine",
+    "zeig mir die termine": "termine",
+    "zeig mir meine aufgaben": "missionen",
+    "zeig mir die aufgaben": "missionen",
+    "zeig mir die missionen": "missionen",
+    "zeig mir alles": "alles",
+    "mission control": "alles",
+    "zeig mir mission control": "alles",
+    "schliess die ansicht": "ruhe",  # casefold macht aus "ß" ein "ss"
+    "ansicht schließen": "ruhe",
+    "zurück zur ruhe": "ruhe",
+}
+
+
 def parse_befehl(message: str) -> Request | None:
     """Der Befehl, wenn die GANZE Nachricht einer ist. "Wie ist der Status der Bahn?" ist keiner.
     Mit "/" darf ein Zusatz folgen ("/focus 45")."""
@@ -618,6 +645,9 @@ def parse_befehl(message: str) -> Request | None:
     if text in ("/focus", "/fokus"):
         parts = message.split()
         return _focus(parts[1] if len(parts) > 1 and parts[1].isdigit() else None)
+    view = VIEWS.get(text)
+    if view is not None:
+        return Request(Befehl.VIEW, text=view)
     found = _PHRASES.get(text)
     if found is not None and found is not Befehl.FOCUS:
         return Request(found)
@@ -948,6 +978,19 @@ def weather_text(result: object, tomorrow: bool, spoken: bool = False) -> str | 
         text += f" Heute {today.get('min_c', '?')} bis {today.get('max_c', '?')} Grad"
         text += f", Regen {rain} %." if rain is not None else "."
     return text
+
+
+def view_text(view: str, data: Data) -> str:
+    """Kurze, vorlesbare Antwort zur Ansicht; das HUD zeigt dazu die Kachel."""
+    if view == "ruhe":
+        return "Die Ansicht ist geschlossen."
+    if view == "system":
+        return f"System: {_system_line(data)}."
+    if view == "termine":
+        return f"Termine: {_event_lines(data)}."
+    if view == "missionen":
+        return f"Aufgaben: {_task_line(data)}."
+    return f"Übersicht offen. System: {_system_line(data)}. Aufgaben: {_task_line(data)}."
 
 
 def status_text(data: Data) -> str:

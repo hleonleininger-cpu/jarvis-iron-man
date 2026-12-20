@@ -19,7 +19,7 @@ import sys
 import time
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import psutil
 
@@ -95,10 +95,14 @@ def _clean(task: str) -> str | dict[str, Any]:
     return text
 
 
-def preview(repo_name: str, task: str, tools: list[str]) -> dict[str, Any]:
+def preview(repo_name: str, task: str, tools: list[str], area: str = "") -> dict[str, Any]:
     text = _clean(task)
     if isinstance(text, dict):
         return text
+    checked = _area(area)
+    if isinstance(checked, dict):
+        return checked
+    where = f" Bereich: {checked}." if checked else ""
     allowed = ", ".join([*BASE_TOOLS, *tools])
     tests = (
         "ACHTUNG: Die erlaubten Testbefehle führen Code aus, den Claude zuvor selbst geschrieben "
@@ -109,8 +113,9 @@ def preview(repo_name: str, task: str, tools: list[str]) -> dict[str, Any]:
     return {
         "ok": True,
         "vorschau": (
-            f"Claude Code im Projekt '{repo_name}' beauftragen. Auftragstext und Projektcode gehen "
-            "dabei an Anthropic (Cloud). Eigener Zweig und Ordner, Push und Netz sind in der "
+            f"Claude Code im Projekt '{repo_name}' beauftragen.{where} Auftragstext und "
+            "Projektcode gehen dabei an Anthropic (Cloud). Eigener Zweig und Ordner, Push und "
+            "Netz sind in der "
             f"Werkzeugliste gesperrt.\n{tests}\nErlaubte Werkzeuge: {allowed}\n"
             f"--- Auftrag (vollständig) ---\n{text}"
         ),
@@ -144,12 +149,68 @@ def _spawn_outside_job(folder: Path, command_line: list[str], env: dict[str, str
     return "" if done.returncode == 0 else f"WMI-Code {done.returncode}"
 
 
+AREA = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./-]{0,59}")
+MAX_LISTED = 20
+
+
+def _area(value: str) -> str | dict[str, Any]:
+    """Der Bereich eines Auftrags (ADR-033): ein Pfad im Projekt wie `hud` oder `core/src/api`,
+    ohne `..` und ohne führenden Schrägstrich. Leer heißt: kein Bereich, keine Sperre."""
+    area = value.strip().strip("/")
+    if not area:
+        return ""
+    if not AREA.fullmatch(area) or ".." in area.split("/"):
+        return _fail("Ungültiger Bereich (ein Pfad im Projekt, z. B. hud oder docs).")
+    return area
+
+
+def _overlap(a: str, b: str) -> bool:
+    """Zwei Bereiche überlappen, wenn der eine im anderen liegt (oder beide gleich sind)."""
+    return a == b or a.startswith(f"{b}/") or b.startswith(f"{a}/")
+
+
+def _running(base: Path) -> list[tuple[str, dict[str, Any]]]:
+    """Laufende Aufträge als (Nummer, Auftrag): der Zustand wird wie in `status` geprüft."""
+    found: list[tuple[str, dict[str, Any]]] = []
+    folders: list[Path] = list(base.iterdir()) if base.is_dir() else []
+    for folder in folders:
+        if not ID.fullmatch(folder.name) or not (folder / "auftrag.json").is_file():
+            continue
+        if _current_state(folder).get("zustand") != "laeuft":
+            continue
+        try:
+            spec = json.loads((folder / "auftrag.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(spec, dict):
+            found.append((folder.name, spec))  # pyright: ignore[reportUnknownArgumentType]
+    return found
+
+
 def start(
-    base: Path, repo: Path, repo_name: str, task: str, command: list[str], tools: list[str]
+    base: Path,
+    repo: Path,
+    repo_name: str,
+    task: str,
+    command: list[str],
+    tools: list[str],
+    area: str = "",
 ) -> dict[str, Any]:
     text = _clean(task)
     if isinstance(text, dict):
         return text
+    checked = _area(area)
+    if isinstance(checked, dict):
+        return checked
+    if checked:
+        for other_id, other in _running(base):
+            other_area = str(other.get("bereich", ""))
+            if other.get("projekt") == repo_name and other_area and _overlap(checked, other_area):
+                return _fail(
+                    f"Im Bereich {other_area} läuft schon Auftrag {other_id}. Erst abwarten oder "
+                    "mit claude_stop beenden.",
+                    "area_busy",
+                )
     if not command:
         return _fail("Kein Claude-Code-Befehl eingerichtet (--claude-befehl).", "not_configured")
     code, _ = _git(repo, "rev-parse", "--is-inside-work-tree")
@@ -168,6 +229,7 @@ def start(
     spec = {
         "id": task_id, "projekt": repo_name, "zweig": f"jarvis/{task_id}", "arbeit": str(work),
         "basis": base_sha, "befehl": command, "auftrag": text, "werkzeuge": [*BASE_TOOLS, *tools],
+        "bereich": checked,
     }  # fmt: skip
     _write_private(folder / "auftrag.json", json.dumps(spec, ensure_ascii=False))
     _write_status(folder, {"zustand": "laeuft", "start": time.time()})
@@ -254,6 +316,48 @@ def _alive(state: dict[str, Any]) -> bool:
     return now is not None and abs(now - created) < 1.0
 
 
+def _current_state(folder: Path) -> dict[str, Any]:
+    """Zustand eines Auftrags; ein Läufer, der weg ist, ohne Ergebnis zu schreiben, gilt als
+    abgebrochen (und wird so vermerkt)."""
+    state = _read_status(folder)
+    starting = "pid" not in state and time.time() - float(state.get("start", 0)) < STARTUP_SECONDS
+    if state.get("zustand") == "laeuft" and not starting and not _alive(state):
+        state = {**state, "zustand": "abgebrochen"}
+        _write_status(folder, state)
+    return state
+
+
+def list_tasks(base: Path) -> dict[str, Any]:
+    """Alle Aufträge, neueste zuerst: Nummer, Projekt, Bereich, Zustand, Alter. Nur lesen, nie der
+    Auftragstext (der kann Persönliches enthalten)."""
+    folders = (
+        sorted((p for p in base.iterdir() if ID.fullmatch(p.name)), key=_mtime, reverse=True)
+        if base.is_dir()
+        else []
+    )
+    entries: list[dict[str, Any]] = []
+    for folder in folders[:MAX_LISTED]:
+        try:
+            spec = json.loads((folder / "auftrag.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(spec, dict):
+            continue
+        info = cast("dict[str, Any]", spec)
+        state = _current_state(folder)
+        entries.append(
+            {
+                "auftrag_id": folder.name,
+                "projekt": str(info.get("projekt", "")),
+                "bereich": str(info.get("bereich", "")),
+                "zustand": state.get("zustand", "unbekannt"),
+                "alter_min": max(0, int((time.time() - float(state.get("start", 0))) // 60)),
+            }
+        )
+    running = sum(1 for e in entries if e["zustand"] == "laeuft")
+    return {"ok": True, "laufend": running, "auftraege": entries}
+
+
 def status(base: Path, task_id: str | None = None) -> dict[str, Any]:
     if task_id is None:
         folders = (
@@ -269,11 +373,7 @@ def status(base: Path, task_id: str | None = None) -> dict[str, Any]:
     folder = base / task_id
     if not (folder / "auftrag.json").is_file():
         return _fail("Diesen Auftrag gibt es nicht.", "not_found")
-    state = _read_status(folder)
-    starting = "pid" not in state and time.time() - float(state.get("start", 0)) < STARTUP_SECONDS
-    if state.get("zustand") == "laeuft" and not starting and not _alive(state):
-        state = {**state, "zustand": "abgebrochen"}  # Läufer ist weg, ohne Ergebnis zu schreiben
-        _write_status(folder, state)
+    state = _current_state(folder)
     tail = ""
     with contextlib.suppress(OSError):
         tail = (folder / OUTPUT).read_text(encoding="utf-8", errors="replace")[-TAIL_CHARS:]

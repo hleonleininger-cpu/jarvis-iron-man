@@ -22,6 +22,7 @@ _ID = re.compile(r"\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{8}\b|\b[A-Z][A-Za
 def speakable(text: str) -> str:
     """Entfernt, was man nicht vorliest: Markdown-Zeichen, Links und technische Kennungen."""
     text = _LINK.sub("", text)
+    text = re.sub(r"(?m)^\s*[-•]\s+", "", text)  # Listenpunkte: der Strich wird nicht gesprochen
     text = _MARKDOWN.sub("", text)
     text = _BRANCH.sub("auf einem eigenen Zweig", text)
     text = _ID.sub("", text)

@@ -54,11 +54,14 @@ bevor sie ihn übernimmt. Ein Auftrag je Meilenstein.
 aber schwere Messungen (Bildrate, Tempo, Volltest) laufen allein, sonst sind die Zahlen falsch.
 Mehr Arbeiter sind nicht automatisch schneller: der Engpass ist das Zusammenführen.
 
+## Gebaut (20.12.2026, getestet)
+1. `claude_list`: alle Aufträge mit Projekt, Bereich, Zustand, Alter (nur lesen, nie der
+   Auftragstext). Eintrag in der Beispielkonfiguration; in Masters `jarvis.toml` nur mit seinem Ja.
+2. Feld `bereich` im Auftrag (`claude_task`, optional): ein Pfad im Projekt. Ein zweiter laufender
+   Auftrag im selben oder überlappenden Bereich desselben Projekts wird mit Meldung abgelehnt
+   (`area_busy`); ohne Bereich gilt wie bisher keine Sperre.
+
 ## Noch nicht gebaut (Reihenfolge)
-1. `claude_list`: alle Aufträge mit Zustand, Projekt, Alter (nur lesen). Beantwortet "Was läuft
-   gerade?", auch per Stimme.
-2. Feld `bereich` im Auftrag; `claude_task` lehnt einen zweiten laufenden Auftrag im selben
-   Projekt und Bereich ab (Meldung statt Abbruch).
 3. Zusammenführungs-Vorschau (nur lesen): welche Dateien zwei Zweige beide ändern, vor Masters
    Entscheidung.
 4. Arbeiter-Tabelle maschinenlesbar neben der Prosa (nur wenn mehr als drei Arbeiter gleichzeitig

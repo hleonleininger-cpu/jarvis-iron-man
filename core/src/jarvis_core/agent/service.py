@@ -1234,7 +1234,10 @@ class ChatService:
             text = befehle.tasks_text(kind, listed)
         else:
             data = await self._befehl_data(request)
-            if kind is befehle.Befehl.COUNTDOWN:
+            if kind is befehle.Befehl.VIEW:
+                self.status.publish("view", name=request.text)  # nie Inhalte, nur der Name
+                text = befehle.view_text(request.text, data)
+            elif kind is befehle.Befehl.COUNTDOWN:
                 text = befehle.countdown_text(data, self.countdown_words)
             else:
                 text = {
@@ -1438,7 +1441,13 @@ class ChatService:
                     )
                 if drafted is not None:
                     queue.put_nowait(
-                        TextDelta(befehle.mail_self_reply(drafted, USER_DECLINED_MESSAGE))
+                        TextDelta(
+                            befehle.mail_self_reply(
+                                drafted,
+                                USER_DECLINED_MESSAGE,
+                                spoken=current_channel.get() == "voice",
+                            )
+                        )
                     )
                     queue.put_nowait(None)
                     return
