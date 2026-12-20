@@ -980,6 +980,14 @@ def weather_text(result: object, tomorrow: bool, spoken: bool = False) -> str | 
     return text
 
 
+def needs_hub(request: Request) -> bool:
+    """Feste Befehle, die ohne Werkzeug-Server auskommen (der Hub startet sie bei jeder Anfrage
+    neu, das kostet Sekunden): Uhrzeit, Datum und die Ansichten "ruhe" und "system" (lokal)."""
+    if request.befehl in (Befehl.TIME, Befehl.DATE):
+        return False
+    return not (request.befehl is Befehl.VIEW and request.text in ("ruhe", "system"))
+
+
 def view_text(view: str, data: Data) -> str:
     """Kurze, vorlesbare Antwort zur Ansicht; das HUD zeigt dazu die Kachel."""
     if view == "ruhe":

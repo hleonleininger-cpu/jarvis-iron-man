@@ -621,3 +621,50 @@ async def test_weather_tomorrow_without_a_place_asks_instead_of_guessing(tmp_pat
         ]
     )
     assert reply == befehle.NO_PLACE_TEXT
+
+
+@pytest.mark.parametrize(
+    ("said", "needs"),
+    [
+        ("Wie viel Uhr ist es?", False),
+        ("Schließ die Ansicht", False),
+        ("Analysiere meinen Computer", False),
+        ("Zeig mir meine Termine", True),
+        ("Zeig mir meine Aufgaben", True),
+        ("Mission Control", True),
+    ],
+)
+def test_needs_hub_only_where_a_server_is_used(said: str, needs: bool) -> None:
+    request = befehle.parse_befehl(said)
+    assert request is not None and befehle.needs_hub(request) is needs
+
+
+@pytest.mark.anyio
+async def test_server_free_commands_do_not_start_the_servers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from jarvis_core.mcp_hub import hub as hub_module
+
+    servers = eval_servers(tmp_path / "w.jsonl", tmp_path / "n.sqlite3")
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        mcp_servers={"notes": servers["notes"]},
+        ollama_base_url="http://127.0.0.1:9/v1",
+    )
+    service = build_service(
+        settings, AuditLog(settings.audit_db_path), TestModel(call_tools=[]), "test"
+    )
+    starts: list[int] = []
+    original = hub_module.McpHub.__aenter__
+
+    async def counting(self: hub_module.McpHub) -> hub_module.McpHub:
+        starts.append(1)
+        return await original(self)
+
+    monkeypatch.setattr(hub_module.McpHub, "__aenter__", counting)
+    assert (await _reply(service, "Schließ die Ansicht"))[0] == "Die Ansicht ist geschlossen."
+    assert (await _reply(service, "Analysiere meinen Computer"))[0].startswith("System: CPU")
+    assert (await _reply(service, "Wie viel Uhr ist es?"))[0].startswith("Es ist ")
+    assert starts == []
+    assert (await _reply(service, "Zeig mir meine Aufgaben"))[0] == "Aufgaben: keine offenen."
+    assert starts == [1]

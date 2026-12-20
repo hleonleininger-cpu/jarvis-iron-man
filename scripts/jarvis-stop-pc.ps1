@@ -1,4 +1,4 @@
-﻿# JARVIS am Windows-PC beenden: Core und Sprachclient samt Kindprozessen. Ollama bleibt an (sie
+﻿# JARVIS am Windows-PC beenden: Core, Sprachclient und HUD samt Kindprozessen. Ollama bleibt an (sie
 # wird beim nächsten Start nur gestartet, wenn sie nicht läuft). Bau-Aufträge an Claude Code laufen
 # als eigener Läufer weiter und werden nicht angefasst. Läuft täglich um 22:30 (siehe
 # jarvis-start-pc.ps1 -Einrichten); von Hand jederzeit möglich.
@@ -14,3 +14,9 @@ foreach ($P in $Treffer) {
     Write-Host "Beendet: $($P.ProcessId)"
 }
 if (-not $Treffer) { Write-Host "JARVIS lief nicht." }
+
+# HUD: nur das gebaute Programm dieses Repos beenden (Tray-Symbol verschwindet mit).
+$HudPfad = Join-Path (Split-Path -Parent $PSScriptRoot) "hud\src-tauri\target\release\jarvis-hud.exe"
+Get-Process -Name "jarvis-hud" -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -eq $HudPfad } |
+    ForEach-Object { Stop-Process -Id $_.Id -Force; Write-Host "HUD beendet: $($_.Id)" }

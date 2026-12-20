@@ -1,12 +1,13 @@
-﻿# JARVIS am Windows-PC starten: Ollama und den Core, jeweils nur, wenn sie noch nicht laufen
+﻿# JARVIS am Windows-PC starten: Ollama, den Core und das HUD, jeweils nur, wenn sie noch nicht laufen
 # (der Sprachclient läuft hauptsächlich am Mac; am PC nur mit -MitStimme). Läuft täglich von 14:00 bis 22:30 (Beenden: jarvis-stop-pc.ps1).
 #   -Einrichten   Verknüpfung im Autostart-Ordner (startet beim Anmelden, aber nur im Zeitfenster)
 #                 und zwei geplante Aufgaben: "JARVIS Start" 14:00, "JARVIS Stop" 22:30
 #                 (ohne Administratorrechte; ist der PC um 14:00 aus, startet sie beim nächsten Mal)
 #   -Entfernen    nimmt Verknüpfung und Aufgaben wieder weg
 #   -MitStimme    startet zusätzlich den Sprachclient am PC (Standard: aus, Sprache läuft am Mac)
+#   -OhneHud      startet das HUD nicht (z. B. wenn du gerade etwas anderes im Vollbild machst)
 #   -NurImFenster nur starten, wenn es zwischen 14:00 und 22:30 ist (so startet die Verknüpfung)
-param([switch]$Einrichten, [switch]$Entfernen, [switch]$NurImFenster, [switch]$MitStimme)
+param([switch]$Einrichten, [switch]$Entfernen, [switch]$NurImFenster, [switch]$MitStimme, [switch]$OhneHud)
 
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
@@ -92,4 +93,11 @@ if ($MitStimme -and -not $Stimme) {
         -FilePath "uv" -ArgumentList "run", "--no-sync", "jarvis", "voice", "run" `
         -RedirectStandardOutput (Join-Path $Log "voice.out.log") `
         -RedirectStandardError (Join-Path $Log "voice.err.log")
+}
+
+# HUD (Tauri, Release-Build ohne Installer: `npm run tauri build -- --no-bundle` im Ordner hud).
+# Fehlt der Build, wird das HUD übersprungen. Das HUD spricht nur mit localhost (ADR-024).
+$Hud = Join-Path $Repo "hud\src-tauri\target\release\jarvis-hud.exe"
+if (-not $OhneHud -and (Test-Path $Hud) -and -not (Get-Process -Name "jarvis-hud" -ErrorAction SilentlyContinue)) {
+    Start-Process -FilePath $Hud -WorkingDirectory (Split-Path $Hud)
 }

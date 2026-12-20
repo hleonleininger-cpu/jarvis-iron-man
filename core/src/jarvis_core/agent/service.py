@@ -7,7 +7,7 @@ import os
 import re
 import time
 from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable, Sequence
-from contextlib import aclosing, asynccontextmanager, suppress
+from contextlib import aclosing, asynccontextmanager, nullcontext, suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -1013,8 +1013,15 @@ class ChatService:
         hub = self.hub
         data = befehle.Data(now=now, home=self.home, mode=self.mode)
         needs_weather = request.befehl is befehle.Befehl.SUIT_UP and bool(self.home)
-        data.system = await asyncio.to_thread(tiles.system_tile)
-        if hub.has_read_tool("list_events"):
+        # Eine Ansicht holt nur, was sie zeigt (Kalender geht über das Netz und dauert).
+        view = request.text if request.befehl is befehle.Befehl.VIEW else ""
+
+        def wants(*views: str) -> bool:
+            return not view or view in views
+
+        if wants("system", "alles"):
+            data.system = await asyncio.to_thread(tiles.system_tile)
+        if wants("termine") and hub.has_read_tool("list_events"):
             countdown = request.befehl is befehle.Befehl.COUNTDOWN
             days = befehle.COUNTDOWN_DAYS if countdown else 6
             window = f"{now.date().isoformat()}/{(now.date() + timedelta(days=days)).isoformat()}"
@@ -1024,11 +1031,11 @@ class ChatService:
             else:
                 tile = tiles.events_tile(raw, now)
                 data.events = tile["eintraege"] if tile.get("ok") else None
-        if hub.has_read_tool("list_notes"):
+        if wants("missionen", "alles") and hub.has_read_tool("list_notes"):
             data.tasks = await hub.read_tool("list_notes", {})
-        if hub.has_read_tool("list_timers"):
+        if not view and hub.has_read_tool("list_timers"):
             data.timers = await hub.read_tool("list_timers", {})
-        if hub.has_read_tool("list_habits"):
+        if not view and hub.has_read_tool("list_habits"):
             data.habits = await hub.read_tool("list_habits", {})
         if request.befehl is befehle.Befehl.LERNSTAND and hub.has_read_tool("lern_status"):
             data.academy = await hub.read_tool("lern_status", {})
@@ -1573,7 +1580,8 @@ class ChatService:
                     return
                 command = None  # Server aus oder nicht lesbar: Frage ans Modell
             if command is not None:  # Status, Now, Focus, Suit Up, Arc Reactor: ohne Modell (M6.7)
-                async with self._turn(queue), self.hub:
+                servers = self.hub if befehle.needs_hub(command) else nullcontext()
+                async with self._turn(queue), servers:
                     await self._run_befehl(command, queue)
                 queue.put_nowait(None)
                 return
