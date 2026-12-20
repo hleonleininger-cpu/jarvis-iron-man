@@ -61,9 +61,10 @@ Mehr Arbeiter sind nicht automatisch schneller: der Engpass ist das Zusammenfüh
    Auftrag im selben oder überlappenden Bereich desselben Projekts wird mit Meldung abgelehnt
    (`area_busy`); ohne Bereich gilt wie bisher keine Sperre.
 
+3. `claude_merge_preview` (nur lesen): welche Dateien zwei Aufträge desselben Projekts beide ändern,
+   nur Namen und Zahlen, nie Inhalte; ändert nichts (20.12., getestet).
+
 ## Noch nicht gebaut (Reihenfolge)
-3. Zusammenführungs-Vorschau (nur lesen): welche Dateien zwei Zweige beide ändern, vor Masters
-   Entscheidung.
 4. Arbeiter-Tabelle maschinenlesbar neben der Prosa (nur wenn mehr als drei Arbeiter gleichzeitig
    gebraucht werden); bis dahin reicht die Tabelle in der Missionsdatei.
 

@@ -357,6 +357,13 @@ def claude_list() -> dict[str, Any]:
 
 
 @mcp.tool()
+def claude_merge_preview(erster_auftrag: str, zweiter_auftrag: str) -> dict[str, Any]:
+    """Zusammenführungs-Vorschau (nur lesen): welche Dateien zwei Aufträge desselben Projekts beide
+    ändern. Zeigt nur Dateinamen und Zahlen, führt nichts zusammen."""
+    return claude_tasks.merge_preview(_tasks_dir, erster_auftrag, zweiter_auftrag)
+
+
+@mcp.tool()
 def claude_stop(auftrag_id: str) -> dict[str, Any]:
     """Bricht einen laufenden Bau-Auftrag ab."""
     return claude_tasks.stop(_tasks_dir, auftrag_id)

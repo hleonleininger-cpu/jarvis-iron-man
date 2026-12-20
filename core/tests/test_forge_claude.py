@@ -299,3 +299,25 @@ def test_push_failure_is_reported_without_leaking_the_remote_credentials(
     task_id = server.claude_task("proj", "Baue eine Seite")["auftrag_id"]
     assert _wait(task_id)["zustand"] == "fertig"
     assert "geheim" not in server.preview_claude_push(task_id)["vorschau"]
+
+
+def test_merge_preview_lists_shared_files_and_changes_nothing(setup: Path) -> None:
+    first = server.claude_task("proj", "Erste Seite")
+    _wait(first["auftrag_id"])
+    second = server.claude_task("proj", "Zweite Seite")
+    _wait(second["auftrag_id"])
+    shown = server.claude_merge_preview(first["auftrag_id"], second["auftrag_id"])
+    assert shown["ok"] and shown["projekt"] == "proj"
+    assert "gebaut.txt" in shown["gemeinsam"] and shown["gemeinsam_anzahl"] >= 1
+    assert "Konflikte" in shown["hinweis"]
+    assert "Erste Seite" not in str(shown) and "Zweite Seite" not in str(shown)
+    assert not (setup / "gebaut.txt").exists()
+
+
+def test_merge_preview_refuses_bad_input(setup: Path) -> None:
+    task = server.claude_task("proj", "Seite")
+    _wait(task["auftrag_id"])
+    number = task["auftrag_id"]
+    assert server.claude_merge_preview(number, number)["ok"] is False
+    assert server.claude_merge_preview(number, "../etc")["ok"] is False
+    assert server.claude_merge_preview(number, "00000000")["grund"] == "not_found"

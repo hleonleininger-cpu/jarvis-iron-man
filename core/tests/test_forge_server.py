@@ -106,6 +106,7 @@ def test_example_config_wires_forge_with_confirmation_for_tests() -> None:
         "git_diff",
         "build_status",
         "claude_list",
+        "claude_merge_preview",
         "list_skills",
         "show_skill",
         "claude_status",

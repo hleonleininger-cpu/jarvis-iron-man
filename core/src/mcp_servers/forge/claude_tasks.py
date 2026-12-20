@@ -395,6 +395,57 @@ def status(base: Path, task_id: str | None = None) -> dict[str, Any]:
     }
 
 
+MAX_SHOWN_FILES = 40
+
+
+def _task_files(base: Path, task_id: str) -> tuple[str, set[str]] | dict[str, Any]:
+    """Projekt und geänderte Dateien eines Auftrags (wie `status`), sonst die Fehlerantwort."""
+    if not ID.fullmatch(task_id):
+        return _fail("Ungültige Auftragsnummer.")
+    folder = base / task_id
+    try:
+        spec = json.loads((folder / "auftrag.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return _fail(f"Den Auftrag {task_id} gibt es nicht.", "not_found")
+    info = cast("dict[str, Any]", spec) if isinstance(spec, dict) else {}
+    work = folder / WORK  # nie ein Pfad aus der Datei
+    code, changed = _git(work, "diff", "--name-only", "--no-ext-diff", info.get("basis", "HEAD"))
+    if code != 0:
+        return _fail(f"Die Änderungen von {task_id} sind nicht lesbar.", "git_error")
+    _, untracked = _git(work, "ls-files", "--others", "--exclude-standard")
+    return str(info.get("projekt", "")), {*changed.splitlines(), *untracked.splitlines()} - {""}
+
+
+def merge_preview(base: Path, id_a: str, id_b: str) -> dict[str, Any]:
+    """Zusammenführungs-Vorschau (nur lesen): welche Dateien zwei Aufträge desselben Projekts
+    beide ändern. Nur Dateinamen, nie Inhalte oder Auftragstexte; ändert nichts."""
+    if id_a == id_b:
+        return _fail("Bitte zwei verschiedene Aufträge nennen.")
+    found: list[tuple[str, set[str]]] = []
+    for task_id in (id_a, id_b):
+        files = _task_files(base, task_id)
+        if isinstance(files, dict):
+            return files
+        found.append(files)
+    (project_a, files_a), (project_b, files_b) = found
+    if project_a != project_b:
+        return _fail("Die Aufträge gehören zu verschiedenen Projekten.", "other_project")
+    both = sorted(files_a & files_b)
+    return {
+        "ok": True,
+        "projekt": project_a,
+        "gemeinsam": both[:MAX_SHOWN_FILES],
+        "gemeinsam_anzahl": len(both),
+        "nur_erster": len(files_a - files_b),
+        "nur_zweiter": len(files_b - files_a),
+        "hinweis": (
+            f"{len(both)} Datei(en) ändern beide Aufträge: Konflikte beim Zusammenführen möglich."
+            if both
+            else "Keine gemeinsamen Dateien: voraussichtlich ohne Konflikt zusammenführbar."
+        ),
+    }
+
+
 BRANCH = re.compile(r"jarvis/[0-9a-f]{8}")
 PUSH_SECONDS = 120
 

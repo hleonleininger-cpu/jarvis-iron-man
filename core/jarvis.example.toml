@@ -315,6 +315,7 @@ activate_skill = "WRITE_REVERSIBLE"
 claude_task = "EXTERNAL_COMMUNICATION"  # Daten verlassen den PC: nie per Stimme, immer Rückfrage
 claude_status = "READ"
 claude_list = "READ"
+claude_merge_preview = "READ"
 claude_stop = "WRITE_REVERSIBLE"
 # Hochladen (M10.9): erst wenn du das Ergebnis gesehen hast und es sagst. Nur der Zweig jarvis/<Nummer>
 # des fertigen Auftrags, nie main, kein Zusammenführen, nie per Stimme bestätigt.
