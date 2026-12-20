@@ -13,10 +13,20 @@ _MARKDOWN = re.compile(r"[*_`#>]+")
 _LINK = re.compile(r"https?://\S+")
 
 
+# Technische Kennungen, die nur auf dem Bildschirm Sinn haben: "Drafts:7" (Entwurf), achtstellige
+# Auftragsnummern wie "4d603537" (mit Ziffer und Buchstabe, reine Zahlen bleiben) und Zweignamen.
+_BRANCH = re.compile(r"(?:auf dem )?Zweig jarvis/[0-9a-f]{8}")
+_ID = re.compile(r"\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{8}\b|\b[A-Z][A-Za-z]+:\d+\b")
+
+
 def speakable(text: str) -> str:
-    """Entfernt, was man nicht vorliest: Markdown-Zeichen und Links."""
+    """Entfernt, was man nicht vorliest: Markdown-Zeichen, Links und technische Kennungen."""
     text = _LINK.sub("", text)
     text = _MARKDOWN.sub("", text)
+    text = _BRANCH.sub("auf einem eigenen Zweig", text)
+    text = _ID.sub("", text)
+    text = re.sub(r"\(\s*\)", "", text)  # Klammern, die nur die Kennung enthielten
+    text = re.sub(r"\s+([.,;:!?])", r"\1", text)
     return re.sub(r"\s+", " ", text).strip()
 
 

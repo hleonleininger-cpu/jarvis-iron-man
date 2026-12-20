@@ -528,6 +528,21 @@ def test_example_notion_section_is_valid_once_uncommented(tmp_path: Path) -> Non
     assert notion.previews == {"notion_add_entry": "preview_notion_add_entry"}
 
 
+def test_tester_config_is_valid_local_and_harmless(tmp_path: Path) -> None:
+    """Der Test-Core für Informatiker (scripts/tester-core.*): nur localhost, kein Konto, keine
+    Mail, keine Dateien, kein Browser, keine Bau-Aufträge, nichts über READ/WRITE_LOCAL hinaus."""
+    from jarvis_core.cli.main import EXAMPLE_CONFIG
+    from jarvis_core.config import load_settings
+
+    source = EXAMPLE_CONFIG.with_name("jarvis.tester.toml")
+    (tmp_path / "jarvis.toml").write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+    settings = load_settings()
+    assert settings.host == "127.0.0.1" and settings.port == 8799
+    assert set(settings.mcp_servers) == {"weather", "system", "notes"}
+    levels = {level for server in settings.mcp_servers.values() for level in server.tools.values()}
+    assert levels <= {"READ", "WRITE_LOCAL"}
+
+
 # --------------------------------------------------------------------------- M0.10 Kontextfenster
 @pytest.mark.parametrize(
     ("env", "tokens", "warns"),

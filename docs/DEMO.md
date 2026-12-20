@@ -34,10 +34,30 @@ Alle Daten im Demo-Modus sind erfunden und als Demo gekennzeichnet. Einstellunge
 rechts): Ansicht "nur das Gehirn" oder "alles" (Mission Control mit Aktivität, Gespräch, System,
 Termine, Missionen), Farbschema Cyan/Gold oder Rot/Pink, Töne, Startanimation.
 
-## 2. Mit echtem Core (nur mit Masters Hilfe)
+## 2. Eigener Test-Core (ohne Masters Daten)
 
-Der Core verlangt ein Zugangstoken und gehört Master; Tester bekommen keinen Zugang zu dessen Daten.
-Wer einen eigenen Core aufbauen will: `docs/ANLEITUNG-TEST.md`, `docs/ANLEITUNG-HUD.md` und
+Voraussetzungen: Python 3.12 mit `uv`, optional Ollama mit `qwen3.5:4b` für freie Fragen. Die festen
+Befehle gehen auch ohne Modell.
+
+```powershell
+.\scripts\tester-core.ps1        # Windows
+```
+
+```bash
+scripts/tester-core.sh            # macOS, Linux
+```
+
+Das startet einen eigenen Core auf `http://127.0.0.1:8799` in einem Wegwerf-Ordner: eigenes
+Heimatverzeichnis, nur lokal erreichbar, kein Zugangstoken, nur Wetter, Notizen und Systemstatus
+(`core/jarvis.tester.toml`). Er sieht nichts von Masters JARVIS: keine Konten, keine Mail, keine
+Dateien, keine Bau-Aufträge, keinen Schlüsselbund. Im Browser öffnet die Web-Oberfläche unter dieser
+Adresse. Per Konsole geht es in einem zweiten Fenster aus dem Testordner (dort liegt die
+`jarvis.toml` mit Port 8799, Windows: `%TEMP%\jarvis-tester`, sonst `/tmp/jarvis-tester`), mit
+demselben `HOME` bzw. `USERPROFILE` wie das Skript: `uv run --project <Repo>/core jarvis chat "Wie
+viel Uhr ist es?"`. Aufräumen: Strg+C, Ordner löschen.
+
+Der echte Core von Master verlangt ein Zugangstoken und bleibt Masters Sache. Wer einen eigenen
+vollen Core aufbauen will: `docs/ANLEITUNG-TEST.md`, `docs/ANLEITUNG-HUD.md` und
 `docs/ANLEITUNG-STIMME.md`.
 
 ## 3. Demo-Ablauf (5 Minuten, mit Master am Gerät)
@@ -65,8 +85,9 @@ Stand siehe `docs/STAND.md` (Quelle der Wahrheit) und `docs/MISSION-12H.md` (Mis
 | Webseiten öffnen ("Öffne Netflix", "Öffne die Schach-App") | COMPLETE | am PC mit dem echten Core geprüft (Chrome, 9 s); öffnet nur, meldet sich nirgends an |
 | Bilder zeigen, mehrere Tabs ("Such mir 5 Autos raus für 5.000 €") | COMPLETE | am PC geprüft (Bildersuche 9 s, 3 Tabs 10,6 s); Trefferqualität hängt an der Websuche; Bilder erscheinen in der Bildersuche des Browsers, nicht im HUD |
 | Projekte kennen und verbessern ("Mach Euro-Wellness besser") | COMPLETE | am PC mit echtem Claude Code erlebt: Rückfrage mit vollem Auftragstext, Arbeit im eigenen Zweig (rund 2 Minuten, 15 Dateien), Hochladen nur auf Masters Wort (einmal getan, nie `main`); die Qualität der Änderungen prüft Master selbst |
-| Webseite bauen mit Fragerunde ("Bau mir eine Webseite über meine Schule") | PARTIAL | 8 Fragen, Recherche und Auftrag mit Rückfrage laufen bis zur Bestätigung; Projektordner `webseiten` eingetragen; der komplette Lauf mit echten Antworten wurde noch nicht erlebt |
-| Vorschau der gebauten Seite ("Zeig mir die Vorschau") | PARTIAL | öffnet `index.html` des letzten Bau-Auftrags; Seiten, die erst gebaut werden müssen (z. B. Vite), meldet er ehrlich als "braucht erst einen Build"; echtes Öffnen im Browser nur mit Tests, nicht live gesehen |
+| Webseite bauen mit Fragerunde ("Bau mir eine Webseite über meine Schule") | COMPLETE | 19.12. am PC als **Testlauf mit erfundenen Angaben** bis zur geöffneten Seite erlebt (8 Fragen, Recherche, Rückfrage, Bau in 86 s, Chrome, Handy-Ansicht); mit echten Schuldaten noch nicht |
+| Vorschau der gebauten Seite ("Zeig mir die Vorschau") | COMPLETE | 19.12. live: Chrome zeigt die gebaute Testseite; Seiten, die erst gebaut werden müssen (z. B. Vite), meldet er ehrlich als "braucht erst einen Build" |
+| Funktionsübersicht mit Beleg und Lücke je Funktion | COMPLETE | `docs/FUNKTIONSSTATUS.md`; Sicherheit: `docs/SICHERHEITSPRUEFUNG.md` |
 | Mehrere spezialisierte Agenten | PLANNED | M14 |
 | Smartphone-App | PARTIAL | iPhone-App mit Sprechtaste, ntfy-Push |
 | Bildschirmverständnis | PARTIAL | Bildschirm lesen, Foto lesen (OCR) |

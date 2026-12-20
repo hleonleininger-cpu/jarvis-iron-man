@@ -304,6 +304,9 @@ def mail_self_draft(text: str) -> dict[str, str]:
     return {"an": "mich", "betreff": subject, "text": body}
 
 
+MAIL_UNAVAILABLE = "E-Mail ist an diesem Rechner nicht eingerichtet oder gerade nicht erreichbar."
+
+
 def mail_self_reply(result: object, declined: str) -> str:
     """Antwort auf den Entwurf an sich selbst. Gesendet wird nie hier, nur auf eigene Rückfrage."""
     if isinstance(result, str):

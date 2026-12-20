@@ -551,6 +551,17 @@ async def test_weather_command_falls_back_to_the_model_without_weather_server(
 
 
 @pytest.mark.anyio
+async def test_mail_to_self_without_a_mail_server_says_so_instead_of_inventing(
+    tmp_path: Path,
+) -> None:
+    settings = Settings(data_dir=tmp_path / "data")
+    model = TestModel(call_tools=[], custom_output_text="ERFUNDENER ENTWURF")
+    service = build_service(settings, AuditLog(settings.audit_db_path), model, "test")
+    reply, _events = await _reply(service, "Schick eine Mail an mich: Test")
+    assert reply == befehle.MAIL_UNAVAILABLE
+
+
+@pytest.mark.anyio
 async def test_weather_tomorrow_without_a_place_asks_instead_of_guessing(tmp_path: Path) -> None:
     from jarvis_core.config.settings import McpServerConfig
     from jarvis_core.policy import RiskClass

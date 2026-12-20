@@ -395,7 +395,16 @@ def create_app(
                     with suppress(asyncio.CancelledError):
                         await running
 
-    app = FastAPI(title="JARVIS Core", version=__version__, lifespan=lifespan)
+    # Keine selbst beschreibende API ohne Anmeldung: /docs und /openapi.json zeigen sonst jedem im
+    # Netz alle Pfade, bevor er ein Token hat.
+    app = FastAPI(
+        title="JARVIS Core",
+        version=__version__,
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
     app.state.service = service  # für Tests und Werkzeuge, die den laufenden Service brauchen
     app.state.watcher = watcher
     # Nur Anfragen an die eigene Adresse annehmen: sonst könnte eine fremde Webseite per

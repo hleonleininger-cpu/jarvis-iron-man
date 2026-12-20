@@ -1442,7 +1442,10 @@ class ChatService:
                     )
                     queue.put_nowait(None)
                     return
-                command = None  # kein Mail-Server: Frage ans Modell
+                # Kein Mail-Server: ehrlich sagen, das kleine Modell würde einen Entwurf erfinden.
+                queue.put_nowait(TextDelta(befehle.MAIL_UNAVAILABLE))
+                queue.put_nowait(None)
+                return
             if command is not None and command.befehl is befehle.Befehl.SITE_ASK:
                 reply = befehle.site_questions_text(command.text)
                 if session_id:

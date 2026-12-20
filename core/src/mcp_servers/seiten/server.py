@@ -200,19 +200,31 @@ def open_preview_data(auftrag_id: str) -> dict[str, Any]:
     work = _preview_base / auftrag_id.strip() / "arbeit"
     if not work.is_dir():
         return _fail("Diesen Auftrag gibt es nicht.", "not_found")
+    needs_build = (work / "package.json").is_file()
     built = work / "dist" / "index.html"
     plain = work / "index.html"
     if built.is_file():
         page = built
-    elif plain.is_file() and not (work / "package.json").is_file():
+    elif plain.is_file() and not needs_build:
         page = plain
-    elif plain.is_file():
+    elif needs_build:
         return _fail(
             "Die Seite braucht erst einen Build (npm), eine Vorschau ohne Build gibt es nicht.",
             "needs_build",
         )
     else:
-        return _fail("Der Auftrag hat keine index.html.", "not_found")
+        # Claude Code legt eine neue Seite oft in einen eigenen Ordner: der neueste zählt.
+        found = [
+            folder / "index.html"
+            for folder in work.iterdir()
+            if folder.is_dir()
+            and not folder.name.startswith(".")
+            and folder.name != "node_modules"
+            and (folder / "index.html").is_file()
+        ]
+        if not found:
+            return _fail("Der Auftrag hat keine index.html.", "not_found")
+        page = max(found, key=lambda path: path.stat().st_mtime)
     if not open_in_browser(page.resolve().as_uri()):
         return _fail("Der Browser ließ sich nicht öffnen.", "failed")
     return {"ok": True, "erledigt": "Die Vorschau ist offen.", "datei": str(page)}

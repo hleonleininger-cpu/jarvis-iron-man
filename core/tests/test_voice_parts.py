@@ -51,6 +51,20 @@ def test_chunker_merges_very_short_pieces() -> None:
     assert chunker.flush() == ["Ja. Das stimmt natürlich genau so."]
 
 
+def test_speakable_drops_ids_but_keeps_numbers_and_words() -> None:
+    assert speakable("Entwurf an dich angelegt (Drafts:7). Gesendet ist noch nichts.") == (
+        "Entwurf an dich angelegt. Gesendet ist noch nichts."
+    )
+    assert speakable("Auftrag 4d603537 läuft im Hintergrund auf dem Zweig jarvis/4d603537.") == (
+        "Auftrag läuft im Hintergrund auf einem eigenen Zweig."
+    )
+    # Zahlen, Wörter und Uhrzeiten bleiben
+    assert speakable("Die Nummer 12345678 und das Wort Abgebrochen um 14:52 Uhr.") == (
+        "Die Nummer 12345678 und das Wort Abgebrochen um 14:52 Uhr."
+    )
+    assert speakable("deadbeef ist ein Wort ohne Ziffer") == "deadbeef ist ein Wort ohne Ziffer"
+
+
 def test_speakable_drops_markdown_and_links() -> None:
     assert speakable("**Wichtig:** siehe https://example.com `code`") == "Wichtig: siehe code"
 

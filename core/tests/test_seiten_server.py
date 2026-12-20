@@ -1,5 +1,6 @@
 """Seiten-Server: Namen, Adressprüfung, Tabs, Bildersuche. Kein Browser (Öffner wird ersetzt)."""
 
+import os
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -149,6 +150,24 @@ def test_preview_opens_plain_index_but_never_guesses_a_build(
         assert open_preview_data(both)["ok"] is True
         assert opened[-1].endswith("/dist/index.html")
         assert open_preview_data(_job(tmp_path, {"a.txt": "x"}, "3123abcd"))["grund"] == "not_found"
+    finally:
+        server.set_preview_base(None)
+
+
+def test_preview_finds_the_site_in_its_own_folder(opened: list[str], tmp_path: Path) -> None:
+    server.set_preview_base(str(tmp_path))
+    try:
+        job = _job(tmp_path, {"schule/index.html": "a", "README.md": "x", ".git/index.html": "g"})
+        assert open_preview_data(job)["ok"] is True
+        assert opened[-1].endswith("/schule/index.html")
+        later = tmp_path / job / "arbeit" / "neu" / "index.html"
+        later.parent.mkdir()
+        later.write_text("b", encoding="utf-8")
+        os.utime(later, (later.stat().st_atime, later.stat().st_mtime + 100))
+        assert open_preview_data(job)["ok"] is True
+        assert opened[-1].endswith("/neu/index.html")  # der neueste Ordner
+        shop = _job(tmp_path, {"package.json": "{}", "src/index.html": "x"}, "4123abcd")
+        assert open_preview_data(shop)["grund"] == "needs_build"  # nie raten
     finally:
         server.set_preview_base(None)
 

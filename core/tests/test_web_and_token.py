@@ -53,6 +53,11 @@ def test_web_client_never_injects_html() -> None:
     assert "eval(" not in script and "new Function" not in script
 
 
+@pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
+def test_api_does_not_describe_itself_without_a_token(settings: Settings, path: str) -> None:
+    assert _client(settings, TOKEN).get(path).status_code == 404
+
+
 def test_web_pages_are_open_but_api_is_guarded(settings: Settings) -> None:
     tailnet = settings.model_copy(update={"host": "100.101.102.103"})
     client = _client(tailnet, TOKEN)

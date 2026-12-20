@@ -1,0 +1,60 @@
+# Funktionsstatus: was wirklich geht (Stand 19.12.2026, PC)
+
+Je Funktion: **COMPLETE** (gebaut, getestet und zuletzt am genannten Tag live gesehen),
+**PARTIAL** (geht teilweise oder nur unter Bedingungen), **PLANNED** (nur vorbereitet oder geplant),
+**NOT STARTED**, **BLOCKED**. "Live" heißt: gegen den echten Core am PC ausgeführt und das Ergebnis
+gesehen, nicht nur ein Test. Ein Test allein ergibt höchstens PARTIAL. Quelle der Wahrheit für
+Meilensteine bleibt `docs/STAND.md`; hier steht, was ich am 18./19.12. selbst belegen konnte.
+
+## Bedienung: Sprache, HUD, Gespräch
+
+| Funktion | Status | Beleg (wann, wie) | Lücke |
+|---|---|---|---|
+| "Hey Jarvis", Sprechtaste, Sprachausgabe | COMPLETE | von Master am PC und Mac bestätigt (STAND.md) | Der Sprachclient startet nicht mit Windows (nur Core und Ollama) |
+| HUD: Holographic Core, sechs Zustände | COMPLETE | 93 HUD-Tests, `tsc`, `eslint`, Build; Demo-Modus `?demo` am 18.12. gesehen | Bildrate nicht gemessen |
+| HUD live mit echtem Core | PARTIAL | HUD-Code und Tests; vom Core-Anschluss habe ich nichts live gesehen (Token gehört Master) | Zusammenspiel Stimme, HUD, Core nur von Master prüfbar |
+| Gespräch mit Verlauf | PARTIAL | Verlauf je Sitzung im Arbeitsspeicher | Nach einem Core-Neustart ist der Verlauf weg (eine laufende Fragerunde müsste neu beginnen) |
+| Mission-Control-Ansichten per Sprache ("analysiere meinen Computer") | PLANNED | HUD hat Situationsfokus (Bestätigung, Aktivität, Termin, Ruhe) | braucht ein Ereignis vom Server |
+
+## KI und feste Befehle (ohne Modell)
+
+| Funktion | Status | Beleg | Lücke |
+|---|---|---|---|
+| Lokales Modell `qwen3.5:4b`, freie Fragen | COMPLETE | 19.12. live: Router-Frage in einem Satz richtig beantwortet | kleines Modell, bei freien Aufgaben unzuverlässiger |
+| Uhrzeit, Wetter, Timer anzeigen, Tagesübersicht, Umrechnen, Termine lesen | COMPLETE | 19.12. live, Antworten richtig | Zeiten nicht neu gemessen (frühere Messung: Wetter etwa 2,5 s) |
+| Wie viel Speicher ist frei? (Systemstatus per Frage) | PARTIAL | 19.12. live: "Das weiß ich nicht". Ursache: der Server `system` steht nicht in der PC-Konfiguration | Eintrag in `core/jarvis.toml` (braucht dein Ja); Kachel "System" läuft |
+| Mail an mich (Entwurf, Rückfrage, Senden nie ohne Ja) | PARTIAL | Mac 18.12. bestätigt; am PC kein Mail-Server: seit 19.12. ehrliche Meldung statt erfundenem Entwurf (Test) | am PC nicht eingerichtet |
+| Notizen, Timer, Gewohnheiten, Gedächtnis | COMPLETE | Test-Core 19.12. live (Timer gestellt, Daten im Testordner); Gedächtnis laut STAND.md | |
+| Musik (Spotify) | PARTIAL | laut STAND.md und DEMO bestätigt; am 19.12. nicht neu geprüft | braucht aktives Spotify-Gerät |
+
+## Computer und Browser
+
+| Funktion | Status | Beleg | Lücke |
+|---|---|---|---|
+| Webseiten öffnen ("Öffne die Schach-App") | COMPLETE | 19.12. live: "Schach-App ist offen"; 18.12. Netflix am PC und Mac | öffnet nur, kein Anmelden |
+| Bilder zeigen, mehrere Tabs | COMPLETE | 18.12. live (Bilder 9 s, 3 Tabs 10,6 s) | Trefferqualität hängt an der Websuche |
+| Apps öffnen, Fenster, Maus und Tastatur, Bildschirm lesen | PARTIAL | Server `pc`, `input`, `screen` mit Tests; Windows-Probe von PC Chat am 14.12. | am PC in der Konfiguration nicht aktiv, heute nicht live geprüft |
+| Foto lesen (Texterkennung) | PARTIAL | Befehl und Tests | heute nicht live geprüft |
+
+## Entwicklung und Hintergrund
+
+| Funktion | Status | Beleg | Lücke |
+|---|---|---|---|
+| "Mach Euro-Wellness besser" | COMPLETE | 18.12. live: Rückfrage, echter Claude-Code-Lauf (2 min, 15 Dateien) | Qualität beurteilt Master |
+| Webseite bauen (Fragerunde, Recherche, Auftrag, Vorschau) | COMPLETE | 19.12. live, **Testlauf mit erfundenen Angaben** ("Musterschule Aplerbeck", jede Seite als Testlauf gekennzeichnet): 8 Fragen, Recherche, Rückfrage, Bau in 86 s, Seite im Chrome geöffnet, Handy-Ansicht geprüft | Mit echten Schuldaten noch nicht gelaufen; Fotos, Impressum, Datenschutz liefert Master |
+| Vorschau ("Zeig mir die Vorschau") | COMPLETE | 19.12. live: Chrome-Fenster "Musterschule Aplerbeck … (Testlauf)". Fund beim echten Test: Seite lag im Unterordner, behoben | Vite-Projekte brauchen erst einen Build (ehrliche Meldung) |
+| Hochladen eines fertigen Zweigs | COMPLETE | 18.12. live, `jarvis/d124152e`, nach Masters Ja, nie `main` | |
+| Bau-Auftrag übersteht Core-Neustart | COMPLETE | 19.12. live: Core mitten im Auftrag beendet und über das Autostart-Skript neu gestartet, Läufer lief weiter | |
+| Autostart bei Windows-Anmeldung | PARTIAL | Verknüpfung im Startordner vorhanden, Skript im Neustartpfad ausgeführt | echter Windows-Neustart nicht getestet; ohne Anmeldung kein Start |
+| Zustand nach Neustart | PARTIAL | Notizen, Gedächtnis, Akademie, Projekte (SQLite), Nachtschicht und Routinen (Dateien), Aufträge (Ordner) bleiben; Verlauf nicht | siehe oben |
+| Nachtschicht, Routinen, Wächter, Heartbeat | PARTIAL | Code und Tests (STAND.md) | in dieser Mission nicht live geprüft |
+| Test-Core für Informatiker | COMPLETE | 19.12. live: eigener Core Port 8799, Uhrzeit und Timer, Daten nur im Testordner, echte Notizen unverändert | Wetter braucht Netz, freie Fragen ein eigenes Ollama |
+
+## Langfristig
+
+| Funktion | Status | Anmerkung |
+|---|---|---|
+| Arbeitsteilung Entwicklungsagenten (Mac, PC, weitere) | PLANNED | `docs/adr/ADR-033-entwicklungsagenten-arbeitsteilung.md` (Vorschlag) |
+| Assistenten-Agenten Astra, Neon, Qwen (M14) | PLANNED | `docs/PLAN-M14.md`, nicht beauftragt |
+| Echte Telefonanrufe | NOT STARTED | |
+| Bildrate und Last des Kerns | NOT STARTED | braucht ein sichtbares HUD-Fenster auf echter Hardware |

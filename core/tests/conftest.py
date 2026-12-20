@@ -18,6 +18,11 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         if key.startswith("JARVIS_"):
             monkeypatch.delenv(key)
     monkeypatch.chdir(tmp_path)
+    # Ein Not-Aus im Test darf nie die echte Marke in ~/.jarvis schreiben: sie bricht sonst eine
+    # laufende Eingabefolge des Servers `input` auf Masters Rechner ab.
+    from jarvis_core.hardware import power
+
+    monkeypatch.setattr(power, "STOP_MARKER", tmp_path / "not-aus-test")
 
 
 @pytest.fixture
