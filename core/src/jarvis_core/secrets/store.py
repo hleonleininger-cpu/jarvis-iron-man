@@ -71,6 +71,12 @@ SECRETS: dict[str, SecretSpec] = {
             SecretField("token", "API-Token des PC-Cores", hidden=True),
         ),
     ),
+    # Mac-Core als Spiegel-Quelle (ADR-034): Adresse seines Cores im Tailnet. Über die Tailnet-
+    # Adresse braucht der Strom kein Token (phone_token = false); sonst "token" von Hand ergänzen.
+    "mac_spiegel": SecretSpec(
+        "mac_spiegel",
+        (SecretField("url", "Adresse des Mac-Cores, z. B. http://100.x.y.z:8765"),),
+    ),
     # Thema für die Meldung aufs Handy (ADR-030); ein langer Zufallsname, am besten erzeugt.
     "ntfy": SecretSpec("ntfy", (SecretField("token", "ntfy-Thema (Zufallsname)", hidden=True),)),
     # Zugangstoken für die API (ADR-011); am besten mit `jarvis secrets generate api_token`.

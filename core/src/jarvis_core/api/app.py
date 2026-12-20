@@ -41,6 +41,7 @@ from jarvis_core.agent.nachtschicht import NightShift
 from jarvis_core.agent.push import Pusher
 from jarvis_core.agent.recording import RecordingError
 from jarvis_core.agent.routinen import Routine, RoutineScheduler, RoutineState
+from jarvis_core.agent.spiegel import PeerMirror
 from jarvis_core.agent.tiles import TileService, widget_lines
 from jarvis_core.agent.waechter import PcWatchdog, take_sample
 from jarvis_core.audit import AuditLog
@@ -369,6 +370,8 @@ def create_app(
         quiet=service.reminders_quiet,
     )
 
+    mirror = PeerMirror(settings.spiegel, service.status)
+
     async def publish_profile() -> None:
         """Hardware-Profil fürs HUD (M3.10), einmal im Hintergrund: die Erkennung startet
         Unterprozesse und gehört nicht in jeden Verbindungsaufbau."""
@@ -385,11 +388,12 @@ def create_app(
         nights = asyncio.create_task(night.run()) if night.enabled else None
         guarding = asyncio.create_task(guard.run()) if guard.enabled else None
         saving = asyncio.create_task(backups.run()) if backups.enabled else None
+        mirroring = asyncio.create_task(mirror.run()) if mirror.enabled else None
         try:
             yield
         finally:
             await tiles.close()  # ein Kachel-Abruf hält sonst Werkzeug-Server offen
-            for running in (task, profile, routines, beating, nights, saving, guarding):
+            for running in (task, profile, routines, beating, nights, saving, guarding, mirroring):
                 if running is not None:
                     running.cancel()
                     with suppress(asyncio.CancelledError):

@@ -409,6 +409,11 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 # PC-Wächter (M13.9): meldet dauerhaft hohe CPU-Last (mit Prozessname), einen Prozess mit sehr
 # viel Arbeitsspeicher und eine ungültige Audit-Kette. Volle Platte, RAM, Akku, Hitze meldet schon
 # der Server system. Nur Namen und Zahlen, in der Ruhezeit still.
+# Spiegel (ADR-034): das HUD dieses Rechners zeigt auch, was der Core des Macs tut (Hört zu,
+# Denkt, Spricht). Adresse des Mac-Cores: `jarvis secrets set mac_spiegel`. Nur Mac -> PC.
+# [spiegel]
+# aktiv = true
+
 # [waechter]
 # aktiv = true
 # minuten = 5

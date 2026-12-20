@@ -124,6 +124,15 @@ class HeartbeatConfig(BaseModel):
     muster: bool = True
 
 
+class MirrorConfig(BaseModel):
+    """Spiegel (ADR-034, [spiegel] in jarvis.toml): zeigt im HUD dieses Rechners, was der Core eines
+    anderen Rechners tut (Adresse und Token im Schlüsselbund, Eintrag mac_spiegel). Standard aus."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    aktiv: bool = False
+
+
 class PushConfig(BaseModel):
     """Meldung aufs Handy ([push] in jarvis.toml, ADR-030): neutrale ntfy-Benachrichtigung, wenn
     der Heartbeat etwas findet. Das Thema liegt im Schlüsselbund (Eintrag "ntfy"). Standardmäßig
@@ -398,6 +407,7 @@ class Settings(BaseSettings):
     nachtschicht: NightConfig = NightConfig()
     backup: BackupConfig = BackupConfig()  # M13.3
     waechter: WatchdogConfig = WatchdogConfig()  # M13.9
+    spiegel: MirrorConfig = MirrorConfig()  # ADR-034
     # Stichworte für den Befehl "Countdown" (M7.8): Termine mit einem dieser Wörter im Titel.
     countdown_stichworte: list[str] = ["klausur", "prüfung", "abgabe", "spiel", "match", "turnier"]
     # Modi (M6.8): Einstellungen je Modus; fehlende Modi behalten ihre Vorbelegung.
