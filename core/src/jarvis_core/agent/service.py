@@ -781,9 +781,12 @@ class ChatService:
                 query = f"{self.sessions.last_user_text(session_id)}\n{message}".strip()
             selection = await self._selector.choose(infos, query)
         if selection is not None:
+            log.info("tool_select", best=round(selection.best, 3), offered=len(selection.names))
             self.hub.select_tools(selection.names)
         else:  # ohne Bewertung: alles anbieten, bei Simulationen alles Lesende
             self.hub.select_tools(frozenset(i.name for i in infos) if read_only else None)
+        if not read_only and befehle.is_small_talk(message):
+            self.hub.select_tools(frozenset())  # nur reden: keine Werkzeugbeschreibungen (Tempo)
         if not read_only and befehle.is_appointment(message):
             calendar = frozenset(i.name for i in infos) & {"create_event", "list_events"}
             if "create_event" in calendar:

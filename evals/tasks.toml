@@ -320,7 +320,7 @@ expect_tools = ["list_notes"]
 # ---------------------------------------------------------------- Tagesüberblick
 [[task]]
 id = "day-overview"
-prompt = "Was steht heute an? Ich bin in Dortmund."
+prompt = "Gib mir bitte einen Überblick über meinen Tag. Ich bin in Dortmund."
 expect_tools = ["list_events", "list_notes", "get_weather"]
 
 # ---------------------------------------------------------------- Notion anlegen (Attrappe, mit Rückfrage)

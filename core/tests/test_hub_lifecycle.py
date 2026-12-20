@@ -57,7 +57,7 @@ async def test_start_failures_are_not_repeated_on_later_requests(tmp_path: Path)
     model = TestModel(call_tools=[], custom_output_text="ok")
     service = build_service(settings, AuditLog(settings.audit_db_path), model, "test")
     for _ in range(3):
-        events = [e async for e in service.stream("Hallo", channel="cli")]
+        events = [e async for e in service.stream("Na also", channel="cli")]
         assert len([e for e in events if isinstance(e, Notice)]) == 1
 
 
@@ -130,7 +130,7 @@ async def test_tool_of_one_server_is_not_offered_by_another(tmp_path: Path) -> N
         assert hub.offered_tools == {"get_weather"}
     # TestModel ruft jedes angebotene Werkzeug auf: create_event darf nicht dabei sein.
     service = build_service(settings, AuditLog(settings.audit_db_path), TestModel(), "test")
-    events = [e async for e in service.stream("Hallo", channel="cli")]
+    events = [e async for e in service.stream("Na also", channel="cli")]
     assert [e.name for e in events if isinstance(e, ToolUsed)] == ["get_weather"]
     assert not (tmp_path / "writes.log").exists()
 
@@ -210,7 +210,7 @@ async def test_request_waiting_for_another_gets_a_notice(tmp_path: Path) -> None
     )
 
     async def ask() -> list[StreamEvent]:
-        return [e async for e in service.stream("Hallo", channel="api")]
+        return [e async for e in service.stream("Na also", channel="api")]
 
     first = asyncio.create_task(ask())
     await asyncio.sleep(0.2)
@@ -257,7 +257,7 @@ async def test_too_many_waiting_requests_are_turned_away(tmp_path: Path) -> None
 
     async def ask() -> str:
         try:
-            async for _ in service.stream("Hallo", channel="api"):
+            async for _ in service.stream("Na also", channel="api"):
                 pass
         except ChatError as exc:
             return str(exc)

@@ -713,3 +713,22 @@ def test_reminders_are_recognized_but_alarms_are_not() -> None:
 def test_day_overview_variants(said: str, expected: befehle.Befehl | None) -> None:
     request = befehle.parse_befehl(said)
     assert (request.befehl if request else None) is expected
+
+
+@pytest.mark.parametrize(
+    ("said", "talk"),
+    [
+        ("Hallo Jarvis, wie geht es dir?", True),
+        ("Was ist die Hauptstadt von Spanien?", True),
+        ("Erkläre mir kurz die Photosynthese.", True),
+        ("Wie viele Beine hat eine Spinne?", True),
+        ("Was ist mein nächster Termin?", False),
+        ("Was ist das Wetter in Köln?", False),
+        ("Wer ist der aktuelle Bundeskanzler?", False),
+        ("Was kostet ein iPhone heute?", False),
+        ("Trag Zahnarzt am Freitag ein.", False),
+        ("Erkläre mir meine Aufgaben von heute.", False),
+    ],
+)
+def test_small_talk_gets_no_tools(said: str, talk: bool) -> None:
+    assert befehle.is_small_talk(said) is talk

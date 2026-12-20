@@ -351,6 +351,38 @@ def is_reminder(message: str) -> bool:
     return _REMINDER.match(message) is not None
 
 
+# Reines Gespräch und Allgemeinwissen ("Hallo", "Was ist die Hauptstadt von Spanien?"): ohne
+# Werkzeuge. Auf dieser Hardware (RX 570, rund 130 Prompt-Tokens je Sekunde) kosten die
+# Werkzeugbeschreibungen je Antwort gut 10 s; ohne sie antwortet das Modell in wenigen Sekunden.
+# Nur mit klarem Eröffnungswort und ohne Hinweis auf eigene Daten, Aktuelles oder Aktionen.
+_CHAT_LEAD = re.compile(
+    r"^\s*(?:(?:hey\s+)?jarvis[,:]?\s+)?(?:hallo|hi|hey|moin|guten\s+(?:morgen|tag|abend)|danke|"
+    r"wie\s+geht|wer\s+bist|was\s+bist|erzähl|erzaehl|erkläre|erklär|was\s+ist|was\s+sind|"
+    r"wer\s+ist|wer\s+war|wie\s+viele|wie\s+heißt|wie\s+heisst|warum|wieso|weshalb|"
+    r"was\s+bedeutet|nenne|wie\s+funktioniert)\b",
+    re.IGNORECASE,
+)
+_NOT_CHAT = re.compile(
+    r"\b(?:mein\w*|dein\w*|mich|uns|heute|morgen|gestern|woche|jetzt|gerade|aktuell\w*|"
+    r"derzeit|neu\w*|preis\w*|kosten|nachrichten|news|suche?|such|termin\w*|kalender|notiz\w*|"
+    r"aufgabe\w*|mail\w*|wetter|erinner\w*|timer|wecker|merk\w*|speicher|ram|cpu|akku|"
+    r"projekt\w*|datei\w*|öffne|oeffne|schick\w*|schreib\w*|trag\w*|lösch\w*|stell\w*|"
+    r"system\w*|rechner|computer|pc|mac|laptop|uhr|zeit|datum|tag|spotify|musik|lied|kanzler|präsident|prasident|ergebnis\w*)\b",
+    re.IGNORECASE,
+)
+MAX_CHAT_CHARS = 90
+
+
+def is_small_talk(message: str) -> bool:
+    """Gespräch oder Allgemeinwissen ohne Bezug auf eigene Daten, Aktuelles oder eine Aktion."""
+    text = message.strip()
+    return (
+        len(text) <= MAX_CHAT_CHARS
+        and _CHAT_LEAD.match(text) is not None
+        and _NOT_CHAT.search(text) is None
+    )
+
+
 @dataclass(frozen=True)
 class Request:
     befehl: Befehl

@@ -78,7 +78,7 @@ async def test_small_talk_is_routed_fast_without_tools(tmp_path: Path) -> None:
     # Die Attrappe kennt nur "wetter"; "Hallo" liegt unter der Schwelle -> schnelles Modell.
     # Das schnelle Modell ist hier ein eigenes TestModel, damit der Test ohne Ollama läuft.
     service._fast = (TestModel(call_tools=[], custom_output_text="Hallo, Master."), "klein")  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
-    events = [e async for e in service.stream("Hallo", channel="cli")]
+    events = [e async for e in service.stream("Na also", channel="cli")]
     assert Progress("route", "schnell: klein") in events
     assert not any(isinstance(e, ToolUsed) for e in events)
     assert "".join(e.text for e in events if isinstance(e, TextDelta)) == "Hallo, Master."
@@ -90,6 +90,6 @@ async def test_fast_model_still_gets_the_tools(tmp_path: Path) -> None:
     _, service = _service(tmp_path, fast=True)
     fast = TestModel(call_tools=[], custom_output_text="ok")
     service._fast = (fast, "klein")  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
-    [e async for e in service.stream("Hallo", channel="cli")]
+    [e async for e in service.stream("Na also", channel="cli")]
     assert fast.last_model_request_parameters is not None
     assert {t.name for t in fast.last_model_request_parameters.function_tools} == {"get_weather"}
