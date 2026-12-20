@@ -1042,8 +1042,16 @@ html.overlay[data-scheme="rot"] body {
   width: min(560px, 92vw);
 }
 
+/* Kacheln als festes Feld unten links: die Kugel füllt die Höhe, im Fluss liefe die Seite über. */
 .hud.brain .tiles {
-  width: min(560px, 92vw);
+  position: fixed;
+  left: 16px;
+  bottom: 72px;
+  z-index: 15;
+  width: min(420px, 92vw);
+  max-height: 46vh;
+  overflow: auto;
+  margin-top: 0;
   grid-template-columns: 1fr;
 }
 
