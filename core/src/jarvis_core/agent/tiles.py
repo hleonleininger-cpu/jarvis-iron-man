@@ -26,7 +26,10 @@ log = structlog.get_logger("jarvis.tiles")
 
 TZ = ZoneInfo("Europe/Berlin")
 TOOL_SECONDS = 300.0  # Termine und Aufgaben höchstens alle fünf Minuten
-RETRY_SECONDS = 60.0  # nach Abbruch (Anfrage hatte Vorrang, Not-Aus) frühestens so bald wieder
+RETRY_SECONDS = 60.0  # nach einem Fehler frühestens so bald wieder
+CANCEL_RETRY_SECONDS = (
+    10.0  # nach Abbruch (eine Anfrage hatte Vorrang): bald, sonst fehlen die Kacheln
+)
 READ_TIMEOUT = 10.0  # je Werkzeug; eine hängende Quelle hält nichts lange auf
 FIRST_WAIT = 5.0  # beim allerersten Laden höchstens so lange warten, danach Zwischenspeicher
 NO_END = timedelta(hours=1)  # Termin ohne Ende: so lange gilt er als laufend
@@ -261,13 +264,13 @@ class TileService:
             await asyncio.wait({self._loading})
 
     def _loaded(self, task: asyncio.Task[None]) -> None:
-        """Abgebrochen (eine Anfrage hatte Vorrang, Not-Aus): nicht gleich wieder, aber bald;
+        """Abgebrochen (eine Anfrage hatte Vorrang, Not-Aus): nicht gleich wieder, aber in 10 s;
         war der neue Stand schon gespeichert, bleibt es bei fünf Minuten. Andere Fehler ins Log,
         nie still verschlucken."""
         fresh = self._tools_at is not None and self._clock() - self._tools_at < RETRY_SECONDS
         if task.cancelled():
             if not fresh:
-                self._tools_at = self._clock() - TOOL_SECONDS + RETRY_SECONDS
+                self._tools_at = self._clock() - TOOL_SECONDS + CANCEL_RETRY_SECONDS
         elif (error := task.exception()) is not None:
             log.warning("tiles_failed", error=type(error).__name__)
             self._tools_at = self._clock() - TOOL_SECONDS + RETRY_SECONDS

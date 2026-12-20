@@ -337,3 +337,27 @@ async def test_a_failed_read_keeps_the_last_good_tile(tmp_path: Path) -> None:
     await asyncio.wait_for(tiles.settle(), 20)
     again = await tiles.tiles()
     assert again["missionen"] == good["missionen"] and again["termine"] == good["termine"]
+
+
+@pytest.mark.anyio
+async def test_a_cancelled_first_load_is_retried_within_seconds(tmp_path: Path) -> None:
+    service = build_service(
+        Settings(data_dir=tmp_path / "d", mcp_servers={}),
+        AuditLog(tmp_path / "a.sqlite3"),
+        TestModel(),
+        "t",
+    )
+    clock = [1000.0]
+    tiles = TileService(service, clock=lambda: clock[0], now=lambda: NOW)
+
+    async def forever() -> None:
+        await asyncio.sleep(30)
+
+    task = asyncio.create_task(forever())
+    await asyncio.sleep(0)
+    task.cancel()
+    await asyncio.wait({task})
+    tiles._loaded(task)  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+    assert tiles._tools_at is not None  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+    due_in = TOOL_SECONDS - (clock[0] - tiles._tools_at)  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+    assert due_in <= 10
