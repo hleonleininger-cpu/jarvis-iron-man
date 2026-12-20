@@ -1,4 +1,4 @@
-# Abschlussbericht der ersten Mission (18.12.2026 17:07 bis 19.12.2026)
+# Abschlussbericht der Mission (18.12.2026 17:07 bis 20.12.2026, Stand nach der Prüfrunde)
 
 Quelle der Wahrheit für den Stand bleibt `docs/STAND.md`; Fortschrittsprotokoll mit Uhrzeiten in
 `docs/MISSION-12H.md`; Tester-Anleitung in `docs/DEMO.md`. Status: COMPLETE, PARTIAL, NOT STARTED,
@@ -24,6 +24,7 @@ verbessern, Webseiten per Sprache bauen.
 | 1373872 | Seiten am Mac über Standardbrowser, Browserfehler ohne Umweg über das Modell |
 | 1a161e2 | Bau-Aufträge laufen unter Windows (Läufer startet außerhalb des Server-Jobs), Fehlerdatei |
 | 768055c | Vorschau der gebauten Seite (`open_preview`, "Zeig mir die Vorschau") |
+| b3d9358 | Prüfrunde: Vorschau findet Unterordner, API ohne `/docs`, ehrliche Mail-Meldung, Sprachtext ohne Kennungen, Test-Core für Informatiker, Not-Aus-Marke in Tests isoliert, Doku (`FUNKTIONSSTATUS`, `SICHERHEITSPRUEFUNG`, ADR-033) |
 
 Wichtigster Fund: Bau-Aufträge am PC liefen nie. Der Läufer starb mit dem Werkzeug-Server, weil
 dessen Windows-Job beim Schließen alle Kindprozesse beendet. Behoben und mit einem echten Auftrag
@@ -45,15 +46,23 @@ FÜHRT AUS (Gold), SPRICHT, FEHLER (Rot). Demo-Modus `http://127.0.0.1:5173/?dem
 - Rückfragen vor Schreiben, Senden, Löschen; Audit ohne Inhalte
 - Webseiten öffnen ("Öffne Netflix", "Öffne die Schach-App"), am PC live: 9 s
 - Bilder zeigen und mehrere Tabs ("Such mir 3 Autos raus für 5.000 €"), am PC live: 9 s und 10,6 s
+- Webseite bauen per Sprache, Vorschau: am 19.12. live als **Testlauf mit erfundenen Angaben**
+  ("Musterschule Aplerbeck", jede Seite als Testlauf gekennzeichnet): 8 Fragen, Recherche, Rückfrage,
+  Bau in 86 s, Seite im Chrome geöffnet, Handy-Breite geprüft. Mit echten Schuldaten nicht gelaufen.
+- Test-Core für Informatiker (`scripts/tester-core.*`): eigener Core, Port 8799, eigenes
+  Heimatverzeichnis; live geprüft, deine Daten blieben unverändert
 - Projekte verbessern ("Mach Euro-Wellness besser"): Rückfrage mit vollem Auftragstext, echter
   Claude-Code-Lauf, eigener Zweig; Hochladen nur auf Masters Wort (einmal, nie `main`)
 
 ## 5. Teilweise fertig (PARTIAL)
 
-- Webseite bauen mit Fragerunde: 8 Fragen, Recherche und Auftrag laufen bis zur Bestätigung; der
-  komplette Lauf mit echten Antworten ist nicht erlebt.
-- Vorschau der gebauten Seite: gebaut und getestet; live nur der Fall "braucht erst einen Build"
-  gesehen. Ein echtes Öffnen einer fertigen Seite im Browser habe ich nicht beobachtet.
+- Webseite bauen mit echten Angaben: nur der Testlauf mit erfundenen Daten ist erlebt (siehe 4).
+- Neustart-Verhalten: Core mitten im Bau-Auftrag beendet und per Autostart-Skript neu gestartet,
+  der Läufer lief weiter. Ein echter Windows-Neustart fehlt; Sprachclient und HUD starten nicht mit;
+  Gesprächsverläufe (auch eine laufende Fragerunde) gehen beim Core-Neustart verloren.
+- Mail an mich am PC: kein Mail-Server eingerichtet, seitdem ehrliche Meldung statt Entwurf.
+- Systemstatus per Frage ("Wie viel Speicher ist frei?"): am PC scheitert er, der Server `system`
+  steht nicht in der PC-Konfiguration (braucht Masters Ja).
 - Mission Control: HUD hat Situationsfokus (Bestätigung, Aktivität, Termin, Ruhe); Ansichten per
   Sprache ("analysiere meinen Computer") brauchen ein Ereignis vom Server und fehlen.
 - Computersteuerung, Vision (Bildschirm lesen, Foto-OCR), iPhone-App mit Sprechtaste, Proaktivität
@@ -62,14 +71,15 @@ FÜHRT AUS (Gold), SPRICHT, FEHLER (Rot). Demo-Modus `http://127.0.0.1:5173/?dem
 ## 6. Nicht begonnen
 
 - Echte Telefonanrufe (NOT STARTED)
-- Natürlichere Sprachantworten (Block 4): nur geprüft, nichts geändert. Die Mail-Antwort nennt
-  die Entwurfs-ID; ob "Sende den Entwurf" ohne ID zuverlässig geht, ist nicht geprüft.
+- Natürlichere Sprachantworten (Block 4): nur teilweise. Seit der Prüfrunde liest die Sprachausgabe
+  Kennungen und Zweignamen nicht mehr vor (Test). Antworten kürzen ist nicht umgesetzt; ob "Sende
+  den Entwurf" ohne ID zuverlässig geht, ist nicht geprüft.
 - Mehrere spezialisierte Agenten (PLANNED, M14)
 
 ## 7. Testergebnisse
 
-- Core, letzter vollständiger Lauf (mit der Vorschau): **1897 bestanden, 25 übersprungen**
-  (13 min 11 s). Davor, ohne Vorschau: 1894 bestanden.
+- Core, letzter vollständiger Lauf (Stand b3d9358): **1904 bestanden, 25 übersprungen, 0 Fehler**
+  (rund 18 min). Davor: 1897 bestanden (mit der Vorschau).
 - `ruff check`, `ruff format --check` und `pyright`: ohne Befund.
 - HUD: 93 Tests, `tsc`, `eslint`, Build grün (Stand der HUD-Änderung, seitdem unverändert).
 - Live am PC mit echtem Core: Seiten, Bilder, Tabs, "Mach Euro-Wellness besser" bis zur Rückfrage
@@ -81,7 +91,12 @@ FÜHRT AUS (Gold), SPRICHT, FEHLER (Rot). Demo-Modus `http://127.0.0.1:5173/?dem
 - Das Modell ist klein (4 Mrd. Parameter): freie Antworten sind weniger zuverlässig, deshalb feste
   Befehle für das Häufige.
 - `calendar-create-yes` gelingt nur etwa jedes zweite Mal.
-- Autostart am PC ist erst nach dem nächsten Anmelden verifiziert.
+- Autostart am PC: Startordner-Verknüpfung vorhanden und das Skript im Neustartpfad gelaufen; ein echter
+  Windows-Neustart ist nicht getestet. Er greift erst bei der Anmeldung, nicht davor.
+- Beim echten Test gefunden und behoben: die Vorschau fand Seiten im Unterordner nicht; die Tests
+  überschrieben die echte Not-Aus-Marke `~/.jarvis/not-aus`.
+- Ollama (11434) ist über `tailscale serve` im Tailnet ohne Anmeldung offen (gewollt, ADR-032);
+  empfohlen ist eine Tailscale-Regel nur für das MacBook.
 - Drei iCloud-Testmails muss Master selbst löschen (Mail-Werkzeuge löschen nie).
 - Ob die Änderungen von Claude Code an Euro-Wellness gut aussehen, ist ungeprüft; es gibt keine
   Vorschau für Vite-Projekte (braucht Build).
@@ -99,6 +114,8 @@ gedrosselte Werte (30 und 2 fps) und taugt nicht als Beleg. Das braucht ein sich
 
 ## 10. Sicherheitsstatus
 
+- Eigene Prüfung am 19.12.: `docs/SICHERHEITSPRUEFUNG.md`. `/docs`, `/redoc` und `/openapi.json`
+  waren ohne Token lesbar und geben jetzt 404 (nach Core-Neustart geprüft).
 - Nur localhost und Tailnet, keine Cloud-Modelle, keine Zugangsdaten im Repository, in Logs oder
   im Audit; Audit enthält nie Nachrichteninhalte.
 - `seiten` öffnet nur http/https ohne Zugangsdaten in der Adresse, nie lokale oder private Adressen;
@@ -124,7 +141,8 @@ Ja laufen lassen), danach "Wie steht der Auftrag?".
 
 ## 13. Aktueller Git-Status
 
-Zweig `claude/m14-team`, sauber, alles gepusht (Vorschau in 768055c, Bericht-Korrektur danach).
+Zweig `claude/m14-team`, alles gepusht bis b3d9358 (nach Masters Ja). Dieser Bericht ist danach
+aktualisiert und noch nicht committet.
 Nicht im Repository: `core/jarvis.toml` (Masters PC-Konfiguration, Sicherungen `.bak-*`). Der Zweig `jarvis/d124152e` liegt auf Masters GitHub-Repo
 Euro-Wellness (nichts zusammengeführt).
 
@@ -132,6 +150,10 @@ Euro-Wellness (nichts zusammengeführt).
 
 1. Bildrate und Last des Kerns auf echter Hardware messen (sichtbares HUD-Fenster).
 2. Webseiten-Flow einmal mit echten Antworten bis zum fertigen Ergebnis laufen lassen.
+2a. Echten Windows-Neustart testen (Zeitpunkt von Master); Autostart für Sprachclient und HUD
+    entscheiden; `system`-Server in die PC-Konfiguration (Masters Ja).
+2b. Zusammenspiel Stimme, HUD und Core mit Master prüfen (Token ist seins).
+2c. Architekturfragen klären (Sitzungszustand, Ollama im Tailnet, ADR-033).
 3. Vorschau für Projekte mit Build (`npm run build` im Auftragsordner), nur mit Rückfrage.
 4. Sprachantworten kürzen und IDs nicht vorlesen (Block 4).
 5. Mission-Control-Ansichten per Sprache (Server-Ereignis plus HUD).
