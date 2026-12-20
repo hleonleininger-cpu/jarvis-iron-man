@@ -699,3 +699,17 @@ def test_reminders_are_recognized_but_alarms_are_not() -> None:
     assert befehle.is_reminder("Jarvis, erinner mich bitte an die Hausaufgaben")
     assert not befehle.is_reminder("Weck mich um 7 Uhr")
     assert not befehle.is_reminder("Wie viel Uhr ist es?")
+
+
+@pytest.mark.parametrize(
+    ("said", "expected"),
+    [
+        ("Was steht heute an? Ich bin in Dortmund.", befehle.Befehl.SUIT_UP),
+        ("Was habe ich heute alles vor?", befehle.Befehl.SUIT_UP),
+        ("Was steht heute an und wie wird das Wetter in Köln morgen genau?", None),
+        ("Was steht heute an Bord des Schiffes im Hafen von Hamburg dann", None),
+    ],
+)
+def test_day_overview_variants(said: str, expected: befehle.Befehl | None) -> None:
+    request = befehle.parse_befehl(said)
+    assert (request.befehl if request else None) is expected

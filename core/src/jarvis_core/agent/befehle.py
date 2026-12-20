@@ -389,6 +389,29 @@ def other_device_text(asked: str) -> str:
     )
 
 
+# "Was steht heute an? Ich bin in Dortmund." / "Was habe ich heute alles vor?": das Modell rief
+# dafür kein Werkzeug auf (Eval day-overview, 0 von 3). Ein kurzer Zusatz hinter der Frage
+# ändert nichts; mit "und" oder einer weiteren Frage bleibt es beim Modell.
+_OVERVIEW_LEAD = (
+    "was steht heute an",
+    "was steht heute alles an",
+    "was habe ich heute vor",
+    "was habe ich heute alles vor",
+    "was steht heute auf dem plan",
+    "was liegt heute an",
+    "was ist heute los",
+)
+
+
+def _day_overview(text: str) -> Befehl | None:
+    for lead in _OVERVIEW_LEAD:
+        if text == lead or text.startswith(lead + " "):
+            rest = text.removeprefix(lead).split()
+            if len(rest) <= 5 and not {"und", "oder", "wie", "wo", "warum"} & set(rest):
+                return Befehl.SUIT_UP
+    return None
+
+
 def _focus(minutes: str | None) -> Request:
     value = int(minutes) if minutes else FOCUS_DEFAULT_MINUTES
     return Request(Befehl.FOCUS, max(1, min(value, FOCUS_MAX_MINUTES)))
@@ -693,7 +716,7 @@ def parse_befehl(message: str) -> Request | None:
     view = VIEWS.get(text)
     if view is not None:
         return Request(Befehl.VIEW, text=view)
-    found = _PHRASES.get(text)
+    found = _PHRASES.get(text) or _day_overview(text)
     if found is not None and found is not Befehl.FOCUS:
         return Request(found)
     match = _FOCUS.match(text)
