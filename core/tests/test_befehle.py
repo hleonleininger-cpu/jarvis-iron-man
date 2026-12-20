@@ -668,3 +668,16 @@ async def test_server_free_commands_do_not_start_the_servers(
     assert starts == []
     assert (await _reply(service, "Zeig mir meine Aufgaben"))[0] == "Aufgaben: keine offenen."
     assert starts == [1]
+
+
+def test_question_about_the_other_device_is_answered_honestly(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(befehle.sys, "platform", "win32")
+    request = befehle.parse_befehl("Wie viel Speicher ist am Mac frei?")
+    assert request is not None and request.befehl is befehle.Befehl.OTHER_DEVICE
+    assert befehle.needs_hub(request) is False
+    assert "dem PC" in befehle.other_device_text(request.text)
+    # Das eigene Gerät und allgemeine Fragen bleiben beim Modell.
+    assert befehle.parse_befehl("Wie viel Speicher ist am PC frei?") is None
+    assert befehle.parse_befehl("Wie viel Speicher hat ein Mac?") is None

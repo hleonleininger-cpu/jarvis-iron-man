@@ -7,6 +7,7 @@ Daten holt der Dienst über die vorhandenen Werkzeuge (Hub, Policy, Audit).
 """
 
 import re
+import sys
 import unicodedata
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -64,6 +65,7 @@ class Befehl(StrEnum):
     PAUSE = "musik_pause"
     NEXT = "musik_weiter"
     PREVIOUS = "musik_zurueck"
+    OTHER_DEVICE = "anderes_geraet"
 
 
 _PHRASES: dict[str, Befehl] = {
@@ -345,6 +347,32 @@ class Request:
     count: int = 0  # nur bei "Such mir 5 Autos raus": Anzahl der Tabs
     limit: str = ""  # nur dort: Preisgrenze in Euro (Ziffern), leer ohne Angabe
     answers: str = ""  # nur bei der Webseite: Masters Antworten auf die Fragerunde
+
+
+# "Wie viel Speicher ist am Mac frei?" am PC-Core: die Werte des anderen Rechners liegen hier nicht
+# vor, und ein Modell antwortete mit den eigenen (Mac 20.12.). Nur Systemwerte, nur ein Gerät.
+_OTHER_DEVICE = re.compile(
+    r"^(?:wie|was|wieviel|wie viel)\b.*"
+    r"\b(?:speicher|ram|cpu|prozessor|akku|festplatte|auslastung)\b"
+    r".*\b(?:am|auf dem|vom|beim) (mac|macbook|pc|windows pc|windows rechner|gaming pc)\b"
+)
+
+
+def _other_device(text: str) -> Request | None:
+    match = _OTHER_DEVICE.match(text)
+    if match is None:
+        return None
+    asked = "mac" if match.group(1).startswith("mac") else "pc"
+    here = "mac" if sys.platform == "darwin" else "pc"
+    return Request(Befehl.OTHER_DEVICE, text=asked) if asked != here else None
+
+
+def other_device_text(asked: str) -> str:
+    name, here = ("Mac", "dem PC") if asked == "mac" else ("PC", "dem Mac")
+    return (
+        f"Die Werte vom {name} habe ich hier nicht, dieser Core läuft auf {here}. "
+        f"Frag den Core am {name} oder sag: Wie ist der Systemstatus."
+    )
 
 
 def _focus(minutes: str | None) -> Request:
@@ -642,6 +670,9 @@ def parse_befehl(message: str) -> Request | None:
     if app is not None:
         return Request(Befehl.OPEN_APP, text=app.group(1).strip(" .!"))
     text = normalized(message)
+    other = _other_device(text)
+    if other is not None:
+        return other
     if text in ("/focus", "/fokus"):
         parts = message.split()
         return _focus(parts[1] if len(parts) > 1 and parts[1].isdigit() else None)
@@ -983,7 +1014,7 @@ def weather_text(result: object, tomorrow: bool, spoken: bool = False) -> str | 
 def needs_hub(request: Request) -> bool:
     """Feste Befehle, die ohne Werkzeug-Server auskommen (der Hub startet sie bei jeder Anfrage
     neu, das kostet Sekunden): Uhrzeit, Datum und die Ansichten "ruhe" und "system" (lokal)."""
-    if request.befehl in (Befehl.TIME, Befehl.DATE):
+    if request.befehl in (Befehl.TIME, Befehl.DATE, Befehl.OTHER_DEVICE):
         return False
     return not (request.befehl is Befehl.VIEW and request.text in ("ruhe", "system"))
 
