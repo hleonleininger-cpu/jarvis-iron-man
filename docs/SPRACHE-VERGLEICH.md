@@ -69,3 +69,5 @@ Hörproben (gleiche drei Sätze mit Name, Datum, Geldbetrag).
 - Weitere häufige Fragen als feste Befehle (heutige Termine, nächster Punkt in der App).
 - Systemprompt und Werkzeugtexte kürzen.
 - `whisper small` testen (bessere Erkennung, Download, etwas langsamer).
+
+**Entscheidung 21.12.:** Master wählt `thorsten`. Am PC in `jarvis.toml` eingetragen; der Mac braucht dieselbe Zeile in seiner `jarvis.toml`.
