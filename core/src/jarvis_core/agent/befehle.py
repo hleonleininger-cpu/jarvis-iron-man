@@ -385,6 +385,42 @@ def is_memory_question(message: str) -> bool:
     return _MEMORY_QUESTION.search(message.strip()) is not None
 
 
+# "Was ist mein X?" mit kurzem X: wird direkt aus dem Gedächtnis beantwortet, ohne Modell.
+_MEMORY_TOPIC = re.compile(
+    r"^\s*(?:was\s+ist|wie\s+heißt|wie\s+heisst|wie\s+lautet|wer\s+ist)\s+"
+    r"(?:mein|meine)\s+([\w-]+(?:\s+[\w-]+){0,2})\s*\?*\s*$",
+    re.IGNORECASE,
+)
+# Eigene Daten mit eigenem Werkzeug: nie aus dem Gedächtnis beantworten.
+_LIVE_DATA = re.compile(
+    r"termin|aufgabe|mail|notiz|projekt|timer|wecker|kalender|erinnerung|nächste|naechste|"
+    r"stand|serie|punkte|hausaufgabe|status|akku|speicher",
+    re.IGNORECASE,
+)
+
+
+def memory_topic(message: str) -> str | None:
+    """Das gesuchte Wort bei "Was ist mein X?", sonst None."""
+    found = _MEMORY_TOPIC.match(message)
+    if found is None or _LIVE_DATA.search(found.group(1)):
+        return None
+    return found.group(1)
+
+
+def memory_answer(topic: str, result: object) -> str | None:
+    """Der gemerkte Eintrag, der das Gesuchte wörtlich nennt. Nur eigene Einträge, keine
+    Dateien (Fremdinhalt); None, wenn keiner passt (dann antwortet das Modell)."""
+    if not isinstance(result, dict):
+        return None
+    hits = _list(cast("dict[str, Any]", result).get("treffer"))
+    words = topic.casefold().split()
+    for hit in hits:
+        text = str(hit.get("text", "")).strip()
+        if hit.get("quelle") == "Gedächtnis" and all(w in text.casefold() for w in words):
+            return f"Gespeichert: {text.rstrip('.')}."
+    return None
+
+
 def is_small_talk(message: str) -> bool:
     """Gespräch oder Allgemeinwissen ohne Bezug auf eigene Daten, Aktuelles oder eine Aktion."""
     text = message.strip()

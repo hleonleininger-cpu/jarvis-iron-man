@@ -747,3 +747,20 @@ def test_small_talk_gets_no_tools(said: str, talk: bool) -> None:
 )
 def test_memory_question_is_detected(said: str, memory: bool) -> None:
     assert befehle.is_memory_question(said) is memory
+
+
+def test_memory_topic_only_for_plain_own_facts() -> None:
+    assert befehle.memory_topic("Was ist mein JARVIS-Testfakt?") == "JARVIS-Testfakt"
+    assert befehle.memory_topic("Wie heißt mein Lieblingsverein?") == "Lieblingsverein"
+    assert befehle.memory_topic("Was ist mein nächster Termin?") is None
+    assert befehle.memory_topic("Was ist die Hauptstadt von Spanien?") is None
+
+
+def test_memory_answer_reads_only_matching_own_entries() -> None:
+    hit = {"quelle": "Gedächtnis", "text": "mein Lieblingsverein ist BVB"}
+    file = {"quelle": "Datei", "text": "Lieblingsverein: anderer"}
+    assert befehle.memory_answer("Lieblingsverein", {"treffer": [file, hit]}) == (
+        "Gespeichert: mein Lieblingsverein ist BVB."
+    )
+    assert befehle.memory_answer("Lieblingsessen", {"treffer": [hit]}) is None
+    assert befehle.memory_answer("Lieblingsverein", {"treffer": [file]}) is None

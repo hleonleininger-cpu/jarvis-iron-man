@@ -1362,6 +1362,21 @@ class ChatService:
                 queue.put_nowait(TextDelta(modi.announce(mode_request.name)))
                 queue.put_nowait(None)
                 return
+            topic = befehle.memory_topic(message)
+            if topic is not None:  # gemerkten Fakt direkt vorlesen (das 4B-Modell verliest sich)
+                async with self._turn(queue), self.hub:
+                    recalled = (
+                        await self.hub.read_tool("recall", {"frage": topic})
+                        if self.hub.has_read_tool("recall")
+                        else None
+                    )
+                answer = befehle.memory_answer(topic, recalled)
+                if answer is not None:
+                    if session_id:
+                        self.sessions.append_exchange(session_id, message, answer)
+                    queue.put_nowait(TextDelta(answer))
+                    queue.put_nowait(None)
+                    return
             command = befehle.parse_befehl(message)
             pending_site = (
                 befehle.site_pending_topic(self.sessions.last_reply_text(session_id))
