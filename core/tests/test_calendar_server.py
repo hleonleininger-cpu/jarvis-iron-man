@@ -1062,6 +1062,27 @@ def test_delete_preview_asks_and_delete_removes(fake_icloud: FakeICloud) -> None
     assert server.delete_data(DENTIST)["grund"] == "event_not_found"
 
 
+def test_event_is_found_by_title_without_an_id(fake_icloud: FakeICloud) -> None:
+    """Das Modell nennt Titelteil und Zeitraum; Kennungen muss es weder raten noch nennen."""
+    preview = server.preview_delete_data(suche="team", zeitraum="2026-11-10")
+    assert preview["ok"], preview
+    assert preview["vorschau"].startswith("Termin löschen: Teammeeting")
+    assert server.update_data(suche="TEAMMEETING", zeitraum="2026-11-10", ort="Raum 3")["ok"]
+    assert "LOCATION:Raum 3" in fake_icloud.files[CALENDARS + "arbeit/meeting.ics"][0]
+    assert server.delete_data(suche="Teammeeting", zeitraum="2026-11-10")["ok"]
+    assert CALENDARS + "arbeit/meeting.ics" not in fake_icloud.files
+
+
+def test_title_search_refuses_unclear_matches(fake_icloud: FakeICloud) -> None:
+    none = server.delete_data(suche="Friseur", zeitraum="2026-11-10")
+    assert none["grund"] == "invalid_input" and "keinen Termin" in none["fehler"]
+    many = server.delete_data(suche="t", zeitraum="2026-11-10")
+    assert many["grund"] == "invalid_input" and "Mehrere Termine" in many["fehler"]
+    assert ".ics" not in many["fehler"]  # keine Kennung für den Nutzer
+    assert server.preview_delete_data()["grund"] == "invalid_event_id"
+    assert "DELETE" not in fake_icloud.methods
+
+
 def test_listed_ids_work_for_update(fake_icloud: FakeICloud) -> None:
     """Die id aus list_events ist kurz, ohne Kontonummer, und führt zurück zum Termin."""
     listed = server.list_events_data("2026-11-10", now=NOW)["termine"]

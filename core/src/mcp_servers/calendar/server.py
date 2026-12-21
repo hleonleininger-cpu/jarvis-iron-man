@@ -257,8 +257,32 @@ def _summary(title: str, begin: datetime | date, finish: datetime | date, ort: s
     return describe_event(title, begin, finish, ort, None).removeprefix("Neuer Termin: ")
 
 
-def _existing(event_id: str) -> tuple[CalDavClient, Event, str, str | None]:
+def _find_id(suche: str, zeitraum: str) -> str:
+    """Kennung des einen Termins, dessen Titel `suche` enthält (ohne Groß-/Kleinschreibung) und
+    der im Zeitraum liegt. So muss das Modell keine Kennung abschreiben oder raten."""
+    needle = suche.strip().casefold()
+    if not needle:
+        raise ValueError("Nenne die Kennung (id) oder einen Teil des Titels (suche) mit Zeitraum.")
+    time_min, time_max, _label = resolve_window(zeitraum.strip() or "woche", datetime.now(TZ))
+    found = [
+        e
+        for e in make_client().list_events(time_min, time_max)
+        if needle in e.summary.casefold() and e.event_id and not e.recurring
+    ]
+    if not found:
+        raise ValueError(f"Im Zeitraum gibt es keinen Termin mit „{suche.strip()}“ im Titel.")
+    if len(found) > 1:
+        names = "; ".join(f"{e.summary} ({_iso(e.start)})" for e in found[:5])
+        raise ValueError(f"Mehrere Termine passen: {names}. Frage den Nutzer, welcher gemeint ist.")
+    return found[0].event_id or ""
+
+
+def _existing(
+    event_id: str, suche: str = "", zeitraum: str = ""
+) -> tuple[CalDavClient, Event, str, str | None]:
     client = make_client()
+    if not event_id.strip() and suche.strip():
+        event_id = _find_id(suche, zeitraum)
     event, ics, etag = client.get_event(event_id)
     if event.recurring:
         raise CalDavError("recurring")
@@ -353,16 +377,18 @@ def _change_text(event: Event, change: _Change) -> str:
 
 
 def preview_update_data(
-    id: str,
+    id: str = "",
     titel: str | None = None,
     start: str | None = None,
     ende: str | None = None,
     ort: str | None = None,
     notiz: str | None = None,
     now: datetime | None = None,
+    suche: str = "",
+    zeitraum: str = "",
 ) -> dict[str, Any]:
     try:
-        _client, event, _ics, _etag = _existing(id)
+        _client, event, _ics, _etag = _existing(id, suche, zeitraum)
         change = _plan_change(event, titel, start, ende, ort, notiz)
     except (CalDavError, ValueError) as exc:
         return _fail(exc)
@@ -373,15 +399,18 @@ def preview_update_data(
 
 
 def update_data(
-    id: str,
+    id: str = "",
     titel: str | None = None,
     start: str | None = None,
     ende: str | None = None,
     ort: str | None = None,
     notiz: str | None = None,
+    suche: str = "",
+    zeitraum: str = "",
 ) -> dict[str, Any]:
     try:
-        client, event, ics, etag = _existing(id)
+        client, event, ics, etag = _existing(id, suche, zeitraum)
+        id = event.event_id or id
         change = _plan_change(event, titel, start, ende, ort, notiz)
         times = (change.begin, change.finish) if change.retimed else None
         updated = modify_vevent(
@@ -398,19 +427,19 @@ def _delete_text(event: Event) -> str:
     return f"Termin löschen: {summary}, Kalender: {event.calendar or 'ohne Namen'}"
 
 
-def preview_delete_data(id: str) -> dict[str, Any]:
+def preview_delete_data(id: str = "", suche: str = "", zeitraum: str = "") -> dict[str, Any]:
     try:
-        _client, event, _ics, _etag = _existing(id)
-    except CalDavError as exc:
+        _client, event, _ics, _etag = _existing(id, suche, zeitraum)
+    except (CalDavError, ValueError) as exc:
         return _fail(exc)
     return {"ok": True, "vorschau": _delete_text(event), "frage": "Endgültig löschen?"}
 
 
-def delete_data(id: str) -> dict[str, Any]:
+def delete_data(id: str = "", suche: str = "", zeitraum: str = "") -> dict[str, Any]:
     try:
-        client, event, _ics, etag = _existing(id)
-        client.delete_event(id, etag)
-    except CalDavError as exc:
+        client, event, _ics, etag = _existing(id, suche, zeitraum)
+        client.delete_event(event.event_id or id, etag)
+    except (CalDavError, ValueError) as exc:
         return _fail(exc)
     return {"ok": True, "geloescht": _delete_text(event).removeprefix("Termin löschen: ")}
 
@@ -436,7 +465,8 @@ def create_event(
     selbst beim Nutzer ein. start/ende als
     konkretes Datum mit Zeit wie '2026-12-21T15:00' (Europe/Berlin, das T gehört dazu) oder
     'JJJJ-MM-TT' für ganztägig (ende ist dann der letzte Tag); ohne ende dauert der Termin
-    1 Stunde bzw. 1 Tag. Relative Angaben wie 'Montag' vorher in ein Datum umrechnen."""
+    1 Stunde bzw. 1 Tag. Relative Angaben wie 'Montag' vorher in ein Datum umrechnen. Danach nur
+    den Satz aus 'angelegt' kurz wiedergeben, ohne eigene Zusätze."""
     return create_event_data(titel, start, ende, ort, notiz)
 
 
@@ -454,46 +484,52 @@ def preview_create_event(
 
 @mcp.tool()
 def update_event(
-    id: str,
+    suche: str = "",
+    zeitraum: str = "",
     titel: str | None = None,
     start: str | None = None,
     ende: str | None = None,
     ort: str | None = None,
     notiz: str | None = None,
+    id: str = "",
 ) -> dict[str, Any]:
-    """Verschiebt oder ändert einen bestehenden Termin ("Verschiebe die Besprechung auf 11 Uhr"):
-    erst list_events aufrufen, dann dieses Werkzeug. id unverändert aus list_events übernehmen.
-    Nur Angaben nennen, die sich ändern; ein neuer start ohne ende behält die Dauer. Zeiten wie
-    bei create_event. ort oder notiz '-' entfernt sie. Serientermine sind nicht änderbar. Direkt
-    aufrufen: die Bestätigung holt das System selbst beim Nutzer ein."""
-    return update_data(id, titel, start, ende, ort, notiz)
+    """Verschiebt oder ändert einen bestehenden Termin ("Verschiebe die Besprechung auf 11 Uhr").
+    Den Termin direkt nennen: suche = Teil des Titels, zeitraum wie bei list_events ('morgen',
+    'woche', 'JJJJ-MM-TT'); nur wenn nötig id unverändert aus list_events. Keine Kennung raten
+    und dem Nutzer nie nennen. Nur Angaben nennen, die sich ändern; ein neuer start ohne ende
+    behält die Dauer. Zeiten wie bei create_event. ort oder notiz '-' entfernt sie. Serientermine
+    sind nicht änderbar. Direkt aufrufen: die Bestätigung holt das System selbst beim Nutzer ein."""
+    return update_data(id, titel, start, ende, ort, notiz, suche, zeitraum)
 
 
 @mcp.tool()
-def delete_event(id: str) -> dict[str, Any]:
-    """Löscht einen Termin endgültig. id unverändert aus list_events übernehmen (vorher dort
-    nachsehen). Serientermine sind nicht löschbar. Direkt aufrufen: die Bestätigung holt das
-    System selbst beim Nutzer ein."""
-    return delete_data(id)
+def delete_event(suche: str = "", zeitraum: str = "", id: str = "") -> dict[str, Any]:
+    """Löscht einen Termin endgültig. Den Termin direkt nennen: suche = Teil des Titels,
+    zeitraum wie bei list_events ('morgen', 'woche', 'JJJJ-MM-TT'); nur wenn nötig id unverändert
+    aus list_events. Keine Kennung raten und dem Nutzer nie nennen. Serientermine sind nicht
+    löschbar. Direkt aufrufen: die Bestätigung holt das System selbst beim Nutzer ein."""
+    return delete_data(id, suche, zeitraum)
 
 
 @mcp.tool()
 def preview_update_event(
-    id: str,
+    suche: str = "",
+    zeitraum: str = "",
     titel: str | None = None,
     start: str | None = None,
     ende: str | None = None,
     ort: str | None = None,
     notiz: str | None = None,
+    id: str = "",
 ) -> dict[str, Any]:
     """Interne Vorschau für update_event (schreibt nichts)."""
-    return preview_update_data(id, titel, start, ende, ort, notiz)
+    return preview_update_data(id, titel, start, ende, ort, notiz, None, suche, zeitraum)
 
 
 @mcp.tool()
-def preview_delete_event(id: str) -> dict[str, Any]:
+def preview_delete_event(suche: str = "", zeitraum: str = "", id: str = "") -> dict[str, Any]:
     """Interne Vorschau für delete_event (schreibt nichts)."""
-    return preview_delete_data(id)
+    return preview_delete_data(id, suche, zeitraum)
 
 
 def main() -> None:
