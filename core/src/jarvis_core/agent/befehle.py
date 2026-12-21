@@ -246,6 +246,7 @@ _WEATHER = re.compile(
     r"^(?:wie (?:ist|wird|sieht) (?:es |das )?(?:denn )?wetter(?: aus)?|wetter(?:bericht)?)"
     r"(?: (.*))?$"
 )
+_WEATHER_DAYS = ("morgen", "übermorgen")
 _WEATHER_FILLER = frozenset(
     {"in", "für", "fuer", "bei", "von", "jetzt", "gerade", "aktuell", "heute"}
 )
@@ -436,7 +437,7 @@ class Request:
     befehl: Befehl
     minutes: int = FOCUS_DEFAULT_MINUTES  # nur bei Focus
     text: str = ""  # nur bei "Nachtschicht: <Auftrag>", App- und Projektname, Wetterort
-    tomorrow: bool = False  # nur beim Wetter
+    day: int = 0  # nur beim Wetter: 0 heute, 1 morgen, 2 übermorgen
     seconds: int = 0  # nur beim Timer
     count: int = 0  # nur bei "Such mir 5 Autos raus": Anzahl der Tabs
     limit: str = ""  # nur dort: Preisgrenze in Euro (Ziffern), leer ohne Angabe
@@ -511,11 +512,11 @@ def _weather(text: str) -> Request | None:
     if match is None:
         return None
     words = (match.group(1) or "").split()
-    tomorrow = "morgen" in words
-    place = [w for w in words if w != "morgen" and w not in _WEATHER_FILLER]
+    day = 2 if "übermorgen" in words else 1 if "morgen" in words else 0
+    place = [w for w in words if w not in _WEATHER_DAYS and w not in _WEATHER_FILLER]
     if len(place) > 2 or any(w in ("und", "oder", "dann", "wenn", "ob") for w in place):
         return None  # kein reiner Wetterbefehl: Frage ans Modell
-    return Request(Befehl.WEATHER, text=" ".join(place), tomorrow=tomorrow)
+    return Request(Befehl.WEATHER, text=" ".join(place), day=day)
 
 
 def _timer(text: str) -> Request | None:
@@ -1099,22 +1100,22 @@ NO_PLACE_TEXT = (
 )
 
 
-def weather_text(result: object, tomorrow: bool, spoken: bool = False) -> str | None:
+def weather_text(result: object, day: int, spoken: bool = False) -> str | None:
     """Wetter aus get_weather, oder None (Ort unbekannt, kein Netz): dann antwortet das Modell."""
     found = _ok(result if isinstance(result, dict) else None)  # pyright: ignore[reportUnknownArgumentType]
     if found is None:
         return None
     place = str(found.get("ort", ""))
     days = _list(found.get("vorhersage"))
-    if tomorrow:
-        if len(days) < 2:
+    if day:
+        if len(days) <= day:
             return None
-        day = days[1]
-        rain = day.get("regen_prozent")
+        forecast = days[day]
+        rain = forecast.get("regen_prozent")
         rain_text = f", Regen {rain} %" if rain is not None else ""
         return (
-            f"Wetter morgen in {place}: {day.get('zustand', '?')}, "
-            f"{day.get('min_c', '?')} bis {day.get('max_c', '?')} Grad{rain_text}."
+            f"Wetter {_WEATHER_DAYS[day - 1]} in {place}: {forecast.get('zustand', '?')}, "
+            f"{forecast.get('min_c', '?')} bis {forecast.get('max_c', '?')} Grad{rain_text}."
         )
     felt = "" if spoken else f" (gefühlt {found.get('gefuehlt_c', '?')})"
     wind = "" if spoken else f", Wind {found.get('wind_kmh', '?')} km/h"

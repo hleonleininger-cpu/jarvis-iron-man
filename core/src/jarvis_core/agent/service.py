@@ -1577,7 +1577,7 @@ class ChatService:
             if command is not None and command.befehl is befehle.Befehl.WEATHER:
                 place = command.text or self.home or ""
                 weather: str | None = None
-                if command.tomorrow and not place and self.hub.has_read_tool("get_weather"):
+                if command.day and not place and self.hub.has_read_tool("get_weather"):
                     # "Wetter morgen" ohne Ort: das Modell riet einen (Mac 16.12.: Louisiana).
                     queue.put_nowait(TextDelta(befehle.NO_PLACE_TEXT))
                     queue.put_nowait(None)
@@ -1587,7 +1587,7 @@ class ChatService:
                         found = await self.hub.read_tool("get_weather", {"ort": place})
                     # "api" ist die Sprechtaste am iPhone: wird vorgelesen, also kürzer.
                     spoken = current_channel.get() in ("api", "voice")
-                    weather = befehle.weather_text(found, command.tomorrow, spoken)
+                    weather = befehle.weather_text(found, command.day, spoken)
                 if weather is not None:
                     queue.put_nowait(TextDelta(weather))
                     queue.put_nowait(None)

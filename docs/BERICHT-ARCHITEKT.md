@@ -1,5 +1,23 @@
 # Bericht für den Architekten (21.12.2026)
 
+## Zwischenbericht zum Architekturauftrag (21.12., abends)
+
+1. **Umgesetzt:** Sprachweg vermessen; "Wetter übermorgen" ohne Modell; "Einen Moment." nach
+   3 s; Stimmenvergleich mit aktuellen Preisen (`docs/SPRACHE-VERGLEICH.md`); zwei Hörproben.
+2. **Live geprüft:** Wetter jetzt (6,2 s) und übermorgen (3,6 s).
+3. **PARTIAL:** "Einen Moment." (nur Test), Kalender, Mail, Disziplin-App, Sprache am Mikrofon.
+4. **Verglichen:** Piper (kerstin, thorsten), Chatterbox, Google Chirp 3 HD, Azure Neural,
+   ElevenLabs.
+5. **Kosten:** beste kostenlose Wahl ist lokal `thorsten` (0 €). Beste bezahlbare: Google Chirp
+   3 HD, 0 € im Freibetrag, aber Cloud und Zahlungsdaten nötig.
+6. **Sprechbeginn:** fester Befehl etwa 6 bis 9 s ab Sprachende (gerechnet aus den
+   Einzelzeiten, nicht am Mikrofon gemessen); Fragen mit Modell und Werkzeug 33 bis 40 s,
+   davor künftig "Einen Moment.".
+7. **Blockiert:** Mail- und App-Zugang fehlen, Kalender-Livetest braucht Masters Ja,
+   Mikrofontest braucht Master, Git laut Auftrag nur mit Ja.
+8. **Master selbst:** Stimme wählen, Zugänge eintragen, Ja oder Nein zum Test-Termin.
+9. **Nächster Schritt:** Kalender live, danach YouTube-Wiedergabe.
+
 ## Masters Ziel bis 31.12.2026
 
 JARVIS als alltäglicher Assistent. Nächstes Jahr kommen die großen Zusatzfunktionen.

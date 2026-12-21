@@ -55,6 +55,7 @@ CONFIRM_SECONDS = 10.0  # Zeitfenster für "Ja, bestätigt"
 WHISPER_MAX_SENTENCES = 2
 MESSAGES = {
     "de": {
+        "moment": "Einen Moment.",
         "screen": "Bitte am Bildschirm oder am Handy bestätigen.",
         "execute": "Zum Ausführen sage: Ja, ausführen.",
         "sleep": "Gute Nacht.",
@@ -62,6 +63,7 @@ MESSAGES = {
         "no_dictation": "Das Diktieren ist hier nicht verfügbar.",
     },
     "en": {
+        "moment": "One moment.",
         "screen": "Please confirm on the screen or on your phone.",
         "execute": "To go ahead, say: yes, execute.",
         "sleep": "Good night.",
@@ -116,6 +118,7 @@ class Parts:
     clap: ClapDetector | None = None  # Doppelklatschen als Start (M2.13)
 
 
+FILLER_AFTER_SECONDS = 3.0  # so lange ohne Antwort, dann "Einen Moment."
 ANNOUNCE_WAIT_STEPS = 120  # höchstens eine Minute auf eine Pause warten
 _SHORT_UNITS = {
     "Std.": ("Stunde", "Stunden"),
@@ -506,8 +509,12 @@ class VoiceSession:
         # Jeder Satz wird schon berechnet, während der vorige läuft: sonst Pausen zwischen Sätzen.
         lines: list[asyncio.Task[None]] = []
         synthesis = asyncio.Lock()  # eine Berechnung zur Zeit (espeak ist nicht threadsicher)
+        # Braucht das Modell lange (Werkzeuge: bis 35 s), hört Master sonst nur Stille.
+        filler = asyncio.ensure_future(self._filler(lines, synthesis))
         try:
             async for event in self.parts.core.ask(text, self.session_id):
+                if isinstance(event, CoreDelta | CoreConfirm | CoreError | CoreDone):
+                    filler.cancel()
                 if isinstance(event, CoreDelta):
                     if self._turn is not None and self._turn.first_text is None:
                         self._turn.first_text = self.clock()
@@ -535,6 +542,7 @@ class VoiceSession:
         except asyncio.CancelledError:
             raise
         finally:
+            filler.cancel()
             for line in lines:  # Stopp oder Not-Aus: nichts weiter berechnen oder abspielen
                 line.cancel()
             if self._turn is not None:
@@ -545,6 +553,12 @@ class VoiceSession:
             self._to_waiting()
         else:
             self._after_reply()
+
+    async def _filler(self, lines: list[asyncio.Task[None]], synthesis: asyncio.Lock) -> None:
+        """Sagt nach einer Weile "Einen Moment.", vor der eigentlichen Antwort."""
+        await asyncio.sleep(FILLER_AFTER_SECONDS)
+        if not lines:
+            self._queue_limited(MESSAGES[self._language]["moment"], 0, lines, synthesis)
 
     def _queue_limited(
         self,

@@ -28,25 +28,34 @@ WEATHER: dict[str, Any] = {
             "zustand": "Schnee",
             "regen_prozent": 70,
         },
+        {
+            "datum": "2026-12-17",
+            "min_c": 2.0,
+            "max_c": 7.0,
+            "zustand": "Regen",
+            "regen_prozent": 90,
+        },
     ],
 }
 
 
 @pytest.mark.parametrize(
-    ("message", "place", "tomorrow"),
+    ("message", "place", "day"),
     [
-        ("Wie ist das Wetter in Berlin?", "berlin", False),
-        ("Wetter Berlin", "berlin", False),
-        ("wie ist das wetter", "", False),
-        ("Jarvis, wie wird das Wetter morgen in Köln?", "köln", True),
-        ("Wetter morgen", "", True),
+        ("Wie ist das Wetter in Berlin?", "berlin", 0),
+        ("Wetter Berlin", "berlin", 0),
+        ("wie ist das wetter", "", 0),
+        ("Wie ist das Wetter gerade?", "", 0),
+        ("Jarvis, wie wird das Wetter morgen in Köln?", "köln", 1),
+        ("Wetter morgen", "", 1),
+        ("Wie wird das Wetter übermorgen in Dortmund?", "dortmund", 2),
     ],
 )
-def test_weather_phrases(message: str, place: str, tomorrow: bool) -> None:
+def test_weather_phrases(message: str, place: str, day: int) -> None:
     found = befehle.parse_befehl(message)
     assert found is not None
     assert found.befehl is befehle.Befehl.WEATHER
-    assert (found.text, found.tomorrow) == (place, tomorrow)
+    assert (found.text, found.day) == (place, day)
 
 
 @pytest.mark.parametrize(
@@ -65,12 +74,17 @@ def test_weather_questions_go_to_the_model(message: str) -> None:
 
 
 def test_weather_text_today_and_tomorrow() -> None:
-    today = befehle.weather_text(WEATHER, tomorrow=False)
+    today = befehle.weather_text(WEATHER, day=0)
     assert today is not None
     assert "Berlin" in today and "4.5 Grad" in today and "Regen 20 %" in today
-    tomorrow = befehle.weather_text(WEATHER, tomorrow=True)
+    tomorrow = befehle.weather_text(WEATHER, day=1)
     assert tomorrow is not None
     assert "morgen" in tomorrow and "Schnee" in tomorrow and "0.0 bis 3.0" in tomorrow
+
+
+def test_weather_text_day_after_tomorrow() -> None:
+    text = befehle.weather_text(WEATHER, day=2)
+    assert text == "Wetter übermorgen in Berlin: Regen, 2.0 bis 7.0 Grad, Regen 90 %."
 
 
 def test_weather_text_is_none_without_data() -> None:

@@ -1106,3 +1106,26 @@ async def test_reminder_does_not_cut_into_an_answer(monkeypatch: pytest.MonkeyPa
     rig.session.state = State.WAITING
     await task
     assert rig.tts.said[-1][0] == "Erinnerung: Timer."
+
+
+class SlowCore(FakeCore):
+    async def ask(self, text: str, session_id: str | None) -> AsyncIterator[CoreEvent]:
+        await asyncio.sleep(0.05)
+        async for event in super().ask(text, session_id):
+            yield event
+
+
+@pytest.mark.parametrize(
+    ("wait", "expected"),
+    [(0.01, ["Einen Moment.", "Heute ist Montag."]), (5.0, ["Heute ist Montag."])],
+)
+async def test_slow_answers_start_with_a_short_notice(
+    monkeypatch: pytest.MonkeyPatch, wait: float, expected: list[str]
+) -> None:
+    monkeypatch.setattr("jarvis_voice.session.FILLER_AFTER_SECONDS", wait)
+    rig = Rig(
+        stt=FakeStt(("Welcher Tag ist heute", "de")),
+        core=SlowCore(answer("Heute ist Montag.")),
+    )
+    await rig.say_something()
+    assert [text for text, _, _ in rig.tts.said] == expected
