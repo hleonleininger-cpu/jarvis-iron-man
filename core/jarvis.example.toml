@@ -207,6 +207,7 @@ previews = { disziplin_hausaufgabe = "preview_disziplin_hausaufgabe", disziplin_
 
 [mcp_servers.disziplin.tools]
 disziplin_heute = "READ"
+disziplin_lesen = "READ"
 # Eintragen in die App (Hausaufgabe anlegen, abhaken, löschen, Wasser); jedes Mal mit Rückfrage.
 disziplin_hausaufgabe = "WRITE_REVERSIBLE"
 disziplin_wasser = "WRITE_REVERSIBLE"

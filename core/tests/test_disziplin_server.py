@@ -141,3 +141,26 @@ def test_homework_is_found_by_title(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "Mehrere" in server.homework_state_data("Blatt", "loeschen", send, fetch)["fehler"]
     assert server.homework_state_data("Vokabeln", "loeschen", send, fetch)["ok"] is False
     assert len(sent) == 2
+
+
+def test_view_reads_jarvis_api(monkeypatch: pytest.MonkeyPatch) -> None:
+    _access(monkeypatch, "https://x.supabase.co/functions/v1/jarvis-heute")
+    seen: list[str] = []
+
+    def fetch(url: str, secret: str) -> bytes:
+        seen.append(url)
+        return json.dumps({"ok": True, "v": 1, "daten": {"anzahl": 0}}).encode()
+
+    result = server.view_data("Klausuren", fetch)
+    assert result["ok"] is True and result["daten"] == {"anzahl": 0}
+    assert seen == ["https://x.supabase.co/functions/v1/jarvis-api?aktion=klausuren"]
+
+
+def test_view_rejects_unknown_area_and_bad_answers(monkeypatch: pytest.MonkeyPatch) -> None:
+    _access(monkeypatch, "https://x.supabase.co/functions/v1/jarvis-heute")
+
+    def broken(url: str, secret: str) -> bytes:
+        return b'{"ok": false}'
+
+    assert server.view_data("passwort", broken)["grund"] == "invalid_input"
+    assert server.view_data("woche", broken)["grund"] == "bad_response"

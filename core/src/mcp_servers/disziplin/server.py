@@ -235,6 +235,48 @@ def today_data(fetch: Fetch = http_fetch) -> dict[str, Any]:
     return {"ok": True, "quelle": "Disziplin-App (live)", **result}
 
 
+API_VIEWS = ("woche", "ziele", "klausuren", "training", "schlaf", "karten", "tagesbericht")
+
+
+def view_data(bereich: str, fetch: Fetch = http_fetch) -> dict[str, Any]:
+    """Ein Lesebereich der Edge Function `jarvis-api` (Vertrag v1, gleiches Geheimnis)."""
+    bereich = bereich.strip().lower()
+    if bereich not in API_VIEWS:
+        return _fail(f"Unbekannter Bereich. Möglich: {', '.join(API_VIEWS)}.", "invalid_input")
+    access = load_access()
+    if access is None:
+        return _fail(
+            "Die Disziplin-App ist nicht eingerichtet (jarvis secrets set disziplin).",
+            "not_configured",
+        )
+    url, secret = access
+    if not url.startswith("https://") or "jarvis-heute" not in url:
+        return _fail("Die gespeicherte Adresse ist ungültig.", "invalid_input")
+    try:
+        data: Any = json.loads(
+            fetch(f"{url.replace('jarvis-heute', 'jarvis-api')}?aktion={bereich}", secret)
+        )
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return _fail("Dafür gibt es noch keine Daten.", "not_available")
+        reason = "forbidden" if exc.code in (401, 403) else "http_error"
+        return _fail(f"Die Disziplin-App antwortet mit Status {exc.code}.", reason)
+    except (OSError, ValueError):
+        return _fail("Die Disziplin-App ist nicht erreichbar.", "unreachable")
+    answer = cast("dict[str, Any]", data) if isinstance(data, dict) else {}
+    values: object = answer.get("daten")
+    if answer.get("ok") is not True or not isinstance(values, dict):
+        return _fail("Unerwartete Antwort der Disziplin-App.", "bad_response")
+    return {"ok": True, "quelle": "Disziplin-App (live)", "bereich": bereich, "daten": values}
+
+
+@mcp.tool()
+def disziplin_lesen(bereich: str) -> dict[str, Any]:
+    """Liest aus Masters Disziplin-App einen Bereich: woche, ziele, klausuren, training, schlaf,
+    karten oder tagesbericht. Für den heutigen Tag disziplin_heute. Nur lesend."""
+    return view_data(bereich)
+
+
 @mcp.tool()
 def disziplin_heute() -> dict[str, Any]:
     """Liest aus Masters Disziplin-App: Tageslog von heute (erledigte Blöcke, Wasser, Lernzeit),
