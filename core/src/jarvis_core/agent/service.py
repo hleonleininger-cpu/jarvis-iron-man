@@ -1265,6 +1265,24 @@ class ChatService:
             self.sessions.append_exchange(session_id, message, said)
         return said
 
+    async def _spotify(self, command: befehle.Request) -> str | None:
+        """Mit den Rückfragen aus jarvis.toml. None: Spotify ist hier nicht verbunden."""
+        if command.befehl is befehle.Befehl.PLAYLIST:
+            tool, args = "spotify_add_to_playlist", {"playlist": command.text}
+        elif command.befehl is befehle.Befehl.SONG:
+            tool, args = "spotify_play", {"suchbegriff": command.text, "art": command.answers}
+        else:  # "Radio": Spotify gibt kein Radio frei, gespielt wird der Künstler
+            artist = command.text
+            if not artist:
+                now: Any = await self.hub.read_tool("spotify_now", {})
+                playing = cast("dict[str, Any]", now or {})
+                artist = str(playing.get("von") or "").split(",")[0]
+            if not artist:
+                return "Gerade läuft kein Lied, von dem ich ausgehen kann."
+            tool, args = "spotify_play", {"suchbegriff": artist, "art": "artist"}
+        result: Any = await self.hub.call_confirmed(tool, args)
+        return None if result is None else befehle.spotify_reply(command, result)
+
     async def _stop_timer(self) -> str | None:
         """Genau ein laufender Timer wird gelöscht; bei mehreren wird nichts geraten."""
         running: Any = await self.hub.read_tool("list_timers", {})
@@ -1278,6 +1296,8 @@ class ChatService:
 
     async def _change_calendar(self, command: befehle.Request) -> str | None:
         """Termin anlegen, löschen oder verschieben ohne Modell, mit Rückfrage des Kalenders."""
+        if command.befehl in befehle.SPOTIFY_COMMANDS:  # Lied, Radio, Playlist
+            return await self._spotify(command)
         if command.befehl is befehle.Befehl.SHOPPING_LIST:
             found = await self.hub.read_tool("list_notes", {})
             return None if found is None else befehle.shopping_text(found)

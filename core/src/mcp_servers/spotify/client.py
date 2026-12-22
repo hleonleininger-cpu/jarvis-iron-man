@@ -29,7 +29,11 @@ ALLOWED_HOSTS = frozenset({ACCOUNTS_HOST, API_HOST})
 AUTHORIZE_URL = f"https://{ACCOUNTS_HOST}/authorize"
 TOKEN_URL = f"https://{ACCOUNTS_HOST}/api/token"
 API_URL = f"https://{API_HOST}/v1"
-SCOPES = "user-read-playback-state user-modify-playback-state user-read-currently-playing"
+# Playlists: auflisten, anlegen, einen Titel hinzufügen (Master 22.12.). Nichts wird gelöscht.
+SCOPES = (
+    "user-read-playback-state user-modify-playback-state user-read-currently-playing "
+    "playlist-read-private playlist-modify-private playlist-modify-public"
+)
 TIMEOUT_SECONDS = 15.0
 MAX_RESULTS = 5  # Spotify erlaubt im Entwicklungsmodus höchstens 10 (Stand 2026)
 KEYRING_SERVICE = "jarvis"
@@ -45,9 +49,16 @@ ALLOWED_REQUESTS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("POST", re.compile(r"^/me/player/next$")),
     ("POST", re.compile(r"^/me/player/previous$")),
     ("PUT", re.compile(r"^/me/player/volume$")),
+    ("GET", re.compile(r"^/me/player/devices$")),
+    ("GET", re.compile(r"^/me/playlists$")),
+    ("POST", re.compile(r"^/me/playlists$")),
+    ("POST", re.compile(r"^/playlists/[A-Za-z0-9]+/items$")),
 )
 
 ERROR_TEXTS: dict[str, str] = {
+    "missing_scope": (
+        "Für Playlists braucht Spotify einmal eine neue Anmeldung: jarvis spotify login."
+    ),
     "not_configured": (
         "Spotify ist nicht angemeldet. Bitte 'jarvis spotify login' ausführen "
         "(Anleitung: docs/ANLEITUNG-TEST.md)."
@@ -241,6 +252,7 @@ class NowPlaying:
     title: str
     artist: str
     playing: bool
+    uri: str = ""
 
 
 class SpotifyClient:
@@ -321,6 +333,8 @@ class SpotifyClient:
             # schon pausiert ist) kommt so.
             premium = "premium" in response.body.lower()
             reason = "premium_required" if premium else "restricted"
+            if "scope" in response.body.lower():
+                reason = "missing_scope"
             log_error(step, 403, reason)
             raise SpotifyError(reason)
         if status in (400, 404):
@@ -363,7 +377,44 @@ class SpotifyClient:
 
     def play(self, hit: Hit) -> None:
         body = {"uris": [hit.uri]} if hit.kind == "track" else {"context_uri": hit.uri}
-        self._request("play", "PUT", "/me/player/play", body=body)
+        try:
+            self._request("play", "PUT", "/me/player/play", body=body)
+        except SpotifyError as exc:
+            device = self._device() if exc.reason == "no_device" else ""
+            if not device:
+                raise
+            self._request("play", "PUT", "/me/player/play", {"device_id": device}, body=body)
+
+    def _device(self) -> str:
+        """Ist kein Gerät aktiv: das erste offene, ein Computer zuerst."""
+        data = _dict(self._request("devices", "GET", "/me/player/devices"))
+        devices = [_dict(d) for d in _list(data.get("devices"))]
+        devices.sort(key=lambda d: d.get("type") != "Computer")
+        for device in devices:
+            found = device.get("id")
+            if isinstance(found, str) and not device.get("is_restricted"):
+                return found
+        return ""
+
+    def add_to_playlist(self, name: str, uri: str) -> str:
+        """Fügt `uri` der eigenen Playlist `name` hinzu (legt sie sonst privat an)."""
+        data = _dict(self._request("playlists", "GET", "/me/playlists", {"limit": "50"}))
+        found = next(
+            (
+                p
+                for p in map(_dict, _list(data.get("items")))
+                if str(p.get("name", "")).casefold() == name.casefold()
+            ),
+            None,
+        )
+        if found is None:
+            body = {"name": name, "public": False}
+            found = _dict(self._request("create", "POST", "/me/playlists", body=body))
+        ident = found.get("id")
+        if not isinstance(ident, str) or not ident.isalnum():
+            raise SpotifyError("invalid_response")
+        self._request("add", "POST", f"/playlists/{ident}/items", body={"uris": [uri]})
+        return str(found.get("name", name))
 
     def pause(self) -> None:
         self._request("pause", "PUT", "/me/player/pause")
@@ -385,7 +436,13 @@ class SpotifyClient:
         title = item.get("name")
         if not isinstance(title, str):
             return None
-        return NowPlaying(title, _artist_of(item, "track"), bool(data.get("is_playing")))
+        uri = item.get("uri")
+        return NowPlaying(
+            title,
+            _artist_of(item, "track"),
+            bool(data.get("is_playing")),
+            uri if isinstance(uri, str) else "",
+        )
 
 
 def _artist_of(item: dict[str, Any], kind: str) -> str:

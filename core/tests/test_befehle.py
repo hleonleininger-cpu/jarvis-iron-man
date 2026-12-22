@@ -857,3 +857,26 @@ def test_more_everyday_commands() -> None:
     listed = {"ok": True, "eintraege": [{"text": "Milch kaufen"}, {"text": "Oma anrufen"}]}
     assert befehle.shopping_text(listed) == "Auf der Einkaufsliste: Milch."
     assert befehle.shopping_text({"ok": True, "eintraege": []}) == "Die Einkaufsliste ist leer."
+
+
+def test_spotify_sentences() -> None:
+    for said, kind, text, art in (
+        ("Spiele Sauvage von Luciano", befehle.Befehl.SONG, "Sauvage Luciano", "track"),
+        ("Spiel das Lied Blinding Lights ab", befehle.Befehl.SONG, "Blinding Lights", "track"),
+        ("Spiele etwas von Luciano", befehle.Befehl.SONG, "Luciano", "artist"),
+        ("Spiele davon das Radio", befehle.Befehl.RADIO, "", ""),
+        ("Spiele das Radio von Apache 207", befehle.Befehl.RADIO, "Apache 207", ""),
+        ("Pack das auf meine Playlist", befehle.Befehl.PLAYLIST, "JARVIS", ""),
+        ("Packe das Lied in meine Sommer Playlist", befehle.Befehl.PLAYLIST, "Sommer", ""),
+    ):
+        request = befehle.parse_befehl(said)
+        assert request is not None and request.befehl is kind, said
+        assert (request.text, request.answers) == (text, art), said
+    for said in ("Spiele das Video weiter", "Spiel Musik", "Spiel weiter", "Spiele Schach"):
+        request = befehle.parse_befehl(said)
+        assert request is None or request.befehl not in befehle.SPOTIFY_COMMANDS, said
+
+
+def test_declined_spotify_answers_briefly() -> None:
+    request = befehle.Request(befehle.Befehl.SONG, text="x", answers="track")
+    assert befehle.spotify_reply(request, "Der Nutzer hat abgelehnt.") == "Gut, ich lasse es."

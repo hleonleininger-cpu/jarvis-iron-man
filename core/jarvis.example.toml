@@ -365,7 +365,7 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 # command = "python"
 # args = ["-m", "mcp_servers.spotify"]
 # env = { SPOTIFY_CLIENT_ID = "<Client-ID>" }
-# previews = { spotify_play = "preview_spotify_play" }
+# previews = { spotify_play = "preview_spotify_play", spotify_add_to_playlist = "preview_spotify_add_to_playlist" }
 # netz = true
 # fremdinhalt = true
 # voice_confirm = { spotify_play = true }
@@ -378,6 +378,7 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 # spotify_next = "WRITE_LOCAL"
 # spotify_previous = "WRITE_LOCAL"
 # spotify_volume = "WRITE_LOCAL"
+# spotify_add_to_playlist = "WRITE_REVERSIBLE"
 
 # Browser steuern (M5.5, Playwright): eine Seite im sichtbaren Browser öffnen, lesen, anklicken, in
 # Felder tippen. Einmalig `jarvis browser setup` (lädt Chromium). Frisches, leeres Profil ohne

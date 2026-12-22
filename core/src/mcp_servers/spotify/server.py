@@ -85,6 +85,36 @@ def play_data(suchbegriff: str, art: str) -> dict[str, Any]:
     return {"ok": True, "spielt": _hit(hit), "hinweis": FOREIGN_NOTE}
 
 
+def add_data(playlist: str) -> dict[str, Any]:
+    """Der gerade laufende Titel in eine eigene Playlist."""
+    try:
+        client = make_client()
+        playing = client.now_playing()
+        if playing is None or not playing.uri.startswith("spotify:track:"):
+            return _fail(ValueError("Gerade läuft kein Lied."))
+        name = client.add_to_playlist(_term(playlist), playing.uri)
+    except (SpotifyError, ValueError) as exc:
+        return _fail(exc)
+    return {
+        "ok": True,
+        "titel": playing.title,
+        "von": playing.artist,
+        "playlist": name,
+        "hinweis": FOREIGN_NOTE,
+    }
+
+
+def preview_add_data(playlist: str) -> dict[str, Any]:
+    try:
+        playing = make_client().now_playing()
+        name = _term(playlist)
+    except (SpotifyError, ValueError) as exc:
+        return _fail(exc)
+    if playing is None:
+        return _fail(ValueError("Gerade läuft kein Lied."))
+    return {"ok": True, "vorschau": f"'{playing.title}' kommt in die Playlist '{name}'."}
+
+
 def preview_play_data(suchbegriff: str, art: str) -> dict[str, Any]:
     """Zeigt den ersten Treffer, ohne etwas abzuspielen."""
     try:
@@ -151,6 +181,18 @@ def spotify_play(suchbegriff: str, art: str = "track") -> dict[str, Any]:
 def preview_spotify_play(suchbegriff: str, art: str = "track") -> dict[str, Any]:
     """Vorschau für spotify_play (nur vom System genutzt)."""
     return preview_play_data(suchbegriff, art)
+
+
+@mcp.tool()
+def spotify_add_to_playlist(playlist: str = "JARVIS") -> dict[str, Any]:
+    """Legt das gerade laufende Lied in eine eigene Playlist (Name; Standard: JARVIS)."""
+    return add_data(playlist)
+
+
+@mcp.tool()
+def preview_spotify_add_to_playlist(playlist: str = "JARVIS") -> dict[str, Any]:
+    """Vorschau für spotify_add_to_playlist (nur vom System genutzt)."""
+    return preview_add_data(playlist)
 
 
 @mcp.tool()

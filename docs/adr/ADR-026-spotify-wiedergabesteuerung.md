@@ -45,3 +45,10 @@ der lokalen Mediensteuerung.
 - Echte Anmeldung und Wiedergabe kann nur Master am PC testen. Tests laufen gegen eine Attrappe,
   kein Aufruf an Spotify.
 - ADR-003 bleibt sonst unverändert. Ein zweiter Dienst braucht einen eigenen ADR.
+
+## Nachtrag 22.12.2026 (Master)
+
+Lied, "Radio" und Playlist per festem Satz. Ein Radio gibt die Schnittstelle nicht frei: gespielt wird
+der Künstler. Neu sind die Rechte `playlist-read-private`, `playlist-modify-private`,
+`playlist-modify-public` und die Aufrufe Geräte lesen, Playlists lesen/anlegen, Titel hinzufügen.
+Gelöscht wird nichts; Hinzufügen fragt wie das Abspielen nach.

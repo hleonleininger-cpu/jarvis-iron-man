@@ -42,6 +42,9 @@ class Befehl(StrEnum):
     RESUME = "weiter-hoeren"
     TIMER_STOP = "timer-aus"
     SHOPPING_LIST = "einkaufsliste"
+    SONG = "lied"
+    RADIO = "radio"
+    PLAYLIST = "playlist"
     PHOTO = "foto"
     MAIL_SELF = "mail_an_mich"
     IMAGES = "bilder"
@@ -783,6 +786,65 @@ CAPABILITIES = (
 )
 
 
+_PLAY_LEAD = _APP_LEAD + r"(?:spiel|spiele|spielt|mach)(?: mir)?(?: bitte)?(?: mal)? "
+_END = r"(?: bitte)?(?: ab| an)?\s*[.!?]?\s*$"
+_RADIO_THIS = re.compile(
+    _PLAY_LEAD + r"(?:davon (?:das |ein )?radio|(?:das |ein )?radio davon)" + _END, re.IGNORECASE
+)
+_RADIO_OF = re.compile(
+    _PLAY_LEAD + r"(?:das |ein )?radio (?:von|zu) (.{2,60}?)" + _END, re.IGNORECASE
+)
+_PLAY = re.compile(
+    _APP_LEAD + r"(?:spiel|spiele)(?: mir)?(?: bitte)?(?: mal)? "
+    r"((?:das lied |den song |den titel |etwas von |was von |musik von )?)"
+    r"(?!.*\b(?:video|youtube|schach|weiter|runde|spiel|radio|playlist))(.{2,80}?)" + _END,
+    re.IGNORECASE,
+)
+_PLAYLIST_ADD = re.compile(
+    _APP_LEAD + r"(?:pack|packe|tu|setz|setze|füg|füge|speicher|speichere)"
+    r"(?: (?:das|das lied|den song|es))? (?:auf|zu|in) (?:meine|die) "
+    r"(?:play ?list(?: (.{1,40}?))?|(.{1,40}?)[ -]play ?list)(?: hinzu)?\s*[.!]?\s*$",
+    re.IGNORECASE,
+)
+
+
+def spotify_entry(message: str) -> "Request | None":
+    """Lied, Radio und Playlist. `answers` trägt die Art für die Suche."""
+    added = _PLAYLIST_ADD.match(message)
+    if added is not None:
+        return Request(Befehl.PLAYLIST, text=(added.group(1) or added.group(2) or "JARVIS").strip())
+    if _RADIO_THIS.match(message):
+        return Request(Befehl.RADIO)
+    radio = _RADIO_OF.match(message)
+    if radio is not None:
+        return Request(Befehl.RADIO, text=radio.group(1).strip())
+    played = _PLAY.match(message)
+    if played is None:
+        return None
+    lead, term = played.group(1).casefold(), played.group(2).strip()
+    if term.casefold() in ("musik", "das", "es", "etwas", "was", "dieses", "das lied"):
+        return None
+    if lead.startswith(("etwas", "was", "musik")):
+        return Request(Befehl.SONG, text=term, answers="artist")
+    return Request(Befehl.SONG, text=re.sub(r"(?i) von ", " ", term), answers="track")
+
+
+def spotify_reply(request: "Request", result: object) -> str:
+    if not isinstance(result, dict):
+        return "Gut, ich lasse es."  # abgelehnt; der Meldetext ist für das Modell gedacht
+    data = cast("dict[str, Any]", result)
+    if data.get("ok") is not True:
+        return failure_text(data) or "Spotify hat das nicht gemacht."
+    if request.befehl is Befehl.PLAYLIST:
+        return f"{data.get('titel')} ist jetzt in der Playlist {data.get('playlist')}."
+    played = cast("dict[str, Any]", data.get("spielt") or {})
+    by = f" von {played['von']}" if played.get("von") else ""
+    return f"Läuft: {played.get('name')}{by}."
+
+
+SPOTIFY_COMMANDS = (Befehl.SONG, Befehl.RADIO, Befehl.PLAYLIST)
+
+
 def quick_answer(message: str, now: datetime) -> "Request | None":
     """Alltagssätze, für die das kleine Modell 10 bis 45 s bräuchte: Notiz, Speicher, Akku,
     Gruß, Dank, "Was kannst du" und Kopfrechnen."""
@@ -1419,7 +1481,7 @@ def parse_befehl(message: str) -> Request | None:
     entry = entry or calendar_move(message, now) or calendar_list(message)
     entry = entry or reminder_entry(message, now)
     entry = entry or volume_command(message) or remember_command(message)
-    entry = entry or quick_answer(message, now)
+    entry = entry or quick_answer(message, now) or spotify_entry(message)
     if entry is not None:
         return entry
     pictures = _IMAGES.match(message)
@@ -1642,6 +1704,7 @@ CALENDAR_COMMANDS = (
     Befehl.RESUME,
     Befehl.TIMER_STOP,
     Befehl.SHOPPING_LIST,
+    *SPOTIFY_COMMANDS,
 )
 
 

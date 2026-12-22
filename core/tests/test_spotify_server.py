@@ -63,7 +63,7 @@ def test_verifier_length_and_uniqueness() -> None:
     assert 43 <= len(first) <= 128 and first != second
 
 
-def test_authorize_url_has_pkce_and_only_playback_scopes() -> None:
+def test_authorize_url_has_pkce_and_only_playback_and_playlist_scopes() -> None:
     url = authorize_url("cid", "http://127.0.0.1:8888/callback", "CH", "ST")
     parts = urllib.parse.urlsplit(url)
     query = urllib.parse.parse_qs(parts.query)
@@ -75,12 +75,15 @@ def test_authorize_url_has_pkce_and_only_playback_scopes() -> None:
         "user-read-playback-state",
         "user-modify-playback-state",
         "user-read-currently-playing",
-    }  # keine Bibliothek, keine Playlists, kein Konto
+        "playlist-read-private",
+        "playlist-modify-private",
+        "playlist-modify-public",
+    }  # keine Bibliothek, kein Konto
 
 
 # ------------------------------------------------------------------------ Zugriffsgrenzen
-def test_allowlist_has_no_library_playlist_or_account_endpoints() -> None:
-    forbidden = ["/me", "/me/playlists", "/me/library", "/me/following", "/playlists/x/items"]
+def test_allowlist_has_no_library_account_or_delete_endpoints() -> None:
+    forbidden = ["/me", "/me/library", "/me/following", "/playlists/x/tracks", "/playlists/x"]
     for path in forbidden:
         assert not any(rx.match(path) for _m, rx in ALLOWED_REQUESTS)
     assert not any(m == "DELETE" for m, _rx in ALLOWED_REQUESTS)
@@ -89,7 +92,7 @@ def test_allowlist_has_no_library_playlist_or_account_endpoints() -> None:
 def test_request_outside_allowlist_is_blocked_before_the_network() -> None:
     client, player = make()
     with pytest.raises(SpotifyError) as err:
-        client._request("x", "GET", "/me/playlists")  # pyright: ignore[reportPrivateUsage]
+        client._request("x", "GET", "/me/library")  # pyright: ignore[reportPrivateUsage]
     assert err.value.reason == "forbidden_request"
     assert player["calls"] == []
 
@@ -397,10 +400,10 @@ def test_example_spotify_section_is_valid_once_uncommented(
     (tmp_path / "jarvis.toml").write_text(re.sub(r"(?m)^# ?", "", block), encoding="utf-8")
     spotify = load_settings().mcp_servers["spotify"]
     assert spotify.tools["spotify_play"] == "WRITE_REVERSIBLE"
-    assert spotify.previews == {"spotify_play": "preview_spotify_play"}
+    assert spotify.previews["spotify_add_to_playlist"] == "preview_spotify_add_to_playlist"
     assert set(spotify.tools) == {
         "spotify_search", "spotify_now", "spotify_play", "spotify_pause",
-        "spotify_next", "spotify_previous", "spotify_volume",
+        "spotify_next", "spotify_previous", "spotify_volume", "spotify_add_to_playlist",
     }  # fmt: skip
 
 
@@ -411,3 +414,41 @@ def test_player_command_with_non_json_body_is_a_success() -> None:
         return Response(200, "xyz")
 
     SpotifyClient("cid", REFRESH, transport).pause()
+
+
+def test_play_picks_an_open_device_when_none_is_active() -> None:
+    calls: list[str] = []
+
+    def transport(method: str, url: str, headers: dict[str, str], body: bytes | None) -> Response:
+        if url.endswith("/api/token"):
+            return Response(200, '{"access_token":"a"}')
+        calls.append(f"{method} {url.split('/v1')[1]}")
+        if url.endswith("/me/player/play"):
+            return Response(404, "")
+        if url.endswith("/devices"):
+            return Response(
+                200, '{"devices":[{"id":"h","type":"Smartphone"},{"id":"p","type":"Computer"}]}'
+            )
+        return Response(204, "")
+
+    SpotifyClient("cid", REFRESH, transport).play(Hit("track", "a", "b", "spotify:track:1"))
+    assert calls[-1] == "PUT /me/player/play?device_id=p"
+
+
+@pytest.mark.parametrize(
+    ("existing", "created"), [('[{"id":"abc1","name":"Jarvis"}]', 0), ("[]", 1)]
+)
+def test_add_to_playlist_uses_or_creates_the_named_one(existing: str, created: int) -> None:
+    calls: list[str] = []
+
+    def transport(method: str, url: str, headers: dict[str, str], body: bytes | None) -> Response:
+        if url.endswith("/api/token"):
+            return Response(200, '{"access_token":"a"}')
+        calls.append(f"{method} {url.split('/v1')[1]}")
+        if method == "GET":
+            return Response(200, f'{{"items":{existing}}}')
+        return Response(201, '{"id":"abc1","name":"Jarvis"}')
+
+    name = SpotifyClient("cid", REFRESH, transport).add_to_playlist("JARVIS", "spotify:track:1")
+    assert name == "Jarvis" and calls[-1] == "POST /playlists/abc1/items"
+    assert calls.count("POST /me/playlists") == created
