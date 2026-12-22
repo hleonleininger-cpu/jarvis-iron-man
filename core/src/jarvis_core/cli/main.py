@@ -524,7 +524,11 @@ def _phone_access(settings: Settings) -> tuple[Settings, str | None]:
                 f"WARNUNG: Handy-Zugang aus: {host}:{settings.port} nicht verfügbar.", err=True
             )
             return settings.model_copy(update={"phone_host": None}), None
-        return settings, None
+        # Ein vorhandenes Token trotzdem laden: "HUD öffnen" verlangt es von außen immer.
+        try:
+            return settings, read_secret_field("api_token", "token")
+        except SecretsError:
+            return settings, None
     try:
         token = read_secret_field("api_token", "token")
     except SecretsError:

@@ -316,7 +316,10 @@ pub fn screen_switch_of(event: &ServerEvent) -> Option<bool> {
 
 /// Der Sprachclient hört zu (Wake Word erkannt oder Folgefrage): dann soll das Fenster aufgehen.
 pub fn wakes_window(event: &ServerEvent) -> bool {
-    event.event == "state" && event.data.get("state").and_then(|v| v.as_str()) == Some("HÖRT ZU")
+    // "show": der Mac hat beim Start "Auch auf dem PC öffnen?" mit Ja beantwortet
+    event.event == "show"
+        || (event.event == "state"
+            && event.data.get("state").and_then(|v| v.as_str()) == Some("HÖRT ZU"))
 }
 
 /// Feld `on` eines Zustands-Ereignisses (`kind`) oder seines Eintrags im Snapshot.
@@ -725,6 +728,7 @@ mod tests {
         assert!(wakes_window(&event("state", "HÖRT ZU")));
         assert!(!wakes_window(&event("state", "WARTET")));
         assert!(!wakes_window(&event("mic", "HÖRT ZU")));
+        assert!(wakes_window(&event("show", "")));
     }
 
     #[test]

@@ -149,6 +149,10 @@ if command -v caffeinate >/dev/null 2>&1; then
     pids+=($!)
 fi
 
+# Antwortet der PC, fragt ein Fenster, ob sich das HUD dort auch öffnen soll (ohne Ja nichts).
+(cd "$REPO/core" && exec uv run python -m mcp_servers.pcnode.hud) >"$LOG/pc-hud.log" 2>&1 &
+pids+=($!)
+
 if [ "$leise" -eq 0 ]; then
     if [ -n "$HUD_URL" ]; then open "$HUD_URL"; else open "$APP"; fi
 elif [ -z "$HUD_URL" ]; then

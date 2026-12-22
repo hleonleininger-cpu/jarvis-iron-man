@@ -138,6 +138,13 @@ def stop_data(send: Send = http_send) -> dict[str, Any]:
             "abgebrochen": data.get("abgebrochen", 0)}  # fmt: skip
 
 
+def hud_data(send: Send = http_send) -> dict[str, Any]:
+    data = _call("POST", "/v1/hud/open", {}, send, STOP_TIMEOUT_SECONDS)
+    if data.get("ok") is False:
+        return data
+    return {"ok": True, "hud": str(data.get("hud", ""))}
+
+
 @mcp.tool()
 def pc_auftrag(text: str) -> dict[str, Any]:
     """Schickt einen Auftrag an den Windows-PC, z. B. "Öffne Disziplin", "Stell die Lautstärke

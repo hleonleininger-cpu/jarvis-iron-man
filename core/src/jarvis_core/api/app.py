@@ -44,6 +44,7 @@ from jarvis_core.agent.routinen import Routine, RoutineScheduler, RoutineState
 from jarvis_core.agent.spiegel import PeerMirror
 from jarvis_core.agent.tiles import TileService, widget_lines
 from jarvis_core.agent.waechter import PcWatchdog, take_sample
+from jarvis_core.api import hud
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings, config_path
 from jarvis_core.hardware import detect_hardware, recommend
@@ -430,6 +431,10 @@ def create_app(
         open_for_phone = local or not settings.phone_token
         if open_for_phone and settings.phone_host and not everyone_needs_token:
             return
+        require_token(authorization)
+
+    def require_token(authorization: str | None) -> None:
+        assert expected is not None
         scheme, _, value = (authorization or "").strip().partition(" ")
         given = value.strip().encode() if scheme.lower() == "bearer" else b"\0"
         if not hmac.compare_digest(given, expected):
@@ -602,6 +607,21 @@ def create_app(
         except RecordingError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from None
         return {"status": "ok", "an": service.recording.running, "letzte": last}
+
+    @app.post("/v1/hud/open", dependencies=[Depends(same_site)])
+    async def hud_open(  # pyright: ignore[reportUnusedFunction]
+        request: Request, authorization: str | None = Header(default=None)
+    ) -> dict[str, str]:
+        """Das HUD an diesem PC zeigen oder starten. Von außen immer nur mit Token, auch wenn
+        fürs Handy keins verlangt wird (phone_token = false)."""
+        if not _is_loopback(request.client.host if request.client else ""):
+            if expected is None:
+                raise HTTPException(status_code=403, detail="Dafür ist ein Token nötig.")
+            require_token(authorization)
+        shown = await asyncio.to_thread(hud.start_hud)
+        service.status.publish("show")
+        service.record_event("api", "hud_open", "WRITE_LOCAL", "ALLOW", "ok")
+        return {"status": "ok", "hud": shown}
 
     @app.post("/v1/stop", dependencies=guarded)
     async def stop() -> dict[str, object]:  # pyright: ignore[reportUnusedFunction]

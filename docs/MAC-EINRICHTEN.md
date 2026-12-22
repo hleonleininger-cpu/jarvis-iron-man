@@ -64,6 +64,10 @@ Am Mac (einmal): `uv run jarvis secrets set pc_knoten` (Adresse `http://<Tailnet
 und derselbe Token), dann in `jarvis.toml` den Block `[mcp_servers.pcnode]` aus
 `jarvis.example.toml` einschalten und JARVIS neu starten. Prüfen: "Ist der PC erreichbar?"
 
+HUD am PC beim Mac-Start: Ist `pc_knoten` hinterlegt und antwortet der PC, fragt der Mac-Starter
+"Auch auf dem PC öffnen?" (20 s ohne Klick = Nein). Am PC einmal `git pull`, im Ordner `hud`
+`npm run tauri build -- --no-bundle`, dann den Core neu starten.
+
 Sprechbeispiele: "Öffne auf dem PC Disziplin", "Stell am PC die Lautstärke auf 30". Stopp: der
 Not-Aus am Mac stoppt nur den Mac; "Not-Aus am PC" ruft `pc_notaus`.
 
