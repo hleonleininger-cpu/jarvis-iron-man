@@ -69,6 +69,7 @@ class Befehl(StrEnum):
     CALENDAR_DELETE = "termin_weg"
     CALENDAR_MOVE = "termin_schieben"
     CALENDAR_LIST = "termine_tag"
+    REMIND = "erinnerung"
     VIDEO_PAUSE = "video_pause"
     VIDEO_PLAY = "video_weiter"
     PAUSE = "musik_pause"
@@ -568,6 +569,43 @@ def list_reply(result: object, window: str) -> str:
     hint = str(data.get("hinweis") or "")
     said = f"{when} hast du keine Termine." if not parts else f"{when}: {'; '.join(parts)}."
     return f"{said} {hint}".strip()
+
+
+# "Erinnere mich morgen um 8 Uhr an den Müll": Uhrzeit, höchstens ein Tag, dann "an"/"daran". Ohne
+# das Modell, denn es nannte dabei einen falschen Tag (22.12. live: "heute" statt morgen).
+_REMIND = re.compile(
+    r"^\s*(?:(?:hey )?jarvis[,:]? )?(?:bitte )?erinner(?:e)? mich(?: bitte)? (.{3,60}?) "
+    r"(?:daran[,:]? |an )(.{2,200}?)[.!]?\s*$",
+    re.IGNORECASE,
+)
+
+
+def reminder_entry(message: str, now: datetime) -> "Request | None":
+    said = _REMIND.match(message)
+    if said is None:
+        return None
+    when, text = said.group(1), said.group(2).strip()
+    days = list(_DAY.finditer(when))
+    clocks = list(_CLOCK.finditer(when))
+    if len(clocks) != 1 or len(days) > 1:
+        return None
+    rest = _CLOCK.sub("", _DAY.sub("", when)).strip(" ,")
+    if rest:  # "jeden Montag", "nach der Schule": das versteht nur das Modell
+        return None
+    day = _spoken_day(days[0], now.date()) if days else now.date()
+    hour, minute = int(clocks[0][1]), int(clocks[0][2] or clocks[0][3] or 0)
+    if day is None or hour > 23 or minute > 59:
+        return None
+    start = datetime(day.year, day.month, day.day, hour, minute)
+    if start <= now.replace(tzinfo=None):
+        return None
+    return Request(Befehl.REMIND, text=text, start=f"{start:%Y-%m-%dT%H:%M}")
+
+
+def reminder_reply(result: object, request: "Request", today: date) -> str:
+    if succeeded(result):
+        return f"Ich erinnere dich {spoken_when(request.start, today)}: {request.text}."
+    return failure_text(result) or "Die Erinnerung konnte ich nicht speichern."
 
 
 def moved_reply_name(changed: str) -> str:
@@ -1081,6 +1119,7 @@ def parse_befehl(message: str) -> Request | None:
     now = datetime.now(ZoneInfo("Europe/Berlin"))
     entry = calendar_entry(message, now) or calendar_removal(message, now)
     entry = entry or calendar_move(message, now) or calendar_list(message)
+    entry = entry or reminder_entry(message, now)
     if entry is not None:
         return entry
     pictures = _IMAGES.match(message)
@@ -1296,6 +1335,7 @@ CALENDAR_COMMANDS = (
     Befehl.CALENDAR_DELETE,
     Befehl.CALENDAR_MOVE,
     Befehl.CALENDAR_LIST,
+    Befehl.REMIND,  # Zeitbefehle laufen über denselben Zweig
 )
 
 

@@ -434,3 +434,26 @@ def test_move_reply_names_the_real_event() -> None:
     assert befehle.move_reply(done, "nein", request, date(2026, 12, 22)) == (
         "Termin verschoben: Zahnarzt, jetzt morgen um 16 Uhr."
     )
+
+
+def test_reminder_command() -> None:
+    now = datetime(2026, 12, 22, 16, 0)
+    cases = {
+        "Erinnere mich morgen um 8 Uhr an den Müll": ("den Müll", "2026-12-23T08:00"),
+        "Erinnere mich um 18 Uhr daran, Oma anzurufen.": ("Oma anzurufen", "2026-12-22T18:00"),
+    }
+    for message, (text, start) in cases.items():
+        request = befehle.reminder_entry(message, now)
+        assert request is not None, message
+        assert (request.befehl, request.text, request.start) == (Befehl.REMIND, text, start)
+    for message in [
+        "Erinnere mich um 9 Uhr an Sport",  # heute schon vorbei
+        "Erinnere mich jeden Montag um 9 Uhr an Sport",
+        "Erinnere mich morgen an den Müll",
+    ]:
+        assert befehle.reminder_entry(message, now) is None, message
+    request = befehle.reminder_entry("Erinnere mich morgen um 8 Uhr an den Müll", now)
+    assert request is not None
+    assert befehle.reminder_reply({"ok": True}, request, now.date()) == (
+        "Ich erinnere dich morgen um 8 Uhr: den Müll."
+    )

@@ -1255,6 +1255,15 @@ class ChatService:
 
     async def _change_calendar(self, command: befehle.Request) -> str:
         """Termin anlegen, löschen oder verschieben ohne Modell, mit Rückfrage des Kalenders."""
+        if command.befehl is befehle.Befehl.REMIND:
+            saved: Any = await self.hub.call_internal_args(
+                "add_note",
+                {"text": command.text, "faellig": command.start[:10], "erinnern_um": command.start},
+            )
+            if saved is None:
+                return "Erinnerungen sind an diesem Rechner nicht eingerichtet."
+            today = datetime.now(ZoneInfo("Europe/Berlin")).date()
+            return befehle.reminder_reply(saved, command, today)
         if command.befehl is befehle.Befehl.CALENDAR_LIST:
             listed = await self.hub.read_tool("list_events", {"zeitraum": command.text})
             if listed is None:
