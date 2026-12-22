@@ -78,6 +78,8 @@ SCREEN_OFF_MESSAGE = (
 # Variablen erreichen die Server hinter einem Proxy oder mit eigener Zertifikatsstelle das Netz
 # nicht bzw. finden unter Linux den Schlüsselbund nicht. JARVIS_* wird bewusst nie vererbt.
 PASS_THROUGH_ENV = (
+    # Windows: ohne sie finden Server installierte Programme nicht (Chrome, 22.12. live gesehen)
+    "PROGRAMFILES", "PROGRAMFILES(X86)",
     "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY",
     "http_proxy", "https_proxy", "no_proxy", "all_proxy",
     "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE",

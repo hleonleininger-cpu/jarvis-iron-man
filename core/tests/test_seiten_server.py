@@ -239,3 +239,22 @@ def test_youtube_latest_without_network_falls_back_to_the_search(opened: list[st
         server.set_fetcher(None)
     assert result["unsicher"] is True
     assert opened == ["https://www.youtube.com/results?search_query=Terra+X"]
+
+
+def test_youtube_latest_prefers_the_exact_channel_name(opened: list[str]) -> None:
+    first, second = "UC" + "a" * 22, "UC" + "b" * 22
+
+    def fetcher(url: str) -> str:
+        if first in url:
+            return FEED.replace("<title>Terra X</title>", "<title>Terra X History</title>")
+        if second in url:
+            return FEED.replace("abcDEF12345", "exact_12345")
+        return f'"channelId":"{first}" "channelId":"{second}"'
+
+    server.set_fetcher(fetcher)
+    try:
+        result = server.youtube_open_data("Terra X", neuestes=True)
+    finally:
+        server.set_fetcher(None)
+    assert result["kanal"] == "Terra X"
+    assert opened == ["https://www.youtube.com/watch?v=exact_12345"]

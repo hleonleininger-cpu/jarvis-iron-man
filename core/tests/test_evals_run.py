@@ -129,8 +129,8 @@ async def test_tool_shy_model_fails_exactly_the_tool_tasks(
     by_id = {s.task.id: s for s in report.summaries}
     assert by_id["chat-identity"].passed == 2
     assert by_id["notes-list"].passed == 0
-    assert by_id["calendar-create-yes"].passed == 0
-    assert by_id["calendar-create-yes"].results[0].observation.writes == 0
+    # "Trag morgen um 15 Uhr … in meinen Kalender ein" ist ein fester Befehl: gelingt ohne Modell
+    assert by_id["calendar-create-yes"].passed == 2
 
 
 async def test_erroring_task_counts_as_failure_and_run_continues(tmp_path: Path) -> None:

@@ -11,11 +11,11 @@ Läuft als eigener Prozess (stdio) und importiert nichts aus jarvis_core.
 
 import argparse
 import ipaddress
-import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.parse
 import urllib.request
@@ -40,6 +40,7 @@ YOUTUBE_FEED = "https://www.youtube.com/feeds/videos.xml?channel_id="
 CHANNEL_ID = re.compile(r'"channelId":"(UC[\w-]{22})"')
 FETCH_TIMEOUT = 8
 MAX_PAGE_BYTES = 1_500_000
+MAX_CHANNELS = 3  # so viele Treffer der Kanalsuche werden nach dem genauen Namen geprüft
 
 # Name (klein, ohne Sonderzeichen) -> Adresse. Eigene Einträge kommen per `--seite NAME=ADRESSE`.
 BUILTIN_SITES: dict[str, str] = {
@@ -61,6 +62,7 @@ mcp = MCPServer("seiten", log_level="WARNING")
 _sites: dict[str, str] = {}
 _opener: Callable[[str], bool] | None = None
 _fetcher: Callable[[str], str] | None = None
+_links = 0
 
 
 def site_key(name: str) -> str:
@@ -118,19 +120,11 @@ def check_url(address: str) -> str | dict[str, Any]:
 
 
 def _chrome() -> str | None:
-    if sys.platform == "win32":
-        roots = [os.environ.get(v) for v in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA")]
-        for root in roots:
-            if root:
-                path = os.path.join(root, "Google", "Chrome", "Application", "chrome.exe")
-                if os.path.isfile(path):
-                    return path
-        return shutil.which("chrome")
     return shutil.which("google-chrome") or shutil.which("chromium")
 
 
 def open_in_browser(url: str) -> bool:
-    """Öffnet die Adresse in Chrome (Masters normales Profil), sonst im Standardbrowser."""
+    """Öffnet die Adresse in Chrome (Masters normales Profil), unter Windows im Standardbrowser."""
     if _opener is not None:
         return _opener(url)
     try:
@@ -139,6 +133,8 @@ def open_in_browser(url: str) -> bool:
                 return True
             # Kein Chrome installiert: Standardbrowser des Macs
             return subprocess.run(["open", url], check=False).returncode == 0  # noqa: S603, S607
+        if sys.platform == "win32":
+            return _open_via_shell(url)
         chrome = _chrome()
         if chrome:
             subprocess.Popen([chrome, url])  # noqa: S603
@@ -146,6 +142,22 @@ def open_in_browser(url: str) -> bool:
     except OSError:
         pass
     return webbrowser.open(url)
+
+
+def _open_via_shell(url: str) -> bool:
+    """Windows: über eine Verknüpfungsdatei und `explorer.exe`. Der Server läuft in einem Job, der
+    beim Schließen alle Kindprozesse beendet; ein direkt gestarteter Browser verschwände sofort
+    nach der Antwort (22.12. live gesehen). Über den Explorer startet ihn die Windows-Oberfläche.
+    `explorer.exe <Adresse mit ?>` öffnet dagegen nur den Dokumente-Ordner."""
+    global _links
+    folder = Path(tempfile.gettempdir()) / "jarvis-links"
+    folder.mkdir(exist_ok=True)
+    link = folder / f"link{_links % MAX_TABS}.url"
+    _links += 1
+    safe = urllib.parse.quote(url, safe=":/?#[]@!$&'()*+,;=%-._~")  # ASCII, ohne Zeilenumbruch
+    link.write_text(f"[InternetShortcut]\nURL={safe}\n", encoding="ascii")
+    subprocess.Popen(["explorer.exe", str(link)])  # noqa: S603, S607
+    return True
 
 
 def fetch_text(url: str) -> str:
@@ -218,10 +230,23 @@ def _latest_video(query: str) -> tuple[str, str, str] | None:
     """(Kanalname, Titel, Video-Id) des neuesten Videos des ersten Kanals, der zur Suche passt.
     Nur öffentliche Daten: die Kanalsuche von YouTube und der offizielle Feed des Kanals."""
     page = fetch_text(YOUTUBE_SEARCH_URL + urllib.parse.quote_plus(query) + YOUTUBE_CHANNELS)
-    found = CHANNEL_ID.search(page)
-    if found is None:
-        return None
-    root = ET.fromstring(fetch_text(YOUTUBE_FEED + found.group(1)))  # noqa: S314
+    first: tuple[str, str, str] | None = None
+    for channel_id in list(dict.fromkeys(CHANNEL_ID.findall(page)))[:MAX_CHANNELS]:
+        found = _feed_video(channel_id)
+        if found is None:
+            continue
+        if _squeezed(found[0]) == _squeezed(query):
+            return found  # genau dieser Name geht vor "… History" oder "… Plus"
+        first = first or found
+    return first
+
+
+def _squeezed(name: str) -> str:
+    return re.sub(r"[^\w]", "", name.casefold())
+
+
+def _feed_video(channel_id: str) -> tuple[str, str, str] | None:
+    root = ET.fromstring(fetch_text(YOUTUBE_FEED + channel_id))  # noqa: S314
     ns = {"a": "http://www.w3.org/2005/Atom", "yt": "http://www.youtube.com/xml/schemas/2015"}
     channel = (root.findtext("a:title", default="", namespaces=ns) or "").strip()
     entry = root.find("a:entry", ns)
@@ -236,8 +261,8 @@ def _latest_video(query: str) -> tuple[str, str, str] | None:
 
 def _same_channel(query: str, channel: str) -> bool:
     """Passt der gefundene Kanal zur Anfrage? Alle Wörter der Anfrage müssen im Namen vorkommen."""
-    name = re.sub(r"[^\w]", "", channel.casefold())
-    words = [re.sub(r"[^\w]", "", w) for w in query.casefold().split()]
+    name = _squeezed(channel)
+    words = [_squeezed(w) for w in query.split()]
     return all(w in name for w in words if w)
 
 

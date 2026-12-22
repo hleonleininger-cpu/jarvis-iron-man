@@ -8,6 +8,7 @@ Wirkung prüft Master am PC (docs/ANLEITUNG-TEST.md, T7).
 
 import ctypes
 import os
+import re
 import subprocess
 import time
 from ctypes import wintypes
@@ -179,7 +180,11 @@ class WindowsAdapter:
 
     def launch(self, target: str) -> None:
         try:
-            os.startfile(target)  # type: ignore[attr-defined]  # wie ein Doppelklick, ohne Shell-Befehl
+            if os.path.isfile(target) or re.match(r"[a-z][a-z0-9+.-]+:", target, re.IGNORECASE):
+                # Über den Explorer: sonst beendet der Job des Servers das Programm gleich wieder.
+                subprocess.Popen(["explorer.exe", target])  # noqa: S603, S607
+            else:  # bloßer Programmname: nur Windows selbst findet ihn
+                os.startfile(target)  # type: ignore[attr-defined]  # wie ein Doppelklick
         except OSError:
             raise PcError(
                 "Das Programm wurde nicht gefunden. Pfad in jarvis.toml prüfen."
