@@ -114,6 +114,13 @@ else
     echo "Sprache ist aus ([voice] enabled in jarvis.toml)."
 fi
 
+# 5. Mac wach halten, solange JARVIS läuft (sonst schläft er ein und hört nicht mehr zu).
+# Nur der Ruhezustand wird verhindert, der Bildschirm darf ausgehen; endet mit diesem Skript.
+if command -v caffeinate >/dev/null 2>&1; then
+    caffeinate -i -w $$ &
+    pids+=($!)
+fi
+
 if [ -n "$HUD_URL" ]; then open "$HUD_URL"; else open "$APP"; fi
 echo "JARVIS läuft. HUD: ${HUD_URL:-App JARVIS HUD}   Protokolle: $LOG"
 echo "Zum Beenden Strg+C drücken oder dieses Fenster schließen."

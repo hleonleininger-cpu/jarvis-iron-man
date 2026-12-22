@@ -13,7 +13,6 @@ import {
   LineSegments,
   PerspectiveCamera,
   Points,
-  PointsMaterial,
   Scene,
   ShaderMaterial,
   Sprite,
@@ -21,11 +20,10 @@ import {
   WebGLRenderer,
   WireframeGeometry,
 } from "three";
-import { baseAmplitude, coreGlow, fibonacciSphere, levelStrength, ORB_ACCENT, ORB_COLORS, orbSpin, type Scheme } from "../orb";
+import { baseAmplitude, coreGlow, fibonacciSphere, levelStrength, ORB_COLORS, orbSpin, type Scheme } from "../orb";
 import type { Ring } from "../state";
 
 const POINTS = 2600;
-const SPARKS = 56;
 
 interface Props {
   ring: Ring;
@@ -109,22 +107,9 @@ function ticks(radius: number): BufferGeometry {
   return geometry;
 }
 
-/** Funken auf einer Kreisbahn mit etwas Streuung. */
-function sparks(count: number, radius: number): BufferGeometry {
-  const points: number[] = [];
-  for (let i = 0; i < count; i += 1) {
-    const angle = (i / count) * Math.PI * 2 + Math.sin(i * 12.9898) * 0.3;
-    const spread = 1 + Math.sin(i * 78.233) * 0.06;
-    points.push(Math.cos(angle) * radius * spread, Math.sin(angle) * radius * spread, Math.sin(i * 3.7) * 0.05);
-  }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute("position", new Float32BufferAttribute(points, 3));
-  return geometry;
-}
-
 /**
  * Der holografische Kern (M3.11, überarbeitet): Partikelkugel mit Leuchtkern, Bogenringen,
- * Skalenring, goldenen Funken und Abtastlinie. Er wallt mit dem Zustand, schlägt mit dem Pegel aus
+ * Skalenring und Abtastlinie. Er wallt mit dem Zustand, schlägt mit dem Pegel aus
  * und läuft mit bis zu 60 Bildern je Sekunde, weil die Verformung auf der Grafikkarte passiert.
  */
 export default function Orb({ ring, scheme, level, now = Date.now, onFail }: Props) {
@@ -172,7 +157,6 @@ export default function Orb({ ring, scheme, level, now = Date.now, onFail }: Pro
     const camera = new PerspectiveCamera(38, 1, 0.1, 100);
     camera.position.set(0, 0, 5.9);
     const glowMap = glowTexture();
-    const accent = new Color(ORB_ACCENT[live.current.scheme]);
 
     // Kugel aus Punkten
     const base = fibonacciSphere(POINTS);
@@ -203,33 +187,27 @@ export default function Orb({ ring, scheme, level, now = Date.now, onFail }: Pro
     const hotMaterial = new SpriteMaterial({ map: glowMap, color: 0xffffff, transparent: true, opacity: 0.4, blending: AdditiveBlending, depthWrite: false });
     const hot = new Sprite(hotMaterial);
 
-    // Bogenringe (Cyan) und goldener Ring, jeder in eigener Ebene und mit eigenem Tempo
+    // Bogenringe, jeder in eigener Ebene und mit eigenem Tempo
     const ringDefs = [
-      { radius: 1.3, start: 0.3, sweep: Math.PI * 1.55, gold: false, tilt: [1.15, 0.2], speed: 1.0, opacity: 0.55 },
-      { radius: 1.52, start: 0, sweep: Math.PI * 0.62, gold: true, tilt: [1.35, -0.5], speed: -1.6, opacity: 0.85 },
-      { radius: 1.52, start: Math.PI, sweep: Math.PI * 0.62, gold: true, tilt: [1.35, -0.5], speed: -1.6, opacity: 0.85 },
-      { radius: 1.74, start: 0.8, sweep: Math.PI * 1.1, gold: false, tilt: [0.95, 0.9], speed: 0.6, opacity: 0.35 },
+      { radius: 1.3, start: 0.3, sweep: Math.PI * 1.55, tilt: [1.15, 0.2], speed: 1.0, opacity: 0.55 },
+      { radius: 1.74, start: 0.8, sweep: Math.PI * 1.1, tilt: [0.95, 0.9], speed: 0.6, opacity: 0.35 },
     ] as const;
-    const rings: { group: Group; material: LineBasicMaterial; speed: number; gold: boolean; opacity: number }[] = [];
+    const rings: { group: Group; material: LineBasicMaterial; speed: number; opacity: number }[] = [];
     const ringGroup = new Group();
     for (const def of ringDefs) {
-      const material = new LineBasicMaterial({ color: def.gold ? accent : 0x3fd0ff, transparent: true, opacity: def.opacity, blending: AdditiveBlending });
+      const material = new LineBasicMaterial({ color: 0x3fd0ff, transparent: true, opacity: def.opacity, blending: AdditiveBlending });
       const group = new Group();
       group.add(new Line(arc(def.radius, def.start, def.sweep), material));
       group.rotation.x = def.tilt[0];
       group.rotation.y = def.tilt[1];
       ringGroup.add(group);
-      rings.push({ group, material, speed: def.speed, gold: def.gold, opacity: def.opacity });
+      rings.push({ group, material, speed: def.speed, opacity: def.opacity });
     }
     const tickMaterial = new LineBasicMaterial({ color: 0x3fd0ff, transparent: true, opacity: 0.22, blending: AdditiveBlending });
     const tickRing = new LineSegments(ticks(1.84), tickMaterial);
     tickRing.rotation.x = 1.25;
-    const sparkMaterial = new PointsMaterial({ size: 0.07, map: glowMap, color: accent, transparent: true, opacity: 0.9, depthWrite: false, blending: AdditiveBlending });
-    const sparkRing = new Points(sparks(SPARKS, 1.52), sparkMaterial);
-    sparkRing.rotation.x = 1.35;
-    sparkRing.rotation.y = -0.5;
 
-    scene.add(mesh, sphere, core, hot, ringGroup, tickRing, sparkRing);
+    scene.add(mesh, sphere, core, hot, ringGroup, tickRing);
 
     // leichte Mitbewegung mit dem Mauszeiger: Tiefe, ohne zu stören
     const pointer = { x: 0, y: 0 };
@@ -242,7 +220,6 @@ export default function Orb({ ring, scheme, level, now = Date.now, onFail }: Pro
     const still = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     const interval = still ? 250 : 0; // volle Bildrate der Anzeige (bis 60), bei reduzierter Bewegung 4
     const target = new Color();
-    const accentTarget = new Color();
     let frame = 0;
     let last = performance.now();
     let smooth = 0; // geglättete Pegelstärke, damit die Kugel nicht zuckt
@@ -263,11 +240,9 @@ export default function Orb({ ring, scheme, level, now = Date.now, onFail }: Pro
       if (colors === "regenbogen" && !["error", "confirm", "dictation", "offline"].includes(current))
         target.setHSL((seconds0 * 0.045) % 1, 0.95, 0.62);
       uniforms.uColor.value.lerp(target, Math.min(1, seconds * 6));
-      accentTarget.setHex(current === "error" ? 0xff3b3b : ORB_ACCENT[colors]);
-      accent.lerp(accentTarget, Math.min(1, seconds * 6));
       meshMaterial.color.copy(uniforms.uColor.value);
       tickMaterial.color.copy(uniforms.uColor.value);
-      for (const item of rings) item.material.color.copy(item.gold ? accent : uniforms.uColor.value);
+      for (const item of rings) item.material.color.copy(uniforms.uColor.value);
 
       const strength = levelStrength(signal ? signal.value : null, signal ? now() - signal.at : 0);
       smooth += (strength - smooth) * Math.min(1, seconds * 12);
@@ -299,9 +274,6 @@ export default function Orb({ ring, scheme, level, now = Date.now, onFail }: Pro
       const fast = current === "executing" ? 2.2 : current === "thinking" ? 1.6 : 1;
       for (const item of rings) item.group.rotation.z += still ? 0 : seconds * item.speed * 0.5 * fast;
       tickRing.rotation.z += still ? 0 : seconds * 0.08 * fast;
-      sparkRing.rotation.z += still ? 0 : seconds * -0.8 * fast;
-      sparkMaterial.color.copy(accent);
-      sparkMaterial.opacity = 0.55 + 0.35 * energy;
       ringGroup.rotation.x = pointer.y * 0.12;
       ringGroup.rotation.y = pointer.x * 0.12;
       sphere.rotation.x = 0.3 + pointer.y * 0.1;
@@ -325,8 +297,6 @@ export default function Orb({ ring, scheme, level, now = Date.now, onFail }: Pro
       hotMaterial.dispose();
       tickMaterial.dispose();
       tickRing.geometry.dispose();
-      sparkMaterial.dispose();
-      sparkRing.geometry.dispose();
       for (const item of rings) {
         item.material.dispose();
         for (const child of item.group.children) (child as Line).geometry.dispose();
