@@ -61,7 +61,9 @@ def test_shopping_note_without_model() -> None:
     assert request is not None and request.befehl is Befehl.SHOPPING
     assert request.text == "Milch kaufen"
     assert befehle.parse_befehl("Merk dir: morgen Milch kaufen") is None
-    assert befehle.parse_befehl("Merk dir: ich mag Kaffee") is None
+    fact = befehle.parse_befehl("Merk dir: ich mag Kaffee")
+    assert fact is not None and fact.befehl is Befehl.REMEMBER
+    assert befehle.parse_befehl("Merk dir: Oma anrufen") is None
 
 
 def test_click_claim_without_click_tool() -> None:
@@ -457,3 +459,19 @@ def test_reminder_command() -> None:
     assert befehle.reminder_reply({"ok": True}, request, now.date()) == (
         "Ich erinnere dich morgen um 8 Uhr: den Müll."
     )
+
+
+def test_volume_and_remember_commands() -> None:
+    cases = {
+        "Stell die Lautstärke auf 30 Prozent": ("set_volume", {"prozent": 30}),
+        "Mach Spotify leiser": ("set_volume", {"aktion": "leiser"}),
+        "Lauter": ("set_volume", {"aktion": "lauter"}),
+        "Merk dir: ich mag Blau.": ("remember", {"text": "ich mag Blau"}),
+    }
+    for message, call in cases.items():
+        request = befehle.parse_befehl(message)
+        assert request is not None, message
+        assert befehle.daily_call(request) == call, message
+    for message in ["Stell den Timer auf 30", "Lautstärke auf 300", "Merk dir: morgen um 8 Sport"]:
+        assert befehle.volume_command(message) is None, message
+        assert befehle.remember_command(message) is None, message

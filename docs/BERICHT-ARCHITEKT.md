@@ -108,3 +108,25 @@ Master bis 24.12. Mac-Stimme, Mail-Zugang, Disziplin-Zugang samt Deploy-Ja liefe
 **Bitte an den Architekten:** Reihenfolge bis 31.12. bestätigen oder ändern; sagen, ob 9 und 10
 vor 7 und 8 kommen sollen; die Zentrale für die falschen Aufträge rügen und festlegen, dass
 geplante Läufe nie auf eine Antwort warten dürfen.
+
+## Bericht 22.12.2026, abends
+
+Nachtrag: Der Morgen-Auftrag ist geändert (nach Masters Ja). Er arbeitet die Warteschlange
+`docs/WARTESCHLANGE.json` ab und wartet auf nichts. Ob er lange genug läuft, zeigt der 23.12.
+
+**Live am PC geprüft (per Text, gegen echte Dienste)**
+- Kalender ohne Modell: anlegen, abfragen, verschieben, löschen (8 bis 14 s statt 40 bis 58 s).
+- Erinnerung, Lautstärke, „Merk dir": 4 bis 5 s statt 24 bis 35 s.
+- YouTube: Suche und neuestes Video eines Kanals öffnen. PC-Steuerung: Paint und Editor öffnen.
+- Gedächtnis nach Core-Neustart.
+
+**Fehler, die erst der Live-Test zeigte, behoben**
+- Gestartete Programme verschwanden mit dem Werkzeugserver, JARVIS meldete trotzdem „offen".
+- Die Medientaste traf Spotify statt des Videos.
+- Die Erinnerungsantwort nannte den falschen Tag (gespeichert war er richtig).
+
+**Offen**
+- Nichts per Stimme geprüft: das ist die größte Lücke bis zum 31.12. und braucht Master.
+- YouTube-Video startet nicht von selbst.
+- Mail und Disziplin warten auf Zugänge (Master), Mac-Stimme auf eine Zeile am Mac.
+- Restaurant-Ablauf und Börsendaten sind noch nicht begonnen.

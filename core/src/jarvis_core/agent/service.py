@@ -1253,17 +1253,26 @@ class ChatService:
             return str(cast(dict[str, Any], result).get("erledigt") or "YouTube ist offen.")
         return befehle.failure_text(result) if result is not None else None
 
-    async def _change_calendar(self, command: befehle.Request) -> str:
+    async def _daily(
+        self, command: befehle.Request, message: str, session_id: str | None
+    ) -> str | None:
+        """Alltagsbefehl ausführen und im Verlauf festhalten ("Verschieb den doch auf Freitag")."""
+        if command.befehl in befehle.YOUTUBE_COMMANDS:
+            said = await self._open_youtube(command)
+        else:
+            said = await self._change_calendar(command)
+        if said is not None and session_id:
+            self.sessions.append_exchange(session_id, message, said)
+        return said
+
+    async def _change_calendar(self, command: befehle.Request) -> str | None:
         """Termin anlegen, löschen oder verschieben ohne Modell, mit Rückfrage des Kalenders."""
-        if command.befehl is befehle.Befehl.REMIND:
-            saved: Any = await self.hub.call_internal_args(
-                "add_note",
-                {"text": command.text, "faellig": command.start[:10], "erinnern_um": command.start},
-            )
-            if saved is None:
-                return "Erinnerungen sind an diesem Rechner nicht eingerichtet."
+        if command.befehl in befehle.DAILY_COMMANDS:  # Erinnerung, Lautstärke, "Merk dir"
+            done: Any = await self.hub.call_internal_args(*befehle.daily_call(command))
+            if done is None:
+                return None
             today = datetime.now(ZoneInfo("Europe/Berlin")).date()
-            return befehle.reminder_reply(saved, command, today)
+            return befehle.daily_reply(command, done, today)
         if command.befehl is befehle.Befehl.CALENDAR_LIST:
             listed = await self.hub.read_tool("list_events", {"zeitraum": command.text})
             if listed is None:
@@ -1455,14 +1464,6 @@ class ChatService:
                     queue.put_nowait(None)
                     return
                 command = None  # keine solche App (oder kein Server `pc`): Frage ans Modell
-            if command is not None and command.befehl in befehle.YOUTUBE_COMMANDS:
-                async with self._turn(queue), self.hub:
-                    said = await self._open_youtube(command)
-                if said is not None:
-                    queue.put_nowait(TextDelta(said))
-                    queue.put_nowait(None)
-                    return
-                command = None  # kein Seiten-Server: Frage ans Modell
             if command is not None and command.befehl is befehle.Befehl.IMAGES:
                 async with self._turn(queue), self.hub:
                     shown = await self.hub.call_internal_args(
@@ -1531,12 +1532,14 @@ class ChatService:
                     queue.put_nowait(None)
                     return
                 command = None  # keine Akademie: Frage ans Modell
-            if command is not None and command.befehl in befehle.CALENDAR_COMMANDS:
+            if command is not None and command.befehl in befehle.QUICK_COMMANDS:
                 async with self._turn(queue), self.hub:
-                    said = await self._change_calendar(command)
-                queue.put_nowait(TextDelta(said))
-                queue.put_nowait(None)
-                return
+                    said = await self._daily(command, message, session_id)
+                if said is not None:
+                    queue.put_nowait(TextDelta(said))
+                    queue.put_nowait(None)
+                    return
+                command = None  # Werkzeug nicht eingerichtet: Frage ans Modell
             if command is not None and command.befehl is befehle.Befehl.MAIL_SELF:
                 async with self._turn(queue), self.hub:
                     drafted = await self.hub.call_confirmed(

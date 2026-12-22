@@ -340,6 +340,24 @@
       "tests": "Unit-Tests und live per Text",
       "naechster_schritt": "Per Stimme prüfen",
       "freigabe_master": null
+    },
+    {
+      "id": "J-019",
+      "prio": "P0",
+      "titel": "Alltagssätze ohne Modell",
+      "beschreibung": "Was noch 25 bis 40 s im Modell hängt, als festen Befehl oder kürzeren Weg.",
+      "braucht": [
+        "cloud",
+        "pc"
+      ],
+      "abhaengig_von": [],
+      "worker": "pc-sitzung",
+      "status": "TESTING",
+      "gestartet": "2026-12-22T16:00",
+      "checkpoint": "Erinnerung, Lautstärke, 'Merk dir' fest (4 bis 5 s statt 24 bis 35 s)",
+      "tests": "Unit-Tests und live per Text",
+      "naechster_schritt": "Notizen, Akku/Systemfragen, weitere Formulierungen messen",
+      "freigabe_master": null
     }
   ]
 }

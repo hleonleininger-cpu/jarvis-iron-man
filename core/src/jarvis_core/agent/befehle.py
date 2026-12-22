@@ -70,6 +70,8 @@ class Befehl(StrEnum):
     CALENDAR_MOVE = "termin_schieben"
     CALENDAR_LIST = "termine_tag"
     REMIND = "erinnerung"
+    VOLUME = "lautstaerke"
+    REMEMBER = "merken"
     VIDEO_PAUSE = "video_pause"
     VIDEO_PLAY = "video_weiter"
     PAUSE = "musik_pause"
@@ -608,9 +610,79 @@ def reminder_reply(result: object, request: "Request", today: date) -> str:
     return failure_text(result) or "Die Erinnerung konnte ich nicht speichern."
 
 
+# "Lautstärke auf 30 Prozent", "Mach Spotify leiser": die Lautstärke des Rechners.
+_VOLUME = re.compile(
+    r"^(?:(?:stell|stelle|setz|setze|mach|dreh|drehe)(?: mal)? )?(?:(?:die |den )?"
+    r"(?:lautstärke|musik|spotify|ton) )?(?:auf (\d{1,3})(?: prozent| %)?|(leiser|lauter))$"
+)
+
+
+def volume_command(message: str) -> "Request | None":
+    found = _VOLUME.match(normalized(message))
+    if found is None:
+        return None
+    percent, step = found.group(1), found.group(2)
+    if percent is not None:
+        # "Stell auf 30" allein meint vielleicht etwas anderes: dann nur mit "Lautstärke"
+        if "lautstärke" not in normalized(message) or int(percent) > 100:
+            return None
+        return Request(Befehl.VOLUME, text=percent)
+    return Request(Befehl.VOLUME, text=step)
+
+
+# "Merk dir: ...": mit Doppelpunkt oder "dass", ohne Zeitangabe (das wären Erinnerungen).
+_REMEMBER = re.compile(
+    r"^\s*(?:(?:hey )?jarvis[,:]? )?(?:bitte )?merk(?:e)? dir(?: bitte)?(?:\s*:\s*|,? dass )"
+    r"(?!.*\b(?:heute|morgen|übermorgen|uhr|kaufen)\b)([^\n]{3,200}?)[.!]?\s*$",
+    re.IGNORECASE,
+)
+
+
+_ABOUT_ME = re.compile(r"^(?:ich|mein\w*|unser\w*)\b|\b(?:ist|sind|heißt|heisst)\b", re.IGNORECASE)
+
+
+def remember_command(message: str) -> "Request | None":
+    found = _REMEMBER.match(message)
+    # Nur Aussagen über Master: "Merk dir: Oma anrufen" ist eine Aufgabe, das entscheidet das Modell
+    if found is None or _ABOUT_ME.search(found.group(1)) is None:
+        return None
+    return Request(Befehl.REMEMBER, text=found.group(1).strip())
+
+
+def daily_reply(request: "Request", result: object, today: date) -> str:
+    """Antwort auf Erinnerung, Lautstärke und "Merk dir": nur was das Werkzeug bestätigt."""
+    if request.befehl is Befehl.REMIND:
+        return reminder_reply(result, request, today)
+    if not succeeded(result):
+        return failure_text(result) or "Das hat nicht geklappt."
+    if request.befehl is Befehl.REMEMBER:
+        return f"Gemerkt: {request.text}."
+    if request.text.isdigit():
+        return f"Lautstärke auf {request.text} Prozent."
+    return f"Etwas {request.text}."
+
+
 def moved_reply_name(changed: str) -> str:
     """Der wirkliche Titel aus "alt → neu …": der Suchbegriff kann nur ein Teil davon sein."""
     return changed.partition("→ ")[2].partition(", ")[0]
+
+
+def daily_call(request: "Request") -> tuple[str, dict[str, Any]]:
+    """Werkzeug und Werte eines Befehls ohne Rückfrage."""
+    if request.befehl is Befehl.REMIND:
+        return "add_note", {
+            "text": request.text,
+            "faellig": request.start[:10],
+            "erinnern_um": request.start,
+        }
+    if request.befehl is Befehl.REMEMBER:
+        return "remember", {"text": request.text}
+    if request.text.isdigit():
+        return "set_volume", {"prozent": int(request.text)}
+    return "set_volume", {"aktion": request.text}
+
+
+DAILY_COMMANDS = (Befehl.REMIND, Befehl.VOLUME, Befehl.REMEMBER)
 
 
 def calendar_call(request: "Request") -> tuple[str, dict[str, str]]:
@@ -1120,6 +1192,7 @@ def parse_befehl(message: str) -> Request | None:
     entry = calendar_entry(message, now) or calendar_removal(message, now)
     entry = entry or calendar_move(message, now) or calendar_list(message)
     entry = entry or reminder_entry(message, now)
+    entry = entry or volume_command(message) or remember_command(message)
     if entry is not None:
         return entry
     pictures = _IMAGES.match(message)
@@ -1335,8 +1408,14 @@ CALENDAR_COMMANDS = (
     Befehl.CALENDAR_DELETE,
     Befehl.CALENDAR_MOVE,
     Befehl.CALENDAR_LIST,
-    Befehl.REMIND,  # Zeitbefehle laufen über denselben Zweig
+    Befehl.REMIND,  # Alltagsbefehle laufen über denselben Zweig
+    Befehl.VOLUME,
+    Befehl.REMEMBER,
 )
+
+
+# Feste Befehle mit eigenem Ablauf (Dienst: _daily)
+QUICK_COMMANDS = CALENDAR_COMMANDS + YOUTUBE_COMMANDS
 
 
 # Musik ohne Modell: Befehl -> (lokales Werkzeug ohne Rückfrage, Meldung bei ok).
