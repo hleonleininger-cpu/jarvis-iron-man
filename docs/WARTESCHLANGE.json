@@ -32,9 +32,9 @@
       "worker": "pc-sitzung",
       "status": "TESTING",
       "gestartet": "2026-12-22T15:15",
-      "checkpoint": "fester Befehl Termin anlegen gebaut; 3ccd3d2: anlegen und löschen live per Text ok (46 bzw. 54 s)",
-      "tests": "1976 passed, 1 schwankender Live-Test (21.12.)",
-      "naechster_schritt": "Anlegen und Löschen ohne Modell live (22.12.). Offen: Verschieben live, per Stimme",
+      "checkpoint": "22.12.: anlegen, verschieben, löschen und abfragen ohne Modell, live gegen iCloud (je 8 bis 14 s)",
+      "tests": "Unit-Tests und live per Text",
+      "naechster_schritt": "Per Stimme prüfen",
       "freigabe_master": null
     },
     {
@@ -49,9 +49,9 @@
       "worker": null,
       "status": "QUEUED",
       "gestartet": null,
-      "checkpoint": "22.12.: nach Core-Neustart beide Einträge direkt gefragt und richtig beantwortet (3,6 und 4,6 s)",
+      "checkpoint": "22.12.: Fakten nach Core-Neustart richtig, auch 'Was weißt du über Zitronenbaum?'",
       "tests": "live per Text",
-      "naechster_schritt": "'Was weißt du über X' findet noch nichts (recall wird nicht angeboten); Probe nach PC-Neustart; Testeinträge entfernen",
+      "naechster_schritt": "Probe nach PC-Neustart; Testeinträge entfernen",
       "freigabe_master": "Löschen der Testeinträge"
     },
     {
@@ -134,12 +134,12 @@
         "cloud"
       ],
       "abhaengig_von": [],
-      "worker": null,
-      "status": "QUEUED",
+      "worker": "pc-sitzung",
+      "status": "TESTING",
       "gestartet": null,
-      "checkpoint": "Kalender ohne IDs (3ccd3d2)",
-      "tests": null,
-      "naechster_schritt": "Gesprochene Terminsätze als eigene Textform mit Tests",
+      "checkpoint": "22.12.: Anlegen und Verschieben antworten in gesprochener Form ('morgen um 22 Uhr')",
+      "tests": "Unit-Tests",
+      "naechster_schritt": "Am Mikrofon anhören; Löschantwort und Rückfragetexte kürzen",
       "freigabe_master": null
     },
     {

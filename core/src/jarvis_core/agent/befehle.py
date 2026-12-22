@@ -67,6 +67,8 @@ class Befehl(StrEnum):
     NOW_PLAYING = "was_laeuft"
     CALENDAR_ADD = "termin_neu"
     CALENDAR_DELETE = "termin_weg"
+    CALENDAR_MOVE = "termin_schieben"
+    CALENDAR_LIST = "termine_tag"
     VIDEO_PAUSE = "video_pause"
     VIDEO_PLAY = "video_weiter"
     PAUSE = "musik_pause"
@@ -440,13 +442,150 @@ def removal_reply(result: object, declined: str) -> str:
     return failure_text(result) or "Der Termin konnte nicht gelöscht werden."
 
 
-def calendar_reply(result: object, declined: str) -> str:
+# "Verschiebe den Termin Zahnarzt von morgen auf Freitag um 16 Uhr": bisheriger Tag, "auf", neue
+# Uhrzeit (mit oder ohne neuen Tag). Die Dauer bleibt.
+_CALENDAR_MOVE = re.compile(
+    r"^\s*(?:(?:hey )?jarvis[,:]? )?(?:bitte )?(?:verschiebe|verschieb|verlege|verleg)(?: mir)?"
+    r"(?: bitte)?(?: mal)? (.{3,120}?) auf (.{3,60}?)(?: bitte)?[.!]?\s*$",
+    re.IGNORECASE,
+)
+_TARGET_CLOCK = re.compile(
+    r"(?:\bum )?\b(\d{1,2})(?:[:.](\d{2}))? uhr(?: (\d{2}))?(?!\w)"
+    r"|\bum (\d{1,2})(?:[:.](\d{2}))?(?!\w)",
+    re.IGNORECASE,
+)
+
+
+def calendar_move(message: str, now: datetime) -> "Request | None":
+    said = _CALENDAR_MOVE.match(message)
+    if said is None:
+        return None
+    what, target = said.group(1), said.group(2)
+    days = list(_DAY.finditer(what))
+    if len(days) != 1 or len(_ONLY_TERMIN.findall(what)) != 1 or _CLOCK.search(what):
+        return None
+    clock = _TARGET_CLOCK.search(target)
+    if clock is None:
+        return None
+    rest = (target[: clock.start()] + " " + target[clock.end() :]).strip(" ,")
+    new_days = list(_DAY.finditer(rest))
+    # Neben Tag und Uhrzeit darf nichts stehen, sonst versteht der feste Befehl den Satz nicht
+    if len(new_days) > 1 or _DAY.sub("", rest).strip(" ,.").casefold() not in ("", "den", "am"):
+        return None
+    old = _spoken_day(days[0], now.date())
+    new = _spoken_day(new_days[0], now.date()) if new_days else old
+    hour = int(clock[1] or clock[4])
+    minute = int(clock[2] or clock[3] or clock[5] or 0)
+    if old is None or new is None or hour > 23 or minute > 59:
+        return None
+    start = datetime(new.year, new.month, new.day, hour, minute)
+    title = what[: days[0].start()] + " " + what[days[0].end() :]
+    title = " ".join(_ONLY_TERMIN.sub(" ", title).split())
+    title = re.sub(r"(?:^(?:von|am|für) | (?:von|am|für)$)", "", title).strip(" ,.:-\"'„“")
+    if not title or re.search(r"\b(?:alle[ns]?|und|jede[nsr]?)\b", title, re.IGNORECASE):
+        return None
+    return Request(
+        Befehl.CALENDAR_MOVE, text=title, start=f"{start:%Y-%m-%dT%H:%M}", old_day=f"{old:%Y-%m-%d}"
+    )
+
+
+def move_reply(result: object, declined: str, request: "Request", today: date) -> str:
+    if isinstance(result, str):
+        return "Abgebrochen, es wurde nichts geändert." if result == declined else result
+    if succeeded(result):
+        changed = str(cast("dict[str, Any]", result).get("geaendert", ""))
+        name = moved_reply_name(changed) or request.text
+        return f"Termin verschoben: {name}, jetzt {spoken_when(request.start, today)}."
+    return failure_text(result) or "Der Termin konnte nicht geändert werden."
+
+
+_WEEKDAYS_SPOKEN = tuple(name.capitalize() for name in _WEEKDAY_NAMES)
+
+
+def spoken_when(start: str, today: date) -> str:
+    """ "morgen um 15 Uhr" statt "Mi 23.12.2026 15:00-16:00": so spricht man es aus."""
+    when = datetime.fromisoformat(start)
+    ahead = (when.date() - today).days
+    if 0 <= ahead <= 2:
+        day = ("heute", "morgen", "übermorgen")[ahead]
+    else:
+        month = _MONTHS[when.month - 1].capitalize()
+        day = f"am {_WEEKDAYS_SPOKEN[when.weekday()]}, {when.day}. {month}"
+        if when.year != today.year:
+            day += f" {when.year}"
+    clock = f"{when.hour} Uhr" + (f" {when.minute}" if when.minute else "")
+    return f"{day} um {clock}"
+
+
+def calendar_reply(result: object, declined: str, request: "Request", today: date) -> str:
     if isinstance(result, str):
         return "Abgebrochen, es wurde nichts angelegt." if result == declined else result
     if succeeded(result):
         created = str(cast("dict[str, Any]", result).get("angelegt", ""))
-        return "Termin angelegt: " + created.removeprefix("Neuer Termin: ")
+        calendar = created.partition(", Kalender: ")[2]
+        where = f" (Kalender {calendar})" if calendar else ""
+        return f"Termin angelegt: {request.text}, {spoken_when(request.start, today)}{where}."
     return failure_text(result) or "Der Termin konnte nicht angelegt werden."
+
+
+# "Welche Termine habe ich übermorgen?": nur lesen, ein Zeitraum, sonst nichts im Satz.
+_CALENDAR_LIST = re.compile(
+    r"^(?:welche|was für|habe ich|hab ich) termine(?: habe ich| hab ich)?(?: am| in der)? "
+    r"(heute|morgen|übermorgen|diese woche|nächste woche|nächsten woche)$"
+)
+
+
+def calendar_list(message: str) -> "Request | None":
+    found = _CALENDAR_LIST.match(normalized(message))
+    if found is None:
+        return None
+    window = found.group(1).replace("nächsten woche", "nächste woche")
+    return Request(Befehl.CALENDAR_LIST, text=window)
+
+
+def list_reply(result: object, window: str) -> str:
+    """Titel und Uhrzeit, ohne Modell. Nur gelesene Daten; ein Hinweis des Kalenders bleibt."""
+    if not succeeded(result):
+        return failure_text(result) or "Der Kalender ließ sich nicht lesen."
+    data = cast("dict[str, Any]", result)
+    when = {"diese woche": "Diese Woche", "nächste woche": "Nächste Woche"}.get(
+        window, window.capitalize()
+    )
+    parts: list[str] = []
+    for event in _list(data.get("termine")):
+        start = str(event.get("start", ""))
+        title = str(event.get("titel", "")).strip() or "ohne Titel"
+        day = ""
+        if window.endswith("woche") and len(start) >= 10:
+            day = _WEEKDAYS_SPOKEN[date.fromisoformat(start[:10]).weekday()] + " "
+        if event.get("ganztaegig") or len(start) < 16:
+            parts.append(f"{day}ganztägig {title}")
+        else:
+            clock = f"{int(start[11:13])} Uhr" + (
+                f" {int(start[14:16])}" if start[14:16] != "00" else ""
+            )
+            parts.append(f"{day}{clock} {title}")
+    hint = str(data.get("hinweis") or "")
+    said = f"{when} hast du keine Termine." if not parts else f"{when}: {'; '.join(parts)}."
+    return f"{said} {hint}".strip()
+
+
+def moved_reply_name(changed: str) -> str:
+    """Der wirkliche Titel aus "alt → neu …": der Suchbegriff kann nur ein Teil davon sein."""
+    return changed.partition("→ ")[2].partition(", ")[0]
+
+
+def calendar_call(request: "Request") -> tuple[str, dict[str, str]]:
+    """Werkzeug und Werte eines festen Kalenderbefehls."""
+    if request.befehl is Befehl.CALENDAR_ADD:
+        return "create_event", {"titel": request.text, "start": request.start}
+    if request.befehl is Befehl.CALENDAR_MOVE:
+        return "update_event", {
+            "suche": request.text,
+            "zeitraum": request.old_day,
+            "start": request.start,
+        }
+    return "delete_event", {"suche": request.text, "zeitraum": request.start}
 
 
 CALENDAR_UNAVAILABLE = (
@@ -541,8 +680,9 @@ def is_memory_question(message: str) -> bool:
 
 # "Was ist mein X?" mit kurzem X: wird direkt aus dem Gedächtnis beantwortet, ohne Modell.
 _MEMORY_TOPIC = re.compile(
-    r"^\s*(?:was\s+ist|wie\s+heißt|wie\s+heisst|wie\s+lautet|wer\s+ist)\s+"
-    r"(?:mein|meine)\s+([\w-]+(?:\s+[\w-]+){0,2})\s*\?*\s*$",
+    r"^\s*(?:(?:was\s+ist|wie\s+heißt|wie\s+heisst|wie\s+lautet|wer\s+ist)\s+(?:mein|meine)"
+    r"|was\s+(?:weißt|weisst)\s+du\s+über(?!\s+mich\b)(?:\s+mein(?:en?)?)?)"
+    r"\s+([\w-]+(?:\s+[\w-]+){0,2})\s*\?*\s*$",
     re.IGNORECASE,
 )
 # Eigene Daten mit eigenem Werkzeug: nie aus dem Gedächtnis beantworten.
@@ -595,7 +735,8 @@ class Request:
     count: int = 0  # nur bei "Such mir 5 Autos raus": Anzahl der Tabs
     limit: str = ""  # nur dort: Preisgrenze in Euro (Ziffern), leer ohne Angabe
     answers: str = ""  # nur bei der Webseite: Masters Antworten auf die Fragerunde
-    start: str = ""  # neuer Termin: JJJJ-MM-TTTHH:MM; Löschen: Tag JJJJ-MM-TT
+    start: str = ""  # neuer Termin und Verschieben: JJJJ-MM-TTTHH:MM; Löschen: Tag JJJJ-MM-TT
+    old_day: str = ""  # nur beim Verschieben: bisheriger Tag JJJJ-MM-TT
 
 
 # "Wie viel Speicher ist am Mac frei?" am PC-Core: die Werte des anderen Rechners liegen hier nicht
@@ -939,6 +1080,7 @@ def parse_befehl(message: str) -> Request | None:
         return Request(Befehl.YOUTUBE_SEARCH, text=searched.group(1).strip())
     now = datetime.now(ZoneInfo("Europe/Berlin"))
     entry = calendar_entry(message, now) or calendar_removal(message, now)
+    entry = entry or calendar_move(message, now) or calendar_list(message)
     if entry is not None:
         return entry
     pictures = _IMAGES.match(message)
@@ -1149,7 +1291,12 @@ YOUTUBE_COMMANDS = (
     Befehl.VIDEO_PAUSE,
     Befehl.VIDEO_PLAY,
 )
-CALENDAR_COMMANDS = (Befehl.CALENDAR_ADD, Befehl.CALENDAR_DELETE)
+CALENDAR_COMMANDS = (
+    Befehl.CALENDAR_ADD,
+    Befehl.CALENDAR_DELETE,
+    Befehl.CALENDAR_MOVE,
+    Befehl.CALENDAR_LIST,
+)
 
 
 # Musik ohne Modell: Befehl -> (lokales Werkzeug ohne Rückfrage, Meldung bei ok).

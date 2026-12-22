@@ -1254,18 +1254,22 @@ class ChatService:
         return befehle.failure_text(result) if result is not None else None
 
     async def _change_calendar(self, command: befehle.Request) -> str:
-        """Termin anlegen oder löschen ohne Modell, mit der gewohnten Rückfrage des Kalenders."""
-        adding = command.befehl is befehle.Befehl.CALENDAR_ADD
-        result: Any = await self.hub.call_confirmed(
-            "create_event" if adding else "delete_event",
-            {"titel": command.text, "start": command.start}
-            if adding
-            else {"suche": command.text, "zeitraum": command.start},
-        )
+        """Termin anlegen, löschen oder verschieben ohne Modell, mit Rückfrage des Kalenders."""
+        if command.befehl is befehle.Befehl.CALENDAR_LIST:
+            listed = await self.hub.read_tool("list_events", {"zeitraum": command.text})
+            if listed is None:
+                return befehle.CALENDAR_UNAVAILABLE
+            return befehle.list_reply(listed, command.text)
+        tool, args = befehle.calendar_call(command)
+        result: Any = await self.hub.call_confirmed(tool, args)
         if result is None:
             return befehle.CALENDAR_UNAVAILABLE
-        reply = befehle.calendar_reply if adding else befehle.removal_reply
-        return reply(result, USER_DECLINED_MESSAGE)
+        today = datetime.now(ZoneInfo("Europe/Berlin")).date()
+        if command.befehl is befehle.Befehl.CALENDAR_ADD:
+            return befehle.calendar_reply(result, USER_DECLINED_MESSAGE, command, today)
+        if command.befehl is befehle.Befehl.CALENDAR_MOVE:
+            return befehle.move_reply(result, USER_DECLINED_MESSAGE, command, today)
+        return befehle.removal_reply(result, USER_DECLINED_MESSAGE)
 
     async def _run_befehl(
         self, request: befehle.Request, queue: asyncio.Queue[StreamEvent | BaseException | None]

@@ -1,6 +1,6 @@
 """Feste Befehle für Mail und Musik (ohne Modell)."""
 
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 from pydantic_ai.messages import ModelResponse, ToolCallPart
@@ -320,13 +320,54 @@ def test_calendar_entry_command() -> None:
 
 
 def test_calendar_entry_replies() -> None:
-    declined = "abgelehnt"
-    assert befehle.calendar_reply(declined, declined) == "Abgebrochen, es wurde nichts angelegt."
-    done = {"ok": True, "angelegt": "Neuer Termin: Zahnarzt, Mi 23.12.2026 15:00"}
-    assert befehle.calendar_reply(done, declined) == (
-        "Termin angelegt: Zahnarzt, Mi 23.12.2026 15:00"
+    declined, today = "abgelehnt", date(2026, 12, 22)
+    request = befehle.Request(Befehl.CALENDAR_ADD, text="Zahnarzt", start="2026-12-23T15:00")
+    reply = befehle.calendar_reply(declined, declined, request, today)
+    assert reply == "Abgebrochen, es wurde nichts angelegt."
+    done = {"ok": True, "angelegt": "Neuer Termin: Zahnarzt, Mi 23.12.2026, Kalender: Arbeit"}
+    assert befehle.calendar_reply(done, declined, request, today) == (
+        "Termin angelegt: Zahnarzt, morgen um 15 Uhr (Kalender Arbeit)."
     )
-    assert befehle.calendar_reply({"ok": False, "fehler": "iCloud weg."}, declined) == "iCloud weg."
+    failed = {"ok": False, "fehler": "iCloud weg."}
+    assert befehle.calendar_reply(failed, declined, request, today) == "iCloud weg."
+    assert befehle.spoken_when("2027-01-03T10:15", today) == (
+        "am Sonntag, 3. Januar 2027 um 10 Uhr 15"
+    )
+
+
+def test_calendar_move_command() -> None:
+    now = datetime(2026, 12, 22, 15, 0)
+    cases = {
+        "Verschiebe den Termin Zahnarzt von morgen auf Freitag um 16 Uhr": (
+            "Zahnarzt",
+            "2026-12-23",
+            "2026-12-25T16:00",
+        ),
+        "Verlege morgen den Termin Handball auf 19:30 Uhr.": (
+            "Handball",
+            "2026-12-23",
+            "2026-12-23T19:30",
+        ),
+    }
+    for message, (title, old, new) in cases.items():
+        request = befehle.parse_befehl(message)
+        assert request is not None, message
+        move = befehle.calendar_move(message, now)
+        assert move is not None, message
+        assert (move.text, move.old_day, move.start) == (title, old, new), message
+        assert befehle.calendar_call(move)[0] == "update_event"
+    for message in [
+        "Verschiebe den Termin Zahnarzt auf Freitag um 16 Uhr",  # bisheriger Tag fehlt
+        "Verschiebe den Termin Zahnarzt von morgen auf Freitag",  # Uhrzeit fehlt
+        "Verschiebe den Termin Zahnarzt von morgen auf 16 Uhr im Büro",
+        "Verschiebe die Aufgabe Mathe von morgen auf 16 Uhr",
+    ]:
+        assert befehle.calendar_move(message, now) is None, message
+
+
+def test_what_do_you_know_about_a_stored_word() -> None:
+    assert befehle.memory_topic("Was weißt du über Zitronenbaum?") == "Zitronenbaum"
+    assert befehle.memory_topic("Was weißt du über mich?") is None
 
 
 def test_calendar_removal_command() -> None:
@@ -365,3 +406,31 @@ def test_video_commands() -> None:
     for message, expected in cases.items():
         request = befehle.parse_befehl(message)
         assert request is not None and request.befehl is expected, message
+
+
+def test_calendar_list_command_and_reply() -> None:
+    request = befehle.parse_befehl("Welche Termine habe ich übermorgen?")
+    assert request is not None
+    assert (request.befehl, request.text) == (Befehl.CALENDAR_LIST, "übermorgen")
+    assert befehle.parse_befehl("Welche Termine habe ich mit Ben?") is None or (
+        befehle.calendar_list("Welche Termine habe ich mit Ben?") is None
+    )
+    empty: dict[str, object] = {"ok": True, "termine": []}
+    assert befehle.list_reply(empty, "morgen") == "Morgen hast du keine Termine."
+    full = {
+        "ok": True,
+        "termine": [
+            {"titel": "Sport", "start": "2026-12-23T18:30:00+01:00"},
+            {"titel": "Ferien", "start": "2026-12-23", "ganztaegig": True},
+        ],
+    }
+    assert befehle.list_reply(full, "morgen") == "Morgen: 18 Uhr 30 Sport; ganztägig Ferien."
+    assert befehle.list_reply({"ok": False, "fehler": "iCloud weg."}, "heute") == "iCloud weg."
+
+
+def test_move_reply_names_the_real_event() -> None:
+    request = befehle.Request(Befehl.CALENDAR_MOVE, text="Zahn", start="2026-12-23T16:00")
+    done = {"ok": True, "geaendert": "Zahnarzt, Mi 23.12.2026 → Zahnarzt, Do 24.12.2026"}
+    assert befehle.move_reply(done, "nein", request, date(2026, 12, 22)) == (
+        "Termin verschoben: Zahnarzt, jetzt morgen um 16 Uhr."
+    )
