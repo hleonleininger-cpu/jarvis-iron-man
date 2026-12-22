@@ -353,3 +353,15 @@ def test_calendar_removal_command() -> None:
     assert befehle.removal_reply({"ok": True, "geloescht": "Zahnarzt"}, declined) == (
         "Termin gelöscht: Zahnarzt"
     )
+
+
+def test_video_commands() -> None:
+    cases = {
+        "Stoppe das Video": Befehl.VIDEO_PAUSE,
+        "Video weiter!": Befehl.VIDEO_PLAY,
+        "Jarvis, spiele dieses Video ab": Befehl.VIDEO_PLAY,
+        "Pause": Befehl.PAUSE,
+    }
+    for message, expected in cases.items():
+        request = befehle.parse_befehl(message)
+        assert request is not None and request.befehl is expected, message

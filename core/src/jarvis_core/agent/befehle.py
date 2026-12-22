@@ -67,6 +67,8 @@ class Befehl(StrEnum):
     NOW_PLAYING = "was_laeuft"
     CALENDAR_ADD = "termin_neu"
     CALENDAR_DELETE = "termin_weg"
+    VIDEO_PAUSE = "video_pause"
+    VIDEO_PLAY = "video_weiter"
     PAUSE = "musik_pause"
     NEXT = "musik_weiter"
     PREVIOUS = "musik_zurueck"
@@ -188,6 +190,30 @@ _PHRASES: dict[str, Befehl] = {
     "welches lied läuft": Befehl.NOW_PLAYING,
     "welches lied läuft gerade": Befehl.NOW_PLAYING,
     "welcher song läuft gerade": Befehl.NOW_PLAYING,
+    **dict.fromkeys(
+        (
+            "stoppe das video",
+            "stopp das video",
+            "halte das video an",
+            "pausiere das video",
+            "pausier das video",
+            "video pause",
+            "video stoppen",
+            "video stopp",
+        ),
+        Befehl.VIDEO_PAUSE,
+    ),  # fmt: skip
+    **dict.fromkeys(
+        (
+            "video weiter",
+            "spiel das video weiter",
+            "spiele das video weiter",
+            "spiele dieses video ab",
+            "spiel das video ab",
+            "spiele das video ab",
+        ),
+        Befehl.VIDEO_PLAY,
+    ),  # fmt: skip
     "pause": Befehl.PAUSE,
     "musik pause": Befehl.PAUSE,
     "pause musik": Befehl.PAUSE,
@@ -1117,7 +1143,12 @@ def photo_text(result: object) -> str | None:
     )
 
 
-YOUTUBE_COMMANDS = (Befehl.YOUTUBE_SEARCH, Befehl.YOUTUBE_LATEST)
+YOUTUBE_COMMANDS = (
+    Befehl.YOUTUBE_SEARCH,
+    Befehl.YOUTUBE_LATEST,
+    Befehl.VIDEO_PAUSE,
+    Befehl.VIDEO_PLAY,
+)
 CALENDAR_COMMANDS = (Befehl.CALENDAR_ADD, Befehl.CALENDAR_DELETE)
 
 

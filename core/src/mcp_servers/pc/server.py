@@ -561,6 +561,8 @@ def media_data(aktion: str) -> dict[str, Any]:
         "weiter": "Nächster Titel.",
         "zurueck": "Voriger Titel.",
         "stopp": "Wiedergabe gestoppt.",
+        "video_stopp": "Video angehalten.",
+        "video_weiter": "Video läuft weiter.",
     }
     return _os(labels[aktion], lambda: adapter().media(chosen))
 
@@ -576,7 +578,8 @@ def arrange_window(position: str) -> dict[str, Any]:
 def control_media(aktion: str) -> dict[str, Any]:
     """Musik und Video steuern über die Medientasten: 'start_pause' (schaltet um), 'weiter',
     'zurueck', 'stopp'. Wirkt auf den Player, der gerade Medientasten hört. Welcher Titel läuft,
-    kann diese Steuerung nicht sagen."""
+    kann diese Steuerung nicht sagen. 'video_stopp' und 'video_weiter' wirken nur auf den Browser
+    (nur Windows), nie auf Spotify."""
     return media_data(aktion)
 
 

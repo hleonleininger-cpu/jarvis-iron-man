@@ -180,6 +180,8 @@ end tell''',
         )
 
     def media(self, action: Media) -> None:
+        if action not in MEDIA_COMMANDS:  # "video_stopp"/"video_weiter": bisher nur Windows
+            raise PcError("Das Video im Browser kann ich am Mac noch nicht steuern.")
         for player in MEDIA_PLAYERS:
             if self.running(player):
                 _script(

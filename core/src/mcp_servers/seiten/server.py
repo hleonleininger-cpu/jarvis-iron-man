@@ -10,6 +10,7 @@ Läuft als eigener Prozess (stdio) und importiert nichts aus jarvis_core.
 """
 
 import argparse
+import contextlib
 import ipaddress
 import re
 import shutil
@@ -156,7 +157,9 @@ def _open_via_shell(url: str) -> bool:
     _links += 1
     safe = urllib.parse.quote(url, safe=":/?#[]@!$&'()*+,;=%-._~")  # ASCII, ohne Zeilenumbruch
     link.write_text(f"[InternetShortcut]\nURL={safe}\n", encoding="ascii")
-    subprocess.Popen(["explorer.exe", str(link)])  # noqa: S603, S607
+    opener = subprocess.Popen(["explorer.exe", str(link)])  # noqa: S603, S607
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        opener.wait(timeout=10)  # erst dann ist der Start übergeben; vorher stürbe er mit
     return True
 
 

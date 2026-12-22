@@ -1234,7 +1234,14 @@ class ChatService:
         return str(data.get("erledigt") or data.get("fehler") or "") or None
 
     async def _open_youtube(self, command: befehle.Request) -> str | None:
-        """YouTube-Suche bzw. neuestes Video eines Kanals ohne Modell. None: kein Seiten-Server."""
+        """YouTube-Suche, neuestes Video oder Video anhalten ohne Modell. None: Werkzeug fehlt."""
+        if command.befehl in (befehle.Befehl.VIDEO_PAUSE, befehle.Befehl.VIDEO_PLAY):
+            steered: Any = await self.hub.call_internal_args(
+                "control_media", {"aktion": command.befehl.value.replace("pause", "stopp")}
+            )
+            if befehle.succeeded(steered):
+                return str(cast(dict[str, Any], steered).get("erledigt") or "Erledigt.")
+            return befehle.failure_text(steered) if steered is not None else None
         result: Any = await self.hub.call_internal_args(
             "youtube_open",
             {

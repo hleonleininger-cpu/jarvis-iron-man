@@ -10,7 +10,7 @@ from typing import Literal, Protocol, cast
 
 type Position = Literal["links", "rechts", "maximieren", "minimieren", "wiederherstellen"]
 type Volume = Literal["lauter", "leiser", "stumm"]
-type Media = Literal["start_pause", "weiter", "zurueck", "stopp"]
+type Media = Literal["start_pause", "weiter", "zurueck", "stopp", "video_stopp", "video_weiter"]
 type Power = Literal["ruhezustand", "herunterfahren", "neustart"]
 
 

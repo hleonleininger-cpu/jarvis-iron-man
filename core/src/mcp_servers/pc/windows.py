@@ -6,6 +6,7 @@ Wird nur unter Windows geladen. Linux-Tests prüfen die Logik mit einer Attrappe
 Wirkung prüft Master am PC (docs/ANLEITUNG-TEST.md, T7).
 """
 
+import contextlib
 import ctypes
 import os
 import re
@@ -155,6 +156,23 @@ def _code(args: list[str], what: str, timeout: float = 15.0) -> tuple[int, bytes
     return result.returncode, result.stdout
 
 
+# Windows kennt je Programm eine Medien-Sitzung. Nur die eines Browsers wird angesprochen: die
+# Medientaste träfe den zuletzt aktiven Player und startete so auch mal Spotify (22.12. gesehen).
+VIDEO_SCRIPT = r"""
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$mc = 'Windows.Media.Control'
+$null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, $mc, ContentType = WindowsRuntime]
+$asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+  $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and
+  $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
+function Wait-Op($op, $type) { $t = $asTask.MakeGenericMethod($type).Invoke($null, @($op)); $null = $t.Wait(5000); $t.Result }
+$manager = Wait-Op ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
+$browser = $manager.GetSessions() | Where-Object { $_.SourceAppUserModelId -match 'chrome|msedge|firefox|brave|opera' } | Select-Object -First 1
+if (-not $browser) { 'keins'; exit 0 }
+if (Wait-Op ($browser.ACTION()) ([bool])) { 'ok' } else { 'abgelehnt' }
+"""  # noqa: E501
+
+
 def _run(args: list[str], what: str, timeout: float = 15.0) -> bytes:
     code, out = _code(args, what, timeout)
     if code != 0:
@@ -182,7 +200,11 @@ class WindowsAdapter:
         try:
             if os.path.isfile(target) or re.match(r"[a-z][a-z0-9+.-]+:", target, re.IGNORECASE):
                 # Über den Explorer: sonst beendet der Job des Servers das Programm gleich wieder.
-                subprocess.Popen(["explorer.exe", target])  # noqa: S603, S607
+                opener = subprocess.Popen(["explorer.exe", target])  # noqa: S603, S607
+                # Erst wenn der Explorer fertig ist, hat er den Start übergeben. Endet der Server
+                # vorher, stirbt er mit und die App kommt nie (22.12. live gesehen).
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    opener.wait(timeout=10)
             else:  # bloßer Programmname: nur Windows selbst findet ihn
                 os.startfile(target)  # type: ignore[attr-defined]  # wie ein Doppelklick
         except OSError:
@@ -252,9 +274,20 @@ class WindowsAdapter:
             time.sleep(0.01)
 
     def media(self, action: Media) -> None:
+        if action in ("video_stopp", "video_weiter"):
+            self._video("TryPauseAsync" if action == "video_stopp" else "TryPlayAsync")
+            return
         key = VK_MEDIA[action]
         _user32.keybd_event(key, 0, 0, 0)
         _user32.keybd_event(key, 0, KEYEVENTF_KEYUP, 0)
+
+    def _video(self, method: str) -> None:
+        script = VIDEO_SCRIPT.replace("ACTION", method)
+        said = _run(_powershell(script), "Video steuern").decode("utf-8", "replace").strip()
+        if said == "keins":
+            raise PcError("Im Browser läuft gerade kein Video, das ich steuern kann.")
+        if said != "ok":
+            raise PcError("Das Video hat nicht reagiert.")
 
     def set_volume_percent(self, percent: int) -> None:
         try:
