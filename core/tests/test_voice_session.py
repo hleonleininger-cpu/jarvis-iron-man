@@ -20,7 +20,7 @@ from jarvis_voice.protocols import (
     State,
     Transcript,
 )
-from jarvis_voice.session import MESSAGES, Parts, VoiceSession, spoken_reminder
+from jarvis_voice.session import MESSAGES, FirstWake, Parts, VoiceSession, spoken_reminder
 from jarvis_voice.turn import EnergyVad, SilenceTurnDetector
 
 pytestmark = pytest.mark.anyio
@@ -1129,3 +1129,22 @@ async def test_slow_answers_start_with_a_short_notice(
     )
     await rig.say_something()
     assert [text for text, _, _ in rig.tts.said] == expected
+
+
+async def test_first_wake_asks_once_and_then_waits() -> None:
+    asked: list[str] = []
+    rig = Rig()
+    rig.session.first_wake = FirstWake(
+        "Auch auf dem PC?", lambda: asked.append("ja") or "Ist offen."
+    )
+    rig.session._start_listening(0.0)  # pyright: ignore[reportPrivateUsage]
+    for _ in range(200):
+        if rig.session.state is State.CONFIRM:
+            break
+        await asyncio.sleep(0.01)
+    rig.session._resolve_answer("Ja")  # pyright: ignore[reportPrivateUsage]
+    await rig.session.wait_idle()
+    assert asked == ["ja"] and rig.session.state is State.WAITING
+    assert rig.session.first_wake is None
+    rig.session._start_listening(1.0)  # pyright: ignore[reportPrivateUsage]
+    assert rig.session.state is State.LISTENING

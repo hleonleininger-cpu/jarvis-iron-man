@@ -1001,6 +1001,12 @@ html.overlay[data-scheme="rot"] body {
   visibility: hidden;
 }
 
+/* Beim Sprechen bleibt die Antwort lesbar ("zeig mir das Wetter") */
+.hud.brain.quiet.talking .caption {
+  opacity: 0.92;
+  visibility: visible;
+}
+
 .orb {
   position: absolute;
   inset: 0;

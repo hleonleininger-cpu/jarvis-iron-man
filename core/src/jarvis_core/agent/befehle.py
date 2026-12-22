@@ -282,6 +282,18 @@ _WEATHER = re.compile(
     r"^(?:wie (?:ist|wird|sieht) (?:es |das )?(?:denn )?wetter(?: aus)?|wetter(?:bericht)?)"
     r"(?: (.*))?$"
 )
+# Frei gesprochen: "Wie kalt ist es draußen?", "Muss ich heute ne Jacke anziehen?"
+_TALK = r"(?: (?:denn|so|heute|morgen|übermorgen|draußen|draussen|gerade|jetzt|eigentlich|noch))*"
+_WEATHER_TALK = re.compile(
+    r"^(?:(?:hey )?jarvis,? )?(?:ähm?,? )?(?:"
+    rf"wie (?:kalt|warm) (?:ist|wird) es{_TALK}"
+    rf"|wie (?:ist|wird) es{_TALK} (?:draußen|draussen){_TALK}"
+    rf"|(?:regnet es|wird es{_TALK} regnen){_TALK}"
+    rf"|(?:muss|brauche?) ich{_TALK}(?: (?:eine|ne|einen|nen|die|den))?"
+    r" (?:jacke|regenschirm|schirm)"
+    rf"{_TALK}(?: (?:anziehen|mitnehmen))?"
+    r")$"
+)
 _WEATHER_DAYS = ("morgen", "übermorgen")
 _WEATHER_FILLER = frozenset(
     {"in", "für", "fuer", "bei", "von", "jetzt", "gerade", "aktuell", "heute"}
@@ -913,6 +925,10 @@ def _with_name(message: str) -> str:
 
 
 def _weather(text: str) -> Request | None:
+    if _WEATHER_TALK.match(text):
+        said = text.split()
+        ahead = 2 if "übermorgen" in said else 1 if "morgen" in said else 0
+        return Request(Befehl.WEATHER, day=ahead)
     match = _WEATHER.match(text)
     if match is None:
         return None

@@ -252,7 +252,7 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   }, [state.connected, ring, state.confirms.length, state.stoppedAt, state.stopFailed, state.remindedAt, play]);
 
   return (
-    <div className={`hud${overlay ? " overlay" : ""}${brain ? " brain" : ""}${quiet ? " quiet" : ""}${state.inputActive ? " input-active" : ""}`}>
+    <div className={`hud${overlay ? " overlay" : ""}${brain ? " brain" : ""}${quiet ? " quiet" : ""}${ring === "speaking" ? " talking" : ""}${state.inputActive ? " input-active" : ""}`}>
       {booting ? <BootSequence connected={state.connected} onDone={endBoot} /> : null}
       <header className="top">
         {brain ? null : <h1>J.A.R.V.I.S.</h1>}

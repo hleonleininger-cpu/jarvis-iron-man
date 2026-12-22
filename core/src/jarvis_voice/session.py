@@ -18,7 +18,7 @@ from typing import Any
 from jarvis_core.config.settings import VoiceConfig
 from jarvis_voice.audio import level as audio_level
 from jarvis_voice.clap import ClapDetector
-from jarvis_voice.commands import Command, parse_command
+from jarvis_voice.commands import Command, normalize, parse_command
 from jarvis_voice.echo import EchoGuard
 from jarvis_voice.protocols import (
     FRAME_SECONDS,
@@ -152,6 +152,17 @@ def spoken_reminder(text: str) -> str:
     return f"Erinnerung: {text}."
 
 
+AGREE = frozenset({"ja", "jo", "jep", "klar", "gerne", "gern", "yes"})
+
+
+@dataclass(frozen=True)
+class FirstWake:
+    """Was beim ersten Wake Word gefragt wird; `accept` liefert den Satz danach."""
+
+    question: str
+    accept: Callable[[], str]
+
+
 @dataclass
 class VoiceSession:
     parts: Parts
@@ -184,6 +195,9 @@ class VoiceSession:
         self._dictation_window: object | None = None
         self._listen_after_wake = False
         self._waking = False
+        # Einmal nach dem leisen Start gefragt, siehe run.py
+        self.first_wake: FirstWake | None = None
+        self._offering = False
         # Meldungen ans HUD (M3): laufen über eine eigene Schleife, damit `_set` nie wartet.
         # Je Art nur die neueste Meldung (begrenzt, nie gestaut): ein langsamer Core bekommt
         # den aktuellen Zustand, nicht eine Schlange veralteter.
@@ -366,6 +380,11 @@ class VoiceSession:
         """Wake Word, Doppelklatschen oder Tastenkürzel: ab jetzt zuhören."""
         self._turn = Turn(wake_at=now)
         self.parts.indicator.cue("wake")
+        if self.first_wake is not None:
+            offer, self.first_wake = self.first_wake, None
+            self._set(State.LISTENING)  # holt das HUD nach vorn
+            self._spawn(self._offer(offer))
+            return
         seed: list[bytes] | None = None
         if with_context and self._ring is not None:
             seed = list(self._ring)
@@ -396,6 +415,24 @@ class VoiceSession:
             self._answer.set_result(None)
             return
         self._to_waiting()
+
+    async def _offer(self, offer: FirstWake) -> None:
+        """Erstes "Hey Jarvis": eine Ja/Nein-Frage, danach Bereitschaft (kein Folgefenster)."""
+        try:
+            await asyncio.sleep(0.3)  # erst muss "HÖRT ZU" beim HUD ankommen
+            await self._say(offer.question)
+            self._answer = asyncio.get_running_loop().create_future()
+            self._offering = True
+            self._begin_listening(State.CONFIRM, CONFIRM_SECONDS)
+            try:
+                answer = await self._answer
+            finally:
+                self._answer = None
+                self._offering = False
+            if answer:
+                await self._say(await asyncio.to_thread(offer.accept))
+        finally:
+            self._to_waiting()
 
     def _finish_utterance(self, now: float) -> None:
         pcm = bytes(self._buffer)
@@ -729,6 +766,9 @@ class VoiceSession:
             answer = True  # bei Unumkehrbarem zählt nur "Ja, ausführen"
         elif command is Command.NO:
             answer = False
+        if self._offering:  # harmlose Frage: ein schlichtes "Ja" genügt
+            words = normalize(text).split()
+            answer = bool(words) and words[0] in AGREE
         if self._answer is not None and not self._answer.done():
             self._answer.set_result(answer)
 

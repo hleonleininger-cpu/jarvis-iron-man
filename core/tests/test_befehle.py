@@ -780,3 +780,19 @@ def test_hud_color_by_voice() -> None:
     request = befehle.parse_befehl("Welche Farbe hat der Himmel?")
     assert request is None
     assert befehle.parse_befehl("Stell die Farbe auf Karton") is None
+
+
+def test_weather_asked_in_everyday_words() -> None:
+    for said, day in (
+        ("Wie kalt ist es draußen?", 0),
+        ("Wie ist es denn draußen so", 0),
+        ("Muss ich heute ne Jacke anziehen?", 0),
+        ("Hey Jarvis, äh, wie kalt ist es draußen", 0),
+        ("Regnet es morgen?", 1),
+        ("Brauche ich morgen einen Regenschirm?", 1),
+    ):
+        request = befehle.parse_befehl(said)
+        assert request is not None and request.befehl is befehle.Befehl.WEATHER, said
+        assert request.day == day and request.text == "", said
+    assert befehle.parse_befehl("Wie ist es in der Schule gelaufen?") is None
+    assert befehle.parse_befehl("Wie kalt ist es im Kühlschrank?") is None

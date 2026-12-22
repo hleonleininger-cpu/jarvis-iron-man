@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import os
 import sys
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -27,7 +28,7 @@ from jarvis_voice.protocols import (
     WakeWordDetector,
     WindowWatcher,
 )
-from jarvis_voice.session import Parts, VoiceSession
+from jarvis_voice.session import FirstWake, Parts, VoiceSession
 from jarvis_voice.speaker import ProfileError, load_profile, profile_path
 
 
@@ -188,6 +189,13 @@ async def announce_reminders(core: object, session: VoiceSession) -> None:
             print(f"Hinweis: Erinnerung nicht vorgelesen ({type(exc).__name__}).", file=sys.stderr)
 
 
+def _open_on_pc() -> str:
+    from mcp_servers.pcnode import server  # lokal: nur beim Mac mit eingerichtetem PC
+
+    result = server.hud_data(server.http_send)
+    return "Ist offen." if result.get("ok") is True else "Der PC antwortet nicht."
+
+
 async def run(settings: Settings, echo: object) -> None:
     del echo
     if not settings.voice.enabled:
@@ -196,6 +204,8 @@ async def run(settings: Settings, echo: object) -> None:
         )
     parts = build_parts(settings)
     session = VoiceSession(parts, settings.voice)
+    if os.environ.get("JARVIS_FRAGE_PC") == "1":  # setzt jarvis-start.command beim leisen Start
+        session.first_wake = FirstWake("Soll ich JARVIS auch auf dem PC öffnen?", _open_on_pc)
     # Modelle vorab laden, damit die erste Antwort nicht auf das Laden warten muss.
     await asyncio.to_thread(parts.stt.warm_up)  # type: ignore[attr-defined]
     await asyncio.to_thread(parts.tts.warm_up)  # type: ignore[attr-defined]
