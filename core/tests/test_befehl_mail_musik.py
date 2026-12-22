@@ -327,3 +327,29 @@ def test_calendar_entry_replies() -> None:
         "Termin angelegt: Zahnarzt, Mi 23.12.2026 15:00"
     )
     assert befehle.calendar_reply({"ok": False, "fehler": "iCloud weg."}, declined) == "iCloud weg."
+
+
+def test_calendar_removal_command() -> None:
+    now = datetime(2026, 12, 22, 15, 0)
+    cases = {
+        "Lösche den Termin Zahnarzt von morgen": ("Zahnarzt", "2026-12-23"),
+        "Lösche morgen den Termin Handball": ("Handball", "2026-12-23"),
+        "Jarvis, streiche den Termin Oma besuchen am Freitag.": ("Oma besuchen", "2026-12-25"),
+    }
+    for message, (title, day) in cases.items():
+        request = befehle.calendar_removal(message, now)
+        assert request is not None, message
+        assert request.befehl is befehle.Befehl.CALENDAR_DELETE
+        assert (request.text, request.start) == (title, day), message
+    for message in [
+        "Lösche den Termin Zahnarzt",  # kein Tag
+        "Lösche morgen alle Termine",
+        "Lösche die Notiz von morgen",
+        "Lösche den Termin Sport und Handball von morgen",
+    ]:
+        assert befehle.calendar_removal(message, now) is None, message
+    declined = "abgelehnt"
+    assert befehle.removal_reply(declined, declined) == "Abgebrochen, es wurde nichts gelöscht."
+    assert befehle.removal_reply({"ok": True, "geloescht": "Zahnarzt"}, declined) == (
+        "Termin gelöscht: Zahnarzt"
+    )

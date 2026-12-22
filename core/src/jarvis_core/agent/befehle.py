@@ -66,6 +66,7 @@ class Befehl(StrEnum):
     MAILS = "mails"
     NOW_PLAYING = "was_laeuft"
     CALENDAR_ADD = "termin_neu"
+    CALENDAR_DELETE = "termin_weg"
     PAUSE = "musik_pause"
     NEXT = "musik_weiter"
     PREVIOUS = "musik_zurueck"
@@ -376,6 +377,43 @@ def calendar_entry(message: str, now: datetime) -> "Request | None":
     return Request(Befehl.CALENDAR_ADD, text=title, start=f"{start:%Y-%m-%dT%H:%M}")
 
 
+# "Lösche den Termin Zahnarzt von morgen": Titel und genau ein Tag, sonst fragt das Modell nach.
+_CALENDAR_DELETE = re.compile(
+    r"^\s*(?:(?:hey )?jarvis[,:]? )?(?:bitte )?(?:lösche|loesche|lösch|streiche|entferne)(?: mir)?"
+    r"(?: bitte)?(?: mal)? (.{3,160}?)(?: bitte)?[.!]?\s*$",
+    re.IGNORECASE,
+)
+_ONLY_TERMIN = re.compile(r"\b(?:(?:den|meinen) )?termin\b:?", re.IGNORECASE)
+
+
+def calendar_removal(message: str, now: datetime) -> "Request | None":
+    said = _CALENDAR_DELETE.match(message)
+    if said is None:
+        return None
+    body = said.group(1)
+    days = list(_DAY.finditer(body))
+    if len(days) != 1 or len(_ONLY_TERMIN.findall(body)) != 1 or _CLOCK.search(body):
+        return None
+    day = _spoken_day(days[0], now.date())
+    if day is None:
+        return None
+    title = body[: days[0].start()] + " " + body[days[0].end() :]
+    title = " ".join(_ONLY_TERMIN.sub(" ", title).split())
+    title = re.sub(r"(?:^(?:von|am|für) | (?:von|am|für)$)", "", title).strip(" ,.:-\"'„“")
+    # "alle", "und": mehrere Termine auf einmal überlässt der feste Befehl dem Modell
+    if not title or re.search(r"\b(?:alle[ns]?|und|jede[nsr]?)\b", title, re.IGNORECASE):
+        return None
+    return Request(Befehl.CALENDAR_DELETE, text=title, start=f"{day:%Y-%m-%d}")
+
+
+def removal_reply(result: object, declined: str) -> str:
+    if isinstance(result, str):
+        return "Abgebrochen, es wurde nichts gelöscht." if result == declined else result
+    if succeeded(result):
+        return "Termin gelöscht: " + str(cast("dict[str, Any]", result).get("geloescht", ""))
+    return failure_text(result) or "Der Termin konnte nicht gelöscht werden."
+
+
 def calendar_reply(result: object, declined: str) -> str:
     if isinstance(result, str):
         return "Abgebrochen, es wurde nichts angelegt." if result == declined else result
@@ -531,7 +569,7 @@ class Request:
     count: int = 0  # nur bei "Such mir 5 Autos raus": Anzahl der Tabs
     limit: str = ""  # nur dort: Preisgrenze in Euro (Ziffern), leer ohne Angabe
     answers: str = ""  # nur bei der Webseite: Masters Antworten auf die Fragerunde
-    start: str = ""  # nur beim neuen Termin: JJJJ-MM-TTTHH:MM
+    start: str = ""  # neuer Termin: JJJJ-MM-TTTHH:MM; Löschen: Tag JJJJ-MM-TT
 
 
 # "Wie viel Speicher ist am Mac frei?" am PC-Core: die Werte des anderen Rechners liegen hier nicht
@@ -873,7 +911,8 @@ def parse_befehl(message: str) -> Request | None:
     searched = _YOUTUBE_SEARCH.match(message)
     if searched is not None:
         return Request(Befehl.YOUTUBE_SEARCH, text=searched.group(1).strip())
-    entry = calendar_entry(message, datetime.now(ZoneInfo("Europe/Berlin")))
+    now = datetime.now(ZoneInfo("Europe/Berlin"))
+    entry = calendar_entry(message, now) or calendar_removal(message, now)
     if entry is not None:
         return entry
     pictures = _IMAGES.match(message)
@@ -1079,6 +1118,7 @@ def photo_text(result: object) -> str | None:
 
 
 YOUTUBE_COMMANDS = (Befehl.YOUTUBE_SEARCH, Befehl.YOUTUBE_LATEST)
+CALENDAR_COMMANDS = (Befehl.CALENDAR_ADD, Befehl.CALENDAR_DELETE)
 
 
 # Musik ohne Modell: Befehl -> (lokales Werkzeug ohne Rückfrage, Meldung bei ok).

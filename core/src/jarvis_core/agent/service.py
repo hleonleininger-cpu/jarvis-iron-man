@@ -1246,14 +1246,19 @@ class ChatService:
             return str(cast(dict[str, Any], result).get("erledigt") or "YouTube ist offen.")
         return befehle.failure_text(result) if result is not None else None
 
-    async def _add_event(self, command: befehle.Request) -> str:
-        """ "Trage … ein" ohne Modell, mit der gewohnten Rückfrage des Kalenders."""
-        created: Any = await self.hub.call_confirmed(
-            "create_event", {"titel": command.text, "start": command.start}
+    async def _change_calendar(self, command: befehle.Request) -> str:
+        """Termin anlegen oder löschen ohne Modell, mit der gewohnten Rückfrage des Kalenders."""
+        adding = command.befehl is befehle.Befehl.CALENDAR_ADD
+        result: Any = await self.hub.call_confirmed(
+            "create_event" if adding else "delete_event",
+            {"titel": command.text, "start": command.start}
+            if adding
+            else {"suche": command.text, "zeitraum": command.start},
         )
-        if created is None:
+        if result is None:
             return befehle.CALENDAR_UNAVAILABLE
-        return befehle.calendar_reply(created, USER_DECLINED_MESSAGE)
+        reply = befehle.calendar_reply if adding else befehle.removal_reply
+        return reply(result, USER_DECLINED_MESSAGE)
 
     async def _run_befehl(
         self, request: befehle.Request, queue: asyncio.Queue[StreamEvent | BaseException | None]
@@ -1506,9 +1511,9 @@ class ChatService:
                     queue.put_nowait(None)
                     return
                 command = None  # keine Akademie: Frage ans Modell
-            if command is not None and command.befehl is befehle.Befehl.CALENDAR_ADD:
+            if command is not None and command.befehl in befehle.CALENDAR_COMMANDS:
                 async with self._turn(queue), self.hub:
-                    said = await self._add_event(command)
+                    said = await self._change_calendar(command)
                 queue.put_nowait(TextDelta(said))
                 queue.put_nowait(None)
                 return
