@@ -446,8 +446,14 @@ fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
+        let _ = window.set_fullscreen(true);
         let _ = window.set_focus();
     }
+}
+
+/// Mit `--leise` (Autostart am Mac) bleibt das Fenster zu, bis "Hey Jarvis" oder das Tray es holt.
+fn starts_hidden(args: impl IntoIterator<Item = String>) -> bool {
+    args.into_iter().any(|arg| arg == "--leise")
 }
 
 // ------------------------------------------------------------------------------- Kürzel, Tray
@@ -661,12 +667,17 @@ pub fn run() {
             let hud = app.state::<Hud>();
             register_shortcuts(&handle, &hud);
             build_tray(&handle)?;
+            if !starts_hidden(std::env::args()) {
+                show_main(&handle);
+            }
             Ok(())
         })
         // X versteckt das Fenster nur: Tray, Not-Aus-Kürzel und Overlay bleiben aktiv.
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
+                // macOS: ein verstecktes Vollbild-Fenster ließe einen schwarzen Schreibtisch zurück
+                let _ = window.set_fullscreen(false);
                 let _ = window.hide();
             }
         })
@@ -695,6 +706,12 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_quiet_flag_hides_the_window() {
+        assert!(starts_hidden(["hud".into(), "--leise".into()]));
+        assert!(!starts_hidden(["hud".into()]));
+    }
 
     #[test]
     fn only_listening_state_wakes_window() {

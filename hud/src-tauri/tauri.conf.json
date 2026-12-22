@@ -22,7 +22,7 @@
         "minHeight": 600,
         "transparent": true,
         "decorations": false,
-        "fullscreen": true
+        "visible": false
       }
     ],
     "security": {

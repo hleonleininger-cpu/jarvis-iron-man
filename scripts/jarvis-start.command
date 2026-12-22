@@ -4,6 +4,8 @@
 # "JARVIS HUD" unter /Applications liegt, sonst im Browser.
 #   Doppelklick im Finder   oder   scripts/jarvis-start.command
 #   scripts/jarvis-start.command --pruefen   prüft nur, ob alles da ist, und startet nichts.
+#   --leise          HUD bleibt zu, bis "Hey Jarvis" es holt (so startet der Autostart)
+#   --autostart      startet JARVIS ab jetzt bei jeder Anmeldung leise; --autostart-aus nimmt es zurück
 # Beenden: Strg+C oder das Terminal-Fenster schließen; es werden nur Programme beendet, die
 # dieses Skript selbst gestartet hat.
 set -uo pipefail
@@ -15,6 +17,32 @@ HUD_URL="http://127.0.0.1:5173"
 APP="/Applications/JARVIS HUD.app"
 LOG="$HOME/.jarvis/logs"
 mkdir -p "$LOG"
+
+AGENT="$HOME/Library/LaunchAgents/local.jarvis.start.plist"
+if [ "${1:-}" = "--autostart" ]; then
+    mkdir -p "$HOME/Library/LaunchAgents"
+    # Über "open" und Terminal: dort hängen die Mikrofon-Rechte, nicht bei launchd
+    cat >"$AGENT" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.jarvis.start</string>
+  <key>ProgramArguments</key><array>
+    <string>/usr/bin/open</string><string>-g</string><string>$REPO/scripts/jarvis-leise.command</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+</dict></plist>
+PLIST
+    echo "Autostart eingerichtet: $AGENT"
+    exit 0
+fi
+if [ "${1:-}" = "--autostart-aus" ]; then
+    rm -f "$AGENT"
+    echo "Autostart entfernt."
+    exit 0
+fi
+leise=0
+[ "${1:-}" = "--leise" ] && leise=1
 
 fehlt=0
 for programm in uv node npm curl; do
@@ -121,7 +149,11 @@ if command -v caffeinate >/dev/null 2>&1; then
     pids+=($!)
 fi
 
-if [ -n "$HUD_URL" ]; then open "$HUD_URL"; else open "$APP"; fi
+if [ "$leise" -eq 0 ]; then
+    if [ -n "$HUD_URL" ]; then open "$HUD_URL"; else open "$APP"; fi
+elif [ -z "$HUD_URL" ]; then
+    open -g "$APP" --args --leise
+fi
 echo "JARVIS läuft. HUD: ${HUD_URL:-App JARVIS HUD}   Protokolle: $LOG"
 echo "Zum Beenden Strg+C drücken oder dieses Fenster schließen."
 wait
