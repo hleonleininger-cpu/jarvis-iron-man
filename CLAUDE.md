@@ -18,13 +18,21 @@ dafür, was gebaut wird) und `docs/STAND.md` (Ist-Stand). Immer genau ein Meilen
 6. Typen: `uv run pyright`.
 7. Tests: `uv run pytest`, danach direkte Funktionstests.
 8. Ergebnis berichten.
-9. Auf Freigabe warten.
+9. Committen, pushen und mit der nächsten freigegebenen Aufgabe weitermachen.
 
 (Befehle im Ordner `core/` ausführen.)
 
-## Git-Regeln
-Niemals automatisch committen, pushen, force pushen, Branch wechseln oder das GitHub-Repo
-anlegen — außer auf ausdrückliche Anweisung.
+## Git-Regeln (Masters Dauerfreigabe vom 22.12.2026)
+Ohne Rückfrage erlaubt, sobald die Checks grün sind: committen, pushen, Branches anlegen und
+wechseln, Pull Requests erstellen und mergen. Freigegebene Arbeit wird vollständig umgesetzt,
+getestet, committet und gepusht; das Ergebnis wird ehrlich gemeldet.
+
+Gesondert fragen bei: neuen Kosten, Abos oder kostenpflichtigen APIs; neuen Cloud-Diensten oder
+Anbietern mit Kosten- oder Datenschutzfolgen; Veröffentlichung persönlicher oder vertraulicher
+Daten; rechtlichen oder finanziellen Folgen; unumkehrbarem Löschen wichtiger Daten (auch
+Force-Push auf gemeinsame Zweige); Änderungen an Sicherheitsgrenzen oder Berechtigungen, die
+Master festgelegt hat; Produktiv-Deployments ohne konkrete Freigabe (auch ein Merge, der
+automatisch veröffentlicht). Blockiertes dokumentieren, mit anderer Arbeit weitermachen.
 
 ## Architektur-Regeln
 - Schichten in `jarvis_core`: config, hardware, audit, policy, agent, api, cli.
@@ -40,7 +48,7 @@ Vor jeder Fertigmeldung: pytest, ruff, pyright. Danach berichten:
 1. geänderte Dateien
 2. Testergebnisse
 3. Risiken
-4. Empfehlung zum Git-Checkpoint
+4. Git-Checkpoint (Commit und Zweig)
 
 ## Kommunikation
 Selbstständig arbeiten, kleine technische Entscheidungen selbst treffen, nur bei echten

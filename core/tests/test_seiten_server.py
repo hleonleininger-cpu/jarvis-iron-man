@@ -182,3 +182,60 @@ def test_preview_rejects_bad_ids_and_missing_setup(opened: list[str], tmp_path: 
         assert opened == []
     finally:
         server.set_preview_base(None)
+
+
+FEED = """<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns="http://www.w3.org/2005/Atom">
+<title>Terra X</title><entry><yt:videoId>abcDEF12345</yt:videoId><title>Neue Folge</title></entry>
+<entry><yt:videoId>zzzzzzzzzzz</yt:videoId><title>Alt</title></entry></feed>"""
+
+
+@pytest.fixture
+def youtube(opened: list[str]) -> Iterator[list[str]]:
+    fetched: list[str] = []
+
+    def fetcher(url: str) -> str:
+        fetched.append(url)
+        if "feeds/videos.xml" in url:
+            return FEED
+        return 'x"channelId":"UCabcdefghijklmnopqrstuv"y'
+
+    server.set_fetcher(fetcher)
+    yield fetched
+    server.set_fetcher(None)
+
+
+def test_youtube_search_only_opens_the_search(opened: list[str]) -> None:
+    result = server.youtube_open_data("Schach & Co")
+    assert result["ok"] is True and "Suche" in result["erledigt"]
+    assert opened == ["https://www.youtube.com/results?search_query=Schach+%26+Co"]
+    assert server.youtube_open_data("  ")["ok"] is False
+
+
+def test_youtube_latest_opens_the_newest_video_of_the_channel(
+    opened: list[str], youtube: list[str]
+) -> None:
+    result = server.youtube_open_data("Terra X", neuestes=True)
+    assert result["ok"] is True and result["titel"] == "Neue Folge"
+    assert "Terra X" in result["erledigt"]
+    assert opened == ["https://www.youtube.com/watch?v=abcDEF12345"]
+    assert any("videos.xml?channel_id=UCabcdefghijklmnopqrstuv" in url for url in youtube)
+
+
+def test_youtube_latest_admits_an_unsure_channel(opened: list[str], youtube: list[str]) -> None:
+    result = server.youtube_open_data("Anderer Kanal", neuestes=True)
+    assert result["ok"] is True and result["unsicher"] is True
+    assert "nicht sicher" in result["erledigt"] and "startet nicht von selbst" in result["erledigt"]
+    assert opened == ["https://www.youtube.com/results?search_query=Anderer+Kanal"]
+
+
+def test_youtube_latest_without_network_falls_back_to_the_search(opened: list[str]) -> None:
+    def broken(url: str) -> str:
+        raise OSError("kein Netz")
+
+    server.set_fetcher(broken)
+    try:
+        result = server.youtube_open_data("Terra X", neuestes=True)
+    finally:
+        server.set_fetcher(None)
+    assert result["unsicher"] is True
+    assert opened == ["https://www.youtube.com/results?search_query=Terra+X"]

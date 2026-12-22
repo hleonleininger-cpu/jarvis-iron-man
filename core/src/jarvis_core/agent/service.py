@@ -1233,6 +1233,28 @@ class ChatService:
             return None
         return str(data.get("erledigt") or data.get("fehler") or "") or None
 
+    async def _open_youtube(self, command: befehle.Request) -> str | None:
+        """YouTube-Suche bzw. neuestes Video eines Kanals ohne Modell. None: kein Seiten-Server."""
+        result: Any = await self.hub.call_internal_args(
+            "youtube_open",
+            {
+                "suchbegriff": command.text,
+                "neuestes": command.befehl is befehle.Befehl.YOUTUBE_LATEST,
+            },
+        )
+        if befehle.succeeded(result):
+            return str(cast(dict[str, Any], result).get("erledigt") or "YouTube ist offen.")
+        return befehle.failure_text(result) if result is not None else None
+
+    async def _add_event(self, command: befehle.Request) -> str:
+        """ "Trage … ein" ohne Modell, mit der gewohnten Rückfrage des Kalenders."""
+        created: Any = await self.hub.call_confirmed(
+            "create_event", {"titel": command.text, "start": command.start}
+        )
+        if created is None:
+            return befehle.CALENDAR_UNAVAILABLE
+        return befehle.calendar_reply(created, USER_DECLINED_MESSAGE)
+
     async def _run_befehl(
         self, request: befehle.Request, queue: asyncio.Queue[StreamEvent | BaseException | None]
     ) -> None:
@@ -1408,6 +1430,14 @@ class ChatService:
                     queue.put_nowait(None)
                     return
                 command = None  # keine solche App (oder kein Server `pc`): Frage ans Modell
+            if command is not None and command.befehl in befehle.YOUTUBE_COMMANDS:
+                async with self._turn(queue), self.hub:
+                    said = await self._open_youtube(command)
+                if said is not None:
+                    queue.put_nowait(TextDelta(said))
+                    queue.put_nowait(None)
+                    return
+                command = None  # kein Seiten-Server: Frage ans Modell
             if command is not None and command.befehl is befehle.Befehl.IMAGES:
                 async with self._turn(queue), self.hub:
                     shown = await self.hub.call_internal_args(
@@ -1476,6 +1506,12 @@ class ChatService:
                     queue.put_nowait(None)
                     return
                 command = None  # keine Akademie: Frage ans Modell
+            if command is not None and command.befehl is befehle.Befehl.CALENDAR_ADD:
+                async with self._turn(queue), self.hub:
+                    said = await self._add_event(command)
+                queue.put_nowait(TextDelta(said))
+                queue.put_nowait(None)
+                return
             if command is not None and command.befehl is befehle.Befehl.MAIL_SELF:
                 async with self._turn(queue), self.hub:
                     drafted = await self.hub.call_confirmed(

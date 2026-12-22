@@ -18,7 +18,9 @@ import subprocess
 import sys
 import time
 import urllib.parse
+import urllib.request
 import webbrowser
+import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -32,6 +34,12 @@ MAX_URL_LENGTH = 800
 MAX_QUERY_LENGTH = 200
 TAB_DELAY_SECONDS = 0.35  # Chrome nimmt schnell aufeinanderfolgende Tabs sonst manchmal nicht an
 IMAGES_URL = "https://www.google.com/search?tbm=isch&q="
+YOUTUBE_SEARCH_URL = "https://www.youtube.com/results?search_query="
+YOUTUBE_CHANNELS = "&sp=EgIQAg%253D%253D"  # YouTubes eigener Filter "Kanäle"
+YOUTUBE_FEED = "https://www.youtube.com/feeds/videos.xml?channel_id="
+CHANNEL_ID = re.compile(r'"channelId":"(UC[\w-]{22})"')
+FETCH_TIMEOUT = 8
+MAX_PAGE_BYTES = 1_500_000
 
 # Name (klein, ohne Sonderzeichen) -> Adresse. Eigene Einträge kommen per `--seite NAME=ADRESSE`.
 BUILTIN_SITES: dict[str, str] = {
@@ -52,6 +60,7 @@ mcp = MCPServer("seiten", log_level="WARNING")
 
 _sites: dict[str, str] = {}
 _opener: Callable[[str], bool] | None = None
+_fetcher: Callable[[str], str] | None = None
 
 
 def site_key(name: str) -> str:
@@ -139,6 +148,21 @@ def open_in_browser(url: str) -> bool:
     return webbrowser.open(url)
 
 
+def fetch_text(url: str) -> str:
+    """Öffentliche Seite als Text (nur YouTube-Adressen aus diesem Modul). Wird in Tests ersetzt."""
+    if _fetcher is not None:
+        return _fetcher(url)
+    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Jarvis)"})  # noqa: S310
+    with urllib.request.urlopen(request, timeout=FETCH_TIMEOUT) as response:  # noqa: S310
+        return response.read(MAX_PAGE_BYTES).decode("utf-8", errors="replace")
+
+
+def set_fetcher(fetcher: Callable[[str], str] | None) -> None:
+    """Nur für Tests: statt des Netzes liefert dieser Aufruf den Seitentext."""
+    global _fetcher
+    _fetcher = fetcher
+
+
 def set_opener(opener: Callable[[str], bool] | None) -> None:
     """Nur für Tests: statt eines Browsers wird dieser Aufruf benutzt."""
     global _opener
@@ -188,6 +212,72 @@ def open_images_data(suchbegriff: str) -> dict[str, Any]:
     if not open_in_browser(url):
         return _fail("Der Browser ließ sich nicht öffnen.", "failed")
     return {"ok": True, "erledigt": f"Bilder zu {query} sind offen.", "suchbegriff": query}
+
+
+def _latest_video(query: str) -> tuple[str, str, str] | None:
+    """(Kanalname, Titel, Video-Id) des neuesten Videos des ersten Kanals, der zur Suche passt.
+    Nur öffentliche Daten: die Kanalsuche von YouTube und der offizielle Feed des Kanals."""
+    page = fetch_text(YOUTUBE_SEARCH_URL + urllib.parse.quote_plus(query) + YOUTUBE_CHANNELS)
+    found = CHANNEL_ID.search(page)
+    if found is None:
+        return None
+    root = ET.fromstring(fetch_text(YOUTUBE_FEED + found.group(1)))  # noqa: S314
+    ns = {"a": "http://www.w3.org/2005/Atom", "yt": "http://www.youtube.com/xml/schemas/2015"}
+    channel = (root.findtext("a:title", default="", namespaces=ns) or "").strip()
+    entry = root.find("a:entry", ns)
+    if entry is None or not channel:
+        return None
+    title = (entry.findtext("a:title", default="", namespaces=ns) or "").strip()
+    video = (entry.findtext("yt:videoId", default="", namespaces=ns) or "").strip()
+    if not re.fullmatch(r"[\w-]{11}", video):
+        return None
+    return channel, title, video
+
+
+def _same_channel(query: str, channel: str) -> bool:
+    """Passt der gefundene Kanal zur Anfrage? Alle Wörter der Anfrage müssen im Namen vorkommen."""
+    name = re.sub(r"[^\w]", "", channel.casefold())
+    words = [re.sub(r"[^\w]", "", w) for w in query.casefold().split()]
+    return all(w in name for w in words if w)
+
+
+def youtube_open_data(suchbegriff: str, neuestes: bool = False) -> dict[str, Any]:
+    """YouTube-Suche öffnen, oder das neueste Video eines Kanals. Sagt ehrlich, was geschah:
+    "Suche geöffnet" heißt nicht, dass etwas abgespielt wird."""
+    query = " ".join(suchbegriff.split())[:MAX_QUERY_LENGTH]
+    if not query:
+        return _fail("Es wurde kein Suchbegriff angegeben.")
+    search = YOUTUBE_SEARCH_URL + urllib.parse.quote_plus(query)
+    if neuestes:
+        try:
+            latest = _latest_video(query)
+        except (OSError, ET.ParseError, ValueError):
+            latest = None
+        if latest is not None and _same_channel(query, latest[0]):
+            channel, title, video = latest
+            if not open_in_browser(f"https://www.youtube.com/watch?v={video}"):
+                return _fail("Der Browser ließ sich nicht öffnen.", "failed")
+            return {
+                "ok": True,
+                "erledigt": f"Das neueste Video von {channel} ist geöffnet: {title}.",
+                "kanal": channel,
+                "titel": title,
+            }
+        if not open_in_browser(search):
+            return _fail("Der Browser ließ sich nicht öffnen.", "failed")
+        return {
+            "ok": True,
+            "erledigt": f"Den Kanal „{query}“ habe ich nicht sicher gefunden. "
+            "Die YouTube-Suche ist offen, ein Video startet nicht von selbst.",
+            "unsicher": True,
+        }
+    if not open_in_browser(search):
+        return _fail("Der Browser ließ sich nicht öffnen.", "failed")
+    return {
+        "ok": True,
+        "erledigt": f"Die YouTube-Suche nach {query} ist offen.",
+        "suchbegriff": query,
+    }
 
 
 def open_preview_data(auftrag_id: str) -> dict[str, Any]:
@@ -249,6 +339,14 @@ def open_images(suchbegriff: str) -> dict[str, Any]:
     """Öffnet die Bildersuche zu einem Begriff im Browser, wenn Master Bilder sehen will. Der
     Suchbegriff ist nur der Gegenstand, z. B. "Audi A1", kurz und ohne persönliche Daten."""
     return open_images_data(suchbegriff)
+
+
+@mcp.tool()
+def youtube_open(suchbegriff: str, neuestes: bool = False) -> dict[str, Any]:
+    """Öffnet YouTube mit einer Suche, oder mit neuestes=True das neueste Video des Kanals mit
+    diesem Namen. Nur öffnen und suchen: kein Anmelden, kein Klicken. Die Antwort sagt, was
+    geöffnet wurde; bei 'unsicher' ist nur die Suche offen."""
+    return youtube_open_data(suchbegriff, neuestes)
 
 
 @mcp.tool()

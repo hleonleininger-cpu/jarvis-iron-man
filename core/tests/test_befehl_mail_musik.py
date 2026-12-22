@@ -1,5 +1,7 @@
 """Feste Befehle für Mail und Musik (ohne Modell)."""
 
+from datetime import datetime
+
 import pytest
 from pydantic_ai.messages import ModelResponse, ToolCallPart
 
@@ -257,3 +259,71 @@ def test_website_task_drops_hidden_characters_from_web_text_and_answers() -> Non
     assert research == "- Schule: Textoben"
     task = befehle.site_task("Schule", "blau​ und modern", research)
     assert not any(ch in task for ch in "​‮\x07")
+
+
+def test_youtube_commands() -> None:
+    searches = {
+        "Öffne YouTube und suche nach Katzenvideos": "Katzenvideos",
+        "Suche auf YouTube nach Schach Eröffnungen": "Schach Eröffnungen",
+        "Jarvis, such mir bitte bei YouTube Lofi Musik": "Lofi Musik",
+    }
+    for message, query in searches.items():
+        request = befehle.parse_befehl(message)
+        assert request is not None, message
+        assert request.befehl is befehle.Befehl.YOUTUBE_SEARCH
+        assert request.text == query
+    latest = {
+        "Spiele das neueste Video von MrBeast": "MrBeast",
+        "Spiel das neuste Video von Gewitter im Kopf ab": "Gewitter im Kopf",
+        "Zeig mir das neueste Video vom Kanal Terra X": "Kanal Terra X",
+    }
+    for message, channel in latest.items():
+        request = befehle.parse_befehl(message)
+        assert request is not None, message
+        assert request.befehl is befehle.Befehl.YOUTUBE_LATEST
+        assert request.text == channel
+    assert befehle.parse_befehl("Öffne YouTube") is None or (
+        befehle.parse_befehl("Öffne YouTube").befehl is befehle.Befehl.OPEN_APP  # type: ignore[union-attr]
+    )
+
+
+def test_calendar_entry_command() -> None:
+    now = datetime(2026, 12, 22, 15, 0)  # Dienstag
+    cases = {
+        "Trage morgen um 15 Uhr den Termin Zahnarzt ein": ("Zahnarzt", "2026-12-23T15:00"),
+        "Trag einen Termin Handball am Freitag um 18:30 Uhr ein": ("Handball", "2026-12-25T18:30"),
+        "Jarvis, trage übermorgen um 9 Uhr 15 Friseur in den Kalender ein.": (
+            "Friseur",
+            "2026-12-24T09:15",
+        ),
+        "Trage am 3. Januar um 10 Uhr den Termin Oma besuchen ein": (
+            "Oma besuchen",
+            "2027-01-03T10:00",
+        ),
+        "Trage am Dienstag um 8 Uhr den Termin Arzt ein": ("Arzt", "2026-12-29T08:00"),
+    }
+    for message, (title, start) in cases.items():
+        request = befehle.calendar_entry(message, now)
+        assert request is not None, message
+        assert request.befehl is befehle.Befehl.CALENDAR_ADD
+        assert (request.text, request.start) == (title, start), message
+    unclear = [
+        "Trage den Termin Zahnarzt ein",  # kein Tag, keine Zeit
+        "Trage morgen den Termin Zahnarzt ein",
+        "Trage heute um 9 Uhr den Termin Sport ein",  # schon vorbei
+        "Trage morgen um 15 Uhr Wasser ein",  # kein Termin genannt
+        "Trage morgen um 15 Uhr den Termin Lernen bis 17 Uhr ein",
+        "Trage am 31.2. um 10 Uhr den Termin Test ein",
+    ]
+    for message in unclear:
+        assert befehle.calendar_entry(message, now) is None, message
+
+
+def test_calendar_entry_replies() -> None:
+    declined = "abgelehnt"
+    assert befehle.calendar_reply(declined, declined) == "Abgebrochen, es wurde nichts angelegt."
+    done = {"ok": True, "angelegt": "Neuer Termin: Zahnarzt, Mi 23.12.2026 15:00"}
+    assert befehle.calendar_reply(done, declined) == (
+        "Termin angelegt: Zahnarzt, Mi 23.12.2026 15:00"
+    )
+    assert befehle.calendar_reply({"ok": False, "fehler": "iCloud weg."}, declined) == "iCloud weg."

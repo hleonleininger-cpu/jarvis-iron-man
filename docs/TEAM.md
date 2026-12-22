@@ -4,7 +4,7 @@ Rollen (Master, 14.12.2026): **Main** (Cloud-Sitzung) koordiniert und baut. **PC
 testet am GamePC. **MAC chat** testet am MacBook Air. Nachrichten von Main an die lokalen Chats
 werden gerade abgelehnt; bis das geht, ist diese Datei der Weg. Jeder Chat holt `claude/m14-team`,
 liest seinen Abschnitt und schreibt Ergebnisse unten in den eigenen Abschnitt "Ergebnisse", dann
-sagt Master Main Bescheid. Chats committen nur auf ausdrückliche Anweisung von Master.
+sagt Master Main Bescheid. Commit, Push und Merge sind seit 22.12.2026 dauerhaft freigegeben (CLAUDE.md, Git-Regeln).
 
 Regeln für alle: nie kaufen oder bezahlen, keine Schlüsseldateien lesen, `jarvis.toml` nur mit
 Masters Ja ändern, keine `jarvis.toml.bak-*` anfassen, kein `[x]` in der Checkliste, Audit nie mit

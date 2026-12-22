@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from enum import StrEnum
 from typing import Any, cast
+from zoneinfo import ZoneInfo
 
 from jarvis_core.agent.diagnose import Check, normalized
 
@@ -38,6 +39,8 @@ class Befehl(StrEnum):
     PHOTO = "foto"
     MAIL_SELF = "mail_an_mich"
     IMAGES = "bilder"
+    YOUTUBE_SEARCH = "youtube_suche"
+    YOUTUBE_LATEST = "youtube_neuestes"
     IMPROVE = "projekt_verbessern"
     SITE_ASK = "webseite_fragen"
     SITE_BUILD = "webseite_bauen"
@@ -62,6 +65,7 @@ class Befehl(StrEnum):
     WATER = "wasser"
     MAILS = "mails"
     NOW_PLAYING = "was_laeuft"
+    CALENDAR_ADD = "termin_neu"
     PAUSE = "musik_pause"
     NEXT = "musik_weiter"
     PREVIOUS = "musik_zurueck"
@@ -301,6 +305,91 @@ _MAIL_SELF_TEXT = re.compile(
 )
 
 
+# "Trage morgen um 15 Uhr den Termin Zahnarzt ein": Verb, das Wort Termin (oder Kalender), ein Tag
+# und eine Uhrzeit. Fehlt eines davon oder ist etwas unklar, fragt wie bisher das Modell nach.
+_CALENDAR_ADD = re.compile(
+    r"^\s*(?:(?:hey )?jarvis[,:]? )?(?:bitte )?(?:trage?|schreibe?)(?: mir)?(?: bitte)?(?: mal)? "
+    r"(.{3,160}?) ein(?: bitte)?[.!]?\s*$",
+    re.IGNORECASE,
+)
+_CALENDAR_WORD = re.compile(
+    r"\b(?:(?:in (?:den|meinen) )?kalender|(?:(?:einen|den|ein) )?(?:neuen )?termin)\b:?",
+    re.IGNORECASE,
+)
+_WEEKDAY_NAMES = (
+    "montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag", "sonntag",
+)  # fmt: skip
+_MONTHS = (
+    "januar", "februar", "märz", "april", "mai", "juni",
+    "juli", "august", "september", "oktober", "november", "dezember",
+)  # fmt: skip
+_DAY = re.compile(
+    r"\b(?:(heute|übermorgen|morgen)\b"
+    rf"|(?:(?:am|nächsten|naechsten|kommenden) )?({'|'.join(_WEEKDAY_NAMES)})\b"
+    rf"|(?:am )?(\d{{1,2}})\.\s?(?:(\d{{1,2}})\.(\d{{4}})?|({'|'.join(_MONTHS)})(?: (\d{{4}}))?))",
+    re.IGNORECASE,
+)
+_CLOCK = re.compile(r"\bum (\d{1,2})(?:[:.](\d{2}))?(?: uhr(?: (\d{2}))?)?(?!\w)", re.IGNORECASE)
+
+
+def _spoken_day(found: re.Match[str], today: date) -> date | None:
+    word, weekday, number, month, year, month_name, year2 = found.groups()
+    if word:
+        return today + timedelta(days=("heute", "morgen", "übermorgen").index(word.casefold()))
+    if weekday:
+        ahead = (_WEEKDAY_NAMES.index(weekday.casefold()) - today.weekday()) % 7
+        return today + timedelta(days=ahead or 7)  # am Dienstag gesagt: der nächste Dienstag
+    month_number = int(month) if month else _MONTHS.index(month_name.casefold()) + 1
+    wanted = year or year2
+    try:
+        day = date(int(wanted) if wanted else today.year, month_number, int(number))
+        return day.replace(year=day.year + 1) if not wanted and day < today else day
+    except ValueError:
+        return None
+
+
+def calendar_entry(message: str, now: datetime) -> "Request | None":
+    """Ein neuer Termin aus einem klaren Satz, ohne Modell. None: nicht eindeutig."""
+    said = _CALENDAR_ADD.match(message)
+    if said is None:
+        return None
+    body = said.group(1)
+    days = list(_DAY.finditer(body))
+    clocks = list(_CLOCK.finditer(body))
+    if not _CALENDAR_WORD.search(body) or len(days) != 1 or len(clocks) != 1:
+        return None
+    day = _spoken_day(days[0], now.date())
+    hour, minute = int(clocks[0][1]), int(clocks[0][2] or clocks[0][3] or 0)
+    if day is None or hour > 23 or minute > 59:
+        return None
+    start = datetime(day.year, day.month, day.day, hour, minute)
+    if start < now.replace(tzinfo=None):
+        return None
+    title = body
+    for part in sorted((days[0], clocks[0]), key=lambda m: m.start(), reverse=True):
+        title = title[: part.start()] + " " + title[part.end() :]
+    title = " ".join(_CALENDAR_WORD.sub(" ", title).split()).strip(" ,.:-\"'„“")
+    title = re.sub(r"^(?:für|fuer|namens|mit dem titel) ", "", title, flags=re.IGNORECASE)
+    # "bis 16 Uhr", "jede Woche": Dauer und Wiederholung versteht nur das Modell
+    if not title or re.search(r"\b(?:bis|jede[nsr]?|wöchentlich|täglich)\b", title, re.IGNORECASE):
+        return None
+    return Request(Befehl.CALENDAR_ADD, text=title, start=f"{start:%Y-%m-%dT%H:%M}")
+
+
+def calendar_reply(result: object, declined: str) -> str:
+    if isinstance(result, str):
+        return "Abgebrochen, es wurde nichts angelegt." if result == declined else result
+    if succeeded(result):
+        created = str(cast("dict[str, Any]", result).get("angelegt", ""))
+        return "Termin angelegt: " + created.removeprefix("Neuer Termin: ")
+    return failure_text(result) or "Der Termin konnte nicht angelegt werden."
+
+
+CALENDAR_UNAVAILABLE = (
+    "Der Kalender ist an diesem Rechner nicht eingerichtet oder nicht erreichbar."
+)
+
+
 def mail_self_draft(text: str) -> dict[str, str]:
     """Betreff (erste Worte) und Text einer Mail an sich selbst."""
     body = text.strip()
@@ -442,6 +531,7 @@ class Request:
     count: int = 0  # nur bei "Such mir 5 Autos raus": Anzahl der Tabs
     limit: str = ""  # nur dort: Preisgrenze in Euro (Ziffern), leer ohne Angabe
     answers: str = ""  # nur bei der Webseite: Masters Antworten auf die Fragerunde
+    start: str = ""  # nur beim neuen Termin: JJJJ-MM-TTTHH:MM
 
 
 # "Wie viel Speicher ist am Mac frei?" am PC-Core: die Werte des anderen Rechners liegen hier nicht
@@ -659,6 +749,21 @@ _IMAGES = re.compile(
     + r"(?: von| vom| zu| zum| über| der| des| vom)? (.{2,80}?)[.!?]?\s*$",
     re.IGNORECASE,
 )
+# "Öffne YouTube und suche nach X", "Suche auf YouTube nach X", "Spiele das neueste Video von X".
+_YOUTUBE_SEARCH = re.compile(
+    _APP_LEAD
+    + r"(?:(?:öffne|oeffne|starte)(?: mir)?(?: mal)? youtube(?: und)? (?:such|suche)(?: dort)?"
+    + r"|(?:such|suche)(?: mir)?(?: mal)?(?: bitte)?(?: auf| bei| in) youtube)"
+    + r"(?: mir)?(?: bitte)?(?: mal)?(?: nach)? (.{2,100}?)[.!?]?\s*$",
+    re.IGNORECASE,
+)
+_YOUTUBE_LATEST = re.compile(
+    _APP_LEAD
+    + r"(?:spiel|spiele|zeig|zeige|öffne|oeffne|mach|starte)(?: mir)?(?: mal)?(?: bitte)?"
+    + r" das (?:neueste|neuste|aktuellste|letzte) video (?:von|vom) (.{2,80}?)"
+    + r"(?: ab| an| auf)?(?: bei youtube| auf youtube)?[.!?]?\s*$",
+    re.IGNORECASE,
+)
 _PREVIEW = re.compile(
     _APP_LEAD
     + r"(?:zeig|zeige|öffne|oeffne)(?: mir)?(?: mal)?(?: bitte)?(?: die| den| das)?"
@@ -762,6 +867,15 @@ def parse_befehl(message: str) -> Request | None:
     site = _SITE_ASK.match(message)
     if site is not None:
         return Request(Befehl.SITE_ASK, text=site.group(1).strip())
+    latest = _YOUTUBE_LATEST.match(message)
+    if latest is not None:
+        return Request(Befehl.YOUTUBE_LATEST, text=latest.group(1).strip())
+    searched = _YOUTUBE_SEARCH.match(message)
+    if searched is not None:
+        return Request(Befehl.YOUTUBE_SEARCH, text=searched.group(1).strip())
+    entry = calendar_entry(message, datetime.now(ZoneInfo("Europe/Berlin")))
+    if entry is not None:
+        return entry
     pictures = _IMAGES.match(message)
     if pictures is not None:
         subject = re.sub(
@@ -962,6 +1076,9 @@ def photo_text(result: object) -> str | None:
         "Auf dem Foto steht (Texterkennung, Handschrift oft fehlerhaft):\n"
         f"{found.get('text', '')}{more}"
     )
+
+
+YOUTUBE_COMMANDS = (Befehl.YOUTUBE_SEARCH, Befehl.YOUTUBE_LATEST)
 
 
 # Musik ohne Modell: Befehl -> (lokales Werkzeug ohne Rückfrage, Meldung bei ok).

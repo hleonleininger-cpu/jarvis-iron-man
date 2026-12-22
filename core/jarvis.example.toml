@@ -110,6 +110,7 @@ netz = true
 open_site = "READ"
 open_tabs = "READ"
 open_images = "READ"
+youtube_open = "READ"
 open_preview = "READ"
 
 # Apple-Kalender (iCloud/CalDAV). Zugangsdaten: `jarvis secrets set apple_caldav` (OS-Schlüsselbund).
