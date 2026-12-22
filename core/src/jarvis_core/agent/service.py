@@ -1265,8 +1265,24 @@ class ChatService:
             self.sessions.append_exchange(session_id, message, said)
         return said
 
+    async def _stop_timer(self) -> str | None:
+        """Genau ein laufender Timer wird gelöscht; bei mehreren wird nichts geraten."""
+        running: Any = await self.hub.read_tool("list_timers", {})
+        if running is None:
+            return None
+        timers = cast("list[dict[str, Any]]", running.get("timer") or [])
+        if len(timers) != 1:
+            return "Es läuft kein Timer." if not timers else f"Es laufen {len(timers)} Timer."
+        done: Any = await self.hub.call_internal_args("cancel_timer", {"id": timers[0]["id"]})
+        return "Timer gestoppt." if befehle.succeeded(done) else None
+
     async def _change_calendar(self, command: befehle.Request) -> str | None:
         """Termin anlegen, löschen oder verschieben ohne Modell, mit Rückfrage des Kalenders."""
+        if command.befehl is befehle.Befehl.SHOPPING_LIST:
+            found = await self.hub.read_tool("list_notes", {})
+            return None if found is None else befehle.shopping_text(found)
+        if command.befehl is befehle.Befehl.TIMER_STOP:
+            return await self._stop_timer()
         if command.befehl in befehle.DAILY_COMMANDS:  # Erinnerung, Lautstärke, "Merk dir"
             done: Any = await self.hub.call_internal_args(*befehle.daily_call(command))
             if done is None:

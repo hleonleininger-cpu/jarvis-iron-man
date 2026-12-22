@@ -22,7 +22,13 @@ class Command(StrEnum):
 _PHRASES: dict[Command, tuple[str, ...]] = {
     Command.STOP: ("stopp", "stop", "halt", "sei still"),
     Command.EMERGENCY: ("not aus", "notaus", "emergency stop"),
-    Command.SLEEP: ("gute nacht", "gute nacht jarvis", "good night"),
+    Command.SLEEP: (
+        "gute nacht",
+        "gute nacht jarvis",
+        "good night",
+        "geh schlafen",
+        "schlaf jetzt",
+    ),
     Command.WHISPER_ON: ("flüstere", "flüstern an", "flüstermodus an", "whisper mode on"),
     Command.WHISPER_OFF: (
         "flüstern aus",

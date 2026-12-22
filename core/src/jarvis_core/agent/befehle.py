@@ -39,6 +39,9 @@ class Befehl(StrEnum):
     NOTE = "notiz"
     DIRECT = "direkt"  # Antwort steht schon fest (Gruß, Kopfrechnen)
     MACHINE = "rechner"  # Speicher und Akku dieses Rechners
+    RESUME = "weiter-hoeren"
+    TIMER_STOP = "timer-aus"
+    SHOPPING_LIST = "einkaufsliste"
     PHOTO = "foto"
     MAIL_SELF = "mail_an_mich"
     IMAGES = "bilder"
@@ -617,11 +620,18 @@ _REMIND = re.compile(
 )
 
 
+_IN_A_WHILE = re.compile(r"^in (\d{1,3}) (minuten?|stunden?)$", re.IGNORECASE)
+
+
 def reminder_entry(message: str, now: datetime) -> "Request | None":
     said = _REMIND.match(message)
     if said is None:
         return None
     when, text = said.group(1), said.group(2).strip()
+    soon = _IN_A_WHILE.match(when)
+    if soon:
+        step = timedelta(minutes=int(soon[1]) * (60 if soon[2].startswith(("s", "S")) else 1))
+        return Request(Befehl.REMIND, text=text, start=f"{now + step:%Y-%m-%dT%H:%M}")
     days = list(_DAY.finditer(when))
     clocks = list(_CLOCK.finditer(when))
     if len(clocks) != 1 or len(days) > 1:
@@ -694,6 +704,10 @@ def daily_reply(request: "Request", result: object, today: date) -> str:
         return f"Gemerkt: {request.text}."
     if request.befehl is Befehl.NOTE:
         return f"Notiert: {request.text}."
+    if request.befehl is Befehl.RESUME:
+        return "Weiter."
+    if request.text == "stumm":
+        return "Ton umgeschaltet."
     if request.text.isdigit():
         return f"Lautstärke auf {request.text} Prozent."
     return f"Etwas {request.text}."
@@ -716,12 +730,14 @@ def daily_call(request: "Request") -> tuple[str, dict[str, Any]]:
         return "remember", {"text": request.text}
     if request.befehl is Befehl.NOTE:
         return "add_note", {"text": request.text}
+    if request.befehl is Befehl.RESUME:
+        return "control_media", {"aktion": "start_pause"}
     if request.text.isdigit():
         return "set_volume", {"prozent": int(request.text)}
     return "set_volume", {"aktion": request.text}
 
 
-DAILY_COMMANDS = (Befehl.REMIND, Befehl.VOLUME, Befehl.REMEMBER, Befehl.NOTE)
+DAILY_COMMANDS = (Befehl.REMIND, Befehl.VOLUME, Befehl.REMEMBER, Befehl.NOTE, Befehl.RESUME)
 
 _NOTE = re.compile(
     _APP_LEAD + r"(?:notiere|notier|schreib auf|schreibe auf)(?: dir| mir)?(?: bitte)?\s*[:,]?\s+"
@@ -732,8 +748,35 @@ _CALCULATE = re.compile(
     r"^(?:was ist|was sind|wie viel ist|wieviel ist|rechne) (\d{1,6}) "
     r"(mal|plus|minus|geteilt durch) (\d{1,6})$"
 )
+_SHOPPING_ADD = re.compile(
+    _APP_LEAD + r"(?:(?:setz|setze|schreib|schreibe|pack|packe|tu)(?: mir)? )?(.{2,60}?) "
+    r"auf (?:die|meine) einkaufsliste\s*[.!]?\s*$",
+    re.IGNORECASE,
+)
+_MUTE = ("stumm", "ton aus", "ton an", "schalte stumm", "mach stumm", "stell stumm")
+_RESUME = ("musik weiter", "spiel weiter", "spiele weiter", "musik wieder an", "weiter abspielen")
+_TIMER_STOP = (
+    "stopp den timer", "stoppe den timer", "stop den timer", "lösch den timer", "lösche den timer",
+    "timer stoppen", "timer aus", "timer abbrechen", "brich den timer ab",
+)  # fmt: skip
 _THANKS = ("danke", "danke dir", "dankeschön", "vielen dank", "danke schön")
 _GREETINGS = ("guten morgen", "guten tag", "guten abend")
+
+
+def shopping_text(result: object) -> str:
+    if not succeeded(result):
+        return "Die Liste ließ sich nicht lesen."
+    entries = _list(cast("dict[str, Any]", result).get("eintraege"))
+    items = [
+        str(e.get("text", "")).removesuffix(" kaufen")
+        for e in entries
+        if str(e.get("text", "")).endswith(" kaufen")
+    ]
+    if not items:
+        return "Die Einkaufsliste ist leer."
+    return "Auf der Einkaufsliste: " + ", ".join(items) + "."
+
+
 CAPABILITIES = (
     "Ich kann Termine und Erinnerungen, Wetter, Notizen, Musik, Timer und Lautstärke, "
     "Apps und YouTube öffnen und Fragen beantworten."
@@ -746,7 +789,18 @@ def quick_answer(message: str, now: datetime) -> "Request | None":
     note = _NOTE.match(message)
     if note is not None:
         return Request(Befehl.NOTE, text=note.group(1).strip())
+    listed = _SHOPPING_ADD.match(message)
+    if listed is not None:
+        return Request(Befehl.SHOPPING, text=f"{listed.group(1).strip()} kaufen")
     text = normalized(message)
+    if text in _MUTE:
+        return Request(Befehl.VOLUME, text="stumm")
+    if text in _RESUME:
+        return Request(Befehl.RESUME)
+    if text in _TIMER_STOP:
+        return Request(Befehl.TIMER_STOP)
+    if re.match(r"^(?:was steht auf (?:der|meiner) einkaufsliste|einkaufsliste)$", text):
+        return Request(Befehl.SHOPPING_LIST)
     if re.match(r"^wie (?:viel|voll)\b.*\b(?:akku|batterie)\b", text):
         return Request(Befehl.MACHINE, text="akku")
     if re.match(
@@ -1585,6 +1639,9 @@ CALENDAR_COMMANDS = (
     Befehl.VOLUME,
     Befehl.REMEMBER,
     Befehl.NOTE,
+    Befehl.RESUME,
+    Befehl.TIMER_STOP,
+    Befehl.SHOPPING_LIST,
 )
 
 

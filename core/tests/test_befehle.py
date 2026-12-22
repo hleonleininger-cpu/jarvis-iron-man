@@ -840,3 +840,20 @@ def test_small_talk_date_and_timer_need_no_model() -> None:
         assert request is not None and request.befehl is kind, said
     assert befehle.parse_befehl("Wie geht es dir mit Mathe?") is None
     assert set(befehle.NOT_SET_UP) <= set(befehle.LOOKUPS)
+
+
+def test_more_everyday_commands() -> None:
+    for said, kind, text in (
+        ("Ton aus", befehle.Befehl.VOLUME, "stumm"),
+        ("Musik weiter", befehle.Befehl.RESUME, ""),
+        ("Stopp den Timer", befehle.Befehl.TIMER_STOP, ""),
+        ("Setz Milch auf die Einkaufsliste", befehle.Befehl.SHOPPING, "Milch kaufen"),
+        ("Was steht auf der Einkaufsliste?", befehle.Befehl.SHOPPING_LIST, ""),
+        ("Erinnere mich in 10 Minuten an die Wäsche", befehle.Befehl.REMIND, "die Wäsche"),
+    ):
+        request = befehle.parse_befehl(said)
+        assert request is not None and request.befehl is kind, said
+        assert request.text == text, said
+    listed = {"ok": True, "eintraege": [{"text": "Milch kaufen"}, {"text": "Oma anrufen"}]}
+    assert befehle.shopping_text(listed) == "Auf der Einkaufsliste: Milch."
+    assert befehle.shopping_text({"ok": True, "eintraege": []}) == "Die Einkaufsliste ist leer."
