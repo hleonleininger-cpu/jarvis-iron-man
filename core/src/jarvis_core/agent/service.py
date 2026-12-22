@@ -1303,10 +1303,8 @@ class ChatService:
         elif kind is befehle.Befehl.PROJECT:
             built = await self.hub.read_tool("build_status", {"projekt": request.text})
             text = befehle.project_text(request.text, built)
-        elif kind in (befehle.Befehl.TIME, befehle.Befehl.DATE):
-            text = befehle.clock_text(kind, datetime.now(ZoneInfo("Europe/Berlin")))
-        elif kind is befehle.Befehl.OTHER_DEVICE:
-            text = befehle.other_device_text(request.text)
+        elif kind in befehle.LOCAL_COMMANDS:  # Uhrzeit, Gruß, Speicher: ohne Werkzeug
+            text = await asyncio.to_thread(befehle.local_text, request)
         elif kind in befehle.TASK_VIEWS:
             view = befehle.TASK_VIEWS[kind][0]
             listed = (

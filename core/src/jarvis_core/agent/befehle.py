@@ -9,7 +9,7 @@ Daten holt der Dienst über die vorhandenen Werkzeuge (Hub, Policy, Audit).
 import re
 import sys
 import unicodedata
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from enum import StrEnum
@@ -36,6 +36,9 @@ class Befehl(StrEnum):
     LERNSTAND = "lernstand"
     NIGHT_ADD = "nacht_neu"
     SHOPPING = "einkauf"
+    NOTE = "notiz"
+    DIRECT = "direkt"  # Antwort steht schon fest (Gruß, Kopfrechnen)
+    MACHINE = "rechner"  # Speicher und Akku dieses Rechners
     PHOTO = "foto"
     MAIL_SELF = "mail_an_mich"
     IMAGES = "bilder"
@@ -132,6 +135,9 @@ _PHRASES: dict[str, Befehl] = {
     "was sind meine offenen aufgaben": Befehl.TASKS_OPEN,
     "welche aufgaben sind offen": Befehl.TASKS_OPEN,
     "offene aufgaben": Befehl.TASKS_OPEN,
+    "was steht auf meiner liste": Befehl.TASKS_OPEN,
+    "was steht auf meiner aufgabenliste": Befehl.TASKS_OPEN,
+    "was habe ich auf der liste": Befehl.TASKS_OPEN,
     "meine aufgaben": Befehl.TASKS_OPEN,
     "/aufgaben": Befehl.TASKS_OPEN,
     "was ist überfällig": Befehl.TASKS_LATE,
@@ -550,11 +556,22 @@ _CALENDAR_LIST = re.compile(
 )
 
 
+# "Was habe ich heute vor" bleibt beim Tagesüberblick
+_WHEN = r"(heute|morgen|übermorgen|diese woche|nächste woche)"
+# "Hab ich heute Termine", "Was habe ich morgen vor?", "Was steht übermorgen an"
+_CALENDAR_ASK = re.compile(
+    rf"^(?:(?:habe|hab) ich {_WHEN} (?:termine|einen termin|was vor|etwas vor)"
+    r"|was (?:habe|hab) ich (morgen|übermorgen|diese woche|nächste woche)(?: so)? vor"
+    r"|was steht (morgen|übermorgen|diese woche|nächste woche) an)$"
+)
+
+
 def calendar_list(message: str) -> "Request | None":
-    found = _CALENDAR_LIST.match(normalized(message))
+    text = normalized(message)
+    found = _CALENDAR_LIST.match(text) or _CALENDAR_ASK.match(text)
     if found is None:
         return None
-    window = found.group(1).replace("nächsten woche", "nächste woche")
+    window = next(g for g in found.groups() if g).replace("nächsten woche", "nächste woche")
     return Request(Befehl.CALENDAR_LIST, text=window)
 
 
@@ -669,6 +686,8 @@ def daily_reply(request: "Request", result: object, today: date) -> str:
         return failure_text(result) or "Das hat nicht geklappt."
     if request.befehl is Befehl.REMEMBER:
         return f"Gemerkt: {request.text}."
+    if request.befehl is Befehl.NOTE:
+        return f"Notiert: {request.text}."
     if request.text.isdigit():
         return f"Lautstärke auf {request.text} Prozent."
     return f"Etwas {request.text}."
@@ -689,12 +708,97 @@ def daily_call(request: "Request") -> tuple[str, dict[str, Any]]:
         }
     if request.befehl is Befehl.REMEMBER:
         return "remember", {"text": request.text}
+    if request.befehl is Befehl.NOTE:
+        return "add_note", {"text": request.text}
     if request.text.isdigit():
         return "set_volume", {"prozent": int(request.text)}
     return "set_volume", {"aktion": request.text}
 
 
-DAILY_COMMANDS = (Befehl.REMIND, Befehl.VOLUME, Befehl.REMEMBER)
+DAILY_COMMANDS = (Befehl.REMIND, Befehl.VOLUME, Befehl.REMEMBER, Befehl.NOTE)
+
+_NOTE = re.compile(
+    _APP_LEAD + r"(?:notiere|notier|schreib auf|schreibe auf)(?: dir| mir)?(?: bitte)?\s*[:,]?\s+"
+    r"(\S[^\n]{0,200}?)\s*[.!]?\s*$",
+    re.IGNORECASE,
+)
+_CALCULATE = re.compile(
+    r"^(?:was ist|was sind|wie viel ist|wieviel ist|rechne) (\d{1,6}) "
+    r"(mal|plus|minus|geteilt durch) (\d{1,6})$"
+)
+_THANKS = ("danke", "danke dir", "dankeschön", "vielen dank", "danke schön")
+_GREETINGS = ("guten morgen", "guten tag", "guten abend")
+CAPABILITIES = (
+    "Ich kann Termine und Erinnerungen, Wetter, Notizen, Musik, Timer und Lautstärke, "
+    "Apps und YouTube öffnen und Fragen beantworten."
+)
+
+
+def quick_answer(message: str, now: datetime) -> "Request | None":
+    """Alltagssätze, für die das kleine Modell 10 bis 45 s bräuchte: Notiz, Speicher, Akku,
+    Gruß, Dank, "Was kannst du" und Kopfrechnen."""
+    note = _NOTE.match(message)
+    if note is not None:
+        return Request(Befehl.NOTE, text=note.group(1).strip())
+    text = normalized(message)
+    if re.match(r"^wie (?:viel|voll)\b.*\b(?:akku|batterie)\b", text):
+        return Request(Befehl.MACHINE, text="akku")
+    if re.match(
+        r"^wie (?:voll ist (?:mein|der) (?:speicher|arbeitsspeicher)"
+        r"|viel (?:arbeits)?speicher (?:habe ich|ist)(?: noch)?(?: frei)?)$",
+        text,
+    ):
+        return Request(Befehl.MACHINE, text="speicher")
+    if text in _THANKS:
+        return Request(Befehl.DIRECT, text="Gern.")
+    if text in _GREETINGS:
+        hour = now.hour
+        part = "Morgen" if 4 <= hour < 11 else "Tag" if 11 <= hour < 18 else "Abend"
+        return Request(Befehl.DIRECT, text=f"Guten {part}, Master.")
+    if text in ("was kannst du", "was kannst du alles", "was kannst du so"):
+        return Request(Befehl.DIRECT, text=CAPABILITIES)
+    found = _CALCULATE.match(text)
+    if found is None:
+        return None
+    a, word, b = int(found.group(1)), found.group(2), int(found.group(3))
+    if word == "geteilt durch":
+        if b == 0:
+            return Request(Befehl.DIRECT, text="Durch null geht nicht.")
+        result = f"{a / b:.4f}".rstrip("0").rstrip(".").replace(".", ",")
+    else:
+        result = str(a * b if word == "mal" else a + b if word == "plus" else a - b)
+    return Request(Befehl.DIRECT, text=f"{a} {word} {b} ist {result}.")
+
+
+def machine_text(asked: str, status: Mapping[str, Any]) -> str:
+    """Speicher bzw. Akku aus den Systemwerten, ein Satz."""
+    if asked == "akku":
+        battery = status.get("akku")
+        if not battery:
+            return "Dieser Rechner hat keinen Akku."
+        return f"Der Akku ist bei {battery['prozent']} Prozent."
+    ram = status["ram"]
+    disks = cast("list[dict[str, Any]]", status.get("festplatten") or [])
+    free = (
+        f" Auf der ersten Platte sind {round(disks[0]['frei_gb'])} Gigabyte frei." if disks else ""
+    )
+    return f"Der Arbeitsspeicher ist zu {ram['belegt_prozent']} Prozent belegt.{free}"
+
+
+def local_text(request: "Request") -> str:
+    """Antworten ohne jedes Werkzeug."""
+    if request.befehl in (Befehl.TIME, Befehl.DATE):
+        return clock_text(request.befehl, datetime.now(ZoneInfo("Europe/Berlin")))
+    if request.befehl is Befehl.OTHER_DEVICE:
+        return other_device_text(request.text)
+    if request.befehl is Befehl.MACHINE:
+        from mcp_servers.system.monitor import read_status  # lokal wie die HUD-Kachel
+
+        return machine_text(request.text, read_status(cpu_interval=None))
+    return request.text
+
+
+LOCAL_COMMANDS = (Befehl.TIME, Befehl.DATE, Befehl.OTHER_DEVICE, Befehl.DIRECT, Befehl.MACHINE)
 
 
 def calendar_call(request: "Request") -> tuple[str, dict[str, str]]:
@@ -1251,6 +1355,7 @@ def parse_befehl(message: str) -> Request | None:
     entry = entry or calendar_move(message, now) or calendar_list(message)
     entry = entry or reminder_entry(message, now)
     entry = entry or volume_command(message) or remember_command(message)
+    entry = entry or quick_answer(message, now)
     if entry is not None:
         return entry
     pictures = _IMAGES.match(message)
@@ -1469,6 +1574,7 @@ CALENDAR_COMMANDS = (
     Befehl.REMIND,  # Alltagsbefehle laufen über denselben Zweig
     Befehl.VOLUME,
     Befehl.REMEMBER,
+    Befehl.NOTE,
 )
 
 
@@ -1644,7 +1750,7 @@ def weather_text(result: object, day: int, spoken: bool = False) -> str | None:
 def needs_hub(request: Request) -> bool:
     """Feste Befehle, die ohne Werkzeug-Server auskommen (der Hub startet sie bei jeder Anfrage
     neu, das kostet Sekunden): Uhrzeit, Datum und die Ansichten "ruhe" und "system" (lokal)."""
-    if request.befehl in (Befehl.TIME, Befehl.DATE, Befehl.OTHER_DEVICE):
+    if request.befehl in LOCAL_COMMANDS:
         return False
     if request.befehl is not Befehl.VIEW:
         return True

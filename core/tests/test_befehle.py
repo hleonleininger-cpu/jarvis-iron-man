@@ -796,3 +796,34 @@ def test_weather_asked_in_everyday_words() -> None:
         assert request.day == day and request.text == "", said
     assert befehle.parse_befehl("Wie ist es in der Schule gelaufen?") is None
     assert befehle.parse_befehl("Wie kalt ist es im Kühlschrank?") is None
+
+
+def test_everyday_sentences_need_no_model() -> None:
+    def kind(said: str) -> "befehle.Befehl | None":
+        request = befehle.parse_befehl(said)
+        return None if request is None else request.befehl
+
+    assert kind("Hab ich heute Termine") is befehle.Befehl.CALENDAR_LIST
+    assert kind("Was habe ich morgen vor?") is befehle.Befehl.CALENDAR_LIST
+    assert kind("Was steht auf meiner Liste?") is befehle.Befehl.TASKS_OPEN
+    assert kind("Notiere: Hefte kaufen gehen") is befehle.Befehl.NOTE
+    assert kind("Wie viel Akku habe ich?") is befehle.Befehl.MACHINE
+    assert kind("Wie voll ist mein Speicher?") is befehle.Befehl.MACHINE
+    for said, answer in (
+        ("Danke dir", "Gern."),
+        ("Was ist 17 mal 23?", "17 mal 23 ist 391."),
+        ("Was ist 10 geteilt durch 4", "10 geteilt durch 4 ist 2,5."),
+    ):
+        request = befehle.parse_befehl(said)
+        assert request is not None and request.text == answer
+        assert not befehle.needs_hub(request)
+    assert kind("Was ist 17 mal so schwer wie ein Auto?") is None
+    status: dict[str, Any] = {"akku": None, "ram": {"belegt_prozent": 90}, "festplatten": []}
+    assert befehle.machine_text("akku", status) == "Dieser Rechner hat keinen Akku."
+    assert (
+        befehle.machine_text("speicher", status) == "Der Arbeitsspeicher ist zu 90 Prozent belegt."
+    )
+
+
+def test_every_daily_command_runs_in_the_quick_branch() -> None:
+    assert set(befehle.DAILY_COMMANDS) <= set(befehle.QUICK_COMMANDS)
