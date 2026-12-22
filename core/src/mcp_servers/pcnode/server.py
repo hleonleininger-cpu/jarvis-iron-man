@@ -28,6 +28,7 @@ KEYRING_SERVICE = "jarvis"
 KEYRING_ENTRY = "pc_knoten"
 TIMEOUT_SECONDS = 80  # der Hub bricht Werkzeugaufrufe nach 90 s ab
 STOP_TIMEOUT_SECONDS = 8
+SHOW_TIMEOUT_SECONDS = 20  # Spotify darf am PC erst starten
 MAX_BYTES = 200_000
 MAX_TEXT = 2_000
 SESSION_ID = "mac-zentrale"
@@ -143,6 +144,13 @@ def hud_data(send: Send = http_send) -> dict[str, Any]:
     if data.get("ok") is False:
         return data
     return {"ok": True, "hud": str(data.get("hud", ""))}
+
+
+def show_spotify_data(send: Send = http_send) -> dict[str, Any]:
+    data = _call("POST", "/v1/spotify/show", {}, send, SHOW_TIMEOUT_SECONDS)
+    if data.get("ok") is False:
+        return data
+    return {"ok": True, "spotify": str(data.get("spotify", ""))}
 
 
 @mcp.tool()

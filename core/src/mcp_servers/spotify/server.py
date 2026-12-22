@@ -10,6 +10,7 @@ from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 
+from mcp_servers.spotify import pc
 from mcp_servers.spotify.client import (
     SEARCH_KINDS,
     Hit,
@@ -79,10 +80,13 @@ def play_data(suchbegriff: str, art: str) -> dict[str, Any]:
             if not hits:
                 return _fail(SpotifyError("not_found"))
             hit = hits[0]
-        client.play(hit)
+        on_pc = pc.play_on_pc(client, hit)
+        if not on_pc:
+            client.play(hit)
     except (SpotifyError, ValueError) as exc:
         return _fail(exc)
-    return {"ok": True, "spielt": _hit(hit), "hinweis": FOREIGN_NOTE}
+    result = {"ok": True, "spielt": _hit(hit), "hinweis": FOREIGN_NOTE}
+    return {**result, "geraet": "PC"} if on_pc else result
 
 
 def add_data(playlist: str) -> dict[str, Any]:

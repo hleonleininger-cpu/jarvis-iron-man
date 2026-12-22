@@ -44,7 +44,7 @@ from jarvis_core.agent.routinen import Routine, RoutineScheduler, RoutineState
 from jarvis_core.agent.spiegel import PeerMirror
 from jarvis_core.agent.tiles import TileService, widget_lines
 from jarvis_core.agent.waechter import PcWatchdog, take_sample
-from jarvis_core.api import hud
+from jarvis_core.api import hud, spotify_show
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings, config_path
 from jarvis_core.hardware import detect_hardware, recommend
@@ -608,16 +608,28 @@ def create_app(
             raise HTTPException(status_code=409, detail=str(exc)) from None
         return {"status": "ok", "an": service.recording.running, "letzte": last}
 
-    @app.post("/v1/hud/open", dependencies=[Depends(same_site)])
-    async def hud_open(  # pyright: ignore[reportUnusedFunction]
+    async def outside_needs_token(
         request: Request, authorization: str | None = Header(default=None)
-    ) -> dict[str, str]:
-        """Das HUD an diesem PC zeigen oder starten. Von außen immer nur mit Token, auch wenn
-        fürs Handy keins verlangt wird (phone_token = false)."""
+    ) -> None:
+        """Für Aktionen an diesem PC: von außen immer nur mit Token, auch wenn fürs Handy keins
+        verlangt wird (phone_token = false)."""
         if not _is_loopback(request.client.host if request.client else ""):
             if expected is None:
                 raise HTTPException(status_code=403, detail="Dafür ist ein Token nötig.")
             require_token(authorization)
+
+    pc_action = [Depends(same_site), Depends(outside_needs_token)]
+
+    @app.post("/v1/spotify/show", dependencies=pc_action)
+    async def spotify_big() -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
+        """Spotify an diesem PC öffnen und groß zeigen."""
+        shown = await asyncio.to_thread(spotify_show.show)
+        service.record_event("api", "spotify_show", "WRITE_LOCAL", "ALLOW", "ok")
+        return {"status": "ok", "spotify": shown}
+
+    @app.post("/v1/hud/open", dependencies=pc_action)
+    async def hud_open() -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
+        """Das HUD an diesem PC zeigen oder starten."""
         shown = await asyncio.to_thread(hud.start_hud)
         service.status.publish("show")
         service.record_event("api", "hud_open", "WRITE_LOCAL", "ALLOW", "ok")

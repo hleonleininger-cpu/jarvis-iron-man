@@ -361,6 +361,9 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 # `jarvis spotify login` (docs/ANLEITUNG-TEST.md, T12). Premium-Konto und ein laufendes
 # Spotify-Gerät sind nötig. Ohne diesen Block bekommt das Modell die Werkzeuge nie; die lokale
 # Mediensteuerung (control_media) geht auch ohne Konto.
+# Am Mac zusätzlich in env: SPOTIFY_PC_DEVICE = "<Name des PCs bei Spotify>", dann spielt
+# "Spiele ..." am PC, solange er wach ist.
+#
 # [mcp_servers.spotify]
 # command = "python"
 # args = ["-m", "mcp_servers.spotify"]

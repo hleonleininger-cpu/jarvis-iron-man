@@ -375,8 +375,12 @@ class SpotifyClient:
             hits.append(Hit(kind, name, _artist_of(item, kind), uri))
         return hits[:MAX_RESULTS]
 
-    def play(self, hit: Hit) -> None:
+    def play(self, hit: Hit, device: str = "") -> None:
+        """Ohne `device` auf dem aktiven Gerät (sonst auf dem ersten offenen)."""
         body = {"uris": [hit.uri]} if hit.kind == "track" else {"context_uri": hit.uri}
+        if device:
+            self._request("play", "PUT", "/me/player/play", {"device_id": device}, body=body)
+            return
         try:
             self._request("play", "PUT", "/me/player/play", body=body)
         except SpotifyError as exc:
@@ -384,6 +388,15 @@ class SpotifyClient:
             if not device:
                 raise
             self._request("play", "PUT", "/me/player/play", {"device_id": device}, body=body)
+
+    def device_named(self, name: str) -> str:
+        """ID des offenen Geräts mit diesem Namen, sonst leer."""
+        data = _dict(self._request("devices", "GET", "/me/player/devices"))
+        for device in map(_dict, _list(data.get("devices"))):
+            found = device.get("id")
+            if str(device.get("name", "")).casefold() == name.casefold() and isinstance(found, str):
+                return "" if device.get("is_restricted") else found
+        return ""
 
     def _device(self) -> str:
         """Ist kein Gerät aktiv: das erste offene, ein Computer zuerst."""
