@@ -1140,6 +1140,48 @@ def tabs_reply(opened: int, titles: list[str]) -> str:
 
 # Mission-Control-Ansichten per Sprache (HUD zeigt die passende Kachel): Satz -> Ansicht. "ruhe"
 # schließt die Ansicht wieder. Nur ganze Sätze, wie bei allen festen Befehlen.
+# Farben des HUD per Sprache. Schlüssel = Schema im HUD (hud/src/orb.ts), dann die Wörter dafür.
+COLORS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "cyan": ("Cyan und Gold", ("cyan", "standard", "normal")),
+    "rot": ("Rot", ("rot",)),
+    "blau": ("Blau", ("blau",)),
+    "eisblau": ("Eisblau", ("eisblau", "hellblau")),
+    "indigo": ("Indigo", ("indigo", "dunkelblau")),
+    "violett": ("Violett", ("violett", "lila")),
+    "magenta": ("Magenta", ("magenta",)),
+    "pink": ("Pink", ("pink", "rosa")),
+    "koralle": ("Koralle", ("koralle", "lachs")),
+    "orange": ("Orange", ("orange",)),
+    "gold": ("Gold", ("gold", "golden")),
+    "gelb": ("Gelb", ("gelb",)),
+    "limette": ("Limette", ("limette", "neongrün", "hellgrün")),
+    "gruen": ("Grün", ("grün", "gruen")),
+    "tuerkis": ("Türkis", ("türkis", "tuerkis")),
+    "weiss": ("Weiß", ("weiß", "weiss", "silber")),
+    "regenbogen": ("Regenbogen", ("regenbogen", "bunt")),
+}
+_COLOR_WORDS = {word: name for name, (_, words) in COLORS.items() for word in words}
+_COLOR = re.compile(
+    r"^(?:(?:mach|mache|stell|stelle|ändere|aendere|wechsel|wechsle|setz|setze) )?"
+    r"(?:(?:bitte|mal) )*(?:(?:die|das|den|deine) )?"
+    r"(?:farbe|farbschema|hud|gehirn|kugel)(?: (?:vom|des) huds?)?"
+    r"(?: (?:bitte|mal))*(?: (?:auf|in|zu))? (\w+)(?: (?:um|bitte))?$"
+)
+_NEXT_COLOR = re.compile(
+    r"^(?:(?:mach|zeig) )?(?:(?:mir|mal|bitte) )*(?:eine )?(?:andere|nächste|naechste|neue) farbe$"
+    r"|^(?:(?:wechsel|wechsle|ändere|aendere) )(?:(?:mal|bitte) )*die farbe(?: bitte)?$"
+)
+
+
+def _color_view(text: str) -> str | None:
+    """ "mach das HUD grün" -> "farbe-gruen", "andere Farbe" -> "farbe-weiter"."""
+    if _NEXT_COLOR.match(text):
+        return "farbe-weiter"
+    found = _COLOR.match(text)
+    name = _COLOR_WORDS.get(found.group(1)) if found else None
+    return f"farbe-{name}" if name else None
+
+
 VIEWS: dict[str, str] = {
     "analysiere meinen computer": "system",
     "analysier meinen computer": "system",
@@ -1227,7 +1269,7 @@ def parse_befehl(message: str) -> Request | None:
     if text in ("/focus", "/fokus"):
         parts = message.split()
         return _focus(parts[1] if len(parts) > 1 and parts[1].isdigit() else None)
-    view = VIEWS.get(text)
+    view = VIEWS.get(text) or _color_view(text)
     if view is not None:
         return Request(Befehl.VIEW, text=view)
     found = _PHRASES.get(text) or _day_overview(text)
@@ -1588,7 +1630,9 @@ def needs_hub(request: Request) -> bool:
     neu, das kostet Sekunden): Uhrzeit, Datum und die Ansichten "ruhe" und "system" (lokal)."""
     if request.befehl in (Befehl.TIME, Befehl.DATE, Befehl.OTHER_DEVICE):
         return False
-    return not (request.befehl is Befehl.VIEW and request.text in ("ruhe", "system"))
+    if request.befehl is not Befehl.VIEW:
+        return True
+    return not (request.text in ("ruhe", "system") or request.text.startswith("farbe-"))
 
 
 _VIEW_TOOLS = {"termine": ("list_events",), "missionen": ("list_notes",)}
@@ -1606,6 +1650,9 @@ def view_text(view: str, data: Data) -> str:
     """Kurze, vorlesbare Antwort zur Ansicht; das HUD zeigt dazu die Kachel."""
     if view == "ruhe":
         return "Die Ansicht ist geschlossen."
+    if view.startswith("farbe-"):
+        name = view.removeprefix("farbe-")
+        return "Nächste Farbe." if name == "weiter" else f"Farbe: {COLORS[name][0]}."
     if view == "system":
         return f"System: {_system_line(data)}."
     if view == "termine":

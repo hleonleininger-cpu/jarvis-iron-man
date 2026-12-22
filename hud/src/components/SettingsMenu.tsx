@@ -1,3 +1,4 @@
+import { SCHEMES } from "../orb";
 import type { Settings } from "../settings";
 
 /** Kleines Einstellungsmenü: Ansicht, Farbschema, Startanimation, Töne, Lautstärke. */
@@ -15,8 +16,11 @@ export function SettingsMenu({ settings, onChange }: { settings: Settings; onCha
       <label>
         Farbschema
         <select value={settings.scheme} onChange={(e) => onChange({ ...settings, scheme: e.target.value as Settings["scheme"] })}>
-          <option value="rot">Rot/Pink</option>
-          <option value="cyan">Cyan/Gold</option>
+          {Object.entries(SCHEMES).map(([name, scheme]) => (
+            <option key={name} value={name}>
+              {scheme.label}
+            </option>
+          ))}
         </select>
       </label>
       <label>

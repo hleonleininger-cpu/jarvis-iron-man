@@ -4,9 +4,10 @@
 :root {
   --bg: #050b14;
   --bg-panel: rgba(10, 28, 46, 0.72);
-  --line: rgba(63, 208, 255, 0.35);
+  --line: rgba(var(--rgb), 0.35);
+  --rgb: 63, 208, 255;
   --cyan: #3fd0ff;
-  --cyan-soft: rgba(63, 208, 255, 0.15);
+  --cyan-soft: rgba(var(--rgb), 0.15);
   --text: #d8f3ff;
   --muted: #7fa6bd;
   --orange: #ffa63c;
@@ -28,11 +29,11 @@ body {
   min-height: 100%;
   /* tiefes Schwarzblau, feines Raster, Lichtschein hinter dem Kern, dunkler Rand */
   background:
-    radial-gradient(ellipse at 50% 42%, rgba(47, 184, 255, 0.13), transparent 55%),
+    radial-gradient(ellipse at 50% 42%, rgba(var(--rgb), 0.13), transparent 55%),
     radial-gradient(ellipse at 50% 120%, rgba(255, 194, 77, 0.05), transparent 50%),
-    linear-gradient(rgba(63, 208, 255, 0.035) 1px, transparent 1px) 0 0 / 56px 56px,
-    linear-gradient(90deg, rgba(63, 208, 255, 0.035) 1px, transparent 1px) 0 0 / 56px 56px,
-    repeating-linear-gradient(0deg, transparent 0 3px, rgba(63, 208, 255, 0.02) 3px 4px),
+    linear-gradient(rgba(var(--rgb), 0.035) 1px, transparent 1px) 0 0 / 56px 56px,
+    linear-gradient(90deg, rgba(var(--rgb), 0.035) 1px, transparent 1px) 0 0 / 56px 56px,
+    repeating-linear-gradient(0deg, transparent 0 3px, rgba(var(--rgb), 0.02) 3px 4px),
     var(--bg);
   color: var(--text);
   font-family: var(--font);
@@ -62,7 +63,7 @@ body {
   font-weight: 600;
   letter-spacing: 0.3em;
   color: var(--cyan);
-  text-shadow: 0 0 12px rgba(63, 208, 255, 0.6);
+  text-shadow: 0 0 12px rgba(var(--rgb), 0.6);
 }
 
 .link {
@@ -448,7 +449,7 @@ main {
   font-size: 0.85rem;
   padding: 6px 8px;
   border-left: 2px solid var(--line);
-  background: rgba(63, 208, 255, 0.04);
+  background: rgba(var(--rgb), 0.04);
 }
 
 .act-running {
@@ -531,7 +532,7 @@ main {
 
 .msg-me {
   align-self: flex-end;
-  background: rgba(63, 208, 255, 0.14);
+  background: rgba(var(--rgb), 0.14);
 }
 
 .msg-jarvis {
@@ -560,7 +561,7 @@ main {
   font-size: 0.9em;
   padding: 0 3px;
   border-radius: 3px;
-  background: rgba(63, 208, 255, 0.1);
+  background: rgba(var(--rgb), 0.1);
 }
 
 .msg-info {
@@ -743,7 +744,7 @@ html.mac .hud.overlay .stop-button::after {
   border-radius: 50%;
   border: 3px solid var(--cyan);
   border-top-color: transparent;
-  box-shadow: 0 0 30px rgba(63, 208, 255, 0.5);
+  box-shadow: 0 0 30px rgba(var(--rgb), 0.5);
   animation: spin 1.2s linear infinite;
 }
 
@@ -841,7 +842,7 @@ html.mac .hud.overlay .stop-button::after {
 .bar-track {
   height: 8px;
   border-radius: 4px;
-  background: rgba(63, 208, 255, 0.12);
+  background: rgba(var(--rgb), 0.12);
   overflow: hidden;
 }
 
@@ -866,7 +867,7 @@ html.mac .hud.overlay .stop-button::after {
 .panel-focus,
 .tile-focus {
   border-color: var(--cyan);
-  box-shadow: 0 0 22px rgba(63, 208, 255, 0.35);
+  box-shadow: 0 0 22px rgba(var(--rgb), 0.35);
 }
 
 .tile-focus {
@@ -981,6 +982,23 @@ html.overlay[data-scheme="rot"] body {
 
 .hud.brain .ring {
   width: min(74vmin, 780px);
+}
+
+/* Ruhe: nur das Gebilde. Ausgeblendet statt entfernt, damit nichts springt. Die Hinweise, dass
+   JARVIS mitliest, aufnimmt oder Maus und Tastatur bedient, bleiben immer stehen. */
+.hud.brain :is(.settings, .stop-button, .mode-badge, .link-up, .ring-label, .mic, .caption, .activity, .tiles, .keyboard) {
+  transition:
+    opacity 0.6s,
+    visibility 0.6s;
+}
+
+.hud.quiet {
+  cursor: none;
+}
+
+.hud.brain.quiet :is(.settings, .stop-button, .mode-badge, .link-up, .ring-label, .mic, .caption, .activity, .tiles, .keyboard) {
+  opacity: 0;
+  visibility: hidden;
 }
 
 .orb {

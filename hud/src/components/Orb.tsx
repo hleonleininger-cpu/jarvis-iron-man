@@ -259,6 +259,9 @@ export default function Orb({ ring, scheme, level, now = Date.now, onFail }: Pro
 
       // Farben gleiten zum Ziel statt zu springen
       target.setHex(ORB_COLORS[colors][current]);
+      // Regenbogen: in gut 20 s einmal durch alle Farben; Fehler und Rückfrage behalten ihre Farbe
+      if (colors === "regenbogen" && !["error", "confirm", "dictation", "offline"].includes(current))
+        target.setHSL((seconds0 * 0.045) % 1, 0.95, 0.62);
       uniforms.uColor.value.lerp(target, Math.min(1, seconds * 6));
       accentTarget.setHex(current === "error" ? 0xff3b3b : ORB_ACCENT[colors]);
       accent.lerp(accentTarget, Math.min(1, seconds * 6));

@@ -187,6 +187,7 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
       return { ...state, mode: str(data.name) || "normal" };
     case "view": {
       const name = str(data.name);
+      if (name.startsWith("farbe-")) return state; // Farbwunsch: das übernimmt App.tsx
       return { ...state, view: name && name !== "ruhe" ? { name, at: now } : null };
     }
     case "thinking":

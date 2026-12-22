@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Listener, Transport } from "../src/api/transport";
 import { App } from "../src/App";
 import { DEFAULT_SETTINGS, loadSettings } from "../src/settings";
@@ -84,6 +84,27 @@ describe("Gehirn-Ansicht", () => {
     expect(container.querySelector('[aria-label="Core verbunden"]')).not.toBeNull();
   });
 
+  it("ohne Eingabe wird es still, Maus oder Rückfrage holen alles zurück", () => {
+    vi.useFakeTimers();
+    try {
+      render();
+      act(() => transport.connection(true));
+      const quiet = () => container.querySelector(".hud.quiet") !== null;
+      expect(quiet()).toBe(false);
+      act(() => void vi.advanceTimersByTime(4_100));
+      expect(quiet()).toBe(true);
+      act(() => void document.dispatchEvent(new Event("pointermove")));
+      expect(quiet()).toBe(false);
+      act(() => void vi.advanceTimersByTime(4_100));
+      send("confirm", { id: "r1", tool: "create_event", preview: "Zahnarzt", question: "Anlegen?", risk: "WRITE_REVERSIBLE" });
+      expect(quiet()).toBe(false);
+      act(() => transport.connection(false, "Core nicht erreichbar"));
+      expect(quiet()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("Verbindungsprobleme stehen im Klartext da, auch ohne Kopfzeile", () => {
     render();
     act(() => transport.connection(false, "Core nicht erreichbar"));
@@ -122,6 +143,21 @@ describe("Gehirn-Ansicht", () => {
     const caption = container.querySelector(".caption");
     expect(caption?.textContent).toBe("<b>Hallo</b> Master");
     expect(caption?.querySelector("b")).toBeNull();
+  });
+
+  it("Farbe per Sprache wechselt das Schema, merkt es sich und lässt die Ansicht in Ruhe", () => {
+    render();
+    send("view", { name: "farbe-gruen" });
+    expect(document.documentElement.dataset.scheme).toBe("gruen");
+    expect(document.documentElement.style.getPropertyValue("--cyan")).toBe("#2ee66b");
+    expect(loadSettings().scheme).toBe("gruen");
+    expect(container.querySelector(".tiles")).toBeNull();
+    send("view", { name: "farbe-weiter" });
+    expect(document.documentElement.dataset.scheme).toBe("tuerkis");
+    send("view", { name: "farbe-quatsch" });
+    expect(document.documentElement.dataset.scheme).toBe("tuerkis");
+    send("view", { name: "farbe-rot" });
+    expect(document.documentElement.style.getPropertyValue("--cyan")).toBe("");
   });
 
   it("setzt das Farbschema am Dokument und die Ansicht 'alles' zeigt wieder alles", () => {

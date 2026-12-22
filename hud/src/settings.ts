@@ -2,14 +2,14 @@
 // oder gesperrt sein; dann gelten die Standardwerte.
 
 import type { ThreeD } from "./hologram";
-import type { Scheme, View } from "./orb";
+import { isScheme, type Scheme, type View } from "./orb";
 
 export interface Settings {
   boot: boolean; // Startanimation
   sound: boolean; // Töne
   volume: number; // 0..1
   threeD: ThreeD; // 3D-Ansicht (M3.10): "auto" = ab Profil M
-  scheme: Scheme; // Farbschema (M3.12): Rot/Pink oder Cyan
+  scheme: Scheme; // Farbschema (M3.12), auch per Sprache
   view: View; // Ansicht (M3.13): nur die Kugel ("gehirn") oder alles ("voll")
 }
 
@@ -29,7 +29,7 @@ export function loadSettings(storage: Pick<Storage, "getItem"> | undefined = glo
     if (typeof raw !== "object" || raw === null) return DEFAULT_SETTINGS;
     const value = raw as Partial<Record<keyof Settings, unknown>>;
     const threeD = value.threeD === "an" || value.threeD === "aus" || value.threeD === "auto" ? value.threeD : DEFAULT_SETTINGS.threeD;
-    const scheme = value.scheme === "rot" || value.scheme === "cyan" ? value.scheme : DEFAULT_SETTINGS.scheme;
+    const scheme = isScheme(value.scheme) ? value.scheme : DEFAULT_SETTINGS.scheme;
     const view = value.view === "gehirn" || value.view === "voll" ? value.view : DEFAULT_SETTINGS.view;
     return {
       threeD,

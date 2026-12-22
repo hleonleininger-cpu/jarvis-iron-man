@@ -15,7 +15,7 @@ import { createSounds, type SoundName } from "./sound";
 import { wants3d } from "./hologram";
 import { keys } from "./keys";
 import { focusOf, overlayPanels } from "./situation";
-import { showFull } from "./orb";
+import { isScheme, nextScheme, showFull, THEME_KEYS, themeVars } from "./orb";
 import { initialState, micOf, reducer, ringOf, type Ring } from "./state";
 import { parseTiles, type Tiles } from "./tiles";
 
@@ -24,6 +24,7 @@ const Orb = lazy(() => import("./components/Orb")); // holografischer Kern (M3.1
 const CAPTION_CHARS = 320; // längste Antwort, die unter der Kugel steht (der Rest im Gespräch)
 
 const TICK_MS = 2000; // prüft, ob der Sprachclient noch lebt
+const QUIET_MS = 4_000;
 const TILES_MS = 60_000; // Kacheln einmal je Minute (der Core holt Termine/Aufgaben nur alle 5 min)
 const STOP_NOTICE_MS = 4000;
 
@@ -60,7 +61,19 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   useEffect(
     () =>
       transport.subscribe(
-        (event) => dispatch({ type: "server", event, now: now() }),
+        (event) => {
+          dispatch({ type: "server", event, now: now() });
+          // Farbe per Sprache ("farbe-blau", "farbe-weiter"): gespeichert wie im Menü.
+          const name = event.event === "view" ? String(event.data.name) : "";
+          if (!name.startsWith("farbe-")) return;
+          const wish = name.slice(6);
+          setSettings((old) => {
+            const scheme = wish === "weiter" ? nextScheme(old.scheme) : isScheme(wish) ? wish : old.scheme;
+            const next = { ...old, scheme };
+            saveSettings(next);
+            return next;
+          });
+        },
         (connected, problem) => dispatch({ type: "connection", connected, problem }),
       ),
     [transport, now],
@@ -78,7 +91,10 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   );
 
   useEffect(() => {
-    document.documentElement.dataset.scheme = settings.scheme; // Farbschema (M3.12) für die ganze Seite
+    const root = document.documentElement;
+    root.dataset.scheme = settings.scheme; // Farbschema (M3.12) für die ganze Seite
+    for (const key of THEME_KEYS) root.style.removeProperty(key);
+    for (const [key, value] of Object.entries(themeVars(settings.scheme))) root.style.setProperty(key, value);
   }, [settings.scheme]);
 
   useEffect(() => {
@@ -143,6 +159,23 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
+  // Ruhe im Gehirn-Modus: ohne Maus, Finger oder Taste bleibt nach kurzer Zeit nur die Kugel.
+  const [touched, setTouched] = useState(true);
+  useEffect(() => {
+    let timer = setTimeout(() => setTouched(false), QUIET_MS);
+    const wake = () => {
+      setTouched(true);
+      clearTimeout(timer);
+      timer = setTimeout(() => setTouched(false), QUIET_MS);
+    };
+    const events = ["pointermove", "pointerdown", "keydown"];
+    for (const name of events) document.addEventListener(name, wake);
+    return () => {
+      clearTimeout(timer);
+      for (const name of events) document.removeEventListener(name, wake);
+    };
+  }, []);
+
   const send = (message: string) => {
     // "/neu" beginnt ein neues Gespräch (wie in der CLI); danach gilt z. B. die Mail-Sperre nicht mehr.
     if (["/neu", "/new"].includes(message.trim().toLowerCase())) {
@@ -176,6 +209,9 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   const spoken = [...state.messages].reverse().find((m) => m.role !== "me");
   const caption = spoken ? (spoken.text.length > CAPTION_CHARS ? `${spoken.text.slice(0, CAPTION_CHARS)} …` : spoken.text) : null;
   const orbOn = (brain || threeD) && !webglFailed;
+  // Still nur, solange nichts gebraucht wird: Rückfrage, Fehler, Not-Aus und gewünschte Ansichten bleiben sichtbar.
+  const needed = !state.connected || state.confirms.length > 0 || typing || stopped || state.stopFailed;
+  const quiet = brain && !touched && !needed && ring !== "error" && focus !== "ansicht";
   const toggleFullscreen = () => {
     try {
       if (document.fullscreenElement) void document.exitFullscreen();
@@ -216,7 +252,7 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   }, [state.connected, ring, state.confirms.length, state.stoppedAt, state.stopFailed, state.remindedAt, play]);
 
   return (
-    <div className={`hud${overlay ? " overlay" : ""}${brain ? " brain" : ""}${state.inputActive ? " input-active" : ""}`}>
+    <div className={`hud${overlay ? " overlay" : ""}${brain ? " brain" : ""}${quiet ? " quiet" : ""}${state.inputActive ? " input-active" : ""}`}>
       {booting ? <BootSequence connected={state.connected} onDone={endBoot} /> : null}
       <header className="top">
         {brain ? null : <h1>J.A.R.V.I.S.</h1>}

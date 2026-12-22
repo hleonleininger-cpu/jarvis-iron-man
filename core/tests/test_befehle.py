@@ -764,3 +764,19 @@ def test_memory_answer_reads_only_matching_own_entries() -> None:
     )
     assert befehle.memory_answer("Lieblingsessen", {"treffer": [hit]}) is None
     assert befehle.memory_answer("Lieblingsverein", {"treffer": [file]}) is None
+
+
+def test_hud_color_by_voice() -> None:
+    for said, view in (
+        ("Mach das HUD grün", "farbe-gruen"),
+        ("Farbe Lila", "farbe-violett"),
+        ("Stell die Farbe auf Regenbogen", "farbe-regenbogen"),
+        ("Ändere die Farbe in Rot.", "farbe-rot"),
+        ("Andere Farbe", "farbe-weiter"),
+    ):
+        request = befehle.parse_befehl(said)
+        assert request is not None and request.befehl is befehle.Befehl.VIEW, said
+        assert request.text == view and not befehle.needs_hub(request)
+    request = befehle.parse_befehl("Welche Farbe hat der Himmel?")
+    assert request is None
+    assert befehle.parse_befehl("Stell die Farbe auf Karton") is None

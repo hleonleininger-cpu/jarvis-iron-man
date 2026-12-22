@@ -2,7 +2,68 @@
 
 import type { Ring } from "./state";
 
-export type Scheme = "rot" | "cyan";
+/** Alle Farbschemata. Die Schlüssel schickt der Core beim Sprachbefehl (befehle.COLORS). */
+export const SCHEMES = {
+  cyan: { label: "Cyan/Gold", main: 0x2fb8ff },
+  rot: { label: "Rot/Pink", main: 0xff3b6b },
+  blau: { label: "Blau", main: 0x3b6bff },
+  eisblau: { label: "Eisblau", main: 0x9fd8ff },
+  indigo: { label: "Indigo", main: 0x6a5cff },
+  violett: { label: "Violett", main: 0xa855f7 },
+  magenta: { label: "Magenta", main: 0xe83cff },
+  pink: { label: "Pink", main: 0xff4fb8 },
+  koralle: { label: "Koralle", main: 0xff7a66 },
+  orange: { label: "Orange", main: 0xff8a2a },
+  gold: { label: "Gold", main: 0xffc23c },
+  gelb: { label: "Gelb", main: 0xffe838 },
+  limette: { label: "Limette", main: 0xa6ff2e },
+  gruen: { label: "Grün", main: 0x2ee66b },
+  tuerkis: { label: "Türkis", main: 0x1fe0c0 },
+  weiss: { label: "Weiß", main: 0xdfe8f5 },
+  regenbogen: { label: "Regenbogen", main: 0xff4fd8 },
+} as const;
+export type Scheme = keyof typeof SCHEMES;
+
+export function isScheme(value: unknown): value is Scheme {
+  return typeof value === "string" && Object.hasOwn(SCHEMES, value);
+}
+
+/** Das nächste Schema in der Liste ("andere Farbe"). */
+export function nextScheme(scheme: Scheme): Scheme {
+  const names = Object.keys(SCHEMES) as Scheme[];
+  return names[(names.indexOf(scheme) + 1) % names.length]!;
+}
+
+/** Zwei Farben mischen: `part` 0 = a, 1 = b. */
+function mix(a: number, b: number, part: number): number {
+  let result = 0;
+  for (const shift of [16, 8, 0]) {
+    const from = (a >> shift) & 0xff;
+    result |= Math.round(from + (((b >> shift) & 0xff) - from) * part) << shift;
+  }
+  return result;
+}
+
+/** CSS-Variablen für die Seite. Cyan und Rot stehen fest in hud.css: leer. */
+export function themeVars(scheme: Scheme): Record<string, string> {
+  if (scheme === "cyan" || scheme === "rot") return {};
+  const main = SCHEMES[scheme].main;
+  const hex = (value: number) => `#${value.toString(16).padStart(6, "0")}`;
+  const rgb = [16, 8, 0].map((shift) => (main >> shift) & 0xff).join(", ");
+  const panel = [16, 8, 0].map((shift) => (mix(0x06080c, main, 0.14) >> shift) & 0xff).join(", ");
+  return {
+    "--rgb": rgb,
+    "--cyan": hex(main),
+    "--cyan-soft": `rgba(${rgb}, 0.16)`,
+    "--line": `rgba(${rgb}, 0.36)`,
+    "--bg": hex(mix(0x04060a, main, 0.04)),
+    "--bg-panel": `rgba(${panel}, 0.72)`,
+    "--text": hex(mix(main, 0xffffff, 0.86)),
+    "--muted": hex(mix(main, 0x8a94a0, 0.7)),
+  };
+}
+
+export const THEME_KEYS = Object.keys(themeVars("blau"));
 export type View = "gehirn" | "voll";
 
 /** Punkte gleichmäßig auf einer Kugel (Fibonacci-Gitter), Radius 1. */
@@ -78,7 +139,22 @@ export function pointRadius(x: number, y: number, z: number, t: number, amplitud
 }
 
 /** Punktfarbe je Farbschema und Zustand (0xRRGGBB). Rot/Pink ist der Standard. */
-export const ORB_COLORS: Record<Scheme, Record<Ring, number>> = {
+function palette(main: number): Record<Ring, number> {
+  return {
+    offline: mix(main, 0x555a60, 0.75),
+    sleep: mix(main, 0x000000, 0.45),
+    idle: main,
+    listening: mix(main, 0xffffff, 0.35),
+    thinking: mix(main, 0xffffff, 0.15),
+    speaking: mix(main, 0xffffff, 0.22),
+    executing: 0xffc24d,
+    error: 0xff3b3b,
+    confirm: 0xffa63c,
+    dictation: 0xffa63c,
+  };
+}
+
+const FIXED: Record<"rot" | "cyan", Record<Ring, number>> = {
   rot: {
     offline: 0x6b5a60,
     sleep: 0x8a3a52,
@@ -105,8 +181,20 @@ export const ORB_COLORS: Record<Scheme, Record<Ring, number>> = {
   },
 };
 
-/** Goldene Akzente (Ringe, Funken) je Farbschema: Cyan/Gold ist der Iron-Man-Stil. */
-export const ORB_ACCENT: Record<Scheme, number> = { rot: 0xffb347, cyan: 0xffc24d };
+export const ORB_COLORS = Object.fromEntries(
+  (Object.keys(SCHEMES) as Scheme[]).map((name) => [
+    name,
+    name === "rot" || name === "cyan" ? FIXED[name] : palette(SCHEMES[name].main),
+  ]),
+) as Record<Scheme, Record<Ring, number>>;
+
+/** Akzente (Ringe, Funken): Gold wie bei Iron Man, bei gelben Schemata Weiß, damit sie sich abheben. */
+export const ORB_ACCENT = Object.fromEntries(
+  (Object.keys(SCHEMES) as Scheme[]).map((name) => [
+    name,
+    name === "rot" ? 0xffb347 : name === "gold" || name === "gelb" || name === "orange" ? 0xfff2d8 : 0xffc24d,
+  ]),
+) as Record<Scheme, number>;
 
 /** Wie hell der Kern leuchtet (0..1): ruhig im Leerlauf, hell beim Arbeiten, stark beim Fehler. */
 export function coreGlow(ring: Ring): number {
