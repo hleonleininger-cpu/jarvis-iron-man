@@ -130,3 +130,9 @@ Nachtrag: Der Morgen-Auftrag ist geändert (nach Masters Ja). Er arbeitet die Wa
 - YouTube-Video startet nicht von selbst.
 - Mail und Disziplin warten auf Zugänge (Master), Mac-Stimme auf eine Zeile am Mac.
 - Restaurant-Ablauf und Börsendaten sind noch nicht begonnen.
+
+## 22.12. spät (zwei Stunden ohne Master)
+- Erstes "Hey Jarvis" am Mac: HUD auf, Frage "auch auf dem PC öffnen?", ja oder nein, dann Bereitschaft.
+- Alltagssätze gemessen und ohne Modell beantwortet: vorher 13 bis 49 s, jetzt 0 bis 9 s.
+- Beim Sprechen bleibt die Antwort im HUD lesbar (noch nicht am Bildschirm gesehen).
+- Weiter offen: freie Fragen an das kleine Modell sind langsam und manchmal falsch; Stimme ungeprüft.

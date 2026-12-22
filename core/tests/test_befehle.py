@@ -827,3 +827,16 @@ def test_everyday_sentences_need_no_model() -> None:
 
 def test_every_daily_command_runs_in_the_quick_branch() -> None:
     assert set(befehle.DAILY_COMMANDS) <= set(befehle.QUICK_COMMANDS)
+
+
+def test_small_talk_date_and_timer_need_no_model() -> None:
+    for said, kind in (
+        ("Wie geht es dir?", befehle.Befehl.DIRECT),
+        ("Wie heißt du?", befehle.Befehl.DIRECT),
+        ("Was ist heute für ein Tag", befehle.Befehl.DATE),
+        ("Wie lange noch auf dem Timer", befehle.Befehl.TIMER_LIST),
+    ):
+        request = befehle.parse_befehl(said)
+        assert request is not None and request.befehl is kind, said
+    assert befehle.parse_befehl("Wie geht es dir mit Mathe?") is None
+    assert set(befehle.NOT_SET_UP) <= set(befehle.LOOKUPS)

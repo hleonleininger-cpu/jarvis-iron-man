@@ -1667,10 +1667,10 @@ class ChatService:
                 command = None  # kein Spotify: Frage ans Modell
             if command is not None and command.befehl in befehle.LOOKUPS:
                 tool, as_text = befehle.LOOKUPS[command.befehl]
-                answer: str | None = None
+                answer: str | None = befehle.NOT_SET_UP.get(command.befehl)
                 if self.hub.has_read_tool(tool):
                     async with self._turn(queue), self.hub:
-                        answer = as_text(await self.hub.read_tool(tool, {}))
+                        answer = as_text(await self.hub.read_tool(tool, {})) or answer
                 if answer is not None:
                     queue.put_nowait(TextDelta(answer))
                     queue.put_nowait(None)

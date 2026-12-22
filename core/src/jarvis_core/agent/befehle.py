@@ -154,9 +154,12 @@ _PHRASES: dict[str, Befehl] = {
     "uhrzeit": Befehl.TIME,
     "/zeit": Befehl.TIME,
     "welcher tag ist heute": Befehl.DATE,
+    "was ist heute für ein tag": Befehl.DATE,
+    "was für ein tag ist heute": Befehl.DATE,
+    "den wievielten haben wir": Befehl.DATE,
+    "der wievielte ist heute": Befehl.DATE,
     "welches datum ist heute": Befehl.DATE,
     "welches datum haben wir": Befehl.DATE,
-    "den wievielten haben wir": Befehl.DATE,
     "datum": Befehl.DATE,
     "/datum": Befehl.DATE,
     "focus beenden": Befehl.FOCUS_END,
@@ -173,6 +176,9 @@ _PHRASES: dict[str, Befehl] = {
     "laufen timer": Befehl.TIMER_LIST,
     "wie lange läuft der timer": Befehl.TIMER_LIST,
     "wie lange läuft der timer noch": Befehl.TIMER_LIST,
+    "wie lange noch auf dem timer": Befehl.TIMER_LIST,
+    "wie lange geht der timer noch": Befehl.TIMER_LIST,
+    "wie viel zeit ist noch auf dem timer": Befehl.TIMER_LIST,
     "/hausaufgaben": Befehl.HOMEWORK,
     "hausaufgaben": Befehl.HOMEWORK,
     "offene hausaufgaben": Befehl.HOMEWORK,
@@ -757,6 +763,10 @@ def quick_answer(message: str, now: datetime) -> "Request | None":
         return Request(Befehl.DIRECT, text=f"Guten {part}, Master.")
     if text in ("was kannst du", "was kannst du alles", "was kannst du so"):
         return Request(Befehl.DIRECT, text=CAPABILITIES)
+    if text == "wie heisst du":
+        return Request(Befehl.DIRECT, text="Ich bin JARVIS, dein Assistent.")
+    if text in ("wie geht es dir", "wie geht s dir", "wie gehts dir", "wie geht s", "wie gehts"):
+        return Request(Befehl.DIRECT, text="Alles läuft. Was brauchst du?")
     found = _CALCULATE.match(text)
     if found is None:
         return None
@@ -1597,6 +1607,13 @@ LOOKUPS: dict[Befehl, tuple[str, Callable[[object], str | None]]] = {
     Befehl.WATER: ("disziplin_heute", water_text),
     Befehl.MAILS: ("list_mails", mails_text),
     Befehl.NOW_PLAYING: ("spotify_now", now_playing_text),
+}
+# Ohne Einrichtung fragte sonst das Modell, 30 s lang, nur um genau das zu sagen.
+_DISZIPLIN_OFF = "Die Disziplin-App ist hier nicht eingerichtet oder gerade nicht erreichbar."
+NOT_SET_UP: dict[Befehl, str] = {
+    Befehl.MAILS: MAIL_UNAVAILABLE,
+    Befehl.HOMEWORK: _DISZIPLIN_OFF,
+    Befehl.WATER: _DISZIPLIN_OFF,
 }
 
 
