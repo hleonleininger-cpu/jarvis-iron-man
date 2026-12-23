@@ -1291,15 +1291,27 @@ class ChatService:
     async def _briefing(self, kind: befehle.Befehl) -> str:
         """Morgenbriefing (Tag und Schlagzeilen) oder nur die Schlagzeilen, ohne Modell (M17.8).
         Schlagzeilen sind fremder Text: sie werden vorgelesen, aber nie dem Modell gegeben."""
-        news = ""
-        if self.hub.has_read_tool("news_briefing"):
-            news = befehle.headlines_text(await self.hub.read_tool("news_briefing", {}))
         if kind is befehle.Befehl.NEWS:
+            news = await self._headlines()
             return news or "Nachrichten sind hier nicht eingerichtet oder nicht erreichbar."
         data = await self._befehl_data(befehle.Request(befehle.Befehl.SUIT_UP))
         hour = data.now.hour
         part = "Morgen" if 4 <= hour < 11 else "Tag" if 11 <= hour < 18 else "Abend"
-        return f"Guten {part}, {self.address}. {befehle.suit_up_text(data)} {news}".strip()
+        greeting = f"Guten {part}, {self.address}. {befehle.suit_up_text(data)}"
+        return " ".join(p for p in (greeting, await self._unread(), await self._headlines()) if p)
+
+    async def _headlines(self) -> str:
+        if not self.hub.has_read_tool("news_briefing"):
+            return ""
+        return befehle.headlines_text(await self.hub.read_tool("news_briefing", {}))
+
+    async def _unread(self) -> str:
+        """Zahl der ungelesenen Mails. Nie aus der Ferne: Mail bleibt an diesem Rechner."""
+        guard = current_guard.get()
+        if (guard is not None and guard.extern) or not self.hub.has_read_tool("list_mails"):
+            return ""
+        args = {"ordner": "INBOX", "nur_ungelesen": True, "limit": befehle.UNREAD_LIMIT}
+        return befehle.unread_text(await self.hub.read_tool("list_mails", args))
 
     def _run_night(self, request: befehle.Request) -> str:
         """Nachtschicht-Befehle (M7.12): vormerken, anzeigen, leeren, Bericht lesen."""
@@ -1355,9 +1367,10 @@ class ChatService:
     async def routine_text(self, art: str) -> str | None:
         """Text einer geplanten Routine (M7) ohne Modell aus den echten Werkzeugdaten. None,
         wenn gerade eine Anfrage läuft (die Routine kommt beim nächsten Takt dran)."""
-        only = self.hub.servers_for(
-            ("list_events", "list_notes", "list_timers", "list_habits", "get_weather")
-        )
+        wanted = ("list_events", "list_notes", "list_timers", "list_habits", "get_weather")
+        if art == "morgen":
+            wanted += ("list_mails", "news_briefing")
+        only = self.hub.servers_for(wanted)
         token = current_channel.set("system")
         try:
             async with self.idle_turn(only) as free:
@@ -1365,10 +1378,12 @@ class ChatService:
                     return None
                 kind = befehle.Befehl.SUIT_UP if art == "morgen" else befehle.Befehl.NOW
                 data = await self._befehl_data(befehle.Request(kind))
+                extras = [await self._unread(), await self._headlines()] if art == "morgen" else []
         finally:
             current_channel.reset(token)
         if art == "morgen":
-            return f"Guten Morgen, {self.address}. " + befehle.suit_up_text(data)
+            greeting = f"Guten Morgen, {self.address}. " + befehle.suit_up_text(data)
+            return " ".join(p for p in (greeting, *extras) if p)
         if art == "abend":
             return befehle.evening_text(data)
         return befehle.period_text(data, art)

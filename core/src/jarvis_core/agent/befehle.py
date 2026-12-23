@@ -2221,6 +2221,25 @@ def now_text(data: Data) -> str:
     return "Gerade steht nichts an."
 
 
+UNREAD_LIMIT = 25  # mehr listet der Mail-Server auf einmal nicht
+
+
+def unread_text(result: object) -> str:
+    """Nur die Zahl der ungelesenen Mails, nie Absender oder Betreff. Leer, wenn unbekannt."""
+    if not succeeded(result):
+        return ""
+    mails = cast("dict[str, Any]", result).get("mails")
+    if not isinstance(mails, list):
+        return ""
+    count = len(cast("list[Any]", mails))
+    if count == 0:
+        return "Keine ungelesenen Mails."
+    if count == 1:
+        return "Du hast eine ungelesene Mail."
+    least = "mindestens " if count >= UNREAD_LIMIT else ""
+    return f"Du hast {least}{count} ungelesene Mails."
+
+
 def headlines_text(result: object, limit: int = 4) -> str:
     """Die obersten Schlagzeilen mit Quelle, je Thema abwechselnd. Leer, wenn es keine gibt."""
     if not succeeded(result):

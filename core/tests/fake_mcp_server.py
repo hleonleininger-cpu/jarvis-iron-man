@@ -76,6 +76,16 @@ def preview_claude_task(projekt: str, auftrag: str) -> dict[str, Any]:
 
 
 @mcp.tool()
+def list_mails(
+    ordner: str = "INBOX", nur_ungelesen: bool = True, limit: int = 10
+) -> dict[str, Any]:
+    """Zwei ungelesene Mails (Attrappe)."""
+    del ordner, nur_ungelesen, limit
+    head = {"von": "Lena", "betreff": "Geheimer Betreff"}
+    return {"ok": True, "mails": [head, head]}
+
+
+@mcp.tool()
 def news_briefing(thema: str = "") -> dict[str, Any]:
     """Schlagzeilen (Attrappe)."""
     del thema
