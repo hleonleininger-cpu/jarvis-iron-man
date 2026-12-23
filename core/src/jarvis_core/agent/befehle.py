@@ -1273,9 +1273,9 @@ def spotify_entry(message: str) -> "Request | None":
     return Request(Befehl.SONG, text=re.sub(r"(?i) von ", " ", term), answers="track")
 
 
-def spotify_reply(request: "Request", result: object) -> str:
-    if not isinstance(result, dict):
-        return "Gut, ich lasse es."  # abgelehnt; der Meldetext ist für das Modell gedacht
+def spotify_reply(request: "Request", result: object, declined: str) -> str:
+    if isinstance(result, str):  # abgelehnt, oder eine Meldung wie "keine Antwort"
+        return "Gut, ich lasse es." if result == declined else result
     data = cast("dict[str, Any]", result)
     if data.get("ok") is not True:
         return failure_text(data) or "Spotify hat das nicht gemacht."
@@ -3198,6 +3198,7 @@ def focus_started(minutes: int) -> str:
 FOCUS_RUNNING = "Ein Fokus läuft schon. Beenden mit 'Fokus beenden'."
 FOCUS_NONE = "Es läuft kein Fokus."
 FOCUS_ENDED = "Fokus beendet."
+FOCUS_STILL_RUNNING = "Den Fokus-Timer konnte ich nicht stoppen, er läuft weiter."
 FOCUS_FAILED = "Den Fokus-Timer konnte ich nicht stellen (Timer-Werkzeug nicht verfügbar)."
 
 

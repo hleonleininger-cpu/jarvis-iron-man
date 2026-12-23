@@ -49,6 +49,13 @@ INVALID_TOOL_NAME = "<ungültiger Name>"
 # Werkzeuge, die in Simulationen nie angeboten werden: Suchbegriffe oder Adressen gehen ins Netz.
 NO_SIMULATION = frozenset({"web_search", "research", "read_webpage", "youtube_summary_source"})
 TOOL_TIMEOUT_MESSAGE = "Das Werkzeug hat nicht rechtzeitig geantwortet. Es liegt kein Ergebnis vor."
+# Beim Ändern kann die Aktion trotzdem angekommen sein: nie von selbst wiederholen (J-016).
+WRITE_TIMEOUT_MESSAGE = (
+    "Es kam nicht rechtzeitig eine Antwort. Ob es geklappt hat, ist offen: "
+    "bitte erst nachsehen, bevor es wiederholt wird."
+)
+WRITE_ERROR_MESSAGE = "Das ist mit einem Fehler abgebrochen. Bitte nachsehen, ob es geklappt hat."
+NOT_RUNNING_MESSAGE = "Das Werkzeug dafür ist gerade nicht gestartet. Es wurde nichts geändert."
 
 
 def safe_tool_name(name: str) -> str:
@@ -190,6 +197,10 @@ def _is_failure(result: Any) -> bool:
         return False
     mapping: dict[str, Any] = result  # pyright: ignore[reportUnknownVariableType]
     return mapping.get("ok") is False
+
+
+def _failed(reason: str, message: str) -> dict[str, Any]:
+    return {"ok": False, "grund": reason, "fehler": message}
 
 
 class McpHub:
@@ -620,7 +631,7 @@ class McpHub:
         except TimeoutError:
             self._record(channel, name, risk, decision, "timeout")
             log.warning("tool_timeout", server=server, tool=name)
-            return TOOL_TIMEOUT_MESSAGE
+            return TOOL_TIMEOUT_MESSAGE if risk is RiskClass.READ else WRITE_TIMEOUT_MESSAGE
         except Exception:
             self._record(channel, name, risk, decision, "error")
             raise
@@ -755,7 +766,9 @@ class McpHub:
         Werkzeuge, die in jarvis.toml als READ oder WRITE_LOCAL deklariert sind, also ohne
         Rückfrage laufen; alles andere bleibt dem Modell mit Bestätigung vorbehalten. Policy und
         Audit wie bei jedem Aufruf (Kanal aus `current_channel`, nie Argumente oder Ergebnis).
-        Gibt None zurück, wenn es nicht geht."""
+        None heißt: hier nicht vorhanden oder nicht erlaubt, das Modell darf übernehmen. Ist eine
+        Änderung gescheitert oder ohne Antwort geblieben, kommt eine Fehlermeldung zurück, damit
+        das Modell sie nicht ein zweites Mal ausführt (J-016)."""
         server: str | None = None
         risk = RiskClass.READ
         for name in self._connected:
@@ -764,7 +777,12 @@ class McpHub:
                 server, risk = name, declared
                 break
         if server is None:
-            return None
+            down = any(
+                self._risk(name, tool) is RiskClass.WRITE_LOCAL
+                for name in self._servers
+                if self.only is None or name in self.only
+            )
+            return _failed("not_running", NOT_RUNNING_MESSAGE) if down else None
         channel = current_channel.get()
         decision = decide(risk, PolicyContext(channel=channel))
         if risk is RiskClass.WRITE_LOCAL and self.confirm_local_writes:
@@ -780,10 +798,11 @@ class McpHub:
             )
         except TimeoutError:
             self._record(channel, tool, risk, decision, "timeout")
-            return None
+            reading = risk is RiskClass.READ
+            return None if reading else _failed("timeout", WRITE_TIMEOUT_MESSAGE)
         except Exception:
             self._record(channel, tool, risk, decision, "error")
-            return None
+            return None if risk is RiskClass.READ else _failed("error", WRITE_ERROR_MESSAGE)
         data: Any = result.data
         self._record(channel, tool, risk, decision, "error" if _is_failure(data) else "ok")
         self._announce_window(tool, data, args)

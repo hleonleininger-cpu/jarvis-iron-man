@@ -294,11 +294,11 @@
       ],
       "abhaengig_von": [],
       "worker": null,
-      "status": "QUEUED",
+      "status": "TESTING",
       "gestartet": null,
-      "checkpoint": null,
-      "tests": null,
-      "naechster_schritt": "Ausfallfälle mit Tests abdecken",
+      "checkpoint": "24.12.: Bleibt bei festen Befehlen die Antwort aus oder startet ein Server nicht, kommt eine klare Meldung; das Modell wiederholt die Aktion nicht mehr",
+      "tests": "core/tests/test_ausfaelle.py",
+      "naechster_schritt": "Am PC prüfen: Netz trennen, dann Termin und Erinnerung ansagen",
       "freigabe_master": null
     },
     {

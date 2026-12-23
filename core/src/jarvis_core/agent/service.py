@@ -1522,7 +1522,9 @@ class ChatService:
             if not running:
                 return befehle.FOCUS_NONE
             for timer in running:
-                await self.hub.call_internal_args("cancel_timer", {"id": timer["id"]})
+                done = await self.hub.call_internal_args("cancel_timer", {"id": timer["id"]})
+                if not befehle.succeeded(done):
+                    return befehle.failure_text(done) or befehle.FOCUS_STILL_RUNNING
             return befehle.FOCUS_ENDED
         if running:
             return befehle.FOCUS_RUNNING
@@ -1628,7 +1630,8 @@ class ChatService:
         site: Any = await self.hub.call_internal_args("open_site", {"name": name})
         if isinstance(site, dict) and cast(dict[str, Any], site).get("ok") is True:
             return str(cast(dict[str, Any], site).get("erledigt") or "") or None
-        if isinstance(site, dict) and cast(dict[str, Any], site).get("grund") == "failed":
+        reason = cast(dict[str, Any], site).get("grund") if isinstance(site, dict) else None
+        if reason in ("failed", "timeout", "error"):  # nicht noch einmal auf anderem Weg öffnen
             return str(
                 cast(dict[str, Any], site).get("fehler") or "Der Browser ließ sich nicht öffnen."
             )
@@ -1689,7 +1692,11 @@ class ChatService:
                 return "Gerade läuft kein Lied, von dem ich ausgehen kann."
             tool, args = "spotify_play", {"suchbegriff": artist, "art": "artist"}
         result: Any = await self.hub.call_confirmed(tool, args)
-        return None if result is None else befehle.spotify_reply(command, result)
+        return (
+            None
+            if result is None
+            else befehle.spotify_reply(command, result, USER_DECLINED_MESSAGE)
+        )
 
     async def _stop_timer(self) -> str | None:
         """Genau ein laufender Timer wird gelöscht; bei mehreren wird nichts geraten."""
@@ -1700,7 +1707,7 @@ class ChatService:
         if len(timers) != 1:
             return "Es läuft kein Timer." if not timers else f"Es laufen {len(timers)} Timer."
         done: Any = await self.hub.call_internal_args("cancel_timer", {"id": timers[0]["id"]})
-        return "Timer gestoppt." if befehle.succeeded(done) else None
+        return "Timer gestoppt." if befehle.succeeded(done) else befehle.failure_text(done)
 
     async def _close_app(self, name: str) -> str | None:
         """Mit der Rückfrage aus jarvis.toml. None: keine solche App oder kein Server `pc`."""
@@ -2056,6 +2063,8 @@ class ChatService:
                             )
                             if befehle.succeeded(tabs):
                                 reply = befehle.tabs_reply(len(urls), titles)
+                            else:
+                                reply = befehle.failure_text(tabs)
                 if reply is not None:
                     queue.put_nowait(TextDelta(reply))
                     queue.put_nowait(None)
@@ -2152,8 +2161,10 @@ class ChatService:
             if command is not None and command.befehl is befehle.Befehl.SHOPPING:
                 async with self._turn(queue), self.hub:
                     noted = await self.hub.call_internal_args("add_note", {"text": command.text})
-                if befehle.succeeded(noted):
-                    queue.put_nowait(TextDelta(f"Notiert: {command.text}."))
+                if noted is not None:
+                    done = befehle.succeeded(noted)
+                    said = f"Notiert: {command.text}." if done else befehle.failure_text(noted)
+                    queue.put_nowait(TextDelta(said or "Das konnte ich nicht notieren."))
                     queue.put_nowait(None)
                     return
                 command = None  # kein Notizen-Server: Frage ans Modell

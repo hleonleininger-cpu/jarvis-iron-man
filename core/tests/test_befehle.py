@@ -879,7 +879,7 @@ def test_spotify_sentences() -> None:
 
 def test_declined_spotify_answers_briefly() -> None:
     request = befehle.Request(befehle.Befehl.SONG, text="x", answers="track")
-    assert befehle.spotify_reply(request, "Der Nutzer hat abgelehnt.") == "Gut, ich lasse es."
+    assert befehle.spotify_reply(request, "nein", "nein") == "Gut, ich lasse es."
 
 
 @pytest.mark.parametrize(
