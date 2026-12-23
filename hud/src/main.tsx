@@ -6,6 +6,7 @@ import { createFetchTransport } from "./api/transport";
 import { App } from "./App";
 import { IS_MAC } from "./keys";
 import "./theme/hud.css";
+import "./theme/ultron.css";
 
 if (IS_MAC) document.documentElement.classList.add("mac");
 

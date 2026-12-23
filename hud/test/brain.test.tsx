@@ -60,13 +60,28 @@ const button = (text: string) =>
   [...container.querySelectorAll("button")].find((b) => b.textContent === text) as HTMLButtonElement;
 
 describe("Einstellungen", () => {
-  it("Standard: Cyan/Gold und nur das Gehirn; Unbekanntes fällt auf den Standard zurück", () => {
-    expect(DEFAULT_SETTINGS.scheme).toBe("cyan");
+  it("Standard: Rot und nur das Gehirn; Unbekanntes fällt auf den Standard zurück", () => {
+    expect(DEFAULT_SETTINGS.scheme).toBe("rot");
     expect(DEFAULT_SETTINGS.view).toBe("gehirn");
     localStorage.setItem("jarvis.hud.settings", JSON.stringify({ scheme: "grün", view: 3 }));
-    expect(loadSettings()).toMatchObject({ scheme: "cyan", view: "gehirn" });
+    expect(loadSettings()).toMatchObject({ scheme: "rot", view: "gehirn" });
     localStorage.setItem("jarvis.hud.settings", JSON.stringify({ scheme: "rot", view: "voll" }));
     expect(loadSettings()).toMatchObject({ scheme: "rot", view: "voll" });
+  });
+});
+
+describe("Oberfläche wie Ultron (M17.11)", () => {
+  it("'alles' zeigt Uhr und Eingabeleiste; das Gesicht fällt ohne WebGL auf den flachen Ring zurück", async () => {
+    localStorage.setItem("jarvis.hud.settings", JSON.stringify({ boot: false, view: "voll", look: "gesicht" }));
+    await act(async () => render());
+    expect(container.querySelector(".hud.full .clock")).not.toBeNull();
+    expect(container.querySelector(".chat form input")).not.toBeNull();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100)); // Gesicht nachladen
+    });
+    expect(container.querySelector(".head canvas")).toBeNull();
+    expect(container.querySelector(".ring svg")).not.toBeNull();
+    expect(container.querySelector(".hud.face")).toBeNull();
   });
 });
 
@@ -162,7 +177,7 @@ describe("Gehirn-Ansicht", () => {
 
   it("setzt das Farbschema am Dokument und die Ansicht 'alles' zeigt wieder alles", () => {
     render();
-    expect(document.documentElement.dataset.scheme).toBe("cyan");
+    expect(document.documentElement.dataset.scheme).toBe("rot");
     const selects = [...container.querySelectorAll(".settings select")] as HTMLSelectElement[];
     const set = (select: HTMLSelectElement, value: string) =>
       act(() => {
@@ -170,11 +185,11 @@ describe("Gehirn-Ansicht", () => {
         setter?.call(select, value);
         select.dispatchEvent(new Event("change", { bubbles: true }));
       });
-    set(selects[1]!, "rot");
-    expect(document.documentElement.dataset.scheme).toBe("rot");
+    set(selects[1]!, "cyan");
+    expect(document.documentElement.dataset.scheme).toBe("cyan");
     set(selects[0]!, "voll");
     expect(container.querySelector(".hud.brain")).toBeNull();
     expect(container.querySelector(".chat")).not.toBeNull();
-    expect(JSON.parse(localStorage.getItem("jarvis.hud.settings") ?? "{}")).toMatchObject({ scheme: "rot", view: "voll" });
+    expect(JSON.parse(localStorage.getItem("jarvis.hud.settings") ?? "{}")).toMatchObject({ scheme: "cyan", view: "voll" });
   });
 });

@@ -230,7 +230,7 @@ mit Gedächtnis, Audit und Geheimnissen; der PC-Zugang ist `pcnode` aus M2.14.
 - [ ] M17.8 Gmail (lesen und Entwürfe, nie senden), Google-Kalender, Morgen-Briefing, Erinnerungen
 - [ ] M17.9 Telegram mit Text und Sprachnachrichten (von Master am 23.12. freigegeben)
 - [ ] M17.10 Kamera-Fragen zu Bildern, offene Hand stoppt die Ausgabe
-- [ ] M17.11 Oberfläche wie Ultron (Master 23.12.: das HUD soll genau so aussehen wie bei Ultron, unseres ist ihm zu lahm): Kugel, Gesicht (humanoid), Vollbild, schwebende Kugel; übernommene Teile mit Herkunft in NOTICE
+- [~] M17.11 Oberfläche wie Ultron (Master 23.12.: das HUD soll genau so aussehen wie bei Ultron, unseres ist ihm zu lahm): Kugel, Gesicht (humanoid), Vollbild, schwebende Kugel; übernommene Teile mit Herkunft in NOTICE (Stand 23.12.: Staubkugel aus Open Ultron, eigenes Gesicht aus Lichtpunkten, Aufteilung und Rot wie dort, kleine Kugel im Overlay, Herkunft in hud/NOTICE; im Browser mit Demo-Daten geprüft, Desktop-App am Gerät noch nicht; schwebende Kugel nicht verschiebbar)
 - [ ] M17.12 Tiefere Stimme, Stimmerkennung einschalten, weitere Sprachen
 - [ ] M17.13 Name Ultron (Master 23.12., erst wenn alles andere fertig ist): hört auf "Hey Ultron" und weiter auf "Hey Jarvis", nennt und zeigt sich als Ultron. Ultron erkennt seinen Namen über die Spracherkennung, ein eigenes Weckwort-Modell braucht es dafür nicht
 

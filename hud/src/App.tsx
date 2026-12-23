@@ -20,7 +20,8 @@ import { initialState, micOf, reducer, ringOf, type Ring } from "./state";
 import { parseTiles, type Tiles } from "./tiles";
 
 // three.js nur laden, wenn die 3D-Ansicht gebraucht wird (M3.10): das HUD bleibt sonst schlank.
-const Orb = lazy(() => import("./components/Orb")); // holografischer Kern (M3.11), in beiden Ansichten
+const Orb = lazy(() => import("./components/Orb")); // Staubkugel (M17.11), in beiden Ansichten und im Overlay
+const Head = lazy(() => import("./components/Head")); // Gesicht (M17.11)
 const CAPTION_CHARS = 320; // längste Antwort, die unter der Kugel steht (der Rest im Gespräch)
 
 const TICK_MS = 2000; // prüft, ob der Sprachclient noch lebt
@@ -201,14 +202,17 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   const stopped = state.stoppedAt !== null && current - state.stoppedAt < STOP_NOTICE_MS;
   const ring = ringOf(state, current);
   const brain = !overlay && !showFull(settings.view);
-  const threeD = !webglFailed && !overlay && !brain && wants3d(settings.threeD, state.profile);
+  const full = !overlay && !brain;
+  const threeD = !webglFailed && full && wants3d(settings.threeD);
   // Situatives HUD (M3.7): was gerade wichtig ist, steht vorn; im Overlay nur das.
   const { focus, why } = focusOf({ state, tiles, now: current });
   // Gehirn-Ansicht (M3.13): nur die Kugel; Arbeit, Termin und Rückfrage holen ihr Panel nach vorn.
   const shown = overlay || brain ? overlayPanels(focus) : { activity: true, tiles: true };
   const spoken = [...state.messages].reverse().find((m) => m.role !== "me");
   const caption = spoken ? (spoken.text.length > CAPTION_CHARS ? `${spoken.text.slice(0, CAPTION_CHARS)} …` : spoken.text) : null;
-  const orbOn = (brain || threeD) && !webglFailed;
+  // Gesicht statt Kugel; im Overlay bleibt immer die Kugel (schwebend).
+  const face = settings.look === "gesicht" && !webglFailed && (brain || threeD);
+  const orbOn = !face && !webglFailed && (brain || threeD || overlay);
   // Still nur, solange nichts gebraucht wird: Rückfrage, Fehler, Not-Aus und gewünschte Ansichten bleiben sichtbar.
   const needed = !state.connected || state.confirms.length > 0 || typing || stopped || state.stopFailed;
   const quiet = brain && !touched && !needed && ring !== "error" && focus !== "ansicht";
@@ -252,8 +256,15 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   }, [state.connected, ring, state.confirms.length, state.stoppedAt, state.stopFailed, state.remindedAt, play]);
 
   return (
-    <div className={`hud${overlay ? " overlay" : ""}${brain ? " brain" : ""}${quiet ? " quiet" : ""}${ring === "speaking" ? " talking" : ""}${state.inputActive ? " input-active" : ""}`}>
+    <div className={`hud${overlay ? " overlay" : ""}${brain ? " brain" : ""}${full ? " full" : ""}${face ? " face" : ""}${quiet ? " quiet" : ""}${ring === "speaking" ? " talking" : ""}${state.inputActive ? " input-active" : ""}`}>
       {booting ? <BootSequence connected={state.connected} onDone={endBoot} /> : null}
+      {face ? (
+        <SafeBoundary onError={noWebgl}>
+          <Suspense fallback={null}>
+            <Head ring={ring} scheme={settings.scheme} level={state.level} now={now} onFail={noWebgl} />
+          </Suspense>
+        </SafeBoundary>
+      ) : null}
       <header className="top">
         {brain ? null : <h1>J.A.R.V.I.S.</h1>}
         <span
@@ -303,6 +314,12 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
             bedient Maus und Tastatur
           </span>
         ) : null}
+        {full ? (
+          <time className="clock">
+            {new Date(current).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}
+            <small>{new Date(current).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "long" })}</small>
+          </time>
+        ) : null}
         <SettingsMenu settings={settings} onChange={changeSettings} />
         <StopButton onStop={stop} failed={state.stopFailed} />
       </header>
@@ -313,15 +330,15 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
       ) : null}
       <main className={`focus-${focus}`} data-why={why}>
         <div className="center">
-          <StateRing ring={ring} mic={micOf(state, current)} flat={!threeD && !orbOn} onDoubleClick={brain ? toggleFullscreen : undefined}>
+          <StateRing ring={ring} mic={micOf(state, current)} flat={!orbOn && !face} onDoubleClick={overlay ? undefined : toggleFullscreen}>
             {orbOn ? (
               <SafeBoundary onError={noWebgl}>
                 <Suspense fallback={null}>
-                  <Orb ring={ring} scheme={settings.scheme} level={state.level} now={now} onFail={noWebgl} />
+                  <Orb ring={ring} scheme={settings.scheme} level={state.level} profile={state.profile} now={now} onFail={noWebgl} />
                 </Suspense>
               </SafeBoundary>
             ) : null}
-            {orbOn ? null : <Visualizer level={state.level} now={now} />}
+            {orbOn || face ? null : <Visualizer level={state.level} now={now} />}
           </StateRing>
           {brain && caption ? (
             <p className="caption" aria-live="polite">

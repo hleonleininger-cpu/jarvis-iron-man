@@ -4,6 +4,8 @@
 import type { ThreeD } from "./hologram";
 import { isScheme, type Scheme, type View } from "./orb";
 
+export type Look = "kugel" | "gesicht";
+
 export interface Settings {
   boot: boolean; // Startanimation
   sound: boolean; // Töne
@@ -11,6 +13,7 @@ export interface Settings {
   threeD: ThreeD; // 3D-Ansicht (M3.10): "auto" = ab Profil M
   scheme: Scheme; // Farbschema (M3.12), auch per Sprache
   view: View; // Ansicht (M3.13): nur die Kugel ("gehirn") oder alles ("voll")
+  look: Look; // Aussehen (M17.11): Staubkugel oder Gesicht
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -18,8 +21,9 @@ export const DEFAULT_SETTINGS: Settings = {
   sound: true,
   volume: 0.4,
   threeD: "auto",
-  scheme: "cyan",
+  scheme: "rot",
   view: "gehirn",
+  look: "kugel",
 };
 const KEY = "jarvis.hud.settings";
 
@@ -31,7 +35,9 @@ export function loadSettings(storage: Pick<Storage, "getItem"> | undefined = glo
     const threeD = value.threeD === "an" || value.threeD === "aus" || value.threeD === "auto" ? value.threeD : DEFAULT_SETTINGS.threeD;
     const scheme = isScheme(value.scheme) ? value.scheme : DEFAULT_SETTINGS.scheme;
     const view = value.view === "gehirn" || value.view === "voll" ? value.view : DEFAULT_SETTINGS.view;
+    const look = value.look === "kugel" || value.look === "gesicht" ? value.look : DEFAULT_SETTINGS.look;
     return {
+      look,
       threeD,
       scheme,
       view,

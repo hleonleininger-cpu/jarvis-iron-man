@@ -24,6 +24,13 @@ export function SettingsMenu({ settings, onChange }: { settings: Settings; onCha
         </select>
       </label>
       <label>
+        Aussehen
+        <select value={settings.look} onChange={(e) => onChange({ ...settings, look: e.target.value as Settings["look"] })}>
+          <option value="kugel">Kugel</option>
+          <option value="gesicht">Gesicht</option>
+        </select>
+      </label>
+      <label>
         <input type="checkbox" checked={settings.boot} onChange={(e) => onChange({ ...settings, boot: e.target.checked })} />
         Startanimation
       </label>
@@ -34,7 +41,7 @@ export function SettingsMenu({ settings, onChange }: { settings: Settings; onCha
       <label>
         3D-Ansicht
         <select value={settings.threeD} onChange={(e) => onChange({ ...settings, threeD: e.target.value as Settings["threeD"] })}>
-          <option value="auto">automatisch (ab Profil M)</option>
+          <option value="auto">automatisch</option>
           <option value="an">an</option>
           <option value="aus">aus</option>
         </select>

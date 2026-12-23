@@ -902,39 +902,32 @@ html.mac .hud.overlay .stop-button::after {
   border-radius: 4px;
 }
 
-/* --------------------------------------------------------------- Farbschema Rot/Pink (M3.12) */
-/* Cyan bleibt der Standard der Variablen; das Schema "rot" tauscht sie. Gesetzt wird es von App.tsx
-   als data-scheme am <html>. Zustandsfarben (grün, orange) bleiben in beiden Schemata gleich. */
+/* -------------------------------------------------------------------- Farbschema Rot (M17.11) */
+/* Cyan bleibt der Grundwert der Variablen; das Schema "rot" (Ultron, Standard) tauscht sie. Gesetzt wird es
+   von App.tsx als data-scheme am <html>. Zustandsfarben (grün, orange) bleiben in allen Schemata gleich. */
 html[data-scheme="rot"] {
-  --bg: #0b0508;
-  --bg-panel: rgba(38, 10, 20, 0.72);
-  --line: rgba(255, 77, 121, 0.38);
-  --cyan: #ff4d79;
-  --cyan-soft: rgba(255, 77, 121, 0.16);
-  --text: #ffe3ec;
-  --muted: #b88c9a;
-}
-
-html[data-scheme="rot"],
-html[data-scheme="rot"] body {
-  background:
-    radial-gradient(ellipse at 50% 35%, rgba(255, 77, 121, 0.1), transparent 62%),
-    repeating-linear-gradient(0deg, transparent 0 3px, rgba(255, 77, 121, 0.03) 3px 4px),
-    var(--bg);
+  --bg: #070203;
+  --bg-panel: rgba(30, 6, 8, 0.72);
+  --rgb: 255, 42, 31;
+  --line: rgba(255, 42, 31, 0.36);
+  --cyan: #ff2a1f;
+  --cyan-soft: rgba(255, 42, 31, 0.16);
+  --text: #ffe4e1;
+  --muted: #b98a85;
 }
 
 html[data-scheme="rot"] .top h1 {
-  text-shadow: 0 0 12px rgba(255, 77, 121, 0.6);
+  text-shadow: 0 0 12px rgba(255, 42, 31, 0.6);
 }
 
 html[data-scheme="rot"] .msg-me {
-  background: rgba(255, 77, 121, 0.14);
+  background: rgba(255, 42, 31, 0.14);
 }
 
 html[data-scheme="rot"] .chat button:disabled,
 html[data-scheme="rot"] .tile-focus,
 html[data-scheme="rot"] .panel-focus {
-  box-shadow: 0 0 22px rgba(255, 77, 121, 0.35);
+  box-shadow: 0 0 22px rgba(255, 42, 31, 0.35);
 }
 
 html.overlay[data-scheme="rot"],
@@ -1020,28 +1013,6 @@ html.overlay[data-scheme="rot"] body {
 
 .hud.brain .ring-3d .ring-label {
   bottom: -8px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  max-width: none;
-  white-space: nowrap;
-  letter-spacing: 0.4em;
-  font-weight: 500;
-  font-size: 0.95rem;
-}
-
-/* feine goldene Linien links und rechts vom Zustandswort */
-.hud.brain .ring-3d .ring-label::before,
-.hud.brain .ring-3d .ring-label::after {
-  content: "";
-  width: clamp(24px, 7vmin, 90px);
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--gold));
-  opacity: 0.8;
-}
-
-.hud.brain .ring-3d .ring-label::after {
-  transform: scaleX(-1);
 }
 
 .hud.brain .ring-3d .mic {

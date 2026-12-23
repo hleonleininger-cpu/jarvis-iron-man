@@ -6,12 +6,9 @@ import { initialState, reducer } from "../src/state";
 
 describe("3D-Ansicht (M3.10)", () => {
   it("automatisch nur ab Profil M; Profil S und unbekannt: aus", () => {
-    expect(wants3d("auto", "S")).toBe(false);
-    expect(wants3d("auto", null)).toBe(false);
-    expect(wants3d("auto", "M")).toBe(true);
-    expect(wants3d("auto", "L")).toBe(true);
-    expect(wants3d("an", "S")).toBe(true);
-    expect(wants3d("aus", "L")).toBe(false);
+    expect(wants3d("auto")).toBe(true);
+    expect(wants3d("an")).toBe(true);
+    expect(wants3d("aus")).toBe(false);
   });
 
   it("Profil kommt aus Snapshot und Ereignis; Einstellung wird geprüft gelesen", () => {
