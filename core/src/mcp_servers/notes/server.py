@@ -8,17 +8,15 @@ add_note und complete_note schreiben sofort; die Bestätigung erzwingt der Core 
 import argparse
 import re
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from mcp.server.mcpserver import MCPServer
 
-from mcp_servers.calendar.timeutil import normalize_when
+from mcp_servers.calendar.timeutil import TZ, normalize_when
 from mcp_servers.notes.store import NORMAL_PRIORITY, TIMER, Habit, Note, NoteStore
 
-TZ = ZoneInfo("Europe/Berlin")
 DEFAULT_FILE = Path.home() / ".jarvis" / "notizen.sqlite3"
 MAX_TEXT_LENGTH = 1000
 MAX_LISTED = 50
@@ -556,7 +554,7 @@ def timer_data(
     label = (text or "").strip()[
         :MAX_TEXT_LENGTH
     ] or f"Timer ({_duration(int(length.total_seconds()))})"
-    return _start_timer(label, current + length, current)
+    return _start_timer(label, (current.astimezone(UTC) + length).astimezone(TZ), current)
 
 
 def alarm_data(

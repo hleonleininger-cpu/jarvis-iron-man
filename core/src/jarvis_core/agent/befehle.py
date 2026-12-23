@@ -11,7 +11,7 @@ import sys
 import unicodedata
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
 from typing import Any, cast
 from zoneinfo import ZoneInfo
@@ -952,7 +952,10 @@ def _reminder_time(when: str, now: datetime) -> datetime | None:
     when = _in_digits(when)
     soon = _IN_A_WHILE.match(when)
     if soon:
-        return now + timedelta(minutes=int(soon[1]) * (60 if soon[2][:1] in "sS" else 1))
+        length = timedelta(minutes=int(soon[1]) * (60 if soon[2][:1] in "sS" else 1))
+        if now.tzinfo is None:
+            return now + length
+        return (now.astimezone(UTC) + length).astimezone(now.tzinfo)  # echte Dauer
     found = _moment(when, now)
     return found[1] if found is not None and not found[0].strip(" ,") else None
 

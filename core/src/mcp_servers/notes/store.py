@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
+from mcp_servers.calendar.timeutil import TZ
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS notes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -211,7 +213,8 @@ class NoteStore:
         while due <= today:
             due += step
         shift = due - (note.due or today)
-        remind = note.remind_at + shift if note.remind_at else None
+        # In Ortszeit rechnen: "jeden Tag um 8" bleibt auch nach der Zeitumstellung um 8.
+        remind = note.remind_at.astimezone(TZ) + shift if note.remind_at else None
         return self.add(
             note.text,
             due,
