@@ -283,3 +283,102 @@ def test_a_label_with_the_same_name_never_hides_the_field(fake: PilotFake) -> No
     secret = Schritt(aktion="tippen", element="Kennwort", text="geheim")
     refused = server.pilot_steps_data("Notiz", [secret])
     assert refused["grund"] == "not_allowed" and fake.calls == []
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["Bestellung abschließen", "Bestellung aufgeben", "Zur Kasse", "Jetzt zahlen", "Zahlen mit Karte",
+     "Zahlung bestätigen", "Place your order", "Order now", "Complete order", "Subscribe",
+     "Abo abschließen", "Mitgliedschaft starten", "Jetzt spenden", "Donate", "PayPal",
+     "Gebot abgeben", "Place bid", "Kau\u00adfen", "Jetzt k\u200baufen", "Kostenpflichtig buchen"],
+)  # fmt: skip
+def test_no_button_that_spends_money_is_ever_pressed(name: str) -> None:
+    assert pilot.judge_click(Control(name, "Schaltfläche", 1, 1)) == "nie"
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["Bestätigen", "Confirm", "Kündigen", "Unsubscribe", "Konto schließen", "Weiterleiten",
+     "Anrufen", "Videoanruf", "Hochladen", "Upload", "Transfer", "Jetzt upgraden", "Ausführen",
+     "Kostenlos testen", "Start free trial", "Ja", "Yes", "Se\u00adnden"],
+)  # fmt: skip
+def test_buttons_with_consequences_need_a_yes(name: str) -> None:
+    assert pilot.judge_click(Control(name, "Schaltfläche", 1, 1)) == "frage"
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["Weiter", "Speichern", "Meine Bestellungen", "Zahlungen", "Ordner", "Border", "Suchen",
+     "In den Warenkorb", "Vorwärts", "Recall", "Runden", "Zurück", "OK"],
+)  # fmt: skip
+def test_harmless_buttons_need_no_question(name: str) -> None:
+    assert pilot.judge_click(Control(name, "Schaltfläche", 1, 1)) is None
+
+
+def _changes_after_a_click(fake: PilotFake, items: list[Control]) -> None:
+    """Nach dem ersten Klick zeigt das Fenster andere Elemente."""
+    plain = fake.click
+
+    def click(x: int, y: int, button: Button, double: bool) -> None:
+        plain(x, y, button, double)
+        fake.items = items
+
+    fake.click = click
+
+
+@pytest.mark.parametrize(
+    ("label", "reason"),
+    [
+        ("Weiter und Bestellung abschließen", "not_allowed"),
+        ("Weiter: Senden", "needs_confirmation"),
+    ],
+)
+def test_a_changed_window_is_judged_again(fake: PilotFake, label: str, reason: str) -> None:
+    fake.items = [Control("Weiter", "Schaltfläche", 200, 100)]
+    _changes_after_a_click(fake, [Control(label, "Schaltfläche", 210, 110)])
+    result = server.pilot_steps_data("Notiz", [_click("Weiter"), _click("Weiter")])
+    assert result["ok"] is False and result["grund"] == reason
+    assert result["erledigte_schritte"] == 1
+    assert len(fake.calls) == 1, "der zweite Klick darf nicht passieren"
+
+
+def test_even_a_yes_does_not_cover_a_pay_button_that_appears_later(fake: PilotFake) -> None:
+    fake.items = [Control("Weiter", "Schaltfläche", 200, 100)]
+    _changes_after_a_click(fake, [Control("Weiter: jetzt kaufen", "Schaltfläche", 210, 110)])
+    result = server.run_steps_data("Notiz", [_click("Weiter"), _click("Weiter")])
+    assert result["ok"] is False and result["grund"] == "not_allowed"
+    assert len(fake.calls) == 1
+
+
+@pytest.mark.parametrize("key", ["enter", "leertaste"])
+@pytest.mark.parametrize(
+    ("focus", "reason"),
+    [
+        (Control("Bestellung abschließen", "Schaltfläche", 1, 1), "not_allowed"),
+        (Control("Senden", "Schaltfläche", 1, 1), "needs_confirmation"),
+        (None, "needs_confirmation"),  # niemand weiß, was Enter hier drückt
+    ],
+)
+def test_tab_and_enter_press_no_unknown_button(
+    fake: PilotFake, focus: Control | None, key: str, reason: str
+) -> None:
+    steps = [Schritt(aktion="tasten", tasten="tab"), Schritt(aktion="tasten", tasten=key)]
+    plain = fake.press
+
+    def press(keys: list[int]) -> None:
+        plain(keys)
+        fake.focus = focus
+
+    fake.press = press
+    result = server.pilot_steps_data("Notiz", steps)
+    assert result["ok"] is False and result["grund"] == reason
+    assert len(fake.calls) == 1
+
+
+def test_searching_with_enter_still_works_without_a_question(fake: PilotFake) -> None:
+    fake.focus = fake.items[4]
+    steps = [
+        Schritt(aktion="tippen", element="Adress", text="wetter"),
+        Schritt(aktion="tasten", tasten="enter"),
+    ]
+    assert server.pilot_steps_data("Notiz", steps)["ok"] is True

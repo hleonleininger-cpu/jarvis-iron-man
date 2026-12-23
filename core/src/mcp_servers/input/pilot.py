@@ -10,6 +10,7 @@ bleiben Konsolen, Explorer, Passwortmanager und Banking ganz gesperrt (server.py
 import re
 import threading
 import time
+import unicodedata
 from collections.abc import Callable
 
 from mcp_servers.input.adapter import Control, Window
@@ -17,7 +18,13 @@ from mcp_servers.input.adapter import Control, Window
 # Zahlungen bleiben gesperrt, auch mit Rückfrage.
 _NEVER = re.compile(
     r"\bkauf|bezahl|zahlungspflichtig|\bbestellen\b|überweis|abonnier|\bbuy\b|\bpay\b"
-    r"|purchase|check ?out|place order",
+    r"|purchase|check ?out|kostenpflichtig|\bzur kasse\b|^kasse$|paypal|klarna|spenden\b|donate"
+    r"|bestellung (?:jetzt )?(?:abschließen|aufgeben|abschicken|absenden|bestätigen)"
+    r"|(?:jetzt|sicher|sofort) zahlen|\bzahlen mit\b|^zahlen$"
+    r"|zahlung (?:bestätigen|abschließen|ausführen|freigeben|autorisieren)"
+    r"|(?:place|complete|confirm|submit) (?:your |my )?(?:order|bid|payment)|\border now\b"
+    r"|(?<!un)subscribe\b|\babo (?:abschließen|starten)|mitgliedschaft (?:abschließen|starten)"
+    r"|gebot abgeben|\bbieten\b",
     re.IGNORECASE,
 )
 # Senden, Löschen, Zustimmen und alles, was sich schlecht zurücknehmen lässt.
@@ -26,7 +33,10 @@ _ASK = re.compile(
     r"|deinstall|install|veröffentlich|posten|\bpost\b|publish|submit|erlauben|zulassen"
     r"|akzeptier|zustimm|\ballow\b|\bagree\b|accept|abmelden|sign ?out|log ?out|herunterfahren"
     r"|neu starten|zurücksetzen|\breset\b|leeren|teilen|\bshare\b|nicht speichern|verwerfen"
-    r"|discard|überschreiben|ersetzen|papierkorb|trash|nicht sichern|neustart",
+    r"|discard|überschreiben|ersetzen|papierkorb|trash|nicht sichern|neustart"
+    r"|bestätig|\bconfirm|kündig|unsubscribe|abbestell|konto schließen|close account"
+    r"|weiterleiten|anruf|\bcall\b|hochladen|upload|\btransfer|upgrad|ausführen|\brun\b"
+    r"|kostenlos testen|\btrial\b|^ja$|^yes$",
     re.IGNORECASE,
 )
 
@@ -69,9 +79,12 @@ def is_search_field(control: Control | None) -> bool:
 
 def judge_click(control: Control) -> str | None:
     """None: harmlos, "nie" oder "frage"."""
-    if _NEVER.search(control.name):
+    # Weiche Trennstriche und andere unsichtbare Zeichen verstecken sonst das Wort ("Kau-fen").
+    name = "".join(c for c in control.name if unicodedata.category(c) != "Cf")
+    name = " ".join(unicodedata.normalize("NFKC", name).split())
+    if _NEVER.search(name):
         return "nie"
-    return "frage" if _ASK.search(control.name) else None
+    return "frage" if _ASK.search(name) else None
 
 
 def judge_text(text: str, field: Control | None) -> str | None:

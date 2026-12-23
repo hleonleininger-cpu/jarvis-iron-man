@@ -37,6 +37,10 @@ def resolver_for(table: dict[str, list[str]]) -> netguard.Resolver:
         "::ffff:127.0.0.1",  # IPv4 in IPv6 verpackt
         "::ffff:192.168.0.1",
         "2002:7f00:1::",  # 6to4 auf 127.0.0.1
+        "64:ff9b::a00:1",  # NAT64 auf 10.0.0.1
+        "::127.0.0.1",
+        "::ffff:0:10.0.0.1",
+        "fec0::1",
         "198.18.0.1",  # Benchmark-Netz
         "kein-ip",
     ],

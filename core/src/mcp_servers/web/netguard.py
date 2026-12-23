@@ -32,6 +32,8 @@ ALLOWED_TYPES = (
 ACCEPT = "text/html,application/xhtml+xml,application/xml,application/pdf,*/*;q=0.5"
 USER_AGENT = "Mozilla/5.0 (compatible; lokaler-assistent)"  # neutral, ohne Name oder Version
 TAILNET = ipaddress.ip_network("100.64.0.0/10")
+# Nur hier liegen öffentliche IPv6-Adressen; außerhalb stecken z. B. NAT64-Umwege ins Heimnetz.
+GLOBAL_IPV6 = ipaddress.ip_network("2000::/3")
 INSIDE_MESSAGE = (
     "Diese Adresse zeigt ins eigene Netz oder auf diesen Rechner. Das rufe ich nicht ab."
 )
@@ -64,6 +66,8 @@ def is_public(address: str) -> bool:
         mapped = ip.ipv4_mapped or ip.sixtofour
         if mapped is not None:
             ip = mapped
+        elif ip not in GLOBAL_IPV6:
+            return False
     if ip.is_multicast or (isinstance(ip, ipaddress.IPv4Address) and ip in TAILNET):
         return False
     return ip.is_global
