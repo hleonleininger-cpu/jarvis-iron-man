@@ -50,9 +50,22 @@ getestet, oft nur mit Attrappen; was am echten Gerät fehlt, steht in `STAND.md`
   zweiter Server, kein OmniRoute, keine Kopie ganzer Module.
 - **Mail:** Ultron schickt Mail-Fragen ans gewählte Cloud-Modell. Bei uns bleiben Mail-Inhalte
   lokal (ADR-035). Das gilt auch für den Pilot in Gmail: Dort plant nur das lokale Modell.
-- **Nicht übernommen:** Selbstentwicklung des eigenen Codes und Bugbounty-Werkzeuge (nicht
-  verlangt).
 - Übernommener Code wird mit Herkunft gekennzeichnet (`NOTICE`, Apache 2.0).
+
+## Nachtrag: "ALLES, was Ultron kann" (Master, 23.12.)
+
+Der erste Vergleich folgte dem README. Im Code steckt mehr (das meiste aus OpenJarvis, auf dem
+Ultron aufbaut). Es kommt nach den Etappen oben dran:
+
+| Funktion | Bei uns | Braucht | Punkt |
+|---|---|---|---|
+| Quellen: Drive, Kontakte, Aufgaben, Apple-Notizen, Nachrichten-Feeds, GitHub-Meldungen, Outlook, Dropbox, Obsidian, Strava, Oura | Notion, Kalender, Mail, Spotify, Wetter | Konten von Master | M17.14 |
+| Kanäle: WhatsApp, Discord, Signal, SMS und weitere | iPhone, Kommandozeile, HUD, Sprache | Konten, teils Kosten | M17.15 |
+| Suche über eigene Dateien und Anhänge | Dateien lesen, Gedächtnis | nichts Neues | M17.16 |
+| Eigenen Code auf Zuruf erweitern | Forge (für andere Projekte) | Rückfrage, eigener Zweig | M17.17 |
+| Befehle und Code am Windows-PC ausführen | am Mac mit Rückfrage | Rückfrage am Bildschirm | M17.18 |
+| Handy-App mit Kopplung | iPhone-Seite | Master: später | M17.19 |
+| Bug-Bounty-Werkzeuge | nein | ein Programm, das Master das Testen erlaubt (meist ab 18) | M17.20 |
 
 ## Name (Masters Wunsch vom 23.12., ganz am Ende)
 

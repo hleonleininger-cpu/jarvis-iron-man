@@ -35,6 +35,8 @@ dependencies = [
     # Browser steuern (M5.5), von Master am 2.12. freigegeben; der Browser selbst kommt erst mit
     # `playwright install chromium` (jarvis browser setup).
     "playwright==1.65.3",
+    # Pilot (M17.6): Knopfnamen in Windows-Fenstern lesen, von Master am 23.12. freigegeben.
+    "uiautomation==2.0.29; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]

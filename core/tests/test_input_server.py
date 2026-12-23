@@ -19,7 +19,7 @@ from jarvis_core.hardware import power
 from jarvis_core.policy import RiskClass
 from jarvis_core.status import StatusEvent
 from mcp_servers.input import server
-from mcp_servers.input.adapter import Button, InputError, Unsupported, Window
+from mcp_servers.input.adapter import Button, Control, InputError, Unsupported, Window
 from mcp_servers.input.server import Schritt
 
 FAKE_INPUT = str(Path(__file__).parent / "fake_input_server.py")
@@ -78,6 +78,16 @@ class FakeInput:
 
     def password_focused(self) -> bool:
         return self.password
+
+    def controls(self, window: int) -> list[Control]:
+        del window
+        return []
+
+    def focused(self) -> Control | None:
+        return None
+
+    def escape_down(self) -> bool:
+        return False
 
 
 @pytest.fixture

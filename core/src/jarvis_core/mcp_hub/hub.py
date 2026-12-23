@@ -14,7 +14,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from types import TracebackType
-from typing import Any, Self, TextIO
+from typing import Any, Self, TextIO, cast
 
 import structlog
 from fastmcp.client.transports import StdioTransport
@@ -137,6 +137,11 @@ class RequestGuard:
 
 # Was auf dem Bildschirm, in der Ablage oder im Fenstertitel steht, kann eine Mail sein.
 _SCREEN_CONTENT = frozenset({"read_screen", "read_clipboard", "list_windows"})
+
+
+def _is_private(result: object) -> bool:
+    """Sagt das Werkzeug selbst, dass hier eine Mail stehen kann (Feld `privat`)?"""
+    return isinstance(result, dict) and cast("dict[str, Any]", result).get("privat") is True
 
 
 def _mail_tool(cfg: McpServerConfig, name: str) -> bool:
@@ -514,6 +519,7 @@ class McpHub:
         cfg = self._servers[server]
         if channel == NIGHT_CHANNEL and (
             server not in self.night_servers
+            or cfg.eingabe  # nachts nie Maus und Tastatur
             or risk not in (RiskClass.READ, RiskClass.WRITE_LOCAL)
             or cfg.netz
             or cfg.requires
@@ -579,11 +585,14 @@ class McpHub:
         guard = current_guard.get()
         if guard is not None and not failed and cfg.fremdinhalt:
             guard.fremdinhalt = True
-        if guard is not None and not failed and name in cfg.mailinhalt:
+        private = _is_private(result)
+        if guard is not None and not failed and (name in cfg.mailinhalt or private):
             guard.mail_gelesen = True
             if guard.on_mail_read is not None:
                 guard.on_mail_read()
         log.info("tool_call", server=server, tool=name, risk=str(risk))
+        if private and guard is not None and guard.extern:  # ein Mailfenster: nur lokal
+            return MAIL_LOCAL_MESSAGE
         return result
 
     async def _preview(

@@ -43,7 +43,10 @@ def test_autostart_lists_entries_with_state(tmp_path: Path) -> None:
     }
 
 
-def test_autostart_switches_only_own_entries_and_never_protection(tmp_path: Path) -> None:
+def test_autostart_switches_only_own_entries_and_never_protection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pflege.sys, "platform", "win32")  # geschaltet wird nur unter Windows
     registry = FakeRegistry()
     preview = pflege.preview_set_autostart_data("spotify", False, registry, tmp_path)
     assert "Spotify" in preview["vorschau"] and registry.written == []
@@ -153,3 +156,12 @@ def test_usage_forgets_after_two_weeks(tmp_path: Path) -> None:
 def test_usage_rejects_unknown_range(tmp_path: Path) -> None:
     tracker = nutzung.Tracker(tmp_path / "n.json", lambda: None, lambda: 0.0, Clock())
     assert tracker.usage("jahr")["ok"] is False
+
+
+def test_autostart_cannot_be_switched_on_a_mac(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pflege.sys, "platform", "darwin")
+    registry = FakeRegistry()
+    result = pflege.set_autostart_data("Spotify", False, registry, tmp_path)
+    assert result["grund"] == "not_supported" and registry.written == []

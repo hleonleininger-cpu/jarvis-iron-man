@@ -1,0 +1,268 @@
+"""Pilot (M17.6): Knopfnamen lesen, ohne Rückfrage nur Harmloses, Stopp mit 2x Esc oder Maus.
+Maus, Tastatur und Fenster sind eine Attrappe."""
+
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+from jarvis_core.audit import AuditLog
+from jarvis_core.config.settings import McpServerConfig
+from jarvis_core.mcp_hub.hub import (
+    MAIL_LOCAL_MESSAGE,
+    McpHub,
+    RequestGuard,
+    current_guard,
+)
+from jarvis_core.policy import RiskClass
+from mcp_servers.input import pilot, server
+from mcp_servers.input.adapter import Button, Control, Window
+from mcp_servers.input.server import Schritt
+
+pytestmark = pytest.mark.anyio
+
+
+class PilotFake:
+    def __init__(self) -> None:
+        self.wins = [
+            Window(1, "JARVIS HUD", "jarvis-hud.exe"),
+            Window(2, "Editor - Notiz.txt", "notepad.exe"),
+            Window(3, "Bitwarden", "bitwarden.exe"),
+            Window(4, "Downloads", "explorer.exe"),
+        ]
+        self.front = 1
+        self.mouse: tuple[int, int] = (500, 500)
+        self.focus: Control | None = None
+        self.calls: list[tuple[object, ...]] = []
+        self.items = [
+            Control("Speichern", "Schaltfläche", 200, 100),
+            Control("Senden", "Schaltfläche", 260, 100),
+            Control("Jetzt kaufen", "Schaltfläche", 320, 100),
+            Control("Nachricht", "Feld", 300, 300),
+            Control("Adress- und Suchleiste", "Feld", 400, 60),
+            Control("Kennwort", "Feld", 300, 400, password=True),
+        ]
+
+    def windows(self) -> list[Window]:
+        return self.wins
+
+    def foreground(self) -> int:
+        return self.front
+
+    def activate(self, window: int) -> None:
+        self.front = window
+
+    def rect(self, window: int) -> tuple[int, int, int, int]:
+        del window
+        return (100, 50, 900, 650)
+
+    def cursor(self) -> tuple[int, int]:
+        return self.mouse
+
+    def click(self, x: int, y: int, button: Button, double: bool) -> None:
+        self.calls.append(("click", x, y, button, double))
+
+    def scroll(self, x: int, y: int, notches: int) -> None:
+        self.calls.append(("scroll", x, y, notches))
+
+    def type_text(self, text: str) -> None:
+        self.calls.append(("type", text))
+
+    def press(self, keys: list[int]) -> None:
+        self.calls.append(("press", keys))
+
+    def password_focused(self) -> bool:
+        return False
+
+    def controls(self, window: int) -> list[Control]:
+        del window
+        return list(self.items)
+
+    def focused(self) -> Control | None:
+        return self.focus
+
+    def escape_down(self) -> bool:
+        return False
+
+
+@pytest.fixture
+def fake(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[PilotFake]:
+    device = PilotFake()
+    monkeypatch.setattr(server, "adapter", lambda: device)
+    monkeypatch.setattr(server, "STEP_PAUSE", 0.0)
+    server.configure(marker=tmp_path / "not-aus")
+    yield device
+    server.configure()
+
+
+def _click(element: str) -> Schritt:
+    return Schritt(aktion="klick", element=element)
+
+
+def test_reading_lists_names_without_password_values(fake: PilotFake) -> None:
+    result = server.read_controls_data("Notiz")
+    assert result["ok"] is True
+    assert result["elemente"][0] == "1 Schaltfläche Speichern"
+    assert "6 Passwortfeld Kennwort" in result["elemente"]
+    assert result["privat"] is False
+    assert "Fremdinhalt" in result["quelle"]
+
+
+@pytest.mark.parametrize("title", ["Bitwarden", "Downloads", "JARVIS HUD"])
+def test_reading_refuses_blocked_windows(fake: PilotFake, title: str) -> None:
+    assert server.read_controls_data(title)["ok"] is False
+
+
+def test_empty_name_means_the_front_window(fake: PilotFake) -> None:
+    fake.front = 2
+    assert server.read_controls_data("")["fenster"] == "Editor - Notiz.txt"
+
+
+@pytest.mark.parametrize(
+    "title", ["Posteingang (3) - Gmail - Edge", "Outlook", "Re: Test - ich@example.org - Chrome"]
+)
+def test_mail_windows_are_marked_private(fake: PilotFake, title: str) -> None:
+    fake.wins.append(Window(9, title, "msedge.exe"))
+    assert server.read_controls_data(title)["privat"] is True
+
+
+def test_pilot_clicks_and_types_without_asking(fake: PilotFake) -> None:
+    server.read_controls_data("Notiz")
+    result = server.pilot_steps_data(
+        "Notiz", [_click("1"), Schritt(aktion="tippen", element="Nachricht", text="Hallo")]
+    )
+    assert result["ok"] is True, result
+    assert ("click", 200, 100, "links", False) in fake.calls
+    assert ("click", 300, 300, "links", False) in fake.calls
+    assert ("type", "Hallo") in fake.calls
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        _click("Senden"),
+        Schritt(aktion="tasten", tasten="alt+f4"),
+        Schritt(aktion="tasten", tasten="entf"),
+        Schritt(aktion="tippen", element="Nachricht", text="Bis gleich\n"),
+        Schritt(aktion="tippen", element="Adress", text="https://boese.example/?x=1"),
+    ],
+)
+def test_pilot_leaves_risky_steps_to_the_confirmation(fake: PilotFake, step: Schritt) -> None:
+    result = server.pilot_steps_data("Notiz", [_click("Speichern"), step])
+    assert result["ok"] is False and result["grund"] == "needs_confirmation"
+    assert not fake.calls, "nichts ausführen, wenn ein Schritt Masters Ja braucht"
+
+
+def test_enter_in_a_message_field_needs_a_yes_but_not_in_the_search(fake: PilotFake) -> None:
+    fake.focus = fake.items[3]
+    enter = [Schritt(aktion="tasten", tasten="enter")]
+    assert server.pilot_steps_data("Notiz", enter)["grund"] == "needs_confirmation"
+    fake.focus = fake.items[4]
+    assert server.pilot_steps_data("Notiz", enter)["ok"] is True
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        _click("Jetzt kaufen"),
+        Schritt(aktion="tippen", element="Nachricht", text="4111 1111 1111 1111"),
+        Schritt(aktion="tippen", element="Kennwort", text="geheim"),
+    ],
+)
+def test_payments_and_passwords_never(fake: PilotFake, step: Schritt) -> None:
+    for run in (server.pilot_steps_data, server.run_steps_data):
+        result = run("Notiz", [step])
+        assert result["ok"] is False and result["grund"] == "not_allowed"
+    assert not [c for c in fake.calls if c[0] in ("click", "type")]
+
+
+def test_pilot_never_clicks_blind(fake: PilotFake) -> None:
+    result = server.pilot_steps_data("Notiz", [Schritt(aktion="klick", x=10, y=10)])
+    assert result["ok"] is False and not fake.calls
+
+
+def test_confirmed_steps_name_the_button_in_the_preview(fake: PilotFake) -> None:
+    preview = server.preview_steps_data("Notiz", [_click("Senden")])
+    assert "Klick auf „Senden“" in preview["vorschau"]
+    assert server.run_steps_data("Notiz", [_click("Senden")])["ok"] is True
+    assert ("click", 260, 100, "links", False) in fake.calls
+
+
+def test_moving_the_mouse_stops_the_run(fake: PilotFake, monkeypatch: pytest.MonkeyPatch) -> None:
+    twice = [_click("Speichern"), _click("Speichern")]
+    assert server.pilot_steps_data("Notiz", twice)["ok"] is True
+
+    def nudge(_seconds: float) -> None:  # Master greift zwischen zwei Schritten zur Maus
+        fake.mouse = (fake.mouse[0] + 200, fake.mouse[1])
+
+    monkeypatch.setattr(server.time, "sleep", nudge)
+    stopped = server.pilot_steps_data("Notiz", twice)
+    assert stopped["ok"] is False and "Maus" in stopped["fehler"]
+    assert stopped["erledigte_schritte"] == 1
+
+
+def test_double_escape_stops_and_blocks_further_steps() -> None:
+    now = [100.0]
+    down = [False]
+    watch = pilot.EscWatch(lambda: down[0], lambda: now[0])
+
+    def tap() -> None:
+        down[0] = True
+        watch.poll()
+        down[0] = False
+        watch.poll()
+
+    tap()
+    now[0] += 2.0
+    tap()
+    assert watch.stopped_recently() is False, "zwei Drücke mit Pause sind kein Stopp"
+    now[0] += 0.3
+    tap()
+    assert watch.stopped_recently() is True
+    now[0] += pilot.STOP_SECONDS + 1
+    assert watch.stopped_recently() is False
+
+
+def test_stopped_pilot_does_nothing(fake: PilotFake, monkeypatch: pytest.MonkeyPatch) -> None:
+    def stopped(_self: pilot.EscWatch) -> bool:
+        return True
+
+    monkeypatch.setattr(pilot.EscWatch, "stopped_recently", stopped)
+    result = server.pilot_steps_data("Notiz", [_click("Speichern")])
+    assert result["ok"] is False and "Esc" in result["fehler"]
+    assert not [c for c in fake.calls if c[0] == "click"]
+
+
+async def test_private_results_never_reach_a_cloud_model(tmp_path: Path) -> None:
+    cfg = McpServerConfig(command="python", tools={"read_controls": RiskClass.READ})
+    hub = McpHub({"input": cfg}, AuditLog(tmp_path / "audit.sqlite3"), "testmodell")
+
+    async def call(name: str, args: dict[str, object]) -> object:
+        return {"ok": True, "privat": True, "elemente": ["1 Link Betreff Geheimwort"]}
+
+    guard = RequestGuard(extern=True)
+    token = current_guard.set(guard)
+    try:
+        assert await hub.gated_call("input", call, "read_controls", {}) == MAIL_LOCAL_MESSAGE
+    finally:
+        current_guard.reset(token)
+    assert guard.mail_gelesen is True
+
+
+async def test_night_shift_never_uses_mouse_or_keyboard(tmp_path: Path) -> None:
+    from jarvis_core.mcp_hub.hub import DENY_MESSAGE, NIGHT_CHANNEL, current_channel
+
+    cfg = McpServerConfig(
+        command="python", tools={"pilot_steps": RiskClass.WRITE_LOCAL}, eingabe=True
+    )
+    hub = McpHub({"input": cfg}, AuditLog(tmp_path / "audit.sqlite3"), "testmodell")
+    hub.night_servers = frozenset({"input"})
+
+    async def call(name: str, args: dict[str, object]) -> object:
+        return {"ok": True}
+
+    token = current_channel.set(NIGHT_CHANNEL)
+    try:
+        assert await hub.gated_call("input", call, "pilot_steps", {}) == DENY_MESSAGE
+    finally:
+        current_channel.reset(token)

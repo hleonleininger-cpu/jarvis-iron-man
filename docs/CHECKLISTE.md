@@ -225,7 +225,7 @@ mit Gedächtnis, Audit und Geheimnissen; der PC-Zugang ist `pcnode` aus M2.14.
 - [~] M17.3 Sofortbefehle wie Ultron (Helligkeit, Apps, Lautstärke ohne Modell) und "Was ist auf meinem Bildschirm?" mit lokalem Bildmodell (Stand 23.12.: Helligkeit, Sperren, "Lautstärke 30" ohne Modell; Bildschirm- und Ablagefragen bleiben beim lokalen Modell; Apps schließen und Bildmodell offen)
 - [~] M17.4 PC-Pflege: App-Nutzungszeit, Autostart-Programme zeigen und abschalten, alte Temp-Dateien löschen, alles Ändernde mit Rückfrage
 - [ ] M17.5 Mac zu PC über Tailscale am echten Gerät prüfen (M16)
-- [ ] M17.6 Pilot Windows: selbstständig klicken, scrollen, tippen, Knopfnamen lesen, Stopp mit 2x Esc oder Mausbewegung, Rückfrage vor Senden, Kaufen, Löschen; bei Mail nur das lokale Modell
+- [~] M17.6 Pilot Windows: selbstständig klicken, scrollen, tippen, Knopfnamen lesen, Stopp mit 2x Esc oder Mausbewegung, Rückfrage vor Senden, Kaufen, Löschen; bei Mail nur das lokale Modell
 - [ ] M17.7 Pilot Mac
 - [ ] M17.8 Gmail (lesen und Entwürfe, nie senden), Google-Kalender, Morgen-Briefing, Erinnerungen
 - [ ] M17.9 Telegram mit Text und Sprachnachrichten (von Master am 23.12. freigegeben)
@@ -233,6 +233,13 @@ mit Gedächtnis, Audit und Geheimnissen; der PC-Zugang ist `pcnode` aus M2.14.
 - [~] M17.11 Oberfläche wie Ultron (Master 23.12.: das HUD soll genau so aussehen wie bei Ultron, unseres ist ihm zu lahm): Kugel, Gesicht (humanoid), Vollbild, schwebende Kugel; übernommene Teile mit Herkunft in NOTICE (Stand 23.12.: Staubkugel aus Open Ultron, eigenes Gesicht aus Lichtpunkten, Aufteilung und Rot wie dort, kleine Kugel im Overlay, Herkunft in hud/NOTICE; im Browser mit Demo-Daten geprüft, Desktop-App am Gerät noch nicht; schwebende Kugel nicht verschiebbar)
 - [ ] M17.12 Tiefere Stimme, Stimmerkennung einschalten, weitere Sprachen
 - [ ] M17.13 Name Ultron (Master 23.12., erst wenn alles andere fertig ist): hört auf "Hey Ultron" und weiter auf "Hey Jarvis", nennt und zeigt sich als Ultron. Ultron erkennt seinen Namen über die Spracherkennung, ein eigenes Weckwort-Modell braucht es dafür nicht
+- [ ] M17.14 Weitere Quellen: Drive, Kontakte, Aufgaben, Apple-Notizen, Nachrichten-Feeds, GitHub-Meldungen, Outlook, Dropbox, Obsidian, Strava, Oura (Master 23.12.: alles, was Ultron kann)
+- [ ] M17.15 Weitere Kanäle: WhatsApp, Discord, Signal, SMS; Senden nur mit Rückfrage
+- [ ] M17.16 Suche über eigene Dateien und Anhänge
+- [ ] M17.17 Eigenen Code auf Zuruf erweitern (über Forge, eigener Zweig, mit Rückfrage)
+- [ ] M17.18 Befehle und Code am Windows-PC ausführen, nur mit Rückfrage am Bildschirm
+- [ ] M17.19 Handy-App und Kopplung (später)
+- [ ] M17.20 Bug-Bounty-Werkzeuge, nur für ein Programm, das Master das Testen erlaubt
 
 ## Offene Entscheidungen von Master
 - [x] Dauerläufer-Gerät: nein (Master 12.12.: der Mac ist die Zentrale; für PC-Zugriff läuft der PC bei Bedarf mit, kein Zusatzgerät)

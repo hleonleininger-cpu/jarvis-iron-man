@@ -577,10 +577,15 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 ## Immer mit Rückfrage (Vorschau in Worten, ohne Tipptext). Abbruch: Not-Aus (Strg+Alt+N) oder Maus
 ## in die linke obere Bildschirmecke. Nie in JARVIS selbst, Konsolen, Explorer, Passwortmanagern,
 ## Banking und Fenstern mit "--gesperrt"-Wörtern im Titel.
+## Pilot (M17.6): read_controls liest die Namen der Knöpfe, pilot_steps bedient sie OHNE Rückfrage,
+## aber nur Harmloses; Senden, Löschen, Zustimmen und Ähnliches geht nur über run_steps mit
+## Rückfrage, Bezahlen nie. Stopp: zweimal Esc, Maus bewegen oder Not-Aus. Mailfenster bekommt nur
+## das lokale Modell.
 # [mcp_servers.input]
 # command = "python"
 # args = ["-m", "mcp_servers.input", "--gesperrt", "Steuer"]
 # eingabe = true
+# fremdinhalt = true
 # previews = { run_steps = "preview_run_steps", play_flow = "preview_play_flow" }
 ## Per Stimme nur mit "Ja, ausführen" (ADR-025, Sprecherprüfung nötig).
 # voice_confirm = { run_steps = true, play_flow = true }
@@ -593,6 +598,8 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 # play_flow = "IRREVERSIBLE"
 # list_flows = "READ"
 # rename_flow = "WRITE_LOCAL"
+# read_controls = "READ"
+# pilot_steps = "WRITE_LOCAL"
 
 ## Web und Wissen (M5): Webseiten und PDFs im Netz lesen, Tiefenrecherche mit Quellen, Berichte
 ## speichern (~/.jarvis/berichte), Website-Wächter (~/.jarvis/waechter.json, Prüfung etwa alle

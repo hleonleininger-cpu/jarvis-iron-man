@@ -20,6 +20,17 @@ class Window:
     exe: str  # Programmname des Fensters, z. B. "notepad.exe" ("" = unbekannt)
 
 
+@dataclass(frozen=True)
+class Control:
+    """Ein benanntes Element in einem Fenster; x, y ist seine Mitte in Bildschirmpixeln."""
+
+    name: str
+    kind: str  # "Schaltfläche", "Feld", "Link", ...
+    x: int
+    y: int
+    password: bool = False
+
+
 class InputAdapter(Protocol):
     def windows(self) -> list[Window]:
         """Sichtbare Fenster mit Titel, vorderstes zuerst (minimierte eingeschlossen)."""
@@ -59,6 +70,18 @@ class InputAdapter(Protocol):
         """Steht der Eingabefokus in einem Passwortfeld? Nur klassische Win32-Felder sicher."""
         ...
 
+    def controls(self, window: int) -> list[Control]:
+        """Sichtbare, benannte Elemente des Fensters in Seitenreihenfolge (Pilot, M17.6)."""
+        ...
+
+    def focused(self) -> Control | None:
+        """Das Element mit dem Eingabefokus, None wenn unbekannt."""
+        ...
+
+    def escape_down(self) -> bool:
+        """Ist Esc gerade gedrückt (oder seit der letzten Abfrage gedrückt worden)?"""
+        ...
+
 
 class Unsupported:
     def _no(self) -> InputError:
@@ -93,6 +116,15 @@ class Unsupported:
 
     def password_focused(self) -> bool:
         raise self._no()
+
+    def controls(self, window: int) -> list[Control]:
+        raise self._no()
+
+    def focused(self) -> Control | None:
+        raise self._no()
+
+    def escape_down(self) -> bool:
+        return False
 
 
 def default_adapter() -> InputAdapter:

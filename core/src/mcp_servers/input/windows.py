@@ -9,12 +9,14 @@ geladen; Linux-Tests nutzen eine Attrappe, die echte Wirkung prüft Master am PC
 
 import contextlib
 import ctypes
+import importlib
 import time
 from ctypes import wintypes
+from typing import Any
 
 import psutil
 
-from mcp_servers.input.adapter import Button, InputError, Window
+from mcp_servers.input.adapter import Button, Control, InputError, Window
 
 _user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
 
@@ -33,6 +35,33 @@ GWL_STYLE = -16
 ES_PASSWORD = 0x0020
 DPI_AWARE_PER_MONITOR_V2 = -4
 MAX_TITLE = 256
+VK_ESCAPE = 0x1B
+MAX_NODES = 1500  # so viele Knoten eines Fensters werden höchstens angesehen
+MAX_CONTROLS = 120
+READ_SECONDS = 8.0
+WEB_CLASS = "Chrome_RenderWidgetHostHWND"
+WEB_WAKE_SECONDS = 0.6
+# UI-Automation-Typ -> Wort fürs Modell. Alles andere ist kein Ziel.
+KINDS = {
+    "ButtonControl": "Schaltfläche", "SplitButtonControl": "Schaltfläche",
+    "EditControl": "Feld", "ComboBoxControl": "Feld", "DocumentControl": "Feld",
+    "HyperlinkControl": "Link", "MenuItemControl": "Menü", "TabItemControl": "Reiter",
+    "ListItemControl": "Eintrag", "TreeItemControl": "Eintrag", "DataItemControl": "Eintrag",
+    "CheckBoxControl": "Kästchen", "RadioButtonControl": "Kästchen", "TextControl": "Text",
+}  # fmt: skip
+
+
+def _control(node: Any) -> Control | None:
+    kind = KINDS.get(node.ControlTypeName)
+    name = " ".join((node.Name or "").split())[:80]
+    if kind is None or not name or node.IsOffscreen:
+        return None
+    box = node.BoundingRectangle
+    if box.right <= box.left or box.bottom <= box.top:
+        return None
+    password = kind == "Feld" and bool(getattr(node, "IsPassword", False))
+    return Control(name, kind, (box.left + box.right) // 2, (box.top + box.bottom) // 2, password)
+
 
 _ENUM_PROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]
 ULONG_PTR = ctypes.c_size_t
@@ -163,6 +192,44 @@ def _move(x: int, y: int) -> _Input:
     return _mouse(flags, dx, dy)
 
 
+def _web_views(window: int) -> list[int]:
+    """Die Fenster im Fenster, in denen Chromium (Edge, Chrome, WebView2) seine Seite zeichnet."""
+    found: list[int] = []
+
+    def collect(hwnd: int, _param: int) -> bool:
+        name = ctypes.create_unicode_buffer(64)
+        _user32.GetClassNameW(hwnd, name, 64)
+        if name.value == WEB_CLASS and _user32.IsWindowVisible(hwnd):
+            found.append(int(hwnd))
+        return True
+
+    _user32.EnumChildWindows(window, _ENUM_PROC(collect), 0)
+    return found[:3]
+
+
+def _walk(auto: Any, windows: list[int]) -> list[Control]:
+    """Die benannten Elemente, Seiten zuerst (dort steht, was Master meint)."""
+    found: list[Control] = []
+    seen: set[tuple[str, int, int]] = set()
+    deadline = time.monotonic() + READ_SECONDS
+    nodes = 0
+    for hwnd in [*windows[1:], windows[0]]:
+        try:
+            root = auto.ControlFromHandle(hwnd)
+            for node, _depth in auto.WalkControl(root, maxDepth=30):
+                nodes += 1
+                if nodes > MAX_NODES or len(found) >= MAX_CONTROLS or time.monotonic() > deadline:
+                    return found
+                control = _control(node)
+                if control is None or (control.name, control.x, control.y) in seen:
+                    continue
+                seen.add((control.name, control.x, control.y))
+                found.append(control)
+        except Exception:  # teilweise gelesen ist besser als nichts
+            continue
+    return found
+
+
 class WindowsInput:
     def windows(self) -> list[Window]:
         found: list[Window] = []
@@ -226,6 +293,32 @@ class WindowsInput:
 
     def press(self, keys: list[int]) -> None:
         _send(*[_key(vk) for vk in keys], *[_key(vk, up=True) for vk in reversed(keys)])
+
+    def controls(self, window: int) -> list[Control]:
+        auto: Any = importlib.import_module("uiautomation")
+        try:
+            with auto.UIAutomationInitializerInThread():
+                web = _web_views(window)
+                found = _walk(auto, [window, *web])
+                if web and len(found) <= len(web):
+                    # Chromium baut seinen Baum erst auf, wenn jemand danach fragt.
+                    time.sleep(WEB_WAKE_SECONDS)
+                    found = _walk(auto, [window, *web])
+        except Exception as exc:  # ein Fenster, das sich gerade schließt, wirft COM-Fehler
+            raise InputError("Die Elemente des Fensters ließen sich nicht lesen.") from exc
+        return found
+
+    def focused(self) -> Control | None:
+        auto: Any = importlib.import_module("uiautomation")
+        try:
+            with auto.UIAutomationInitializerInThread():
+                node = auto.GetFocusedControl()
+                return _control(node) if node is not None else None
+        except Exception:
+            return None
+
+    def escape_down(self) -> bool:
+        return bool(_user32.GetAsyncKeyState(VK_ESCAPE) & 0x8001)
 
     def password_focused(self) -> bool:
         info = _GuiThreadInfo()

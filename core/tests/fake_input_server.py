@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from mcp_servers.input import server
-from mcp_servers.input.adapter import Button, Window
+from mcp_servers.input.adapter import Button, Control, Window
 
 LOG = Path(sys.argv[1])
 
@@ -47,6 +47,15 @@ class SlowInput:
         self._step("tasten")
 
     def password_focused(self) -> bool:
+        return False
+
+    def controls(self, window: int) -> list[Control]:
+        return []
+
+    def focused(self) -> Control | None:
+        return None
+
+    def escape_down(self) -> bool:
         return False
 
 

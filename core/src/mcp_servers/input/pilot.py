@@ -1,0 +1,128 @@
+"""Regeln für den Pilot (M17.6): was er nie tut, was Masters Ja braucht, wann er stoppt.
+
+Die Idee (Knopfnamen lesen statt blind zu klicken, Stopp mit 2x Esc oder Mausbewegung) stammt aus
+Open Ultron, der Code hier ist eigener.
+
+Die Regeln gehen nach Namen. Ein Knopf, der anders heißt, als er wirkt, rutscht durch: deshalb
+bleiben Konsolen, Explorer, Passwortmanager und Banking ganz gesperrt (server.py).
+"""
+
+import re
+import threading
+import time
+from collections.abc import Callable
+
+from mcp_servers.input.adapter import Control, Window
+
+# Zahlungen bleiben gesperrt, auch mit Rückfrage.
+_NEVER = re.compile(
+    r"\bkauf|bezahl|zahlungspflichtig|\bbestellen\b|überweis|abonnier|\bbuy\b|\bpay\b"
+    r"|purchase|check ?out|place order",
+    re.IGNORECASE,
+)
+# Senden, Löschen, Zustimmen und alles, was sich schlecht zurücknehmen lässt.
+_ASK = re.compile(
+    r"\bsenden\b|\bsend\b|absenden|abschicken|löschen|entfernen|delete|remove|erase|format"
+    r"|deinstall|install|veröffentlich|posten|\bpost\b|publish|submit|erlauben|zulassen"
+    r"|akzeptier|zustimm|\ballow\b|\bagree\b|accept|abmelden|sign ?out|log ?out|herunterfahren"
+    r"|neu starten|zurücksetzen|\breset\b|leeren|teilen|\bshare\b|nicht speichern|verwerfen"
+    r"|discard|überschreiben|ersetzen",
+    re.IGNORECASE,
+)
+_ASK_KEYS = frozenset(
+    {"alt+f4", "strg+w", "strg+shift+w", "entf", "shift+entf", "strg+enter", "strg+shift+entf"}
+)
+# Enter in solchen Feldern sucht oder navigiert, es verschickt nichts.
+_SEARCH_FIELD = re.compile(r"such|search|adress|address|filter|url", re.IGNORECASE)
+_ADDRESS = re.compile(r"://|\?.*=|\.[a-z]{2,}/", re.IGNORECASE)
+_CARD = re.compile(r"(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)")
+_PRIVATE_EXES = ("outlook", "olk", "hxoutlook", "thunderbird")
+_PRIVATE_TITLE = re.compile(r"mail|posteingang|postfach|outlook|@", re.IGNORECASE)
+
+ESC_PAUSE = 1.0  # zwei Drücke innerhalb so vieler Sekunden stoppen
+STOP_SECONDS = 20.0  # so lange bleibt der Pilot danach stehen
+WATCH_SECONDS = 120.0  # so lange nach dem letzten Schritt wird auf Esc geachtet
+
+
+def is_private(window: Window) -> bool:
+    """Könnte hier eine Mail stehen? Dann bekommt es nur das lokale Modell."""
+    exe = window.exe.rsplit("\\", 1)[-1].casefold().removesuffix(".exe")
+    return exe in _PRIVATE_EXES or _PRIVATE_TITLE.search(window.title) is not None
+
+
+def is_search_field(control: Control | None) -> bool:
+    return control is not None and _SEARCH_FIELD.search(control.name) is not None
+
+
+def judge_click(control: Control) -> str | None:
+    """None: harmlos, "nie" oder "frage"."""
+    if _NEVER.search(control.name):
+        return "nie"
+    return "frage" if _ASK.search(control.name) else None
+
+
+def judge_text(text: str, field: Control | None) -> str | None:
+    if _CARD.search(text) or (field is not None and field.password):
+        return "nie"
+    if "\n" in text and not is_search_field(field):
+        return "frage"  # Zeilenumbruch verschickt in Chats
+    if is_search_field(field) and _ADDRESS.search(text):
+        return "frage"  # eine Adresse mit Daten darin könnte etwas hinaustragen
+    return None
+
+
+def judge_keys(combo: str, focused: Control | None) -> str | None:
+    """combo in der Schreibweise "Strg+S" (Namen aus der Vorschau)."""
+    keys = combo.casefold()
+    if keys in _ASK_KEYS:
+        return "frage"
+    if keys in ("enter", "leertaste") and focused is not None:
+        verdict = judge_click(focused)  # ein fokussierter Knopf wird damit gedrückt
+        if verdict:
+            return verdict
+        if keys == "enter" and focused.kind == "Feld" and not is_search_field(focused):
+            return "frage"
+    return None
+
+
+class EscWatch:
+    """Zweimal Esc stoppt. Läuft in einem Hintergrund-Thread, solange der Pilot arbeitet."""
+
+    def __init__(
+        self, down: Callable[[], bool], clock: Callable[[], float] = time.monotonic
+    ) -> None:
+        self._down, self._clock = down, clock
+        self._was_down = False
+        self._pressed: float | None = None
+        self._stopped: float | None = None
+        self._busy = 0.0
+        self.quiet_until = 0.0  # eigene Esc-Drücke zählen nicht
+        self._thread: threading.Thread | None = None
+
+    def poll(self) -> None:
+        down = self._down()
+        now = self._clock()
+        if down and not self._was_down and now > self.quiet_until:
+            if self._pressed is not None and now - self._pressed < ESC_PAUSE:
+                self._stopped = now
+            self._pressed = now
+        self._was_down = down
+
+    def stopped_recently(self) -> bool:
+        return self._stopped is not None and self._clock() - self._stopped < STOP_SECONDS
+
+    def start(self) -> None:
+        self._busy = self._clock()
+        if self._thread is not None and self._thread.is_alive():
+            return
+
+        def run() -> None:
+            while self._clock() - self._busy < WATCH_SECONDS:
+                try:
+                    self.poll()
+                except Exception:  # die Tastenabfrage darf den Server nie beenden
+                    return
+                time.sleep(0.025)
+
+        self._thread = threading.Thread(target=run, daemon=True, name="pilot-esc")
+        self._thread.start()
