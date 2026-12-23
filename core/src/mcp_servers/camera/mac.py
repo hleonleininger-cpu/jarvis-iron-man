@@ -46,11 +46,13 @@ def helper_program(source: Path = SOURCE, name: str = "kamera") -> Path:
     return program
 
 
-def take_photo() -> bytes:
-    """Liest bis zum Ende der Ausgabe; das Vorschaufenster läuft danach allein weiter."""
+def take_photo(sheet: bool = False) -> bytes:
+    """Liest bis zum Ende der Ausgabe; das Vorschaufenster läuft danach allein weiter. Für ein
+    Blatt (`sheet`) zeigt es vorher ein paar Sekunden, was die Kamera sieht."""
+    args = [str(helper_program()), *(["--blatt"] if sheet else [])]
     try:
         process = subprocess.Popen(  # noqa: S603
-            [str(helper_program())], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+            args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
         )
     except OSError:
         raise CameraError(FAILED) from None

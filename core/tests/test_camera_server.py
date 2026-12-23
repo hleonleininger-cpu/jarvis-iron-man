@@ -113,7 +113,12 @@ def test_other_systems_take_no_photo(monkeypatch: pytest.MonkeyPatch, camera: Ca
 def test_tools_are_the_photo_and_its_question_for_confirmation() -> None:
     tools = asyncio.run(server.mcp.list_tools())
 
-    assert sorted(tool.name for tool in tools) == ["look_at_camera", "preview_look_at_camera"]
+    assert sorted(tool.name for tool in tools) == [
+        "look_at_camera",
+        "preview_look_at_camera",
+        "preview_scan_document",
+        "scan_document",
+    ]
     preview = server.preview_look_at_camera("Was ist das?")
     assert preview["ok"] is True
     assert preview["frage"] == "Aufnehmen?"

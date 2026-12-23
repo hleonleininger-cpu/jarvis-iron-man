@@ -206,16 +206,20 @@ delete_event = "IRREVERSIBLE"
 # Kamera-Frage am Mac (M17.10): ein Foto nach Rückfrage, nur lokal ausgewertet, nie gespeichert.
 # Braucht ein lokales Bildmodell und die Command Line Tools (das Programm wird einmal übersetzt).
 # Beim ersten Foto fragt macOS nach der Kamera-Freigabe.
+# Blatt scannen (M11.4): "scann das Blatt" speichert den erkannten Text unter ~/.jarvis/scans, das
+# Bild nur auf ausdrücklichen Wunsch (PDF). Braucht kein Bildmodell, nur das Zusammenfassen. Quer
+# halten: hochkant ist kleine Schrift für die Kamera zu klein, dann stimmen auch Zahlen nicht.
 # [mcp_servers.camera]
 # command = "python"
 # args = ["-m", "mcp_servers.camera", "--bildmodell", "qwen3.5:4b-16k"]
 # fremdinhalt = true  # Text im Bild ist Fremdinhalt
-# previews = { look_at_camera = "preview_look_at_camera" }
-# voice_confirm = { look_at_camera = false }  # das Ja zum Foto nie per Stimme
-# tool_timeout = 240
+# previews = { look_at_camera = "preview_look_at_camera", scan_document = "preview_scan_document" }
+# voice_confirm = { look_at_camera = false, scan_document = false }  # Ja zum Foto nie per Stimme
+# tool_timeout = 360  # der allererste Scan bereitet das Lesemodell von macOS vor
 #
 # [mcp_servers.camera.tools]
 # look_at_camera = "WRITE_REVERSIBLE"  # fragt jedes Mal
+# scan_document = "WRITE_REVERSIBLE"  # fragt jedes Mal
 
 # Notizen und Aufgaben, lokal (SQLite, kein Netz). Standard-Datei: ~/.jarvis/notizen.sqlite3,
 # andere mit args = [..., "--datei", "D:/jarvis/notizen.sqlite3"]. WRITE_LOCAL: ohne Rückfrage;
