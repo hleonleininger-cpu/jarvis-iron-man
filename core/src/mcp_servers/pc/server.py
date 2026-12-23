@@ -34,6 +34,7 @@ from mcp_servers.pc.adapter import (
     Volume,
     default_adapter,
 )
+from mcp_servers.pc.mac import PROTECTED as MAC_PROTECTED
 
 MAX_APPS = 50
 MAX_LISTED = 40  # so viele Namen zeigt list_apps höchstens
@@ -207,6 +208,10 @@ def _closable(name: str, by_name: bool = False) -> App | dict[str, Any]:
             f"Für '{found.name}' ist kein Programmname bekannt (Store-App oder ohne Angabe in "
             "jarvis.toml, NAME=ZIEL|PROZESS.exe). Bitte selbst schließen.",
             "not_configured",
+        )
+    if found.exe.casefold() in MAC_PROTECTED:  # schon vor der Rückfrage ablehnen
+        return _fail(
+            "Diese App beendet JARVIS nicht (System oder eigene Oberfläche).", "not_allowed"
         )
     return found
 

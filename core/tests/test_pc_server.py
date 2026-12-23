@@ -233,6 +233,14 @@ def test_a_store_app_can_be_closed_when_a_program_of_its_name_runs(fake: FakeOs)
     assert server.close_app_data("Musik")["ok"] is False
 
 
+def test_protected_apps_are_refused_before_any_question(fake: FakeOs) -> None:
+    """Am Mac gesehen: erst kam die Rückfrage, abgelehnt wurde erst nach dem Ja."""
+    server.configure(["JARVIS HUD=/Applications/JARVIS HUD.app|JARVIS HUD"])
+    for preview in (server.preview_close_data, server.preview_kill_data):
+        assert preview("JARVIS HUD")["grund"] == "not_allowed"
+    assert fake.calls == []
+
+
 def test_media_keys_accept_only_known_actions(fake: FakeOs) -> None:
     assert server.media_data("weiter")["erledigt"] == "Nächster Titel."
     assert server.media_data("start_pause")["ok"] is True

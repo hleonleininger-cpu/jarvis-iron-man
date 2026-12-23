@@ -1,5 +1,7 @@
 # Stand von JARVIS (15.11.2026)
 
+Stand 23.12. 17:15 (Mac-Zweig zusammengeführt): schwebende Kugel verschiebbar (am Gerät noch nicht geprüft), "Hi/Ei Ultron" auch im Zuhörfenster. "Hey Ultron" kostet auf dem Mac bei Gesprächen im Raum etwa 1,3 Kerne. "Schließ JARVIS" wird vor der Rückfrage abgelehnt.
+
 Stand 23.12. abends: "Hey Ultron" ist am Mac eingeschaltet und von Master bestätigt. "Schließ Spotify" geht ohne Sprachmodell mit Rückfrage; am PC ist `close_app` in der jarvis.toml noch nicht freigeschaltet, JARVIS sagt das jetzt. Telegram (M17.9, ADR-038, `jarvis telegram run`) ist als Text-Kanal gebaut, aus, und nur mit Attrappen getestet: Token und chat_id muss Master selbst eintragen.
 
 Stand 23.12. ("Hey Ultron", M17.13, ADR-037): `[voice] wake_ultron = true` weckt zusätzlich mit "Hey Ultron", auch mit Frage im selben Satz. Ohne neues Modell, über die vorhandene Spracherkennung; das dafür geladene sherpa-onnx-Modell taugt nicht und ist nicht eingebaut. Mit künstlicher Stimme im echten Ablauf geprüft, mit Masters Stimme noch nicht. Am Mac noch einzuschalten.
