@@ -492,6 +492,8 @@ ausgeführt. Aus Telegram oder vom Handy wird nichts weitergereicht.
 **Agenten-Team und Board** (Mac): "Astra soll den Clip schneiden" -> steht auf dem Board. "Was hat
 Astra offen?" und "Zeig mir das Board" lesen vor, das HUD zeigt eine Spalte je Agent. "Astra ist
 fertig mit dem Clip" hakt ab. "Astra, was ist gerade im Trend?" beantwortet das Modell als Astra.
+"Teammeeting" lässt alle vier nacheinander berichten, jeder in eigener Tonlage, das HUD zeigt vier
+Gehirne. "Neon bittet Astra um ein Video" legt Astra die Aufgabe aufs Board.
 Namen: Astra (Clips), Neon (Kunden, Vinted), Qwen (Schule).
 
 **WhatsApp und SMS vorbereiten** (nach dem Einschalten von `prepare_message`): "Schreib Mama auf

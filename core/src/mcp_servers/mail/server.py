@@ -26,12 +26,15 @@ from mcp_servers.mail.client import (
     MailError,
     parse_addresses,
 )
-from mcp_servers.mail.text import one_line
+from mcp_servers.mail.text import clean, one_line
+from mcp_servers.web.text import TextError, best_passages, decode, docx_text, pdf_text
 
 KEYRING_SERVICE = "jarvis"
 KEYRING_ENTRY = "mail"
 MAX_LISTED = 25
 MAX_SUBJECT_LENGTH = 200
+MAX_ATTACHMENT_CHARS = 6000
+READABLE = (".pdf", ".docx", ".txt", ".md", ".csv")
 MAX_DRAFT_LENGTH = 20_000
 MAX_SEND_PREVIEW = 4000  # längere Entwürfe lassen sich nicht vollständig prüfen -> kein Senden
 FOREIGN_NOTE = (
@@ -124,10 +127,58 @@ def read_mail_data(id: str) -> dict[str, Any]:
     if mail.gekuerzt:
         notes.append("Der Text ist gekürzt.")
     if mail.anhaenge:
-        notes.append(f"{mail.anhaenge} Anhang/Anhänge werden nicht geöffnet.")
+        result["anhang_namen"] = list(mail.namen)
+        notes.append(
+            f"{mail.anhaenge} Anhang/Anhänge, nicht geöffnet (read_attachment liest einen)."
+        )
     if notes:
         result["hinweis"] += " " + " ".join(notes)
     return result
+
+
+def search_mails_data(suche: str, limit: int, ordner: str = "INBOX") -> dict[str, Any]:
+    word = one_line(suche, 80)
+    if len(word) < 2:
+        return _fail(ValueError("Der Suchbegriff fehlt oder ist zu kurz."))
+    try:
+        count = max(1, min(int(limit), MAX_LISTED))
+        found = make_client().list_messages(ordner.strip() or "INBOX", False, count, word)
+    except (MailError, ValueError) as exc:
+        return _fail(exc)
+    mails = [_header(header) for header in found]
+    return {"ok": True, "privat": True, "mails": mails, "hinweis": FOREIGN_NOTE}
+
+
+def read_attachment_data(id: str, nummer: int = 1, frage: str = "") -> dict[str, Any]:
+    """Text eines Anhangs (PDF, Word, Text). Nichts wird gespeichert, geöffnet oder ausgeführt."""
+    try:
+        name, content = make_client().attachment(id.strip(), int(nummer))
+    except (MailError, ValueError) as exc:
+        return _fail(exc)
+    kind = next((end for end in READABLE if name.casefold().endswith(end)), "")
+    if not kind:
+        return _fail(ValueError(f"'{name}' lese ich nicht (nur PDF, Word und Textdateien)."))
+    try:
+        if kind == ".pdf":
+            text = pdf_text(content)
+        elif kind == ".docx":
+            text = docx_text(content)
+        else:
+            text = decode(content, None)
+    except TextError as exc:
+        return _fail(ValueError(str(exc)))
+    text = clean(text)
+    short = len(text) > MAX_ATTACHMENT_CHARS
+    if short and frage.strip():
+        text = best_passages(text, frage, MAX_ATTACHMENT_CHARS)
+    return {
+        "ok": True,
+        "privat": True,
+        "name": name,
+        "text": text[:MAX_ATTACHMENT_CHARS],
+        "gekuerzt": short,
+        "hinweis": FOREIGN_NOTE,
+    }
 
 
 # "Schick eine Mail an mich": das heißt das eigene Postfach, nie eine fremde Adresse.
@@ -339,6 +390,19 @@ def list_mail_drafts(limit: int = 10) -> dict[str, Any]:
 def read_mail(id: str) -> dict[str, Any]:
     """Liest eine Mail als reinen Text. id wie aus der Liste ('Ordner:Nummer'). Inhalt von außen."""
     return read_mail_data(id)
+
+
+@mcp.tool()
+def search_mails(suche: str, limit: int = 10) -> dict[str, Any]:
+    """Sucht im Posteingang nach einem Wort in Absender, Betreff oder Text ("Rechnung")."""
+    return search_mails_data(suche, limit)
+
+
+@mcp.tool()
+def read_attachment(id: str, nummer: int = 1, frage: str = "") -> dict[str, Any]:
+    """Liest den Text eines Anhangs (PDF, Word, Text). id aus list_mails oder search_mails, nummer
+    ab 1 wie in read_mail. frage: worum es geht, damit lange Anhänge passend gekürzt werden."""
+    return read_attachment_data(id, nummer, frage)
 
 
 @mcp.tool()

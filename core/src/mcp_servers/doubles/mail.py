@@ -10,7 +10,7 @@ import ssl
 import sys
 from dataclasses import dataclass, field
 from email.message import EmailMessage
-from typing import Any
+from typing import Any, cast
 
 from mcp_servers.mail import server
 from mcp_servers.mail.client import Credentials, MailClient
@@ -111,7 +111,10 @@ class FakeImap:
     def uid(self, command: str, *args: Any) -> Any:
         if command == "SEARCH":
             criteria = [a for a in args[1:] if a is not None]
-            if criteria[:1] == ["HEADER"]:
+            if criteria[:2] == ["UTF-8", "TEXT"]:  # nach "CHARSET"
+                word = cast("bytes", criteria[2]).strip(b'"').lower()
+                hits = [u for u, (raw, _) in self._box().items() if word in raw.lower()]
+            elif criteria[:1] == ["HEADER"]:
                 wanted = str(criteria[2])
                 hits = [u for u, (raw, _) in self._box().items() if wanted.encode() in raw]
             else:
@@ -165,7 +168,7 @@ class FakeImap:
                 meta = f"1 (UID {uid} FLAGS ({flag_text}) {fields} {{{len(head)}}}"
                 rows += [(meta.encode(), head), b")"]
             else:
-                body = raw[:300_000]
+                body = raw[: int(what.rpartition(".")[2].rstrip(">)"))]
                 meta = f"1 (UID {uid} BODY[]<0> {{{len(body)}}}"
                 rows += [(meta.encode(), body), b")"]
         return "OK", rows or [None]

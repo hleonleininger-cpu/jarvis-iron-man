@@ -92,5 +92,6 @@ def profile(name: str, overrides: dict[str, RoleConfig]) -> RoleConfig:
 def instructions(name: str, role: RoleConfig) -> str:
     return (
         f"Master spricht gerade mit {name} aus seinem Team, und du antwortest als {name}. "
-        f"{role.auftrag}"
+        f"{role.auftrag} Brauchst du etwas von jemandem im Team ({', '.join(AGENTS)}), leg ihm "
+        "mit add_note eine Aufgabe an: kategorie = sein Name. Behaupte nie, er hätte sie erledigt."
     )

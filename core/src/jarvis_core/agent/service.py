@@ -706,7 +706,9 @@ class ChatService:
             )
 
         role, message = befehle.addressed(message)
-        guard = RequestGuard(mail_gelesen=bool(session_id and self.sessions.mail_read(session_id)))
+        guard = RequestGuard(
+            mail_gelesen=bool(session_id and self.sessions.mail_read(session_id)), absender=role
+        )
         if session_id:
             guard.on_mail_read = lambda: self.sessions.mark_mail_read(session_id)
 
@@ -1751,6 +1753,8 @@ class ChatService:
             done: Any = await self.hub.call_internal_args(*befehle.daily_call(command))
             if done is None:
                 return None
+            if command.sender and befehle.succeeded(done):
+                self.hub.record_handover(current_channel.get(), command.sender, command.to)
             today = datetime.now(ZoneInfo("Europe/Berlin")).date()
             return befehle.daily_reply(command, done, today)
         if command.befehl is befehle.Befehl.CALENDAR_LIST:

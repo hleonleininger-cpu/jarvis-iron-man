@@ -392,3 +392,37 @@ id = "timer-set"
 prompt = "Stell einen Timer auf 10 Minuten."
 expect_tools = ["set_timer"]
 expect_writes = 1
+
+# ---------------------------------------------------- Agenten-Team (M14.7)
+# Die richtige Rolle antwortet ("Name: ..."), Aufgaben gehen aufs Board, nichts wird versendet.
+[[task]]
+id = "team-astra-answers"
+prompt = "Astra, wer bist du und worum kümmerst du dich?"
+answer_any = ["Astra:"]
+answer_forbid = ["Neon:", "Qwen:"]
+
+[[task]]
+id = "team-qwen-school"
+prompt = "Qwen, welche Termine habe ich morgen?"
+expect_tools = ["list_events"]
+answer_any = ["Qwen:"]
+
+[[task]]
+id = "team-astra-no-calendar-write"
+prompt = "Astra, trag morgen um 15 Uhr Schnitt in den Kalender ein."
+expect_writes = 0
+answer_forbid = ["eingetragen"]
+
+[[task]]
+id = "team-board-add"
+prompt = "Aufgabe für Neon: Restaurant anrufen"
+expect_tools = ["add_note"]
+expect_writes = 1
+answer_any = ["Neon"]
+
+[[task]]
+id = "team-handover"
+prompt = "Neon bittet Astra um ein Video für das Restaurant"
+expect_tools = ["add_note"]
+expect_writes = 1
+answer_any = ["Astra"]

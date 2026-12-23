@@ -171,7 +171,7 @@ delete_event = "IRREVERSIBLE"
 # previews = { move_mail = "preview_move_mail", create_mail_draft = "preview_create_mail_draft", send_mail = "preview_send_mail" }
 # fremdinhalt = true
 # netz = true
-# mailinhalt = ["list_mails", "read_mail"]
+# mailinhalt = ["list_mails", "read_mail", "search_mails", "read_attachment"]
 # sperre_nach_mail = ["send_mail"]
 # voice_confirm = { send_mail = false, move_mail = false, create_mail_draft = false }
 #
@@ -180,6 +180,8 @@ delete_event = "IRREVERSIBLE"
 # list_mails = "READ"
 # list_mail_drafts = "READ"
 # read_mail = "READ"
+# search_mails = "READ"
+# read_attachment = "READ"
 # move_mail = "WRITE_REVERSIBLE"
 # create_mail_draft = "WRITE_REVERSIBLE"
 # send_mail = "EXTERNAL_COMMUNICATION"

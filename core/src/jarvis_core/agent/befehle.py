@@ -1312,6 +1312,7 @@ class Request:
     old_day: str = ""  # nur beim Verschieben: bisheriger Tag JJJJ-MM-TT
     app: str = ""  # nur bei einer Nachricht: "whatsapp" oder "sms"
     to: str = ""  # Empfänger einer Nachricht (wie gesagt) oder Agent auf dem Board
+    sender: str = ""  # nur bei einer Übergabe im Team: wer die Aufgabe weitergibt
 
 
 # "Wie viel Speicher ist am Mac frei?" am PC-Core: die Werte des anderen Rechners liegen hier nicht
@@ -1637,6 +1638,12 @@ _BOARD_ADD = re.compile(
     rf"|{_AGENT.replace('to', 'by')} soll)\s*[:,]?\s+(?P<text>\S[^\n]{{1,300}}?)\s*[.!]?\s*$",
     re.IGNORECASE,
 )
+# "Neon bittet Astra um ein Video": eine Übergabe läuft immer über das Board (M14.6)
+_HANDOVER = re.compile(
+    _APP_LEAD + rf"{_AGENT} (?:bittet|fragt) {_AGENT.replace('to', 'of')}(?: um| nach)?\s*[:,]?\s+"
+    r"(?P<text>\S[^\n]{1,300}?)\s*[.!]?\s*$",
+    re.IGNORECASE,
+)
 _BOARD_DONE = re.compile(
     _APP_LEAD + rf"{_AGENT} ist (?P<now>fertig )?mit (?:der aufgabe |dem |der |den )?"
     r"(?P<text>\S[^\n]{1,200}?)(?(now)| fertig)\s*[.!]?\s*$",
@@ -1654,6 +1661,12 @@ _MEETING = re.compile(
 def board_entry(message: str) -> Request | None:
     if _MEETING.match(message):
         return Request(Befehl.MEETING)
+    passed = _HANDOVER.match(message)
+    if passed is not None:
+        sender, to = rollen.agent_name(passed["to"]), rollen.agent_name(passed["of"])
+        if sender != to:
+            text = f"{passed['text']} (von {sender})"
+            return Request(Befehl.BOARD_ADD, text=text, to=to, sender=sender)
     for kind, pattern in (
         (Befehl.BOARD, _BOARD),
         (Befehl.BOARD_ADD, _BOARD_ADD),

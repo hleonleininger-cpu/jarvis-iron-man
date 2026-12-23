@@ -1,8 +1,9 @@
 """iCloud-Mail über IMAP und SMTP (nur Standardbibliothek, ADR-005-Muster wie beim Kalender).
 
-Nur Text: HTML wird zu Text, Bilder, Links und Anhänge werden nie geladen oder geöffnet. Löschen
-gibt es nicht. Senden verschickt ausschließlich einen vorhandenen Entwurf aus dem Entwurfsordner.
-Fehlertexte enthalten nie Zugangsdaten oder Mailinhalte.
+Nur Text: HTML wird zu Text, Bilder und Links werden nie geladen. Ein Anhang wird nur auf Wunsch
+gelesen, nur im Speicher und nie gespeichert oder ausgeführt (M17.16). Löschen gibt es nicht.
+Senden verschickt ausschließlich einen vorhandenen Entwurf aus dem Entwurfsordner. Fehlertexte
+enthalten nie Zugangsdaten oder Mailinhalte.
 """
 
 import imaplib
@@ -27,6 +28,7 @@ SMTP_HOST = "smtp.mail.me.com"
 SMTP_PORT = 587
 TIMEOUT = 30.0
 MAX_FETCH_BYTES = 300_000  # größere Mails werden nur bis hierhin gelesen
+MAX_ATTACHMENT_FETCH = 20_000_000  # ganze Mail samt Anhang
 MAX_TEXT_CHARS = 6000
 MAX_RECIPIENTS = 5  # To, Cc und Bcc zusammen
 FORBIDDEN_TARGETS = ("deleted", "trash", "papierkorb", "gelöscht", "geloescht")
@@ -64,6 +66,8 @@ _TEXTS = {
     "not_found": "Diese Mail gibt es nicht (mehr).",
     "bad_id": "Ungültige Mail-ID. Erwartet wird 'Ordner:Nummer' wie aus der Liste.",
     "bad_folder": "Diesen Ordner gibt es nicht.",
+    "no_attachment": "Diesen Anhang gibt es in der Mail nicht.",
+    "too_large": "Die Mail mit ihren Anhängen ist zu groß.",
     "forbidden_target": "In diesen Ordner wird nicht verschoben (Löschen gibt es nicht).",
     "no_drafts_folder": "Es gibt keinen Entwurfsordner.",
     "not_a_draft": "Gesendet werden nur Entwürfe aus dem Entwurfsordner.",
@@ -109,6 +113,7 @@ class Mail:
     text: str
     gekuerzt: bool
     anhaenge: int
+    namen: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -262,12 +267,19 @@ class MailClient:
             raise MailError("bad_folder")
         return folder
 
-    def list_messages(self, folder: str, unread_only: bool, limit: int) -> list[Header]:
+    def list_messages(
+        self, folder: str, unread_only: bool, limit: int, word: str = ""
+    ) -> list[Header]:
         with self._imap() as conn:
             name = self._checked(self._folders(conn), folder)
             if conn.select(_quote(name), readonly=True)[0] != "OK":
                 raise MailError("bad_folder")
-            typ, data = conn.uid("SEARCH", None, "UNSEEN" if unread_only else "ALL")
+            if word:  # Text in Kopf oder Inhalt; Anführungszeichen und Steuerzeichen fallen weg
+                plain = " ".join(re.sub(r'[\x00-\x1f"\\]+', " ", word).split())
+                wanted = f'"{plain}"'.encode()
+                typ, data = conn.uid("SEARCH", "CHARSET", "UTF-8", "TEXT", wanted)
+            else:
+                typ, data = conn.uid("SEARCH", None, "UNSEEN" if unread_only else "ALL")
             if typ != "OK":
                 raise MailError("connection")
             uids = _bytes(data[0]).split()[-limit:]
@@ -311,14 +323,18 @@ class MailClient:
             gelesen=seen,
         )
 
-    def _fetch(self, conn: Imap, folder: str, uid: str) -> EmailMessage:
+    def _fetch(
+        self, conn: Imap, folder: str, uid: str, limit: int = MAX_FETCH_BYTES
+    ) -> EmailMessage:
         if conn.select(_quote(folder), readonly=True)[0] != "OK":
             raise MailError("bad_folder")
-        typ, rows = conn.uid("FETCH", uid, f"(BODY.PEEK[]<0.{MAX_FETCH_BYTES}>)")
+        typ, rows = conn.uid("FETCH", uid, f"(BODY.PEEK[]<0.{limit}>)")
         parts: list[Any] = list(rows or [])
         raw = next((_bytes(r[1]) for r in parts if isinstance(r, tuple)), b"")
         if typ != "OK" or not raw:
             raise MailError("not_found")
+        if limit > MAX_FETCH_BYTES and len(raw) >= limit:
+            raise MailError("too_large")
         return _parse(raw)
 
     def require_drafts_folder(self) -> None:
@@ -348,7 +364,21 @@ class MailClient:
             text=text[:MAX_TEXT_CHARS],
             gekuerzt=shortened,
             anhaenge=sum(1 for _ in msg.iter_attachments()),
+            namen=tuple(_name(part) for part in msg.iter_attachments()),
         )
+
+    def attachment(self, mail_id: str, number: int) -> tuple[str, bytes]:
+        """(Name, Inhalt) eines Anhangs, ab 1 gezählt. Bleibt im Speicher."""
+        folder, uid = split_id(mail_id)
+        with self._imap() as conn:
+            self._checked(self._folders(conn), folder)
+            msg = self._fetch(conn, folder, uid, MAX_ATTACHMENT_FETCH)
+        parts = list(msg.iter_attachments())
+        if not 1 <= number <= len(parts):
+            raise MailError("no_attachment")
+        part = parts[number - 1]
+        content = part.get_payload(decode=True)
+        return _name(part), content if isinstance(content, bytes) else b""
 
     def move(self, mail_id: str, target: str) -> None:
         folder, uid = split_id(mail_id)
@@ -522,6 +552,10 @@ def _parse(raw: bytes, headers_only: bool = False) -> EmailMessage:
     parsed = BytesParser(policy=policy.default).parsebytes(raw, headersonly=headers_only)
     assert isinstance(parsed, EmailMessage)
     return parsed
+
+
+def _name(part: Any) -> str:
+    return one_line(str(part.get_filename() or "ohne Namen"), 120)
 
 
 def _addresses(msg: EmailMessage, name: str) -> list[str]:

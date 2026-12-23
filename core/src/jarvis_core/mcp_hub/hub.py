@@ -22,7 +22,7 @@ from pydantic_ai.mcp import MCPToolset
 from pydantic_ai.toolsets import AbstractToolset
 
 from jarvis_core.audit import AuditLog
-from jarvis_core.config.settings import McpServerConfig
+from jarvis_core.config.settings import TEAM, McpServerConfig
 from jarvis_core.policy import Decision, PolicyContext, RiskClass, decide
 from jarvis_core.status import MAX_TEXT, StatusBus
 
@@ -136,6 +136,9 @@ class RequestGuard:
     extern: bool = False
     # Am Mac (M17.21): was das Modell öffnen will, erledigt diese Funktion am PC. None: hier.
     umleiten: Callable[[str, dict[str, Any]], Awaitable[dict[str, Any] | None]] | None = None
+    # Rolle aus dem Agenten-Team (M14.6): legt sie einem anderen eine Aufgabe an, steht dabei,
+    # von wem sie kommt, und im Audit stehen beide Namen.
+    absender: str = ""
 
 
 # Was auf dem Bildschirm, in der Ablage oder im Fenstertitel steht, kann eine Mail sein.
@@ -506,6 +509,8 @@ class McpHub:
         gehen Beginn und Ende (Ergebnis wie im Audit, Dauer) als Ereignis ans HUD."""
         if name == "create_mail_draft" and mail_to_self.get():
             args = {**args, "an": "mich"}
+        if name == "add_note" and (receiver := self._handover_to(args)):
+            args = {**args, "text": f"{args.get('text', '')} (von {receiver[0]})"}
         status = self.status
         if status is None:
             return await self._gate(server, call_tool, name, args)
@@ -624,6 +629,8 @@ class McpHub:
         failed = _is_failure(result)
         self._record(channel, name, risk, decision, "error" if failed else "ok")
         self._announce_window(name, result, args)
+        if name == "add_note" and not failed and (names := self._handover_to(args)):
+            self.record_handover(channel, *names)
         guard = current_guard.get()
         if guard is not None and not failed and cfg.fremdinhalt:
             guard.fremdinhalt = True
@@ -780,6 +787,20 @@ class McpHub:
         self._record(channel, tool, risk, decision, "error" if _is_failure(data) else "ok")
         self._announce_window(tool, data, args)
         return None if channel == TELEGRAM_CHANNEL and _is_private(data) else data
+
+    @staticmethod
+    def _handover_to(args: dict[str, Any]) -> tuple[str, str] | None:
+        """(Absender, Empfänger), wenn eine Rolle einem anderen Agenten eine Aufgabe gibt."""
+        guard = current_guard.get()
+        wanted = str(args.get("kategorie", "")).strip().casefold()
+        if guard is None or not guard.absender or wanted == guard.absender.casefold():
+            return None
+        return (guard.absender, wanted.capitalize()) if wanted in TEAM else None
+
+    def record_handover(self, channel: str, sender: str, receiver: str) -> None:
+        """Übergabe im Audit: nur die zwei Namen, nie die Aufgabe (M14.6)."""
+        tool = f"uebergabe_{sender}_{receiver}".casefold()
+        self._record(channel, tool, RiskClass.WRITE_LOCAL, Decision.ALLOW, "ok")
 
     def _announce_window(self, tool: str, result: Any, args: dict[str, Any] | None = None) -> None:
         """Das HUD macht Platz, wenn eine App oder Seite aufgeht, und nimmt ihn sich wieder
