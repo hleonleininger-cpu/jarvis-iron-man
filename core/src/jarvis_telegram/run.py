@@ -7,6 +7,7 @@ import sys
 from jarvis_core.config import Settings
 from jarvis_core.secrets import SecretsError, read_secret_field
 from jarvis_telegram.bot import Bot, Telegram
+from jarvis_telegram.voice import load_listener
 from jarvis_voice.core_client import HttpCoreClient
 
 SETUP_HINT = (
@@ -28,7 +29,8 @@ async def serve(settings: Settings, token: str) -> None:
     telegram = Telegram(token)
     core = HttpCoreClient(settings.voice.core_url, api_token, kind="telegram")
     try:
-        await Bot(telegram, core, settings.telegram.chat_id).run()
+        listen = load_listener(settings)
+        await Bot(telegram, core, settings.telegram.chat_id, listen=listen).run()
     finally:
         await telegram.aclose()
         await core.aclose()

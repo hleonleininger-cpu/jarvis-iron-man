@@ -117,7 +117,7 @@ async def test_a_voice_message_is_explained_and_stop_stops() -> None:
     await bot.handle(message(None, voice={"file_id": "x"}))
     await bot.handle(message("Stopp"))
     assert core.asked == [] and core.stops == 1
-    assert "nur Text" in telegram.sent[0][1] and telegram.sent[1][1] == "Angehalten."
+    assert "jarvis voice setup" in telegram.sent[0][1] and telegram.sent[1][1] == "Angehalten."
 
 
 @pytest.mark.anyio
@@ -209,3 +209,98 @@ async def test_the_first_message_of_a_bot_is_greeted_without_the_core() -> None:
     bot, telegram, _ = make(core)
     await bot.handle(message("/start"))
     assert core.asked == [] and "bereit" in telegram.sent[0][1]
+
+
+class VoiceTelegram(FakeTelegram):
+    def __init__(self) -> None:
+        super().__init__()
+        self.loaded: list[str] = []
+
+    async def download(self, file_id: str, limit: int) -> bytes:
+        del limit
+        self.loaded.append(file_id)
+        return b"OggS"
+
+
+def speaking(said: str, core: FakeCore) -> tuple[Bot, VoiceTelegram]:
+    telegram = VoiceTelegram()
+
+    async def listen(data: bytes) -> str:
+        assert data == b"OggS"
+        return said
+
+    return Bot(telegram, core, ME, clock=lambda: NOW, listen=listen), telegram
+
+
+VOICE = {"file_id": "f1", "duration": 4, "file_size": 9000}
+
+
+@pytest.mark.anyio
+async def test_a_voice_message_is_transcribed_and_answered() -> None:
+    core = FakeCore()
+    bot, telegram = speaking("Wie wird das Wetter?", core)
+    await bot.handle(message(None, voice=VOICE))
+    assert core.asked == ["Wie wird das Wetter?"] and telegram.loaded == ["f1"]
+    assert telegram.sent[0][1] == "Verstanden: Wie wird das Wetter?\nAntwort."
+
+
+@pytest.mark.anyio
+async def test_stop_works_by_voice_and_silence_asks_nothing() -> None:
+    core = FakeCore()
+    bot, telegram = speaking("Stopp.", core)
+    await bot.handle(message(None, voice=VOICE))
+    assert core.stops == 1 and core.asked == []
+    bot, telegram = speaking("", core)
+    await bot.handle(message(None, voice=VOICE))
+    assert core.asked == [] and "nichts verstanden" in telegram.sent[0][1]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"voice": VOICE | {"duration": 600}},
+        {"voice": VOICE | {"file_size": 50_000_000}},
+        {"voice": VOICE, "forward_origin": {"type": "user"}},
+    ],
+)
+async def test_long_large_or_forwarded_voice_is_not_even_loaded(extra: dict[str, Any]) -> None:
+    core = FakeCore()
+    bot, telegram = speaking("Lösche alles", core)
+    await bot.handle(message(None, **extra))
+    assert telegram.loaded == [] and core.asked == [] and telegram.sent
+
+
+@pytest.mark.anyio
+async def test_the_download_respects_the_limit() -> None:
+    def reply(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path.endswith("getFile"):
+            return httpx2.Response(200, json={"result": {"file_path": "voice/a.oga"}})
+        assert request.url.path == "/file/bot1:GEHEIM/voice/a.oga"
+        return httpx2.Response(200, content=b"x" * 100)
+
+    telegram = Telegram("1:GEHEIM", transport=httpx2.MockTransport(reply))
+    assert await telegram.download("f1", limit=100) == b"x" * 100
+    with pytest.raises(ValueError):
+        await telegram.download("f1", limit=99)
+    await telegram.aclose()
+
+
+def test_a_telegram_voice_file_becomes_the_audio_the_recognition_expects() -> None:
+    """Telegram schickt Ogg/Opus; die Erkennung will 16 kHz, 16 Bit, Mono."""
+    import io
+
+    av = pytest.importorskip("av")
+    np = pytest.importorskip("numpy")
+    from jarvis_telegram.voice import pcm_from
+
+    buffer = io.BytesIO()
+    with av.open(buffer, "w", format="ogg") as container:
+        stream = container.add_stream("libopus", rate=48_000, layout="mono")
+        samples = (np.sin(2 * np.pi * 440 * np.arange(48_000) / 48_000) * 10_000).astype(np.int16)
+        frame = av.AudioFrame.from_ndarray(samples.reshape(1, -1), format="s16", layout="mono")
+        frame.sample_rate = 48_000
+        for packet in [*stream.encode(frame), *stream.encode(None)]:
+            container.mux(packet)
+    pcm = pcm_from(buffer.getvalue())
+    assert abs(len(pcm) / 2 / 16_000 - 1.0) < 0.1

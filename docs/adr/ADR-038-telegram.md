@@ -18,6 +18,9 @@ aus dem Internet, und alles darüber liegt auch auf den Servern von Telegram.
 - Das Bot-Token liegt nur im Schlüsselbund; Fehlermeldungen mit der Adresse werden nie ausgegeben.
 
 ## Folgen
-- Vorerst nur Text, keine Sprachnachrichten.
+- Sprachnachrichten (höchstens 60 s, 2 MB) werden auf dem Rechner erkannt, der den Bot ausführt,
+  mit demselben lokalen Whisper wie der Sprachclient; nichts wird gespeichert. Die Antwort beginnt
+  mit "Verstanden: ...", damit Hörfehler auffallen. Für sie gelten dieselben Grenzen wie für Text.
+  Eine Stimmprüfung (Voice ID) gibt es hier nicht: die Absicherung ist die chat_id.
 - Mit NVIDIA als Hauptmodell gehen Telegram-Texte wie andere Gespräche auch dorthin.
 - Nur mit Attrappen getestet, noch nie mit echtem Telegram.

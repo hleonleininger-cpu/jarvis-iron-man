@@ -13,6 +13,7 @@ from typing import Any, Protocol, cast
 
 import httpx2
 
+from jarvis_telegram.voice import Listen
 from jarvis_voice.protocols import CoreConfirm, CoreDelta, CoreError, CoreEvent
 
 API = "https://api.telegram.org"
@@ -20,7 +21,10 @@ POLL_SECONDS = 50
 RETRY_SECONDS = 10.0
 MAX_AGE_SECONDS = 300  # was länger lag (Rechner aus), wird nicht mehr ausgeführt
 MAX_MESSAGE = 4000  # Telegram nimmt höchstens 4096 Zeichen
+MAX_VOICE_SECONDS = 60
+MAX_VOICE_BYTES = 2_000_000
 STOP_WORDS = frozenset({"stop", "stopp", "/stop", "not-aus", "notaus"})
+STOPPED = "Angehalten."
 NEEDS_SCREEN = "Das braucht deine Bestätigung am Rechner."
 
 
@@ -38,8 +42,13 @@ class Sender(Protocol):
     async def send(self, chat_id: int, text: str) -> None: ...
 
 
+class Loader(Protocol):
+    async def download(self, file_id: str, limit: int) -> bytes: ...
+
+
 class Telegram:
     def __init__(self, token: str, transport: httpx2.AsyncBaseTransport | None = None) -> None:
+        self._files = f"{API}/file/bot{token}/"
         # Das Token steht in der Adresse: Anfragen dürfen deshalb nirgends protokolliert werden.
         for name in ("httpx2", "httpcore2"):
             logging.getLogger(name).setLevel(logging.WARNING)
@@ -58,6 +67,22 @@ class Telegram:
         for start in range(0, len(text), MAX_MESSAGE):
             body = {"chat_id": chat_id, "text": text[start : start + MAX_MESSAGE]}
             (await self._http.post("sendMessage", json=body)).raise_for_status()
+
+    async def download(self, file_id: str, limit: int) -> bytes:
+        response = await self._http.post("getFile", json={"file_id": file_id})
+        response.raise_for_status()
+        result = cast("dict[str, Any]", response.json().get("result") or {})
+        path = str(result.get("file_path") or "")
+        if not path or ".." in path or ":" in path:
+            raise ValueError("unbrauchbarer Dateipfad")
+        data = bytearray()
+        async with self._http.stream("GET", self._files + path) as stream:
+            stream.raise_for_status()
+            async for chunk in stream.aiter_bytes():
+                data += chunk
+                if len(data) > limit:
+                    raise ValueError("Datei zu groß")
+        return bytes(data)
 
     async def aclose(self) -> None:
         await self._http.aclose()
@@ -80,7 +105,9 @@ class Bot:
         clock: Callable[[], float] = time.time,
         note: Callable[[str], None] = _stderr,
         retry_seconds: float = RETRY_SECONDS,
+        listen: Listen | None = None,
     ) -> None:
+        self._listen = listen
         self._telegram, self._core, self._chat_id = telegram, core, chat_id
         self._clock, self._note, self._retry = clock, note, retry_seconds
         self._one_at_a_time = asyncio.Lock()
@@ -107,14 +134,40 @@ class Bot:
     async def _reply(self, message: dict[str, Any]) -> str:
         if "forward_origin" in message or "forward_date" in message:
             return "Weitergeleitete Texte führe ich nicht aus."  # fremder Text ist nie ein Befehl
+        if "voice" in message:
+            return await self._voice(cast("dict[str, Any]", message["voice"] or {}))
         text = str(message.get("text") or "").strip()
         if not text:
-            return "Ich verstehe hier vorerst nur Text."
+            return "Ich verstehe hier nur Text und Sprachnachrichten."
+        return await self._text(text)
+
+    async def _voice(self, voice: dict[str, Any]) -> str:
+        if self._listen is None:
+            return (
+                "Sprachnachrichten verstehe ich hier noch nicht. Dafür einmal "
+                "`jarvis voice setup` ausführen und Telegram neu starten."
+            )
+        too_long = int(voice.get("duration") or 0) > MAX_VOICE_SECONDS
+        if too_long or int(voice.get("file_size") or 0) > MAX_VOICE_BYTES:
+            return "Bitte höchstens eine Minute am Stück."
+        try:
+            loader = cast("Loader", self._telegram)
+            data = await loader.download(str(voice.get("file_id")), MAX_VOICE_BYTES)
+            text = await self._listen(data)
+        except Exception:  # nie ausgeben: die Meldung kann die Adresse mit dem Token enthalten
+            self._note("Eine Sprachnachricht ließ sich nicht laden oder lesen.")
+            return "Die Sprachnachricht konnte ich nicht lesen."
+        if not text:
+            return "Ich habe nichts verstanden."
+        reply = await self._text(text)
+        return reply if reply == STOPPED else f"Verstanden: {text}\n{reply}"
+
+    async def _text(self, text: str) -> str:
         if text == "/start":  # schickt Telegram beim ersten Öffnen eines Bots
             return "JARVIS ist bereit. Schreib einfach, was du brauchst. Mit „Stopp“ halte ich an."
         if text.casefold().strip(".!") in STOP_WORDS:
             await self._core.stop()
-            return "Angehalten."
+            return STOPPED
         async with self._one_at_a_time:
             return await self._ask(text)
 

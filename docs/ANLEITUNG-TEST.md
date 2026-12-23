@@ -445,6 +445,8 @@ dann nur "Hey Ultron" und nach dem Ton die Frage. Ein normales Gespräch darf ih
 `jarvis secrets set telegram_token` eingeben. `jarvis telegram run`, dem Bot schreiben: das Terminal
 zeigt deine chat_id. In jarvis.toml `[telegram] chat_id = ...` eintragen, neu starten. Dann
 "Wie wird das Wetter?" (Antwort kommt), "Lies meine Mails" und "Schließ Spotify" (beides geht nicht).
+Dann dieselbe Wetterfrage als Sprachnachricht: erst "Verstanden: ...", dann die Antwort (braucht
+`jarvis voice setup` auf diesem Rechner).
 
 **Sofortbefehle** (Antwort kommt sofort): "Wie spät haben wir es?", "Musik aus", "Starte Spotify",
 "Schließ Discord" (mit Rückfrage; am PC erst, wenn `close_app` freigeschaltet ist).
