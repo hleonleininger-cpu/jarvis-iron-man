@@ -20,6 +20,7 @@ class FakeScreen:
         self.captured: list[Area] = []
         self.text = "Hallo Welt"
         self.clip = ""
+        self.pictures: list[Area] = []
 
     def foreground_title(self) -> str:
         return self.front
@@ -38,6 +39,10 @@ class FakeScreen:
 
     def clipboard_text(self) -> str:
         return self.clip
+
+    def picture(self, area: Area) -> bytes:
+        self.pictures.append(area)
+        return b"PNG"
 
 
 @pytest.fixture
@@ -104,3 +109,75 @@ async def test_other_systems_say_windows_only(monkeypatch: pytest.MonkeyPatch) -
     assert (await server.read_screen_data())["grund"] == "os_error"
     with pytest.raises(ScreenError, match="Windows"):
         Unsupported().capture("fenster")
+
+
+# ------------------------------------------------------------------ Bildmodell (M17.3)
+class Model:
+    """Attrappe für das lokale Bildmodell."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, answer: str | None) -> None:
+        self.asked: list[tuple[bytes, str, str, str]] = []
+
+        async def describe(png: bytes, question: str, url: str, model: str) -> str:
+            self.asked.append((png, question, url, model))
+            if answer is None:
+                raise ScreenError("Das lokale Bildmodell antwortet nicht.")
+            return answer
+
+        monkeypatch.setattr(server.vision, "describe", describe)
+
+
+async def test_with_a_vision_model_the_screen_is_described(
+    fake: FakeScreen, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    local = Model(monkeypatch, "Eine Rechnung.")
+    server.configure([], tmp_path, model="bild-modell")
+    result = await server.read_screen_data("fenster", "Was kostet das?")
+    assert result["bild"] == "Eine Rechnung." and result["text"] == "Hallo Welt"
+    assert "Fremdinhalt" in result["quelle"]
+    assert local.asked == [(b"PNG", "Was kostet das?", server.DEFAULT_OLLAMA, "bild-modell")]
+
+
+async def test_without_text_recognition_the_description_is_enough(
+    fake: FakeScreen, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    Model(monkeypatch, "Ein leerer Schreibtisch.")
+    server.configure([], tmp_path, model="bild-modell")
+
+    def no_pixels(area: Area) -> Image:
+        raise ScreenError("Am Mac gibt es keine Texterkennung.")
+
+    monkeypatch.setattr(fake, "capture", no_pixels)
+    result = await server.read_screen_data("fenster")
+    assert result["ok"] and result["bild"] == "Ein leerer Schreibtisch." and "text" not in result
+
+
+async def test_a_blocked_window_is_never_pictured(
+    fake: FakeScreen, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    local = Model(monkeypatch, "Geheim.")
+    server.configure([], tmp_path, model="bild-modell")
+    assert (await server.read_screen_data("bildschirm"))["grund"] == "not_allowed"
+    assert fake.pictures == [] and local.asked == []
+    fake.front = "Passwörter"  # die Passwort-App des Mac
+    assert (await server.read_screen_data("fenster"))["grund"] == "not_allowed"
+    fake.front = "Schlüsselbundverwaltung"
+    assert (await server.read_screen_data("fenster"))["grund"] == "not_allowed"
+
+
+async def test_a_silent_vision_model_leaves_the_text(
+    fake: FakeScreen, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    Model(monkeypatch, None)
+    server.configure([], tmp_path, model="bild-modell")
+    result = await server.read_screen_data("fenster")
+    assert result["text"] == "Hallo Welt" and "bild" not in result
+
+    fake.text = ""
+
+    def no_pixels(area: Area) -> Image:
+        raise ScreenError("Keine Texterkennung.")
+
+    monkeypatch.setattr(fake, "capture", no_pixels)
+    failed = await server.read_screen_data("fenster")
+    assert failed["ok"] is False and "Bildmodell" in failed["fehler"]

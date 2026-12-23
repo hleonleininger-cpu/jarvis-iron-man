@@ -128,3 +128,45 @@ async def test_network_tools_ask_after_foreign_content(tmp_path: Path) -> None:
             service.broker.resolve(event.id, False)
     assert asked == ["create_event"]  # sonst READ ohne Rückfrage
     assert not (tmp_path / "w.log").exists()
+
+
+def _vision_settings(tmp_path: Path) -> Settings:
+    screen = McpServerConfig(
+        command="python", args=[FAKE_SERVER], tools={"read_screen": RiskClass.READ},
+        requires="screen", fremdinhalt=True,
+    )  # fmt: skip
+    return Settings(data_dir=tmp_path / "data", mcp_servers={"screen": screen})
+
+
+@pytest.mark.anyio
+async def test_the_screen_question_needs_the_switch_and_no_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = _vision_settings(tmp_path)
+    model = TestModel(call_tools=[], custom_output_text="vom Modell")
+    service = build_service(settings, AuditLog(settings.audit_db_path), model, "t")
+    asked: list[tuple[str, dict[str, object]]] = []
+    result: dict[str, object] = {"ok": True, "bild": "Ein Editor mit Notizen."}
+
+    async def read_tool(tool: str, args: dict[str, object], limit_seconds: float | None = None):
+        asked.append((tool, args))
+        return result
+
+    monkeypatch.setattr(service.hub, "read_tool", read_tool)
+
+    async def ask() -> str:
+        events = [e async for e in service.stream("Was ist auf meinem Bildschirm?", channel="cli")]
+        return "".join(e.text for e in events if isinstance(e, TextDelta))
+
+    assert "Schalter ist aus" in await ask() and asked == []
+    service.set_screen(True, "test")
+    with service.status.listen() as queue:
+        assert await ask() == "Ein Editor mit Notizen."
+        events = [queue.get_nowait() for _ in range(queue.qsize())]
+    assert asked == [("read_screen", {"bereich": "bildschirm"})]
+    assert [e.data["on"] for e in events if e.kind == "screen_read"] == [True, False]
+
+    result = {"ok": False, "fehler": "Ein sichtbares Fenster steht auf der Sperrliste."}
+    assert "Sperrliste" in await ask()
+    result = {"ok": True, "text": "nur Text, kein Bildmodell"}
+    assert await ask() == "vom Modell"

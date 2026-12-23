@@ -82,6 +82,7 @@ class Befehl(StrEnum):
     VOLUME = "lautstaerke"
     BRIGHTNESS = "helligkeit"
     LOCK = "sperren"
+    SCREEN = "bildschirm"  # "Was ist auf meinem Bildschirm?" (M17.3)
     REMEMBER = "merken"
     VIDEO_PAUSE = "video_pause"
     VIDEO_PLAY = "video_weiter"
@@ -674,8 +675,17 @@ _LOCK = re.compile(
 )
 
 
+_SCREEN = re.compile(
+    r"^(?:was (?:(?:ist|steht)(?: da| gerade)?|siehst du(?: gerade)?) auf (?:meinem|dem) bildschirm"
+    r"|(?:beschreib|beschreibe|erklär|erkläre)(?: mir)?(?: mal)? (?:meinen|den) bildschirm"
+    r"|(?:schau|guck|sieh)(?: mal)? auf (?:meinen|den) bildschirm)$"
+)
+
+
 def lock_or_brightness_command(message: str) -> "Request | None":
     text = normalized(message)
+    if _SCREEN.match(text):
+        return Request(Befehl.SCREEN)
     if _LOCK.match(text):
         return Request(Befehl.LOCK)
     found = _BRIGHTNESS.match(text)

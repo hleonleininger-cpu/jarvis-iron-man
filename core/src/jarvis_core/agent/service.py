@@ -73,7 +73,7 @@ from jarvis_core.mcp_hub import (
     mail_to_self,
     safe_tool_name,
 )
-from jarvis_core.mcp_hub.hub import USER_DECLINED_MESSAGE
+from jarvis_core.mcp_hub.hub import SCREEN_OFF_MESSAGE, USER_DECLINED_MESSAGE
 from jarvis_core.mcp_hub.select import Selection, ToolSelector
 from jarvis_core.policy import RiskClass
 from jarvis_core.status import MAX_TEXT, StatusBus
@@ -242,6 +242,7 @@ NIGHT_COMMANDS = frozenset(
 )
 EMERGENCY_STOP_TOOL = "emergency_stop"  # Name des Audit-Eintrags (kein Werkzeug des Modells)
 RECORDING_TOOL = "recording"  # Audit-Eintrag der Aufnahme (M4.14), ohne Inhalt
+SCREEN_SECONDS = 180.0  # so lange darf das lokale Bildmodell brauchen
 SCREEN_SWITCH_TOOL = "screen_switch"  # Audit-Eintrag des Bildschirm-Schalters (M4.8)
 SCREEN_OFF_REPLY = "Bildschirm-Wahrnehmung ist aus. Ich sehe den Bildschirm nicht mehr."
 _SCREEN_OFF_PHRASES = frozenset(
@@ -420,6 +421,9 @@ def _text_of(event: AgentStreamEvent) -> str | None:
     if isinstance(event, PartDeltaEvent) and isinstance(event.delta, TextPartDelta):
         return event.delta.content_delta
     return None
+
+
+LOOKED_UP = frozenset({*befehle.LOOKUPS, befehle.Befehl.SCREEN})
 
 
 class ChatService:
@@ -1125,6 +1129,51 @@ class ChatService:
         voice = current_channel.get() == "voice"
         queue.put_nowait(TextDelta(diagnose.spoken(checks) if voice else diagnose.report(checks)))
 
+    async def _look_up(
+        self, kind: befehle.Befehl, queue: asyncio.Queue[StreamEvent | BaseException | None]
+    ) -> str | None:
+        """Nachschlagen mit einem lesenden Werkzeug, ohne Sprachmodell. None = Frage ans Modell."""
+        if kind is befehle.Befehl.SCREEN:
+            return await self._look_at_screen(queue)
+        tool, as_text = befehle.LOOKUPS[kind]
+        answer: str | None = befehle.NOT_SET_UP.get(kind)
+        if self.hub.has_read_tool(tool):
+            async with self._turn(queue), self.hub:
+                answer = as_text(await self.hub.read_tool(tool, {})) or answer
+        return answer
+
+    async def _look_at_screen(
+        self, queue: asyncio.Queue[StreamEvent | BaseException | None]
+    ) -> str | None:
+        """M17.3: beschreibt den Bildschirm mit dem lokalen Bildmodell, ohne Sprachmodell. Die
+        Antwort kommt nicht in den Verlauf, geht also nie an ein Cloud-Modell. None = kein
+        Bildmodell eingerichtet."""
+        tool = "read_screen"
+        if not self.hub.has_read_tool(tool):
+            return None
+        if not self.hub.screen_enabled:  # `read_tool` prüft den Schalter nicht selbst
+            return SCREEN_OFF_MESSAGE
+        async with self._turn(queue):
+            self.hub.only = self.hub.servers_for((tool,))
+            try:
+                async with self.hub:
+                    self.status.publish("screen_read", on=True)
+                    try:
+                        result = await self.hub.read_tool(
+                            tool, {"bereich": "bildschirm"}, SCREEN_SECONDS
+                        )
+                    finally:
+                        self.status.publish("screen_read", on=False)
+            finally:
+                self.hub.only = None
+        if not isinstance(result, dict):
+            return "Ich konnte den Bildschirm nicht ansehen."
+        found = cast(dict[str, Any], result)
+        if not found.get("ok"):
+            return str(found.get("fehler") or "Ich konnte den Bildschirm nicht ansehen.")
+        picture = found.get("bild")
+        return str(picture) if picture else None
+
     async def _befehl_data(self, request: befehle.Request) -> befehle.Data:
         """Holt für Status, Now und Suit Up, was die Antwort braucht, über die vorhandenen
         READ-Werkzeuge (Policy, Audit ohne Inhalte). Fehlendes bleibt None ("keine Daten")."""
@@ -1804,17 +1853,13 @@ class ChatService:
                     queue.put_nowait(None)
                     return
                 command = None  # kein Spotify: Frage ans Modell
-            if command is not None and command.befehl in befehle.LOOKUPS:
-                tool, as_text = befehle.LOOKUPS[command.befehl]
-                answer: str | None = befehle.NOT_SET_UP.get(command.befehl)
-                if self.hub.has_read_tool(tool):
-                    async with self._turn(queue), self.hub:
-                        answer = as_text(await self.hub.read_tool(tool, {})) or answer
+            if command is not None and command.befehl in LOOKED_UP:
+                answer = await self._look_up(command.befehl, queue)
                 if answer is not None:
                     queue.put_nowait(TextDelta(answer))
                     queue.put_nowait(None)
                     return
-                command = None  # Server aus oder nicht lesbar: Frage ans Modell
+                command = None  # nicht eingerichtet oder nicht lesbar: Frage ans Modell
             if command is not None:  # Status, Now, Focus, Suit Up, Arc Reactor: ohne Modell (M6.7)
                 servers = self.hub if befehle.needs_hub(command) else nullcontext()
                 tools = befehle.hub_tools(command)

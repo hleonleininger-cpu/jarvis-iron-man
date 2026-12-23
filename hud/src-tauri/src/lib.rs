@@ -26,8 +26,8 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use crate::core::{local_base, Core, DEFAULT_CORE_URL};
 use crate::sse::ServerEvent;
 
-/// Bildschirm lesen (M4.8) und Vormachen (M4.14) kann der Core nur unter Windows.
-const WINDOWS_TOOLS: bool = !cfg!(target_os = "macos");
+/// Vormachen (M4.14) kann der Core nur unter Windows. Den Bildschirm liest er auch am Mac (M17.3).
+const RECORDING: bool = !cfg!(target_os = "macos");
 
 const STOP_TIMEOUT: Duration = Duration::from_secs(5);
 const RETRY_MIN: Duration = Duration::from_secs(1);
@@ -502,15 +502,15 @@ fn register_shortcuts(app: &AppHandle, hud: &Hud) {
             "Overlay-Kürzel {OVERLAY_KEY} nicht verfügbar. Overlay über das Tray-Symbol."
         )),
     }
-    if WINDOWS_TOOLS {
-        match SCREEN_KEY.parse::<Shortcut>() {
-            Ok(shortcut) if app.global_shortcut().register(shortcut).is_ok() => {
-                *hud.screen_key.lock().expect("key") = Some(shortcut);
-            }
-            _ => problems.push(format!(
-                "Bildschirm-Kürzel {SCREEN_KEY} nicht verfügbar. Schalter über das Tray-Symbol."
-            )),
+    match SCREEN_KEY.parse::<Shortcut>() {
+        Ok(shortcut) if app.global_shortcut().register(shortcut).is_ok() => {
+            *hud.screen_key.lock().expect("key") = Some(shortcut);
         }
+        _ => problems.push(format!(
+            "Bildschirm-Kürzel {SCREEN_KEY} nicht verfügbar. Schalter über das Tray-Symbol."
+        )),
+    }
+    if RECORDING {
         match RECORD_KEY.parse::<Shortcut>() {
             Ok(shortcut) if app.global_shortcut().register(shortcut).is_ok() => {
                 *hud.record_key.lock().expect("key") = Some(shortcut);
@@ -562,7 +562,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let screen = MenuItem::with_id(
         app,
         "screen",
-        "Bildschirm lesen an/aus (Strg+Alt+B)",
+        format!("Bildschirm lesen an/aus ({})", key_label(SCREEN_KEY, mac)),
         true,
         None::<&str>,
     )?;
@@ -599,8 +599,9 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let quit = MenuItem::with_id(app, "quit", "Beenden", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(app, &[&show, &overlay])?;
-    if WINDOWS_TOOLS {
-        menu.append_items(&[&screen, &record])?;
+    menu.append_items(&[&screen])?;
+    if RECORDING {
+        menu.append_items(&[&record])?;
     }
     menu.append_items(&[&stop, &separator, &start, &quit])?;
     let mut tray = TrayIconBuilder::with_id("jarvis")

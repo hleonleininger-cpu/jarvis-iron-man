@@ -9,7 +9,7 @@ import ctypes
 import time
 from ctypes import wintypes
 
-from mcp_servers.screen.adapter import Area, Image, ScreenError
+from mcp_servers.screen.adapter import Area, Image, ScreenError, png_bytes
 
 _user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
 _gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)  # type: ignore[attr-defined]
@@ -139,6 +139,9 @@ class WindowsScreen:
 
         _user32.EnumWindows(_ENUM_PROC(collect), 0)  # Reihenfolge: vorderstes zuerst
         return titles
+
+    def picture(self, area: Area) -> bytes:
+        return png_bytes(self.capture(area))
 
     def capture(self, area: Area) -> Image:
         if area == "bildschirm":

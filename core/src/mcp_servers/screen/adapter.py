@@ -3,6 +3,8 @@ die Windows-Umsetzung steht in `windows.py`, Tests nutzen eine Attrappe. Auf and
 antwortet `Unsupported` ehrlich "nur unter Windows".
 """
 
+import struct
+import zlib
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
@@ -20,6 +22,28 @@ class Image:
     width: int
     height: int
     bgra: bytes
+
+
+def png_bytes(image: Image) -> bytes:
+    """BGRA -> PNG ohne Zusatzpaket (zlib aus der Standardbibliothek)."""
+    rgba = bytearray(image.bgra)
+    rgba[0::4], rgba[2::4] = image.bgra[2::4], image.bgra[0::4]
+    stride = image.width * 4
+    raw = b"".join(
+        b"\x00" + bytes(rgba[row * stride : (row + 1) * stride]) for row in range(image.height)
+    )
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    header = struct.pack(">IIBBBBB", image.width, image.height, 8, 6, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(raw, 6))
+        + chunk(b"IEND", b"")
+    )
 
 
 class ScreenAdapter(Protocol):
@@ -43,6 +67,10 @@ class ScreenAdapter(Protocol):
         """Text in der Zwischenablage ("" ohne Text)."""
         ...
 
+    def picture(self, area: Area) -> bytes:
+        """PNG für das lokale Bildmodell (M17.3)."""
+        ...
+
 
 class Unsupported:
     def _no(self) -> ScreenError:
@@ -63,6 +91,9 @@ class Unsupported:
     def clipboard_text(self) -> str:
         raise self._no()
 
+    def picture(self, area: Area) -> bytes:
+        raise self._no()
+
 
 def default_adapter() -> ScreenAdapter:
     import sys
@@ -71,4 +102,8 @@ def default_adapter() -> ScreenAdapter:
         from mcp_servers.screen.windows import WindowsScreen
 
         return WindowsScreen()
+    if sys.platform == "darwin":
+        from mcp_servers.screen.mac import MacScreen
+
+        return MacScreen()
     return Unsupported()

@@ -27,7 +27,7 @@ from jarvis_core.agent import (
     befehle,
     build_service,
 )
-from jarvis_core.agent.befehle import Befehl, Check, Data, Request
+from jarvis_core.agent.befehle import Befehl, Check, Data, Request, parse_befehl
 from jarvis_core.agent.service import claims_unbacked_change, failed_change_reason
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings
@@ -551,7 +551,7 @@ async def test_service_adds_the_failure_reason_to_a_false_success_claim(tmp_path
     ],
 )
 def test_view_phrases_are_recognized(said: str, view: str) -> None:
-    request = befehle.parse_befehl(said)
+    request = parse_befehl(said)
     assert request is not None and request.befehl is befehle.Befehl.VIEW
     assert request.text == view
 
@@ -635,7 +635,7 @@ async def test_weather_tomorrow_without_a_place_asks_instead_of_guessing(tmp_pat
     ],
 )
 def test_needs_hub_only_where_a_server_is_used(said: str, needs: bool) -> None:
-    request = befehle.parse_befehl(said)
+    request = parse_befehl(said)
     assert request is not None and befehle.needs_hub(request) is needs
 
 
@@ -711,7 +711,7 @@ def test_reminders_are_recognized_but_alarms_are_not() -> None:
     ],
 )
 def test_day_overview_variants(said: str, expected: befehle.Befehl | None) -> None:
-    request = befehle.parse_befehl(said)
+    request = parse_befehl(said)
     assert (request.befehl if request else None) is expected
 
 
@@ -774,7 +774,7 @@ def test_hud_color_by_voice() -> None:
         ("Ändere die Farbe in Rot.", "farbe-rot"),
         ("Andere Farbe", "farbe-weiter"),
     ):
-        request = befehle.parse_befehl(said)
+        request = parse_befehl(said)
         assert request is not None and request.befehl is befehle.Befehl.VIEW, said
         assert request.text == view and not befehle.needs_hub(request)
     request = befehle.parse_befehl("Welche Farbe hat der Himmel?")
@@ -791,7 +791,7 @@ def test_weather_asked_in_everyday_words() -> None:
         ("Regnet es morgen?", 1),
         ("Brauche ich morgen einen Regenschirm?", 1),
     ):
-        request = befehle.parse_befehl(said)
+        request = parse_befehl(said)
         assert request is not None and request.befehl is befehle.Befehl.WEATHER, said
         assert request.day == day and request.text == "", said
     assert befehle.parse_befehl("Wie ist es in der Schule gelaufen?") is None
@@ -800,7 +800,7 @@ def test_weather_asked_in_everyday_words() -> None:
 
 def test_everyday_sentences_need_no_model() -> None:
     def kind(said: str) -> "befehle.Befehl | None":
-        request = befehle.parse_befehl(said)
+        request = parse_befehl(said)
         return None if request is None else request.befehl
 
     assert kind("Hab ich heute Termine") is befehle.Befehl.CALENDAR_LIST
@@ -814,7 +814,7 @@ def test_everyday_sentences_need_no_model() -> None:
         ("Was ist 17 mal 23?", "17 mal 23 ist 391."),
         ("Was ist 10 geteilt durch 4", "10 geteilt durch 4 ist 2,5."),
     ):
-        request = befehle.parse_befehl(said)
+        request = parse_befehl(said)
         assert request is not None and request.text == answer
         assert not befehle.needs_hub(request)
     assert kind("Was ist 17 mal so schwer wie ein Auto?") is None
@@ -836,7 +836,7 @@ def test_small_talk_date_and_timer_need_no_model() -> None:
         ("Was ist heute für ein Tag", befehle.Befehl.DATE),
         ("Wie lange noch auf dem Timer", befehle.Befehl.TIMER_LIST),
     ):
-        request = befehle.parse_befehl(said)
+        request = parse_befehl(said)
         assert request is not None and request.befehl is kind, said
     assert befehle.parse_befehl("Wie geht es dir mit Mathe?") is None
     assert set(befehle.NOT_SET_UP) <= set(befehle.LOOKUPS)
@@ -851,7 +851,7 @@ def test_more_everyday_commands() -> None:
         ("Was steht auf der Einkaufsliste?", befehle.Befehl.SHOPPING_LIST, ""),
         ("Erinnere mich in 10 Minuten an die Wäsche", befehle.Befehl.REMIND, "die Wäsche"),
     ):
-        request = befehle.parse_befehl(said)
+        request = parse_befehl(said)
         assert request is not None and request.befehl is kind, said
         assert request.text == text, said
     listed = {"ok": True, "eintraege": [{"text": "Milch kaufen"}, {"text": "Oma anrufen"}]}
@@ -869,14 +869,37 @@ def test_spotify_sentences() -> None:
         ("Pack das auf meine Playlist", befehle.Befehl.PLAYLIST, "JARVIS", ""),
         ("Packe das Lied in meine Sommer Playlist", befehle.Befehl.PLAYLIST, "Sommer", ""),
     ):
-        request = befehle.parse_befehl(said)
+        request = parse_befehl(said)
         assert request is not None and request.befehl is kind, said
         assert (request.text, request.answers) == (text, art), said
     for said in ("Spiele das Video weiter", "Spiel Musik", "Spiel weiter", "Spiele Schach"):
-        request = befehle.parse_befehl(said)
+        request = parse_befehl(said)
         assert request is None or request.befehl not in befehle.SPOTIFY_COMMANDS, said
 
 
 def test_declined_spotify_answers_briefly() -> None:
     request = befehle.Request(befehle.Befehl.SONG, text="x", answers="track")
     assert befehle.spotify_reply(request, "Der Nutzer hat abgelehnt.") == "Gut, ich lasse es."
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "Was ist auf meinem Bildschirm?",
+        "Hey Jarvis, was siehst du auf meinem Bildschirm",
+        "Was steht da auf dem Bildschirm",
+        "Beschreib mir meinen Bildschirm",
+        "Schau auf meinen Bildschirm",
+    ],
+)
+def test_the_screen_question_is_a_fixed_command(said: str) -> None:
+    request = parse_befehl(said)
+    assert request is not None and request.befehl is Befehl.SCREEN
+
+
+@pytest.mark.parametrize(
+    "said", ["Wie repariere ich meinen Bildschirm?", "Was ist ein guter Bildschirm?"]
+)
+def test_talking_about_screens_is_no_screen_question(said: str) -> None:
+    request = parse_befehl(said)
+    assert request is None or request.befehl is not Befehl.SCREEN
