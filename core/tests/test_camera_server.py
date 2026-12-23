@@ -1,6 +1,7 @@
 """M17.10: Kamera-Fragen am Mac. Kein echtes Foto und kein Modell in den Tests."""
 
 import asyncio
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +12,8 @@ from mcp_servers.camera import mac, server
 from mcp_servers.screen import vision
 
 JPEG = b"\xff\xd8\xff\xe0 bild \xff\xd9"
+
+needs_sh = pytest.mark.skipif(sys.platform == "win32", reason="Mac-Test: braucht /bin/sh")
 
 
 class Camera:
@@ -147,6 +150,7 @@ def helper(tmp_path: Path, body: str) -> Path:
     return script
 
 
+@needs_sh
 def test_photo_comes_from_the_helper_output_not_from_a_file(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -158,6 +162,7 @@ def test_photo_comes_from_the_helper_output_not_from_a_file(
     assert photo == b"\xff\xd8bild"
 
 
+@needs_sh
 @pytest.mark.parametrize(
     ("body", "message"),
     [

@@ -720,11 +720,11 @@ def preview_run_mac_command(befehl: str, erklaerung: str) -> dict[str, Any]:
 
 @mcp.tool()
 def run_windows_command(befehl: str, erklaerung: str) -> dict[str, Any]:
-    """Nur am Windows-PC, nur wenn KEIN festes Werkzeug passt: führt einen PowerShell-Befehl aus.
+    """Nur am Windows-PC, nur wenn KEIN festes Werkzeug passt: führt einen LESENDEN
+    PowerShell-Befehl aus (Get-..., Sort-Object, ipconfig, tasklist, winget list).
     erklaerung: ein bis zwei einfache deutsche Sätze, was der Befehl tut. Direkt aufrufen: die
-    Rückfrage mit Erklärung und vollständigem Befehl holt das System selbst. Gesperrt, auch nach
-    einem Ja: Löschen, Überschreiben, Herunterladen, Installieren, Administratorrechte,
-    Sicherheitseinstellungen, Passwörter, Kaufen."""
+    Rückfrage mit Erklärung und vollständigem Befehl holt das System selbst. Ändern, Löschen,
+    Installieren, Programme starten und Passwörter sind gesperrt, auch nach einem Ja."""
     return freecmd.execute_windows(befehl)
 
 

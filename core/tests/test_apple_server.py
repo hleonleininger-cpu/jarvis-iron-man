@@ -1,6 +1,7 @@
 """M17.14 (Teil Mac): Apple-Notizen nur lesen und suchen. Kein echtes osascript in den Tests."""
 
 import asyncio
+import sys
 
 import pytest
 
@@ -8,6 +9,8 @@ from mcp_servers.apple import notes, server
 
 FIELD = "\x1f"
 RECORD = "\x1e"
+
+needs_sh = pytest.mark.skipif(sys.platform == "win32", reason="Mac-Test: braucht /bin/sh")
 
 
 def record(note_id: str, name: str, changed: str, text: str) -> str:
@@ -174,6 +177,7 @@ def test_refused_automation_is_explained_without_output(monkeypatch: pytest.Monk
     assert result == {"ok": False, "fehler": notes.DENIED, "grund": "os_error"}
 
 
+@needs_sh
 def test_run_command_hides_output_of_failures() -> None:
     with pytest.raises(notes.NotesError) as error:
         notes.run_command(["/bin/sh", "-c", "echo Geheimnis >&2; exit 1"])

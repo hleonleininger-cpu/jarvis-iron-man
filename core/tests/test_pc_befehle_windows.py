@@ -74,6 +74,45 @@ def test_dangerous_commands_never_run(command: str) -> None:
     assert result["ok"] is False and ran == []
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "ii C:\\x\\tool.exe",
+        "C:\\x\\tool.exe",
+        ".\\tool.ps1",
+        "Get-Date; notepad",
+        "Get-Process | Stop-Service",
+        "netsh wlan show profile name=heim key=clear",
+        "vssadmin list shadows",
+        "ac notes.txt 'a'",
+        "sp x -Name a -Value b",
+        "python -c 'print(1)'",
+        "winget source remove x",
+        "Get-Process | ForEach-Object { notepad }",
+        "Get-ChildItem C:\\Users\\nilsl\\.jarvis",
+        "Disable-NetAdapter -Name Ethernet",
+    ],
+)
+def test_only_listed_reading_commands_run(command: str) -> None:
+    assert freecmd.check_windows(command) is not None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "Get-Process | Where-Object { $_.CPU -gt 10 } | Format-Table Name, CPU",
+        "(Get-Date).DayOfWeek",
+        "Get-Volume | Format-List",
+        "tasklist",
+        "nslookup example.org",
+        "winget search vlc",
+        "dir C:\\Users\\nilsl\\Desktop | Measure-Object",
+    ],
+)
+def test_more_reading_commands_are_possible(command: str) -> None:
+    assert freecmd.check_windows(command) is None
+
+
 def test_the_command_runs_without_profile_and_its_output_is_private() -> None:
     ran: list[list[str]] = []
 

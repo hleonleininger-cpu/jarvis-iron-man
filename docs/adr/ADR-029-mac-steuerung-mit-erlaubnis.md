@@ -36,5 +36,7 @@ mit dem vollständigen Befehl, nicht der Filter.
 Dasselbe Muster gilt für PowerShell am PC (`run_windows_command`, Klasse IRREVERSIBLE, Rückfrage
 nur am Bildschirm, nie per Stimme, nie über Telegram oder aus der Ferne, Ausgabe bleibt lokal).
 Gesperrt sind auch Aufrufzeichen, Methodenaufrufe und Typzugriffe, jedes Schreiben, Löschen,
-Herunterladen und Starten anderer Programme. Auch dieser Filter ist keine Sandbox. Ausgaben
+Herunterladen und Starten anderer Programme. Die eigentliche Grenze ist eine feste Liste
+lesender Befehle: an jeder Befehlsstelle muss einer davon stehen (anders als am Mac). Auch dieser
+Filter ist keine Sandbox. Ausgaben
 können Text aus fremden Dateien enthalten; er ist nie ein Befehl.

@@ -188,6 +188,32 @@ _WINDOWS_RULES: tuple[tuple[str, str], ...] = (
 )
 _WINDOWS_COMPILED = tuple((re.compile(pattern), reason) for pattern, reason in _WINDOWS_RULES)
 
+# Die eigentliche Grenze: an jeder Befehlsstelle (Anfang, nach ; | { ( und Zeilenwechsel) darf
+# nur ein bekannter, lesender Befehl stehen. Alles andere läuft nie, auch keine Programme per Pfad.
+_COMMAND_POSITION = re.compile(r"(?:^|[;|{(\n])\s*([^\s;|{}()]+)")
+_READING_TEXT = (
+    "compare-object convertfrom-json convertto-csv convertto-json foreach-object format-list "
+    "format-table format-wide group-object join-path measure-object out-string resolve-dnsname "
+    "resolve-path select-object select-string sort-object split-path test-connection test-path "
+    "where-object write-output cat dir echo fl foreach ft fw gc gci gcm gl gm gps gsv ls measure "
+    "ps pwd select sort type where hostname ipconfig nslookup ping systeminfo tasklist tracert "
+    "whoami winget % ?"
+)
+_READING = frozenset(_READING_TEXT.split())
+_SECRET_FOLDER = ".jarvis"
+
+
+def _only_reading(text: str) -> str | None:
+    if _SECRET_FOLDER in text:
+        return "Den Ordner mit JARVIS' eigenen Daten lesen freie Befehle nie."
+    for name in _COMMAND_POSITION.findall(text):
+        if name in _READING or name.startswith(("get-", "$_")):
+            continue
+        return "Freie Befehle dürfen nur lesen; dieser Befehl steht nicht auf der Liste."
+    if re.search(r"\bwinget\s+(?!list\b|search\b|show\b)", text):
+        return "Von winget gehen nur list, search und show."
+    return None
+
 
 def check_windows(command: str) -> str | None:
     """Grund, warum der PowerShell-Befehl nie läuft, oder None."""
@@ -202,7 +228,7 @@ def check_windows(command: str) -> str | None:
         for pattern, reason in _WINDOWS_COMPILED:
             if pattern.search(text):
                 return reason
-    return None
+    return _only_reading(low)
 
 
 def _run_windows(args: list[str]) -> tuple[int, str]:
