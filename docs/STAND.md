@@ -1,5 +1,7 @@
 # Stand von JARVIS (15.11.2026)
 
+Stand 23.12. 19:40: GitHub-Meldungen (nur lesen, standardmäßig aus) und vom Mac Apple-Erinnerungen und -Kontakte (nur lesen) zusammengeführt. Alles davon nur mit Attrappen getestet, in keiner jarvis.toml eingeschaltet.
+
 Stand 23.12. 19:20: Gmail als Anbieter im Mail-Server (nie senden), Briefing mit Anzahl ungelesener Mails und geplante Morgenroutine mit Schlagzeilen, "Bildschirmzeit" als Sofortbefehl (am PC echt geprüft). Gmail nur gegen die Attrappe geprüft.
 
 Stand 23.12. 18:45: Am PC eingetragen (Masters Ja "Alle drei"): Nachrichten (nur news_briefing), run_windows_command (mit Rückfrage), Forge-Projekt "jarvis". Echt geprüft: Schlagzeilen kommen; "Bring dir bei" zeigt den vollen Auftrag, Nein startet nichts. Das lokale Modell braucht für Befehle einfache Vorbilder (Werkzeugbeschreibung), manche Vorschläge lehnt der Filter weiter ab.

@@ -479,6 +479,11 @@ ungelesener Mails.
 übernehmen (nutzt die Anmeldung der GitHub-CLI), neu starten. "Was gibt es auf GitHub?" liest die
 ungelesenen Meldungen vor, ohne Modell; nichts wird als gelesen markiert.
 
+**Apple-Erinnerungen und -Kontakte (Mac):** im Block `[mcp_servers.apple.tools]` zusätzlich
+`list_apple_reminders = "READ"` und `search_apple_contacts = "READ"`, neu starten. "Was steht in
+meiner Erinnerungen-App?" und "Such in meinen Kontakten nach <Name>"; macOS fragt je App einmal.
+Beides bleibt lokal, nichts wird angelegt oder geändert.
+
 **Bildschirmzeit:** "Bildschirmzeit" oder "Wie lange war ich gestern am PC?" nennt die drei
 meistbenutzten Programme, sofort und ohne Modell.
 

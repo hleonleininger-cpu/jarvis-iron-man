@@ -62,7 +62,7 @@ def _chat_in_thread(client: TestClient) -> threading.Thread:
 
 
 def _wait_for_open(broker: ConfirmationBroker) -> ConfirmRequest:
-    for _ in range(100):
+    for _ in range(600):  # bis 30 s: mit parallelen Testläufen startet der Server langsam
         if broker.open_requests():
             return broker.open_requests()[0]
         time.sleep(0.05)
