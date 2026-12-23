@@ -258,7 +258,10 @@ class VoiceConfig(BaseModel):
     enabled: bool = False
     # Adresse des Cores; wie ollama_base_url nur eigener Rechner, Heimnetz oder Tailnet.
     core_url: str = "http://127.0.0.1:8765"
-    language: Literal["auto", "de", "en"] = "de"  # "auto" riet oft die falsche Sprache
+    # "auto" (nur Deutsch und Englisch) riet oft die falsche Sprache. "en", "hi" (Hindi) und "pt"
+    # (brasilianisches Portugiesisch): verstehen, antworten und sprechen in dieser Sprache; feste
+    # Befehle bleiben deutsch. Nach dem Wechsel einmal `jarvis voice setup` (lädt die Stimme).
+    language: Literal["auto", "de", "en", "hi", "pt"] = "de"
     # Sprechpausen: so lange Stille beendet einen Satz (nur der Platzhalter-Erkenner; M2.4).
     end_silence_seconds: float = Field(default=0.8, ge=0.2, le=3.0)
     listen_timeout_seconds: float = Field(default=6.0, ge=1.0, le=30.0)
@@ -303,6 +306,8 @@ class VoiceConfig(BaseModel):
     tts_voice_en: str = "en_GB-northern_english_male-medium"
     # Stimmlage der Sprachausgabe: 1.0 = wie aufgenommen, 1.1 = etwas heller (Tempo bleibt).
     tts_pitch: float = Field(default=1.0, ge=0.85, le=1.2)
+    # Stimme wie Ultron (tiefer, metallisch) gleich beim Start; sonst "Ultron-Stimme an".
+    tts_metallic: bool = False
 
     @field_validator("hotkey_listen", "hotkey_mute", "hotkey_interrupt", "hotkey_dictation")
     @classmethod

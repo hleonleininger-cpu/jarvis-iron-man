@@ -13,6 +13,7 @@ from jarvis_voice.cli_parts import ConsoleIndicator, NeverWake, NoSource, NullSi
 from jarvis_voice.engines import MissingPackage
 from jarvis_voice.hotkeys import HotkeyListener
 from jarvis_voice.models import (
+    LANGUAGE_VOICES,
     ModelEntry,
     ModelError,
     load_registry,
@@ -114,6 +115,10 @@ def build_parts(settings: Settings, with_audio: bool = True) -> Parts:
     english = voice_entry(registry, config.tts_voice_en)
     if not verify(directory, english):
         voices["en"] = model_path(directory, english, f"{config.tts_voice_en}.onnx")
+    extra = LANGUAGE_VOICES.get(config.language)
+    if extra is not None:  # Hindi, Portugiesisch: ohne die Stimme nicht starten
+        entry = voice_entry(registry, extra)
+        voices[config.language] = model_path(directory, entry, f"{extra}.onnx")
     speaker = build_speaker(settings, directory, registry) if config.speaker_check else None
     typer: TextTyper | None = None
     watcher: WindowWatcher | None = None
@@ -140,7 +145,7 @@ def build_parts(settings: Settings, with_audio: bool = True) -> Parts:
             "float16" if config.stt_device == "cuda" else "int8",
             None if config.language == "auto" else config.language,
         ),  # fmt: skip
-        tts=PiperTts(voices, config.tts_pitch),
+        tts=PiperTts(voices, config.tts_pitch, config.tts_metallic),
         core=core_client(settings),
         indicator=AudioIndicator(sink),
         speaker=speaker,

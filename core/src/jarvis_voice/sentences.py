@@ -5,7 +5,8 @@ import re
 
 # Satzende: . ! ? gefolgt von Leerraum und Großbuchstaben, oder ein Zeilenumbruch. Dezimalzahlen
 # ("3.5") und Abkürzungen ("z. B.") trennen nicht.
-_END = re.compile(r"(?<=[.!?])\s+(?=[A-ZÄÖÜ\"„])|\n+")
+# Hindi trennt mit dem Danda und kennt keine Großbuchstaben.
+_END = re.compile(r"(?<=[.!?])\s+(?=[A-ZÁÀÂÉÊÍÓÔÕÚÇÄÖÜ\"„])|(?<=।)\s+|\n+")
 _ABBREVIATIONS = frozenset({"z.", "d.", "u.", "ca.", "bzw.", "usw.", "evtl.", "dr.", "nr.", "etc."})
 MIN_CHARS = 12  # kürzere Stücke wandern zum nächsten Satz (sonst stückelt die Stimme)
 

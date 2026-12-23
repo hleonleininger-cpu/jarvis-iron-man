@@ -94,6 +94,10 @@ def model_path(models_dir: Path, entry: ModelEntry, name: str | None = None) -> 
     return folder / name if name else folder
 
 
+# Stimmen der weiteren Sprachen (M17.12); Deutsch und Englisch stehen in [voice] tts_voice_*.
+LANGUAGE_VOICES = {"hi": "hi_IN-pratham-medium", "pt": "pt_BR-faber-medium"}
+
+
 def voice_entry(registry: dict[str, ModelEntry], voice: str) -> ModelEntry:
     """Die Modellgruppe, in der die Stimme `voice` (Dateiname ohne .onnx) liegt."""
     for entry in registry.values():

@@ -1164,3 +1164,15 @@ async def test_the_ultron_voice_is_switched_by_voice_and_is_heard_at_once() -> N
     assert rig.tts.metallic is False
     assert rig.tts.said[-1][0] == "Normale Stimme."
     assert core.asked == []  # beides ohne Modell
+
+
+@pytest.mark.parametrize("language", ["en", "hi", "pt"])
+async def test_fixed_answers_use_the_configured_language(language: str) -> None:
+    from jarvis_voice.session import MESSAGES
+
+    assert set(MESSAGES[language]) == set(MESSAGES["de"])
+    config = VoiceConfig(language=language, end_silence_seconds=0.2)  # type: ignore[arg-type]
+    rig = Rig(config=config)
+    await rig.session.handle_text("Ultron Stimme an")
+    said, spoken_language, _whisper = rig.tts.said[-1]
+    assert spoken_language == language and said == MESSAGES[language]["voice_metal"]

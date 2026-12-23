@@ -10,7 +10,7 @@ from pathlib import Path
 
 from jarvis_core.config import Settings
 from jarvis_core.config.settings import VoiceConfig
-from jarvis_voice.models import load_registry, verify, voice_entry
+from jarvis_voice.models import LANGUAGE_VOICES, load_registry, verify, voice_entry
 from jarvis_voice.protocols import FRAME_SAMPLES, SAMPLE_RATE
 
 SAMPLE_DE = "Guten Tag, Master. Wie kann ich helfen?"
@@ -49,11 +49,15 @@ def package_checks() -> list[Check]:
 
 # Nur nötig, wenn die Funktion genutzt wird: die Sprecherkennung, und die englische Stimme
 # (lädt erst, wenn Englisch gesprochen wird; die deutsche Stimme genügt sonst).
-OPTIONAL_MODELS = frozenset({"speaker_titanet", "piper_en"})
+OPTIONAL_MODELS = frozenset({"speaker_titanet", "piper_en", "piper_hi", "piper_pt"})
 
 
 def model_checks(
-    models_dir: Path, deep: bool = False, voice_de: str | None = None, stt: str = "base"
+    models_dir: Path,
+    deep: bool = False,
+    voice_de: str | None = None,
+    stt: str = "base",
+    language: str = "de",
 ) -> list[Check]:
     """Nötig sind nur die gewählte deutsche Stimme (ohne Angabe die Standardstimme) und die
     gewählte Erkennung; die anderen deutschen Stimmen und Erkennungen sind optional."""
@@ -61,6 +65,8 @@ def model_checks(
     chosen = voice_entry(registry, voice_de or VoiceConfig().tts_voice_de).key
     optional = OPTIONAL_MODELS | {k for k in registry if k.startswith("piper_de") and k != chosen}
     optional |= {k for k in registry if k.startswith("whisper_") and k != f"whisper_{stt}"}
+    if language in LANGUAGE_VOICES:  # die gewählte Sprache braucht ihre Stimme
+        optional -= {voice_entry(registry, LANGUAGE_VOICES[language]).key}
     checks: list[Check] = []
     for key, entry in registry.items():
         problems = verify(models_dir, entry, deep=deep)
@@ -160,7 +166,11 @@ def run_doctor(settings: Settings, deep: bool = False) -> list[Check]:
 
     checks = [hardware_hint(), *package_checks(), *device_checks(settings)]
     checks += model_checks(
-        models_dir(settings), deep, settings.voice.tts_voice_de, stt=settings.voice.stt_model
+        models_dir(settings),
+        deep,
+        settings.voice.tts_voice_de,
+        stt=settings.voice.stt_model,
+        language=settings.voice.language,
     )
     if all(c.ok for c in checks if c.name.startswith(("Modell", "Paket"))):
         checks += function_checks(settings)

@@ -22,13 +22,15 @@ class Command(StrEnum):
 
 
 _PHRASES: dict[Command, tuple[str, ...]] = {
-    Command.STOP: ("stopp", "stop", "halt", "sei still"),
+    Command.STOP: ("stopp", "stop", "halt", "sei still", "pare", "रुको"),
     Command.EMERGENCY: ("not aus", "notaus", "emergency stop"),
     Command.SLEEP: (
         "gute nacht",
         "gute nacht jarvis",
         "guten nacht",
         "good night",
+        "boa noite",
+        "शुभ रात्रि",
         "geh schlafen",
         "schlaf jetzt",
     ),
@@ -61,14 +63,15 @@ _PHRASES: dict[Command, tuple[str, ...]] = {
     Command.DICTATION_OFF: ("diktat ende", "diktiermodus aus", "diktat aus", "dictation off"),
     Command.YES: ("ja bestätigt", "yes confirmed"),
     Command.EXECUTE: ("ja ausführen", "yes execute"),
-    Command.NO: ("nein", "no", "abbrechen", "nicht ausführen"),
+    Command.NO: ("nein", "no", "abbrechen", "nicht ausführen", "não", "नहीं"),
 }
 
 
 def normalize(text: str) -> str:
     """Klein, ohne Satzzeichen und ohne führendes "Jarvis"."""
     text = unicodedata.normalize("NFC", text).casefold()
-    text = re.sub(r"[^\w\s-]", " ", text).replace("-", " ")
+    # Satzzeichen weg, aber Zeichen zum Buchstaben behalten (Hindi-Vokalzeichen sind kein \w).
+    text = "".join(c if c.isalnum() or unicodedata.category(c)[0] == "M" else " " for c in text)
     text = re.sub(r"\s+", " ", text).strip()
     for lead in ("hey jarvis ", "jarvis "):
         if text.startswith(lead):
