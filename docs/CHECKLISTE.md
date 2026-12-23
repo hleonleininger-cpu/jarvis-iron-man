@@ -222,7 +222,7 @@ mit Gedächtnis, Audit und Geheimnissen; der PC-Zugang ist `pcnode` aus M2.14.
 
 - [~] M17.1 NVIDIA als Hauptmodell, lokales Modell als Rückfall, Mail bleibt lokal, Anzeige des Modells (ADR-035; mit Attrappen getestet, mit echtem Schlüssel und NVIDIA noch nicht)
 - [~] M17.2 Vergleich mit Ultron: docs/ULTRON-VERGLEICH.md
-- [~] M17.3 Sofortbefehle wie Ultron (Helligkeit, Apps, Lautstärke ohne Modell) und "Was ist auf meinem Bildschirm?" mit lokalem Bildmodell (Stand 23.12.: Helligkeit, Sperren, "Lautstärke 30" ohne Modell; Bildschirm- und Ablagefragen bleiben beim lokalen Modell; Apps schließen und Bildmodell offen)
+- [~] M17.3 Sofortbefehle wie Ultron (Helligkeit, Apps, Lautstärke ohne Modell) und "Was ist auf meinem Bildschirm?" mit lokalem Bildmodell (Stand 23.12.: Helligkeit, Sperren, "Lautstärke 30" ohne Modell; Bildschirm- und Ablagefragen bleiben beim lokalen Modell; Apps schließen offen. Bildmodell: read_screen beschreibt mit --bildmodell über Ollama auf 127.0.0.1, fester Befehl ohne Sprachmodell, am Mac gebaut und mit Testbild geprüft, 30 s; in jarvis.toml noch nirgends eingeschaltet)
 - [~] M17.4 PC-Pflege: App-Nutzungszeit, Autostart-Programme zeigen und abschalten, alte Temp-Dateien löschen, alles Ändernde mit Rückfrage
 - [ ] M17.5 Mac zu PC über Tailscale am echten Gerät prüfen (M16)
 - [~] M17.6 Pilot Windows: selbstständig klicken, scrollen, tippen, Knopfnamen lesen, Stopp mit 2x Esc oder Mausbewegung, Rückfrage vor Senden, Kaufen, Löschen; bei Mail nur das lokale Modell
