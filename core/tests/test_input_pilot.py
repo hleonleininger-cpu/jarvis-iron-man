@@ -266,3 +266,20 @@ async def test_night_shift_never_uses_mouse_or_keyboard(tmp_path: Path) -> None:
         assert await hub.gated_call("input", call, "pilot_steps", {}) == DENY_MESSAGE
     finally:
         current_channel.reset(token)
+
+
+def test_a_label_with_the_same_name_never_hides_the_field(fake: PilotFake) -> None:
+    fake.items = [
+        Control("Betreff", "Text", 150, 200),
+        Control("Betreff", "Feld", 250, 200),
+        Control("Kennwort", "Text", 150, 400),
+        Control("Kennwort", "Feld", 250, 400, password=True),
+    ]
+    typed = Schritt(aktion="tippen", element="Betreff", text="Hallo")
+    assert server.pilot_steps_data("Notiz", [typed])["ok"] is True
+    assert ("click", 250, 200, "links", False) in fake.calls
+
+    fake.calls.clear()
+    secret = Schritt(aktion="tippen", element="Kennwort", text="geheim")
+    refused = server.pilot_steps_data("Notiz", [secret])
+    assert refused["grund"] == "not_allowed" and fake.calls == []
