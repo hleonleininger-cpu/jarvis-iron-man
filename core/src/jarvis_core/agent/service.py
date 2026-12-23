@@ -1405,7 +1405,7 @@ class ChatService:
         if art == "morgen":
             wanted += ("list_mails", "news_briefing")
         if art == "meeting":
-            wanted += ("disziplin_heute", "journal_read")
+            wanted += ("disziplin_heute", "journal_read", "vinted_aufgaben")
         only = self.hub.servers_for(wanted)
         token = current_channel.set("system")
         try:
@@ -1705,7 +1705,8 @@ class ChatService:
         Der Text kommt auch ins Journal."""
         data = await self._befehl_data(befehle.Request(befehle.Befehl.NOW))
         school = await self.hub.read_tool("disziplin_heute", {})
-        text = befehle.meeting_text(data, school, self.address)
+        vinted = await self.hub.read_tool("vinted_aufgaben", {})
+        text = befehle.meeting_text(data, school, self.address, vinted)
         self.status.publish("view", name="meeting")
         await self.hub.call_internal_args("journal_add", {"text": f"Morgenmeeting\n{text}"})
         return text
@@ -1751,6 +1752,10 @@ class ChatService:
             return await self._photo("scan_document", befehle.scan_args(command.text))
         if command.befehl is befehle.Befehl.MEETING:
             return await self._meeting()
+        if command.befehl is befehle.Befehl.VINTED:
+            tool, wanted = befehle.vinted_call(command)
+            answer: Any = await self.hub.call_internal_args(tool, wanted)
+            return None if answer is None else befehle.vinted_text(tool, answer)
         if command.befehl in (befehle.Befehl.BOARD, befehle.Befehl.BOARD_DONE):
             return await self._board(command)
         if command.befehl is befehle.Befehl.TIMER_STOP:

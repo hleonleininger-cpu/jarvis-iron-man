@@ -266,6 +266,20 @@ list_prospects = "READ"
 update_prospect = "WRITE_LOCAL"
 prospect_auftrag = "READ"
 
+# Vinted-Verkauf (M14.8, Agent Neon): Bestand, Inserat als Textdatei, Antwortvorlagen. Lokal, kein
+# Netz und kein Bot; hochladen, antworten und verkaufen machst du selbst.
+[mcp_servers.vinted]
+command = "python"
+args = ["-m", "mcp_servers.vinted"]
+
+[mcp_servers.vinted.tools]
+vinted_add = "WRITE_LOCAL"
+vinted_list = "READ"
+vinted_update = "WRITE_LOCAL"
+vinted_aufgaben = "READ"
+vinted_inserat = "WRITE_LOCAL"
+vinted_antwort = "READ"
+
 # Disziplin-App (M6.12): liest Tageslog, Serie und Hausaufgaben aus Masters App, nur lesend.
 # Einrichten: jarvis secrets set disziplin (Adresse der Funktion jarvis-heute und ihr Geheimnis).
 [mcp_servers.disziplin]

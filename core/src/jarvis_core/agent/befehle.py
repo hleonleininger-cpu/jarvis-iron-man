@@ -53,6 +53,7 @@ class Befehl(StrEnum):
     YOUTUBE_LATEST = "youtube_neuestes"
     MESSAGE = "nachricht_vorbereiten"
     MEETING = "teammeeting"
+    VINTED = "vinted"
     SCAN = "blatt_scannen"
     BOARD = "board"
     BOARD_ADD = "board_aufgabe"
@@ -1701,6 +1702,69 @@ def addressed(message: str) -> tuple[str, str]:
     return ("", f"Was hat {role} offen?") if own else (role, rest)
 
 
+# Vinted-Verkauf (M14.8), feste Sätze: Aufgaben, Bestand, verkauft, neuer Artikel
+_EURO = r"(?P<euro>\d{1,4}(?:[.,]\d{1,2})?) ?(?:euro|€)"
+_VINTED = (
+    ("vinted_aufgaben", re.compile(
+        r"^(?:was (?:ist|steht|gibt es) (?:bei|auf|für) vinted (?:zu tun|an|offen)|vinted aufgaben)"
+        r"[?.! ]*$", re.IGNORECASE)),
+    ("vinted_list", re.compile(
+        r"^(?:(?:zeig(?: mir)? )?(?:den |mein(?:en)? )?vinted[- ]?bestand"
+        r"|was habe ich (?:bei|auf|für) vinted)[?.! ]*$", re.IGNORECASE)),
+    ("vinted_update", re.compile(
+        r"^(?:der |die |das )?(?P<what>.{2,60}?) ist (?:bei|auf) vinted (?P<state>verkauft|online)"
+        rf"(?: für {_EURO})?[.! ]*$", re.IGNORECASE)),
+    ("vinted_add", re.compile(
+        r"^(?:neu )?(?:für |bei |auf )?vinted\s*[:,]\s*(?P<what>[^,]{2,80}?)"
+        r"(?:,? größe (?P<size>[\w/]{1,8}))?(?:, (?P<state>[a-zß ]{3,20}))?,? "
+        rf"(?:für )?{_EURO}[.! ]*$", re.IGNORECASE)),
+)  # fmt: skip
+
+
+def vinted_entry(message: str) -> Request | None:
+    if "vinted" not in message.casefold():
+        return None
+    text = re.sub(rf"^\s*{_WAKE}(?:bitte )?", "", message, flags=re.IGNORECASE).strip()
+    for tool, pattern in _VINTED:
+        if pattern.match(text):
+            return Request(Befehl.VINTED, text=text, app=tool)
+    return None
+
+
+def vinted_call(request: Request) -> tuple[str, dict[str, Any]]:
+    found = dict(_VINTED)[request.app].match(request.text)
+    fields = {} if found is None else found.groupdict()
+    price = float((fields.get("euro") or "0").replace(",", ".")) or None
+    if request.app == "vinted_update":
+        state = str(fields["state"]).casefold()
+        return request.app, {"artikel": fields["what"], "stand": state, "preis": price}
+    if request.app == "vinted_add":
+        size, state = fields.get("size") or "", (fields.get("state") or "").strip()
+        return request.app, {
+            "titel": fields["what"], "preis": price, "groesse": size, "zustand": state,
+        }  # fmt: skip
+    return request.app, {}
+
+
+def vinted_text(tool: str, result: object) -> str:
+    if not succeeded(result):
+        return failure_text(result) or "Der Vinted-Bestand ließ sich nicht lesen."
+    data = cast("dict[str, Any]", result)
+    if tool == "vinted_list":
+        items = [
+            f"{e.get('titel')}, {e.get('preis')}, {e.get('stand')}"
+            for e in _list(data.get("artikel"))
+            if e.get("stand") != "verkauft"
+        ]
+        return f"Vinted-Bestand: {'; '.join(items)}." if items else "Der Bestand ist leer."
+    if tool == "vinted_aufgaben":
+        todo = [str(task) for task in cast("list[object]", data.get("aufgaben") or [])]
+        note = str(data.get("hinweis") or "")
+        text = f"Bei Vinted steht an: {'; '.join(todo)}." if todo else "Bei Vinted steht nichts an."
+        return f"{text} {note}".strip()
+    return str(data.get("erledigt") or "")
+
+
 def board_tasks(result: object) -> dict[str, list[dict[str, Any]]]:
     """Offene Aufgaben je Agent, in der Reihenfolge des Teams."""
     entries = _list(cast("dict[str, Any]", result).get("eintraege")) if succeeded(result) else []
@@ -2033,7 +2097,7 @@ def parse_befehl(message: str) -> Request | None:
     if searched is not None:
         return Request(Befehl.YOUTUBE_SEARCH, text=searched.group(1).strip())
     now = datetime.now(ZoneInfo("Europe/Berlin"))
-    entry = board_entry(message) or message_entry(message)
+    entry = board_entry(message) or vinted_entry(message) or message_entry(message)
     entry = entry or calendar_entry(message, now) or calendar_removal(message, now)
     entry = entry or calendar_move(message, now) or calendar_list(message)
     entry = entry or reminder_entry(message, now)
@@ -2293,6 +2357,7 @@ CALENDAR_COMMANDS = (
     Befehl.SHOPPING_LIST,
     Befehl.MESSAGE,
     Befehl.MEETING,
+    Befehl.VINTED,
     Befehl.SCAN,
     Befehl.BOARD,
     Befehl.BOARD_ADD,
@@ -2689,13 +2754,16 @@ def _few(items: list[str]) -> str:
     return "; ".join(items[:MEETING_LISTED]) + (f" und {more} weitere" if more > 0 else "")
 
 
-def meeting_text(data: Data, homework: object, address: str) -> str:
+def meeting_text(data: Data, homework: object, address: str, vinted: object = None) -> str:
     """Morgenmeeting (M14.4) ohne Modell: je Agent eine Zeile "Name: ...", nur aus echten Daten.
     Am Namen erkennt der Sprachclient, in welcher Tonlage er die Zeile spricht."""
     board = board_tasks(data.tasks)
 
     def open_tasks(name: str, nothing: str) -> str:
         tasks = [str(entry.get("text", "")) for entry in board[name]]
+        if name == "Neon" and succeeded(vinted):
+            found = cast("dict[str, Any]", vinted).get("aufgaben") or []
+            tasks += [f"Vinted: {task}" for task in cast("list[object]", found)]
         return f"Offen habe ich: {_few(tasks)}." if tasks else nothing
 
     today = [

@@ -187,7 +187,7 @@ Vier Rollen: Jarvis (Chef), Astra (GTA-6-Clip-Kanal), Neon (Kunden, Geld, Vinted
 - [~] M14.5 (gebaut, Beleg: hud/test/team.test.ts, am Gerät noch nicht gesehen) Meeting-Ansicht im HUD: vier Kugeln in eigenen Farben, die sprechende pulsiert, Board daneben
 - [~] M14.6 (gebaut, Beleg: core/tests/test_team_uebergabe.py) Übergaben zwischen Agenten nur über das Board, Absender und Empfänger (nur Namen) im Audit-Log
 - [~] M14.7 (fünf Aufgaben eingetragen, mit dem echten Modell noch nicht gelaufen) Eval-Aufgaben fürs Team (richtige Rolle gewählt, nichts ohne Rückfrage versendet) in evals/tasks.toml
-- [ ] M14.8 Vinted-Verkauf (Neon): lokaler Server vinted_bestand, Inserat-Entwurf als Textdatei, Board-Aufgaben, Antwortvorlagen; kein Bot, Master lädt hoch und schickt ab; beginnt nach M14.3
+- [~] M14.8 (gebaut: Server `vinted`, Bestand, Inserat, Aufgaben nach 14 Tagen, Antwortvorlagen, im Morgenmeeting bei Neon; Beleg: core/tests/test_vinted_server.py; in keiner jarvis.toml eingeschaltet) Vinted-Verkauf (Neon): lokaler Server vinted_bestand, Inserat-Entwurf als Textdatei, Board-Aufgaben, Antwortvorlagen; kein Bot, Master lädt hoch und schickt ab; beginnt nach M14.3
 
 ## M15 – JARVIS sauber (Woche 14. bis 20.12.2026, Masters Auftrag vom 13.12.)
 Ziel: JARVIS führt aus, was Master sagt, und meldet ehrlich, was nicht ging. Was er nicht direkt

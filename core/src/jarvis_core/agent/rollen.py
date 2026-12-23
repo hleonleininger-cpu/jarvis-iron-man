@@ -35,6 +35,8 @@ DEFAULTS: Final[dict[str, RoleConfig]] = {
         werkzeuge=[
             *_LOOK, *_NOTES, "add_lead", "list_leads", "add_prospect", "list_prospects",
             "update_prospect", "prospect_auftrag", "save_draft", "save_message_draft",
+            "vinted_add", "vinted_list", "vinted_update", "vinted_aufgaben", "vinted_inserat",
+            "vinted_antwort",
         ],
         farbe="gruen",
     ),

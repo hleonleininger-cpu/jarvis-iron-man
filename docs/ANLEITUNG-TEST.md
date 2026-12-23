@@ -493,6 +493,10 @@ ausgeführt. Aus Telegram oder vom Handy wird nichts weitergereicht.
 Sekunden das Kamerabild und liest das Blatt vor; Blatt quer halten. Der Text liegt danach in
 ~/.jarvis/scans. Handstopp: offene Hand kurz in die Kamera halten, während JARVIS spricht.
 
+**Vinted** (nach dem Einschalten): "Vinted: Nike Hoodie, Größe M, wie neu, 25 Euro" nimmt den Artikel
+auf. "Was ist bei Vinted zu tun?" sagt, was hochzuladen ist und wo nach 14 Tagen der Preis runter
+sollte. "Der Hoodie ist auf Vinted verkauft für 22 Euro" bucht ihn aus.
+
 **Agenten-Team und Board** (Mac): "Astra soll den Clip schneiden" -> steht auf dem Board. "Was hat
 Astra offen?" und "Zeig mir das Board" lesen vor, das HUD zeigt eine Spalte je Agent. "Astra ist
 fertig mit dem Clip" hakt ab. "Astra, was ist gerade im Trend?" beantwortet das Modell als Astra.
