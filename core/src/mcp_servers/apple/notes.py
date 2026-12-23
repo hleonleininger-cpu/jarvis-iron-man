@@ -10,10 +10,15 @@ FIELD = "\x1f"
 RECORD = "\x1e"
 TIMEOUT_SECONDS = 45.0
 
-DENIED = (
-    "macOS erlaubt den Zugriff auf Notizen nicht. Erlauben unter Systemeinstellungen, "
-    "Datenschutz & Sicherheit, Automation."
-)
+
+def denied(app: str) -> str:
+    return (
+        f"macOS erlaubt den Zugriff auf {app} nicht. Erlauben unter Systemeinstellungen, "
+        "Datenschutz & Sicherheit, Automation."
+    )
+
+
+DENIED = denied("Notizen")
 
 
 class NotesError(Exception):
@@ -101,7 +106,7 @@ class Note:
     text: str
 
 
-def run_command(args: list[str]) -> str:
+def run_command(args: list[str], app: str = "Notizen") -> str:
     """Ohne Shell; Fehler werden zu NotesError ohne Ausgabeinhalte."""
     try:
         done = subprocess.run(  # noqa: S603
@@ -109,10 +114,10 @@ def run_command(args: list[str]) -> str:
         )
     except subprocess.CalledProcessError as exc:
         if "-1743" in (exc.stderr or ""):  # Automation nicht erlaubt
-            raise NotesError(DENIED) from None
-        raise NotesError("Die Notizen-App hat nicht geantwortet.") from None
+            raise NotesError(denied(app)) from None
+        raise NotesError(f"Die App {app} hat nicht geantwortet.") from None
     except (OSError, subprocess.SubprocessError):
-        raise NotesError("Die Notizen-App hat nicht geantwortet.") from None
+        raise NotesError(f"Die App {app} hat nicht geantwortet.") from None
     return done.stdout
 
 

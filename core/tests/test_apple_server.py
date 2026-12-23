@@ -198,7 +198,12 @@ def test_other_systems_get_a_clear_answer(monkeypatch: pytest.MonkeyPatch) -> No
     assert runner.commands == []
 
 
-def test_server_offers_exactly_the_two_reading_tools() -> None:
+def test_server_offers_only_reading_tools() -> None:
     tools = asyncio.run(server.mcp.list_tools())
 
-    assert sorted(tool.name for tool in tools) == ["read_apple_note", "search_apple_notes"]
+    assert sorted(tool.name for tool in tools) == [
+        "list_apple_reminders",
+        "read_apple_note",
+        "search_apple_contacts",
+        "search_apple_notes",
+    ]
