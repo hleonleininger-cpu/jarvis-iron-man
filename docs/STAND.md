@@ -1,5 +1,7 @@
 # Stand von JARVIS (15.11.2026)
 
+Stand 23.12. 18:40: claude/m17-mac gemergt (Apple-Notizen, Kamera, Fix beim Danebenlegen). Volle Suite: 2493 bestanden, 3 Mac-Tests unter Windows gescheitert und jetzt dort übersprungen; danach Sperrfilter verschärft (nur Liste lesender Befehle), betroffene Tests erneut grün. HUD: typecheck, lint, 108 Tests, cargo 13. Am PC echt geprüft: "Morgenbriefing". Nicht am Gerät geprüft: App daneben, Notizen, Foto, PowerShell über den Chat, "Bring dir bei" mit Projekt.
+
 Stand 23.12. 18:25: run_windows_command (M17.18) gebaut und getestet, am PC aus. Defender meldete um 18:20 "Ceprolad.A" auf der Befehlszeile eines Schreibversuchs (Testfälle der Sperrliste in der Befehlszeile); nichts wurde ausgeführt.
 
 Stand 23.12. 18:20: "Morgenbriefing" und "Was gibt es Neues?" ohne Modell (Schlagzeilen kommen nie ins Gespräch mit dem Modell). Kamera-Grenzen im Core: look_at_camera fragt jedes Mal, nie aus der Ferne, bleibt lokal; der Kamera-Server entsteht in claude/m17-mac.
