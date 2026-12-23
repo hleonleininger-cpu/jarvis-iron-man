@@ -2273,6 +2273,9 @@ def usage_text(result: object) -> str:
     return f"{span}: {said}. Gezählt wird nur, während ich laufe."
 
 
+GITHUB_PAGE = 20  # so viele holt der GitHub-Server auf einmal
+
+
 def github_text(result: object, limit: int = 4) -> str:
     """Die neuesten GitHub-Meldungen: Projekt und Titel."""
     if not succeeded(result):
@@ -2285,7 +2288,8 @@ def github_text(result: object, limit: int = 4) -> str:
         for r in rows[:limit]
     )
     noun = "Meldung" if len(rows) == 1 else "Meldungen"
-    return f"{len(rows)} {noun} auf GitHub: {said}"
+    count = f"Mindestens {len(rows)}" if len(rows) >= GITHUB_PAGE else str(len(rows))
+    return f"{count} {noun} auf GitHub: {said}"
 
 
 UNREAD_LIMIT = 25  # mehr listet der Mail-Server auf einmal nicht

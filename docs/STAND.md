@@ -1,5 +1,7 @@
 # Stand von JARVIS (15.11.2026)
 
+Stand 23.12. abends: GitHub-Meldungen am PC eingeschaltet (Master: "Ja, einschalten") und echt geprüft.
+
 Stand 23.12. 19:40: GitHub-Meldungen (nur lesen, standardmäßig aus) und vom Mac Apple-Erinnerungen und -Kontakte (nur lesen) zusammengeführt. Alles davon nur mit Attrappen getestet, in keiner jarvis.toml eingeschaltet.
 
 Stand 23.12. 19:20: Gmail als Anbieter im Mail-Server (nie senden), Briefing mit Anzahl ungelesener Mails und geplante Morgenroutine mit Schlagzeilen, "Bildschirmzeit" als Sofortbefehl (am PC echt geprüft). Gmail nur gegen die Attrappe geprüft.

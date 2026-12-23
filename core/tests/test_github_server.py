@@ -88,3 +88,10 @@ async def test_the_titles_are_read_out_but_never_reach_the_model(tmp_path: Path)
     assert "parser" not in history
     text, _ = await _say(tmp_path, "telegram")
     assert "parser" not in text
+
+
+def test_a_full_page_is_only_a_lower_bound() -> None:
+    row = {"repo": "a/b", "titel": "T"}
+    full = {"ok": True, "meldungen": [row] * befehle.GITHUB_PAGE}
+    assert befehle.github_text(full).startswith("Mindestens 20 Meldungen auf GitHub: ")
+    assert server.ARGS[-1] == f"notifications?per_page={befehle.GITHUB_PAGE}"
