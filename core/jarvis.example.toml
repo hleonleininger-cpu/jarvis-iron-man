@@ -209,7 +209,7 @@ prospect_auftrag = "READ"
 [mcp_servers.disziplin]
 command = "python"
 args = ["-m", "mcp_servers.disziplin"]
-previews = { disziplin_hausaufgabe = "preview_disziplin_hausaufgabe", disziplin_wasser = "preview_disziplin_wasser", disziplin_hausaufgabe_erledigt = "preview_disziplin_hausaufgabe_erledigt", disziplin_hausaufgabe_loeschen = "preview_disziplin_hausaufgabe_loeschen" }
+previews = { disziplin_hausaufgabe = "preview_disziplin_hausaufgabe", disziplin_wasser = "preview_disziplin_wasser", disziplin_hausaufgabe_erledigt = "preview_disziplin_hausaufgabe_erledigt", disziplin_hausaufgabe_loeschen = "preview_disziplin_hausaufgabe_loeschen", disziplin_eintragen = "preview_disziplin_eintragen" }
 
 [mcp_servers.disziplin.tools]
 disziplin_heute = "READ"
@@ -219,6 +219,8 @@ disziplin_hausaufgabe = "WRITE_REVERSIBLE"
 disziplin_wasser = "WRITE_REVERSIBLE"
 disziplin_hausaufgabe_erledigt = "WRITE_REVERSIBLE"
 disziplin_hausaufgabe_loeschen = "WRITE_REVERSIBLE"
+# Schritte, Schlafdauer, Abhaken, Essen, Gewohnheit; die Vorschau ist der Trockenlauf der App.
+disziplin_eintragen = "WRITE_REVERSIBLE"
 
 # PC als Knoten (M2.14): nur auf dem Mac einschalten. Schickt Aufträge an den Core des Windows-PCs
 # (dessen eigene Regeln und Rückfragen gelten, bestätigt wird am PC). Einrichten:

@@ -1,5 +1,6 @@
 """Disziplin-Server (M6.12): nur lesend, Fehler ohne Geheimnisse."""
 
+import io
 import json
 import urllib.error
 
@@ -164,3 +165,75 @@ def test_view_rejects_unknown_area_and_bad_answers(monkeypatch: pytest.MonkeyPat
 
     assert server.view_data("passwort", broken)["grund"] == "invalid_input"
     assert server.view_data("woche", broken)["grund"] == "bad_response"
+
+
+ENTRIES = [
+    ({"aktion": "schritte", "wert": 8000}, {"schritte": 8000}),
+    ({"aktion": "schlaf", "wert": 450}, {"minuten": 450}),
+    ({"aktion": "abhaken", "text": "Kreatin"}, {"was": "Kreatin"}),
+    (
+        {"aktion": "essen", "mahlzeit": "mittag", "text": "Nudeln"},
+        {"mahlzeit": "mittag", "text": "Nudeln"},
+    ),
+    ({"aktion": "gewohnheit", "text": "Lesen", "wert": 20}, {"name": "Lesen", "minuten": 20}),
+]
+
+
+@pytest.mark.parametrize(("args", "fields"), ENTRIES)
+def test_app_entries_preview_dry_and_write(
+    monkeypatch: pytest.MonkeyPatch, args: dict[str, object], fields: dict[str, object]
+) -> None:
+    _access(monkeypatch, "https://x.supabase.co/functions/v1/jarvis-heute")
+    sent: list[tuple[str, dict[str, object]]] = []
+
+    def send(url: str, secret: str, body: dict[str, object]) -> bytes:
+        sent.append((url, body))
+        daten: dict[str, object] = {"wirkung": "Wird eingetragen."}
+        return json.dumps({"ok": True, "v": 1, "daten": daten}).encode()
+
+    preview = server.preview_entry_data(send=send, **args)  # type: ignore[arg-type]
+    assert preview["vorschau"] == "Disziplin-App: Wird eingetragen."
+    done = server.entry_data(send=send, **args)  # type: ignore[arg-type]
+    assert done["ok"] is True and done["wirkung"] == "Wird eingetragen."
+
+    api = "https://x.supabase.co/functions/v1/jarvis-api"
+    aktion = "schlaf_dauer" if args["aktion"] == "schlaf" else args["aktion"]
+    assert sent == [
+        (api, {"v": 1, "aktion": aktion, **fields, "trocken": True}),
+        (api, {"v": 1, "aktion": aktion, **fields}),
+    ]
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        {"aktion": "schritte", "wert": 100_001},
+        {"aktion": "schlaf", "wert": 100},
+        {"aktion": "abhaken"},
+        {"aktion": "essen", "mahlzeit": "brunch", "text": "Ei"},
+        {"aktion": "gewohnheit", "text": "Lesen", "wert": 0},
+        {"aktion": "tagebuch", "text": "geheim"},
+    ],
+)
+def test_app_entries_reject_bad_input(
+    monkeypatch: pytest.MonkeyPatch, args: dict[str, object]
+) -> None:
+    _access(monkeypatch, "https://x.supabase.co/functions/v1/jarvis-heute")
+
+    def send(url: str, secret: str, body: dict[str, object]) -> bytes:
+        raise AssertionError("nichts senden")
+
+    assert server.preview_entry_data(send=send, **args)["ok"] is False  # type: ignore[arg-type]
+    assert server.entry_data(send=send, **args)["ok"] is False  # type: ignore[arg-type]
+
+
+def test_app_entry_passes_the_apps_reason_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    _access(monkeypatch, "https://x.supabase.co/functions/v1/jarvis-heute")
+    answer = {"ok": False, "fehler": {"code": "konflikt", "hinweis": "Mehrere Punkte passen."}}
+
+    def send(url: str, secret: str, body: dict[str, object]) -> bytes:
+        raise urllib.error.HTTPError(url, 409, "x", {}, io.BytesIO(json.dumps(answer).encode()))  # type: ignore[arg-type]
+
+    result = server.preview_entry_data("abhaken", text="Mag", send=send)
+    assert result["ok"] is False and "Mehrere Punkte passen." in result["fehler"]
+    assert "geheim" not in json.dumps(result)

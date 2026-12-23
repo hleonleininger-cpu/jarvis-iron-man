@@ -221,6 +221,18 @@ mit Gedächtnis, Audit und Geheimnissen; der PC-Zugang ist `pcnode` aus M2.14.
 ## M17 – Ultron und JARVIS ein Assistent (Masters Auftrag vom 23.12.2026)
 
 - [~] M17.1 NVIDIA als Hauptmodell, lokales Modell als Rückfall, Mail bleibt lokal, Anzeige des Modells (ADR-035; mit Attrappen getestet, mit echtem Schlüssel und NVIDIA noch nicht)
+- [~] M17.2 Vergleich mit Ultron: docs/ULTRON-VERGLEICH.md
+- [ ] M17.3 Sofortbefehle wie Ultron (Helligkeit, Apps, Lautstärke ohne Modell) und "Was ist auf meinem Bildschirm?" mit lokalem Bildmodell
+- [ ] M17.4 PC-Pflege: App-Nutzungszeit, Autostart-Programme zeigen und abschalten, alte Temp-Dateien löschen, alles Ändernde mit Rückfrage
+- [ ] M17.5 Mac zu PC über Tailscale am echten Gerät prüfen (M16)
+- [ ] M17.6 Pilot Windows: selbstständig klicken, scrollen, tippen, Knopfnamen lesen, Stopp mit 2x Esc oder Mausbewegung, Rückfrage vor Senden, Kaufen, Löschen; bei Mail nur das lokale Modell
+- [ ] M17.7 Pilot Mac
+- [ ] M17.8 Gmail (lesen und Entwürfe, nie senden), Google-Kalender, Morgen-Briefing, Erinnerungen
+- [ ] M17.9 Telegram mit Text und Sprachnachrichten (von Master am 23.12. freigegeben)
+- [ ] M17.10 Kamera-Fragen zu Bildern, offene Hand stoppt die Ausgabe
+- [ ] M17.11 Oberfläche wie Ultron (Master 23.12.: das HUD soll genau so aussehen wie bei Ultron, unseres ist ihm zu lahm): Kugel, Gesicht (humanoid), Vollbild, schwebende Kugel; übernommene Teile mit Herkunft in NOTICE
+- [ ] M17.12 Tiefere Stimme, Stimmerkennung einschalten, weitere Sprachen
+- [ ] M17.13 Name Ultron (Master 23.12., erst wenn alles andere fertig ist): hört auf "Hey Ultron" und weiter auf "Hey Jarvis", nennt und zeigt sich als Ultron. Ultron erkennt seinen Namen über die Spracherkennung, ein eigenes Weckwort-Modell braucht es dafür nicht
 
 ## Offene Entscheidungen von Master
 - [x] Dauerläufer-Gerät: nein (Master 12.12.: der Mac ist die Zentrale; für PC-Zugriff läuft der PC bei Bedarf mit, kein Zusatzgerät)

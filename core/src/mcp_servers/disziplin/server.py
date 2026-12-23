@@ -2,11 +2,11 @@
 
 Ruft die Edge Function `jarvis-heute` der App auf (GET, Header x-jarvis-secret). Adresse und
 Geheimnis stehen im OS-Schlüsselbund (Dienst "jarvis", Eintrag "disziplin", JSON {"url", "secret"}).
-Schreiben geht nur über die Edge Function `jarvis-schreiben` (Adresse = die der Lese-Funktion mit
-`jarvis-schreiben` statt `jarvis-heute`) und nur für zwei Aktionen: Hausaufgabe anlegen, Wasser
-eintragen. Beides holt der Core vorher per Rückfrage ein (Vorschau-Werkzeuge).
-Läuft als eigener Prozess (stdio) und importiert nichts aus jarvis_core. Das ist der einzige
-Weg dieses Servers ins Internet; er schreibt nichts.
+Geschrieben wird über die Edge Functions `jarvis-schreiben` (Hausaufgabe, Wasser) und
+`jarvis-api` (Schritte, Schlaf, Abhaken, Essen, Gewohnheit; Adresse = die der Lese-Funktion mit
+dem anderen Namen statt `jarvis-heute`). Jeden Schreibzugriff holt der Core vorher per Rückfrage
+ein (Vorschau-Werkzeuge). Tagebuch und Stimmung haben mit Absicht kein Werkzeug.
+Läuft als eigener Prozess (stdio) und importiert nichts aus jarvis_core.
 """
 
 import json
@@ -136,6 +136,92 @@ def water_data(ml: int, send: Send = http_post) -> dict[str, Any]:
     if not 1 <= ml <= MAX_ML:
         return _fail(f"Die Menge muss zwischen 1 und {MAX_ML} ml liegen.", "invalid_input")
     return _write({"aktion": "wasser", "ml": ml}, send)
+
+
+def _entry_body(aktion: str, wert: int, text: str, mahlzeit: str) -> dict[str, Any] | str:
+    """Anfrage an `jarvis-api` oder die Meldung, was fehlt. Grenzen wie in der App."""
+    text = text.strip()
+    if aktion == "schritte":
+        if not 0 <= wert <= 100_000:
+            return "Schritte bitte von 0 bis 100000."
+        return {"aktion": "schritte", "schritte": wert}
+    if aktion == "schlaf":
+        if not 180 <= wert <= 720:
+            return "Schlafdauer bitte in Minuten, von 180 bis 720."
+        return {"aktion": "schlaf_dauer", "minuten": wert}
+    if aktion == "abhaken":
+        return {"aktion": "abhaken", "was": text} if text else "Was soll abgehakt werden?"
+    if aktion == "essen":
+        if mahlzeit not in ("frueh", "mittag", "abend", "snack"):
+            return "Mahlzeit: frueh, mittag, abend oder snack."
+        if not text:
+            return "Was gab es zu essen?"
+        return {"aktion": "essen", "mahlzeit": mahlzeit, "text": text}
+    if aktion == "gewohnheit":
+        if not text or not 1 <= wert <= MAX_MINUTES:
+            return f"Name der Gewohnheit und Minuten (1 bis {MAX_MINUTES})."
+        return {"aktion": "gewohnheit", "name": text, "minuten": wert}
+    return "Möglich: schritte, schlaf, abhaken, essen, gewohnheit."
+
+
+def _app_reason(exc: urllib.error.HTTPError) -> str:
+    """Der feste Hinweis der App ("Mehrere Punkte passen"), sonst leer."""
+    try:
+        answer: Any = json.loads(exc.read(MAX_BYTES))
+        return str(answer["fehler"]["hinweis"])[:200]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return ""
+
+
+def _api_write(body: dict[str, Any], send: Send) -> dict[str, Any]:
+    access = load_access()
+    if access is None:
+        return _fail(
+            "Die Disziplin-App ist nicht eingerichtet (jarvis secrets set disziplin).",
+            "not_configured",
+        )
+    url, secret = access
+    if not url.startswith("https://") or "jarvis-heute" not in url:
+        return _fail("Die gespeicherte Adresse ist ungültig.", "invalid_input")
+    try:
+        data: Any = json.loads(
+            send(url.replace("jarvis-heute", "jarvis-api"), secret, {"v": 1, **body})
+        )
+    except urllib.error.HTTPError as exc:
+        hint = _app_reason(exc)
+        reason = "forbidden" if exc.code in (401, 403) else "rejected" if hint else "http_error"
+        return _fail(hint or f"Die Disziplin-App antwortet mit Status {exc.code}.", reason)
+    except (OSError, ValueError):
+        return _fail("Die Disziplin-App ist nicht erreichbar.", "unreachable")
+    answer = cast("dict[str, Any]", data) if isinstance(data, dict) else {}
+    values: object = answer.get("daten")
+    if answer.get("ok") is not True or not isinstance(values, dict):
+        return _fail("Die Disziplin-App hat die Änderung nicht angenommen.", "rejected")
+    return {"ok": True, "quelle": "Disziplin-App (live)", **cast("dict[str, Any]", values)}
+
+
+def preview_entry_data(
+    aktion: str, wert: int = 0, text: str = "", mahlzeit: str = "", send: Send = http_post
+) -> dict[str, Any]:
+    """Trockenlauf der App: sagt, was sich ändern würde, und schreibt nichts."""
+    body = _entry_body(aktion, wert, text, mahlzeit)
+    if isinstance(body, str):
+        return _fail(body, "invalid_input")
+    result = _api_write({**body, "trocken": True}, send)
+    if result["ok"] is not True:
+        return result
+    return {
+        "ok": True,
+        "vorschau": f"Disziplin-App: {result.get('wirkung')}",
+        "frage": "Eintragen?",
+    }
+
+
+def entry_data(
+    aktion: str, wert: int = 0, text: str = "", mahlzeit: str = "", send: Send = http_post
+) -> dict[str, Any]:
+    body = _entry_body(aktion, wert, text, mahlzeit)
+    return _fail(body, "invalid_input") if isinstance(body, str) else _api_write(body, send)
 
 
 def _homework_id(hw_id: str) -> str | None:
@@ -339,6 +425,26 @@ def disziplin_hausaufgabe_loeschen(id: str) -> dict[str, Any]:
     """Löscht in Masters Disziplin-App eine Hausaufgabe. id steht in disziplin_heute unter
     hausaufgaben. Direkt aufrufen: die Rückfrage holt das System selbst ein."""
     return homework_state_data(id, "loeschen")
+
+
+@mcp.tool()
+def preview_disziplin_eintragen(
+    aktion: str, wert: int = 0, text: str = "", mahlzeit: str = ""
+) -> dict[str, Any]:
+    """Interne Vorschau für disziplin_eintragen (schreibt nichts)."""
+    return preview_entry_data(aktion, wert, text, mahlzeit)
+
+
+@mcp.tool()
+def disziplin_eintragen(
+    aktion: str, wert: int = 0, text: str = "", mahlzeit: str = ""
+) -> dict[str, Any]:
+    """Trägt in Masters Disziplin-App für heute ein. aktion: "schritte" (wert = Anzahl),
+    "schlaf" (wert = Minuten Schlaf letzte Nacht), "abhaken" (text = Supplement oder Listenpunkt,
+    "supplements" für alle), "essen" (mahlzeit = frueh, mittag, abend oder snack; text = was),
+    "gewohnheit" (text = Name, wert = Minuten). Wasser und Hausaufgaben haben eigene Werkzeuge.
+    Direkt aufrufen: die Rückfrage holt das System selbst ein."""
+    return entry_data(aktion, wert, text, mahlzeit)
 
 
 def main() -> None:

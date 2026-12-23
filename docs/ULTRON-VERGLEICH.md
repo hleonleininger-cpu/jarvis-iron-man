@@ -1,0 +1,67 @@
+# Ultron und JARVIS im Vergleich (Stand 23.12.2026)
+
+Grundlage: OpenUltron, Commit `0c8f905` (Apache 2.0), README und Code gelesen, nichts ausgeführt.
+Die Handy-App von Ultron bleibt außen vor (Masters Auftrag: später). "Haben" heißt: gebaut und
+getestet, oft nur mit Attrappen; was am echten Gerät fehlt, steht in `STAND.md`.
+
+## Was wir schon haben
+
+| Funktion | Stand bei JARVIS |
+|---|---|
+| Sprechen und tippen, Wake Word ohne Hände | "Hey Jarvis", Whisper lokal, Piper |
+| Nur auf die eigene Stimme hören | Stimmerkennung (TitaNet), auf dem PC gerade aus |
+| Cloud-Modell mit lokalem Rückfall | NVIDIA nach ADR-035, noch ohne Schlüssel |
+| Wetter, Websuche, Erinnerungen, Timer, Gedächtnis | vorhanden |
+| Kalender | iCloud (nicht Google) |
+| Mail lesen und Entwürfe, Senden nur mit Rückfrage | iCloud (nicht Gmail) |
+| Musik, Lautstärke, Helligkeit, Apps öffnen und schließen, Sperren | PC und Mac |
+| Dateien, Zwischenablage, Webseiten öffnen und lesen | vorhanden |
+| Offline nutzbar | Ollama lokal |
+| Farben | 19 Farben per Sprache (Ultron: 7) |
+| Rückfrage vor Senden, Kaufen, Löschen | vorhanden, Zahlungen gesperrt |
+
+## Was schwächer ist
+
+| Funktion | Ultron | JARVIS heute | Etappe |
+|---|---|---|---|
+| Pilot (selbst klicken, scrollen, tippen) | plant selbst über bis zu 8 Ansichten, liest Namen der Knöpfe (UI Automation), eigener Zeiger, Stopp mit 2× Esc oder Mausbewegung | höchstens 10 Schritte nach Bildschirmtext, Not-Aus Strg+Alt+N oder Ecke | 4, 5 |
+| Sofortbefehle | etwa 0,1 s ohne Modell, auch Helligkeit und Apps | viele feste Befehle, aber weniger Fälle; Rest dauert lokal 30 bis 50 s | 3 |
+| "Was ist auf meinem Bildschirm?" | lokales Bildmodell erklärt das Bild | nur Texterkennung | 3 |
+| Morgen-Briefing | Wetter, ungelesene Mails, Termine, Erinnerungen, Nachrichten, zur festen Zeit | "Was steht heute an" und Routinen, ohne Mails und Nachrichten | 6 |
+| Aussehen des HUD | Kugel, Gesicht, Vollbild | Master findet unseres lahm (23.12.): soll genau wie Ultron aussehen | 9 |
+| Schwebende Kugel | eigenes kleines Fenster immer oben | Overlay des HUD (Strg+Alt+O) | 9 |
+| Stimme | tief, metallisch | Piper Thorsten | 10 |
+
+## Was fehlt
+
+| Funktion | Etappe |
+|---|---|
+| PC-Pflege: App-Nutzungszeit, Autostart-Programme zeigen und abschalten, alte Temp-Dateien löschen (mit Rückfrage) | 3 |
+| Gmail (lesen, Entwürfe, nie senden) und Google-Kalender | 6 |
+| Telegram mit Text und Sprachnachrichten | 7 |
+| Kamera: Fragen zu dem, was man zeigt | 8 |
+| Offene Hand stoppt die Ausgabe | 8 |
+| Gesicht (humanoider Look) und Vollbild-Ansicht | 9 |
+| Weitere Sprachen | 10 |
+
+## Was wir anders machen oder nicht übernehmen
+
+- **Ein System:** Funktionen kommen als Werkzeuge und feste Befehle in den vorhandenen Core. Kein
+  zweiter Server, kein OmniRoute, keine Kopie ganzer Module.
+- **Mail:** Ultron schickt Mail-Fragen ans gewählte Cloud-Modell. Bei uns bleiben Mail-Inhalte
+  lokal (ADR-035). Das gilt auch für den Pilot in Gmail: Dort plant nur das lokale Modell.
+- **Nicht übernommen:** Selbstentwicklung des eigenen Codes und Bugbounty-Werkzeuge (nicht
+  verlangt).
+- Übernommener Code wird mit Herkunft gekennzeichnet (`NOTICE`, Apache 2.0).
+
+## Name (Masters Wunsch vom 23.12., ganz am Ende)
+
+Der Assistent heißt dann **Ultron** und hört weiter auch auf "Hey Jarvis". Ultron erkennt sein
+Aufwachwort über die Spracherkennung (Whisper) statt über ein eigenes Weckwort-Modell; so lässt
+sich "Hey Ultron" ohne Training ergänzen.
+
+## Neue Abhängigkeiten, die vorher Masters Ja brauchen
+
+- Etappe 4: `uiautomation` (Windows). Etappe 5: `pyobjc` (Mac).
+- Etappe 8: MediaPipe (Handerkennung). Etappe 9: keine oder wenige (three.js ist schon da).
+- Etappe 6 und 7: Zugänge, die Master selbst anlegt (Google-Anmeldung, Telegram-Bot).
