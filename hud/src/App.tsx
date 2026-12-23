@@ -14,6 +14,8 @@ import { loadSettings, saveSettings, type Settings } from "./settings";
 import { createSounds, type SoundName } from "./sound";
 import { wants3d } from "./hologram";
 import { keys } from "./keys";
+import { FloatingBall } from "./components/FloatingBall";
+import type { HitRect } from "./floating";
 import { focusOf, overlayPanels } from "./situation";
 import { isScheme, nextScheme, showFull, THEME_KEYS, themeVars } from "./orb";
 import { initialState, micOf, reducer, ringOf, type Ring } from "./state";
@@ -198,6 +200,8 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
     void transport.confirm(id, approve).then((ok) => dispatch({ type: ok ? "confirm_answered" : "confirm_failed", id }));
   };
 
+  const reportBall = useCallback((rect: HitRect) => transport.overlayHit?.(rect), [transport]);
+
   const current = Math.max(clock, now());
   const stopped = state.stoppedAt !== null && current - state.stoppedAt < STOP_NOTICE_MS;
   const ring = ringOf(state, current);
@@ -311,16 +315,18 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
       ) : null}
       <main className={`focus-${focus}`} data-why={why}>
         <div className="center">
-          <StateRing ring={ring} mic={micOf(state, current)} flat={!orbOn && !face} onDoubleClick={overlay ? undefined : toggleFullscreen}>
-            {orbOn ? (
-              <SafeBoundary onError={noWebgl}>
-                <Suspense fallback={null}>
-                  <Orb ring={ring} scheme={settings.scheme} level={state.level} profile={state.profile} now={now} onFail={noWebgl} />
-                </Suspense>
-              </SafeBoundary>
-            ) : null}
-            {orbOn || face ? null : <Visualizer level={state.level} now={now} />}
-          </StateRing>
+          <FloatingBall active={overlay} report={reportBall}>
+            <StateRing ring={ring} mic={micOf(state, current)} flat={!orbOn && !face} onDoubleClick={overlay ? undefined : toggleFullscreen}>
+              {orbOn ? (
+                <SafeBoundary onError={noWebgl}>
+                  <Suspense fallback={null}>
+                    <Orb ring={ring} scheme={settings.scheme} level={state.level} profile={state.profile} now={now} onFail={noWebgl} />
+                  </Suspense>
+                </SafeBoundary>
+              ) : null}
+              {orbOn || face ? null : <Visualizer level={state.level} now={now} />}
+            </StateRing>
+          </FloatingBall>
           {brain && caption ? (
             <p className="caption" aria-live="polite">
               {caption}

@@ -242,11 +242,29 @@ html:not(.overlay) body {
 }
 
 /* ------------------------------------------------------ Overlay: schwebende Kugel unten rechts */
-.hud.overlay .ring-3d {
+.ball-slot {
+  display: contents;
+}
+
+.floating-ball {
   position: fixed;
-  right: 24px;
-  bottom: 56px;
+  z-index: 5;
   width: 260px;
+  height: 260px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.floating-ball.dragging {
+  cursor: grabbing;
+}
+
+.floating-ball .ring {
+  width: 100%;
 }
 
 @media (prefers-reduced-motion: reduce) {

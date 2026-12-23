@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Listener, Transport } from "../src/api/transport";
+import type { DesktopHandlers, Listener, Transport } from "../src/api/transport";
 import { App } from "../src/App";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -44,6 +44,15 @@ class FakeTransport implements Transport {
   };
   async tiles() {
     return this.tilesData;
+  }
+  overlay: (on: boolean) => void = () => {};
+  hits: unknown[] = [];
+  desktop(handlers: DesktopHandlers) {
+    this.overlay = handlers.overlay;
+    return () => {};
+  }
+  overlayHit(rect: unknown) {
+    this.hits.push(rect);
   }
 }
 
@@ -127,6 +136,19 @@ describe("HUD", () => {
     expect(transport.chats).toEqual(["Hallo Jarvis"]);
     expect(container.querySelector(".msg-jarvis")?.textContent).toBe("<b>kein HTML</b>");
     expect(container.querySelector(".msg-jarvis b")).toBeNull();
+  });
+});
+
+describe("Schwebende Kugel (M17.11)", () => {
+  it("wird im Overlay verschiebbar und sagt der Desktop-App, wo sie Klicks braucht", () => {
+    render();
+    expect(container.querySelector(".floating-ball")).toBeNull();
+    act(() => transport.overlay(true));
+    expect(container.querySelector(".floating-ball .ring")).not.toBeNull();
+    expect(transport.hits.at(-1)).toMatchObject({ width: 260, height: 260 });
+    act(() => transport.overlay(false));
+    expect(container.querySelector(".floating-ball")).toBeNull();
+    expect(container.querySelector(".ball-slot .ring")).not.toBeNull();
   });
 });
 

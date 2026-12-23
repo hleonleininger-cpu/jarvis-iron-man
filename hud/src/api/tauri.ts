@@ -95,6 +95,10 @@ export function createTauriTransport(): Transport {
       }
     },
 
+    overlayHit(rect) {
+      void invoke("overlay_hit", { ...rect }).catch(() => {});
+    },
+
     desktop(handlers: DesktopHandlers) {
       const pending = [
         listen<boolean>("hud://overlay", (e) => handlers.overlay(e.payload)),

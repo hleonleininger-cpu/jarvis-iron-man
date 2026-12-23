@@ -2,6 +2,7 @@
 // Block A: `fetch` gegen den Core (im Entwicklungsmodus über den Vite-Proxy).
 // Block B: Tauri (`invoke`/`listen`), dort ruft der Rust-Teil den Core.
 
+import type { HitRect } from "../floating";
 import { SseParser, type ServerEvent } from "./sse";
 
 export type { ServerEvent } from "./sse";
@@ -25,6 +26,8 @@ export interface Transport {
   stop(timeoutMs?: number): Promise<boolean>;
   /** Live-Kacheln (M3.6), rohe Antwort von GET /v1/tiles; wirft, wenn der Core nicht antwortet. */
   tiles(): Promise<unknown>;
+  /** Nur in der Desktop-App: wo das sonst durchklickbare Overlay die Maus annimmt (M17.11). */
+  overlayHit?(rect: HitRect): void;
   /** Nur in der Desktop-App vorhanden. */
   desktop?(handlers: DesktopHandlers): () => void;
 }
