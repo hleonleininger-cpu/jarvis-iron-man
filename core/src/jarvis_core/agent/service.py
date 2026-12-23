@@ -1482,6 +1482,39 @@ class ChatService:
         self.set_mode("focus", current_channel.get(), request.minutes)  # endet mit dem Timer
         return befehle.focus_started(request.minutes)
 
+    async def _pc_order(self, message: str, local: bool, queue: asyncio.Queue[Any]) -> bool:
+        """ "… am PC" (M17.21): an den PC-Core schicken und dessen Antwort ausgeben. False:
+        der Satz bleibt hier. Die Antwort kommt nie in den Verlauf und nie ans Modell."""
+        order = befehle.pc_order(message)
+        if order is None:
+            return False
+        async with self._turn(queue), self.hub:
+            said = await self._ask_pc(order, local)
+        if said is None:
+            return False
+        queue.put_nowait(TextDelta(said))
+        queue.put_nowait(None)
+        return True
+
+    async def _ask_pc(self, order: str, local: bool) -> str | None:
+        """None: hier gibt es keinen PC-Knoten und das ist nicht der Mac, also ist das der PC."""
+        if self.hub.server_declaring("pc_auftrag") is None:
+            if sys.platform != "darwin":
+                return None
+            return "Die Verbindung zum PC ist hier noch nicht eingerichtet."
+        if not (local and current_channel.get() in _OWN_CHANNELS):
+            return "Den PC frage ich nur für dich an deinem eigenen Gerät."
+        result: Any = await self.hub.call_internal_args("pc_auftrag", {"text": order})
+        data = cast("dict[str, Any]", result) if isinstance(result, dict) else {}
+        if data.get("ok") is not True:
+            return str(data.get("fehler") or "Der PC ist nicht erreichbar.")
+        if data.get("bestaetigung_noetig") is True:
+            return (
+                "Am PC nicht ausgeführt: Dafür braucht es dein Ja, und das geht nur am PC selbst."
+            )
+        answer = str(data.get("antwort", "")).strip()[:1500]
+        return f"Am PC: {answer}" if answer else "Der PC hat nichts geantwortet."
+
     async def _open_on_pc(self, name: str) -> str | None:
         """ "Öffne X am PC" (M17.21): vom Mac als Auftrag an den PC-Core, sonst hier."""
         result: Any = await self.hub.call_internal_args("pc_auftrag", {"text": f"Öffne {name}"})
@@ -1757,6 +1790,8 @@ class ChatService:
                     self.set_screen(wanted, channel)
                     queue.put_nowait(TextDelta(SCREEN_ON_REPLY if wanted else SCREEN_OFF_REPLY))
                 queue.put_nowait(None)
+                return
+            if await self._pc_order(message, local, queue):
                 return
             if diagnose.is_diagnose_request(message):  # ohne Modell (M4.12)
                 async with self._turn(queue), self.hub:

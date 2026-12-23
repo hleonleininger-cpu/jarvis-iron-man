@@ -383,6 +383,18 @@ _CAMERA = re.compile(
     r"(?:in|durch) die (?:kamera|webcam)[?.! ]*)$",
     re.IGNORECASE,
 )
+_WAKE = r"(?:(?:hey |ok |okay )?(?:jarvis|ultron),? )?"
+_PC_PREFIX = re.compile(
+    rf"^(\s*{_WAKE})(?:am|auf dem|auf meinem) (?:pc|computer)\s*[:,]\s*", re.IGNORECASE
+)
+# Womit ein Auftrag oder eine Frage an den PC anfängt. Hilfefragen ("Wie mache ich am PC …") und
+# Feststellungen ("Ich sitze am PC") bleiben beim Modell hier.
+_PC_LEAD = re.compile(
+    rf"^\s*{_WAKE}(?:bitte )?(?:öffne|starte|schließe?|zeig|stell|mach(?! ich)|spiele?|pausiere?"
+    r"|stoppe?|sperre?|lies|such|prüfe?|sag mir|was (?:läuft|gibt|steht|spielt)|läuft"
+    r"|wie (?:lange|voll|viel))\b",
+    re.IGNORECASE,
+)
 _ON_PC = re.compile(
     r"\s+(?:am|auf dem|auf meinem) (?:pc|computer|gaming ?pc|game ?pc)\b", re.IGNORECASE
 )
@@ -1697,6 +1709,27 @@ def heard_as_said(message: str) -> str:
     return text
 
 
+def pc_order(message: str) -> str | None:
+    """Was von diesem Satz an den PC geht (M17.21). None: nichts, er bleibt auf diesem Rechner.
+    "Öffne X am PC" hat seinen eigenen festen Weg (OPEN_ON_PC)."""
+    prefix = _PC_PREFIX.match(message)
+    if prefix is not None:
+        rest = prefix.group(1) + message[prefix.end() :]
+    else:
+        found = _ON_PC.search(message)
+        if found is None:
+            return None
+        rest = message[: found.start()] + message[found.end() :]
+    there, own = parse_befehl(rest), parse_befehl(message)
+    if there is not None and there.befehl in _PC_COMMANDS:
+        return rest
+    if own is not None and own.befehl in _PC_COMMANDS:
+        return message
+    if there is not None or own is not None:  # Termine, Notizen, Öffnen: eigene Wege
+        return None
+    return rest if _PC_LEAD.match(rest) else None
+
+
 def parse_befehl(message: str) -> Request | None:
     """Der Befehl, wenn die GANZE Nachricht einer ist. "Wie ist der Status der Bahn?" ist keiner.
     Mit "/" darf ein Zusatz folgen ("/focus 45")."""
@@ -1980,6 +2013,18 @@ CALENDAR_COMMANDS = (
     *SPOTIFY_COMMANDS,
 )
 
+
+# Feste Befehle, die mit "am PC" den PC meinen
+_PC_COMMANDS = (
+    Befehl.APP_USAGE,
+    Befehl.GITHUB,
+    Befehl.NEWS,
+    Befehl.CLOSE_APP,
+    Befehl.VOLUME,
+    Befehl.BRIGHTNESS,
+    Befehl.LOCK,
+    Befehl.NOW_PLAYING,
+)
 
 # Feste Befehle mit eigenem Ablauf (Dienst: _daily)
 QUICK_COMMANDS = CALENDAR_COMMANDS + YOUTUBE_COMMANDS

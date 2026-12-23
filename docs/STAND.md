@@ -1,5 +1,7 @@
 # Stand von JARVIS (15.11.2026)
 
+Stand 23.12. 20:25: Gesprochene Sätze mit "am PC" gehen vom Mac an den PC-Core, die Antwort wird am Mac vorgelesen und nie an ein Modell gegeben. Nur mit Attrappen getestet; am Mac fehlt noch der Abschnitt [mcp_servers.pcnode].
+
 Stand 23.12. abends: GitHub-Meldungen am PC eingeschaltet (Master: "Ja, einschalten") und echt geprüft.
 
 Stand 23.12. 19:40: GitHub-Meldungen (nur lesen, standardmäßig aus) und vom Mac Apple-Erinnerungen und -Kontakte (nur lesen) zusammengeführt. Alles davon nur mit Attrappen getestet, in keiner jarvis.toml eingeschaltet.

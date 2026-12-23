@@ -484,6 +484,11 @@ ungelesenen Meldungen vor, ohne Modell; nichts wird als gelesen markiert.
 meiner Erinnerungen-App?" und "Such in meinen Kontakten nach <Name>"; macOS fragt je App einmal.
 Beides bleibt lokal, nichts wird angelegt oder geändert.
 
+**"... am PC" (vom Mac gesprochen):** braucht am Mac den Block `[mcp_servers.pcnode]`. "Was gibt es
+auf GitHub am PC?", "Bildschirmzeit am PC", "Was läuft gerade auf dem PC?" gehen an den PC, du
+hörst "Am PC: ...". Was am PC eine Rückfrage braucht (Schließen, PowerShell), wird nicht
+ausgeführt. Aus Telegram oder vom Handy wird nichts weitergereicht.
+
 **Bildschirmzeit:** "Bildschirmzeit" oder "Wie lange war ich gestern am PC?" nennt die drei
 meistbenutzten Programme, sofort und ohne Modell.
 
