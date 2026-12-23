@@ -35,11 +35,16 @@ LOCAL_CHANNELS = frozenset({"eval", "nacht"})
 # Nach einer Mail-Frage antwortet so lange das lokale Modell (Folgefragen wie "antworte ihm").
 MAIL_WINDOW_SECONDS = 300.0
 FALLBACK_MESSAGE = "Das Cloud-Modell ist nicht erreichbar, ich antworte lokal."
-_MAIL = re.compile(r"mail|postfach|posteingang|\bmir\b[\w ]*\bgeschrieben\b", re.IGNORECASE)
+# Dazu Fragen nach Bildschirm, Zwischenablage und Fenstern: dort kann eine Mail stehen.
+_PRIVATE = re.compile(
+    r"mail|postfach|posteingang|\bmir\b[\w ]*\bgeschrieben\b"
+    r"|bildschirm|zwischenablage|\bfenster\b|\bsteht (?:da|hier|dort)\b",
+    re.IGNORECASE,
+)
 
 
-def mentions_mail(message: str) -> bool:
-    return _MAIL.search(message) is not None
+def stays_local(message: str) -> bool:
+    return _PRIVATE.search(message) is not None
 
 
 # Die einzige Anweisung, die eine Cloud-Anfrage trägt. Absichtlich ohne Datum, Ort, Anrede.

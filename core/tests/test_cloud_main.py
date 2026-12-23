@@ -251,6 +251,38 @@ async def test_hub_refuses_mail_tools_for_a_cloud_request(tmp_path: Path, tool: 
     assert called == []
 
 
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Was steht auf meinem Bildschirm?",
+        "Was steht da?",
+        "Lies mir die Zwischenablage vor",
+        "Welche Fenster sind offen?",
+    ],
+)
+async def test_screen_questions_stay_local(tmp_path: Path, message: str) -> None:
+    remote, local = Fake("nvidia-fake"), Fake("lokal")
+    service, _ = _service(_settings(tmp_path), remote, local)
+    await _ask(service, message)
+    assert remote.calls == 0 and local.calls == 1
+
+
+@pytest.mark.parametrize("tool", ["read_screen", "read_clipboard", "list_windows"])
+async def test_hub_keeps_screen_content_from_the_cloud(tmp_path: Path, tool: str) -> None:
+    """Auf dem Bildschirm kann eine Mail stehen: was dort zu lesen ist, bleibt lokal."""
+    cfg = McpServerConfig(command="python", tools={tool: RiskClass.READ})
+    hub = McpHub({"screen": cfg}, AuditLog(tmp_path / "audit.sqlite3"), "testmodell")
+
+    async def call(name: str, args: dict[str, object]) -> object:
+        return {"ok": True}
+
+    token = current_guard.set(RequestGuard(extern=True))
+    try:
+        assert await hub.gated_call("screen", call, tool, {}) == MAIL_LOCAL_MESSAGE
+    finally:
+        current_guard.reset(token)
+
+
 async def test_factory_uses_key_short_timeout_and_extra_body(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -135,9 +135,14 @@ class RequestGuard:
     extern: bool = False
 
 
+# Was auf dem Bildschirm, in der Ablage oder im Fenstertitel steht, kann eine Mail sein.
+_SCREEN_CONTENT = frozenset({"read_screen", "read_clipboard", "list_windows"})
+
+
 def _mail_tool(cfg: McpServerConfig, name: str) -> bool:
-    """Liefert oder verschickt das Werkzeug Mail? Ein Mailserver zählt als Ganzes."""
-    return bool(cfg.mailinhalt) or "mail" in name.casefold()
+    """Liefert oder verschickt das Werkzeug Mail (oder Bildschirminhalt, der Mail zeigen kann)?
+    Ein Mailserver zählt als Ganzes."""
+    return bool(cfg.mailinhalt) or "mail" in name.casefold() or name in _SCREEN_CONTENT
 
 
 current_guard: ContextVar[RequestGuard | None] = ContextVar("jarvis_guard", default=None)

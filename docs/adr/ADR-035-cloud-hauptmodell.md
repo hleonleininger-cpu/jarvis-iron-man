@@ -41,3 +41,9 @@ legt deshalb eine volljährige Person an.
   Gedächtnis oder in den Kalender übernehmen lässt, geht mit an den Anbieter.
 - Anders als bei `/cloud` geht auch Gesprochenes an den Anbieter; fremdes Audio kann Befehle
   tragen. Schreibende Werkzeuge fragen weiter nach.
+
+## Nachtrag 23.12.2026: Bildschirminhalt
+
+Auf dem Bildschirm, in der Zwischenablage und in Fenstertiteln kann eine Mail stehen. Die Werkzeuge
+`read_screen`, `read_clipboard` und `list_windows` gibt es deshalb nur für das lokale Modell, und
+Fragen nach Bildschirm, Ablage oder Fenstern gehen direkt dorthin.

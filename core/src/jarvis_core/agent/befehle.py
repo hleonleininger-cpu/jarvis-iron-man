@@ -80,6 +80,8 @@ class Befehl(StrEnum):
     CALENDAR_LIST = "termine_tag"
     REMIND = "erinnerung"
     VOLUME = "lautstaerke"
+    BRIGHTNESS = "helligkeit"
+    LOCK = "sperren"
     REMEMBER = "merken"
     VIDEO_PAUSE = "video_pause"
     VIDEO_PLAY = "video_weiter"
@@ -661,8 +663,25 @@ def reminder_reply(result: object, request: "Request", today: date) -> str:
 # "Lautstärke auf 30 Prozent", "Mach Spotify leiser": die Lautstärke des Rechners.
 _VOLUME = re.compile(
     r"^(?:(?:stell|stelle|setz|setze|mach|dreh|drehe)(?: mal)? )?(?:(?:die |den )?"
-    r"(?:lautstärke|musik|spotify|ton) )?(?:auf (\d{1,3})(?: prozent| %)?|(leiser|lauter))$"
+    r"(?:lautstärke|musik|spotify|ton) )?(?:(?:auf )?(\d{1,3})(?: prozent| %)?|(leiser|lauter))$"
 )
+_BRIGHTNESS = re.compile(
+    r"^(?:(?:stell|stelle|setz|setze|mach|dreh|drehe)(?: mal)? )?(?:die )?"
+    r"helligkeit (?:auf )?(\d{1,3})(?: prozent| %)?$"
+)
+_LOCK = re.compile(
+    r"^(?:sperr|sperre)(?: mal)? (?:den|meinen) (?:pc|computer|rechner|bildschirm|mac)$"
+)
+
+
+def lock_or_brightness_command(message: str) -> "Request | None":
+    text = normalized(message)
+    if _LOCK.match(text):
+        return Request(Befehl.LOCK)
+    found = _BRIGHTNESS.match(text)
+    if found is None or int(found.group(1)) > 100:
+        return None
+    return Request(Befehl.BRIGHTNESS, text=found.group(1))
 
 
 def volume_command(message: str) -> "Request | None":
@@ -709,6 +728,10 @@ def daily_reply(request: "Request", result: object, today: date) -> str:
         return f"Notiert: {request.text}."
     if request.befehl is Befehl.RESUME:
         return "Weiter."
+    if request.befehl is Befehl.LOCK:
+        return "Gesperrt."
+    if request.befehl is Befehl.BRIGHTNESS:
+        return f"Helligkeit auf {request.text} Prozent."
     if request.text == "stumm":
         return "Ton umgeschaltet."
     if request.text.isdigit():
@@ -735,12 +758,24 @@ def daily_call(request: "Request") -> tuple[str, dict[str, Any]]:
         return "add_note", {"text": request.text}
     if request.befehl is Befehl.RESUME:
         return "control_media", {"aktion": "start_pause"}
+    if request.befehl is Befehl.LOCK:
+        return "lock_pc", {}
+    if request.befehl is Befehl.BRIGHTNESS:
+        return "set_brightness", {"prozent": int(request.text)}
     if request.text.isdigit():
         return "set_volume", {"prozent": int(request.text)}
     return "set_volume", {"aktion": request.text}
 
 
-DAILY_COMMANDS = (Befehl.REMIND, Befehl.VOLUME, Befehl.REMEMBER, Befehl.NOTE, Befehl.RESUME)
+DAILY_COMMANDS = (
+    Befehl.REMIND,
+    Befehl.VOLUME,
+    Befehl.BRIGHTNESS,
+    Befehl.LOCK,
+    Befehl.REMEMBER,
+    Befehl.NOTE,
+    Befehl.RESUME,
+)
 
 _NOTE = re.compile(
     _APP_LEAD + r"(?:notiere|notier|schreib auf|schreibe auf)(?: dir| mir)?(?: bitte)?\s*[:,]?\s+"
@@ -1544,6 +1579,7 @@ def parse_befehl(message: str) -> Request | None:
     entry = entry or calendar_move(message, now) or calendar_list(message)
     entry = entry or reminder_entry(message, now)
     entry = entry or volume_command(message) or remember_command(message)
+    entry = entry or lock_or_brightness_command(message)
     entry = entry or quick_answer(message, now) or spotify_entry(message)
     if entry is not None:
         return entry
@@ -1762,6 +1798,8 @@ CALENDAR_COMMANDS = (
     Befehl.CALENDAR_LIST,
     Befehl.REMIND,  # Alltagsbefehle laufen über denselben Zweig
     Befehl.VOLUME,
+    Befehl.BRIGHTNESS,
+    Befehl.LOCK,
     Befehl.REMEMBER,
     Befehl.NOTE,
     Befehl.RESUME,

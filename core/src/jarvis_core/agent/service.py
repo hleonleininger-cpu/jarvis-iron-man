@@ -783,7 +783,7 @@ class ChatService:
     ) -> _Choice:
         """Cloud-Hauptmodell mit lokalem Rückfall (ADR-035), sonst der lokale Router."""
         # Mail-Fragen und ihre Folgefragen beantwortet immer das lokale Modell.
-        about_mail = cloud.mentions_mail(message)
+        about_mail = cloud.stays_local(message)
         local_only = about_mail or bool(
             session_id and self.sessions.near_mail(session_id, cloud.MAIL_WINDOW_SECONDS)
         )

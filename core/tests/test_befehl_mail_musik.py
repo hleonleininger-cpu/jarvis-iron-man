@@ -1,6 +1,7 @@
 """Feste Befehle für Mail und Musik (ohne Modell)."""
 
 from datetime import date, datetime
+from typing import Any
 
 import pytest
 from pydantic_ai.messages import ModelResponse, ToolCallPart
@@ -462,11 +463,16 @@ def test_reminder_command() -> None:
 
 
 def test_volume_and_remember_commands() -> None:
-    cases = {
+    cases: dict[str, tuple[str, dict[str, Any]]] = {
         "Stell die Lautstärke auf 30 Prozent": ("set_volume", {"prozent": 30}),
         "Mach Spotify leiser": ("set_volume", {"aktion": "leiser"}),
         "Lauter": ("set_volume", {"aktion": "lauter"}),
         "Merk dir: ich mag Blau.": ("remember", {"text": "ich mag Blau"}),
+        "Lautstärke 30": ("set_volume", {"prozent": 30}),
+        "Stell die Helligkeit auf 40 Prozent": ("set_brightness", {"prozent": 40}),
+        "Helligkeit 100": ("set_brightness", {"prozent": 100}),
+        "Sperr den PC": ("lock_pc", {}),
+        "Sperre meinen Computer": ("lock_pc", {}),
     }
     for message, call in cases.items():
         request = befehle.parse_befehl(message)
@@ -475,3 +481,6 @@ def test_volume_and_remember_commands() -> None:
     for message in ["Stell den Timer auf 30", "Lautstärke auf 300", "Merk dir: morgen um 8 Sport"]:
         assert befehle.volume_command(message) is None, message
         assert befehle.remember_command(message) is None, message
+    for message in ["Helligkeit auf 140", "Sperr die Tür", "Sperr den PC von Tom", "Stell auf 40"]:
+        request = befehle.parse_befehl(message)
+        assert request is None or request.befehl not in befehle.DAILY_COMMANDS, message
