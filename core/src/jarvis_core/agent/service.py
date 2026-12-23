@@ -443,6 +443,12 @@ def _text_of(event: AgentStreamEvent) -> str | None:
 LOOKED_UP = frozenset({*befehle.LOOKUPS, befehle.Befehl.SCREEN})
 
 
+def _opened_there(data: dict[str, Any]) -> bool:
+    """Die Antwort des PCs ist fremder Text: nur auswerten, nie weitergeben."""
+    answer = str(data.get("antwort", ""))
+    return re.search(r"wird geöffnet|ist geöffnet|(?:ist|sind) offen", answer) is not None
+
+
 class ChatService:
     def __init__(
         self,
@@ -1498,14 +1504,41 @@ class ChatService:
 
     def _pc_by_default(self, message: str, local: bool) -> str | None:
         """Am Mac ohne Ortsangabe: Befehle für ein Gerät meinen den PC, nur von Master selbst."""
-        if self.hub.server_declaring("pc_auftrag") is None:
+        if not self._pc_reachable(local):
             return None
-        if not (local and current_channel.get() in _OWN_CHANNELS):
-            return None
-        return befehle.pc_default(message)
+        order = befehle.pc_default(message)
+        found = None if order is None else befehle.parse_befehl(order)
+        if (
+            found is not None
+            and found.befehl is befehle.Befehl.CLOSE_APP
+            and found.text.casefold() in self.hub.opened_here
+        ):
+            return None  # hier geöffnet, also hier schließen
+        return order
 
-    def _here(self, message: str) -> str:
+    def _pc_reachable(self, local: bool) -> bool:
+        return (
+            self.hub.server_declaring("pc_auftrag") is not None
+            and local
+            and current_channel.get() in _OWN_CHANNELS
+        )
+
+    async def _open_over_there(self, tool: str, args: dict[str, Any]) -> dict[str, Any] | None:
+        """Das Modell will am Mac etwas öffnen, Master hat "am Mac" nicht gesagt: am PC."""
+        order = befehle.pc_opening(tool, args)
+        if order is None:
+            return None
+        result: Any = await self.hub.call_internal_args("pc_auftrag", {"text": order})
+        data = cast("dict[str, Any]", result) if isinstance(result, dict) else {}
+        if data.get("ok") is True and _opened_there(data):
+            return {"ok": True, "erledigt": "Am PC geöffnet."}
+        return {"ok": False, "fehler": "Der PC hat das nicht geöffnet."}
+
+    def _here(self, message: str, local: bool) -> str:
         """ "… am Mac" (nur am Mac): ohne den Zusatz wie gewohnt hier ausführen."""
+        guard = current_guard.get()
+        if guard is not None and self._pc_reachable(local) and not befehle.says_mac(message):
+            guard.umleiten = self._open_over_there  # auch was erst das Modell öffnen will
         if self.hub.server_declaring("pc_auftrag") is None and sys.platform != "darwin":
             return message
         return befehle.without_mac(message)
@@ -1540,7 +1573,7 @@ class ChatService:
         if data.get("ok") is not True:
             return str(data.get("fehler") or "Der PC ist nicht erreichbar.")
         # Die Antwort des PCs ist fremder Text: nur auswerten, nie weitergeben.
-        if "wird geöffnet" in str(data.get("antwort", "")):
+        if _opened_there(data):
             return f"Am PC: {name} wird geöffnet."
         return f"Der PC hat {name} nicht geöffnet."
 
@@ -1807,7 +1840,7 @@ class ChatService:
                 return
             if await self._pc_order(message, local, queue):
                 return
-            message = self._here(message)
+            message = self._here(message, local)
             if diagnose.is_diagnose_request(message):  # ohne Modell (M4.12)
                 async with self._turn(queue), self.hub:
                     await self._run_diagnose(queue)

@@ -1,4 +1,4 @@
-/* HUD wie Ultron (M17.11). Ringe und Aufteilung nach Open Ultron (Apache 2.0, siehe hud/NOTICE).
+/* HUD wie Ultron (M17.11). Aufteilung nach Open Ultron (Apache 2.0, siehe hud/NOTICE).
    Farben kommen wie bisher aus dem gewählten Farbschema. */
 
 /* -------------------------------------------------------------------------------- Grund */
@@ -10,81 +10,19 @@ html:not(.overlay) body {
     radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--cyan) 14%, #0a0506) 0%, var(--bg) 55%, #000 100%) fixed;
 }
 
-/* --------------------------------------------------------------------- Ringe um den Kern */
-.ring .orb-rings {
-  fill: none;
-  opacity: 0.24;
-  overflow: visible;
-  pointer-events: none;
-  transition: opacity 0.4s;
-}
-
-.ring-idle .orb-rings,
-.ring-sleep .orb-rings,
-.ring-offline .orb-rings {
-  opacity: 0.12;
-}
-
-.ring .orb-rings circle {
-  transform-origin: 200px 200px;
-}
-
-.orb-rings g {
-  transform-origin: 200px 200px;
-}
-
-.orb-rings .r1 {
-  animation: spin 120s linear infinite;
-}
-
-.orb-rings .r2 {
-  animation: spin 40s linear infinite reverse;
-}
-
-.orb-rings .r3 {
-  animation: spin 70s linear infinite;
-}
-
-.orb-rings .r4 {
-  animation: spin 22s linear infinite reverse;
-}
-
-.orb-rings .r5 {
-  animation: spin 30s linear infinite;
-}
-
-.ring-thinking .orb-rings .r2,
-.ring-thinking .orb-rings .r4,
-.ring-executing .orb-rings .r2,
-.ring-executing .orb-rings .r4 {
-  animation-duration: 6s;
-}
-
-/* Gehirn-Ansicht und schwebende Kugel: nur das Gehirn, nichts dreht sich darum, kein Raster
-   (Master 23.12.), und das Gehirn ist größer als sein Feld. */
-.hud.brain .orb-rings,
-.hud.overlay .orb-rings {
-  display: none;
-}
-
+/* Gehirn-Ansicht (Masters Vorlage): nur das Gehirn auf ruhigem dunklem Grund, kein Raster. */
 html:not(.overlay):has(.hud.brain),
 html:not(.overlay):has(.hud.brain) body {
-  background: radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--cyan) 14%, #0a0506) 0%, var(--bg) 55%, #000 100%) fixed;
+  background: var(--bg);
 }
 
 .hud.brain:not(.overlay) .orb {
-  inset: -18%;
+  inset: -8%;
   pointer-events: none;
 }
 
 .hud.brain:not(.overlay) .caption {
   position: relative;
-}
-
-/* Der Schein der Kugel läuft rund aus, ohne die Ecken der Zeichenfläche. */
-.orb canvas {
-  -webkit-mask-image: radial-gradient(closest-side, #000 78%, transparent 100%);
-  mask-image: radial-gradient(closest-side, #000 78%, transparent 100%);
 }
 
 /* ------------------------------------------------------------- Zustandswort unter dem Kern */
@@ -297,12 +235,6 @@ html:not(.overlay):has(.hud.brain) body {
 
 .floating-ball .ring {
   width: 100%;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .orb-rings g {
-    animation: none !important;
-  }
 }
 
 /* Eine Rückfrage braucht Platz: der Kern macht sich klein, nichts rutscht unter die Eingabe. */

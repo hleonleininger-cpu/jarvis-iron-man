@@ -134,6 +134,8 @@ class RequestGuard:
     on_mail_read: Callable[[], None] | None = None
     # Die Anfrage geht an ein Cloud-Modell (ADR-035): keine Mail-Werkzeuge.
     extern: bool = False
+    # Am Mac (M17.21): was das Modell öffnen will, erledigt diese Funktion am PC. None: hier.
+    umleiten: Callable[[str, dict[str, Any]], Awaitable[dict[str, Any] | None]] | None = None
 
 
 # Was auf dem Bildschirm, in der Ablage oder im Fenstertitel steht, kann eine Mail sein.
@@ -210,6 +212,8 @@ class McpHub:
         self._infos: list[ToolInfo] = []
         # Auswahl je Anfrage (M1.4): None = alle deklarierten und verbundenen Werkzeuge.
         self._selected: frozenset[str] | None = None
+        # Was hier geöffnet wurde (Namen, klein): "Schließ X" meint dann diesen Rechner.
+        self.opened_here: set[str] = set()
         # Planläufe (M1.3): auch lokales Schreiben (Notizen, Gedächtnis) braucht Rückfrage, weil
         # Werkzeugergebnisse früherer Schritte Fremdinhalt tragen können.
         self.confirm_local_writes = False
@@ -581,6 +585,10 @@ class McpHub:
             return DENY_MESSAGE
         if decision is Decision.CONFIRM:
             return await self._confirmed_call(server, call_tool, name, args, risk, channel)
+        if guard is not None and guard.umleiten is not None:
+            elsewhere = await guard.umleiten(name, args)
+            if elsewhere is not None:
+                return elsewhere
         return await self._execute(server, call_tool, name, args, risk, decision, channel)
 
     async def _execute(
@@ -615,7 +623,7 @@ class McpHub:
                 status.publish(shown, on=False)
         failed = _is_failure(result)
         self._record(channel, name, risk, decision, "error" if failed else "ok")
-        self._announce_window(name, result)
+        self._announce_window(name, result, args)
         guard = current_guard.get()
         if guard is not None and not failed and cfg.fremdinhalt:
             guard.fremdinhalt = True
@@ -770,14 +778,21 @@ class McpHub:
             return None
         data: Any = result.data
         self._record(channel, tool, risk, decision, "error" if _is_failure(data) else "ok")
-        self._announce_window(tool, data)
+        self._announce_window(tool, data, args)
         return None if channel == TELEGRAM_CHANNEL and _is_private(data) else data
 
-    def _announce_window(self, tool: str, result: Any) -> None:
+    def _announce_window(self, tool: str, result: Any, args: dict[str, Any] | None = None) -> None:
         """Das HUD macht Platz, wenn eine App oder Seite aufgeht, und nimmt ihn sich wieder
         (M17.21)."""
         opened = ("open_app", "open_site", "youtube_open")
-        if self.status is not None and tool in (*opened, "close_app") and not _is_failure(result):
+        if tool not in (*opened, "close_app") or _is_failure(result):
+            return
+        name = str((args or {}).get("name", "")).casefold()
+        if name and tool == "close_app":
+            self.opened_here.discard(name)
+        elif name:
+            self.opened_here.add(name)
+        if self.status is not None:
             self.status.publish("app_window", on=tool in opened)
 
     def has_read_tool(self, tool: str) -> bool:

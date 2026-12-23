@@ -1,7 +1,6 @@
 // Hilfen für die Gehirn-Ansicht (M3.11, M3.12, M17.11), ohne WebGL: rein und testbar.
 
 import type { Ring } from "./state";
-import type { OrbState } from "./ultron/orbStates";
 
 /** Alle Farbschemata. Die Schlüssel schickt der Core beim Sprachbefehl (befehle.COLORS). */
 export const SCHEMES = {
@@ -129,6 +128,8 @@ export const ORB_COLORS = Object.fromEntries(
     name === "rot" || name === "cyan" ? FIXED[name] : palette(SCHEMES[name].main),
   ]),
 ) as Record<Scheme, Record<Ring, number>>;
+
+export type OrbState = "idle" | "wake" | "listen" | "easy" | "normal" | "tool" | "speak" | "success" | "error";
 
 export const WAKE_MS = 700; // kurzes Aufblitzen nach dem Weckwort
 export const DONE_MS = 1800; // und nach einer fertigen Antwort

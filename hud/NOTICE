@@ -1,9 +1,7 @@
 Das HUD enthält Teile aus Open Ultron (https://github.com/codeWithNitish01/OpenUltron, Commit 0c8f905),
 Copyright 2026 Nitish, lizenziert unter der Apache License 2.0 (Text: licenses/OpenUltron-LICENSE.txt).
 
-- src/ultron/neuralOrb.ts: die Staubkugel (Konsolenmeldung geändert)
-- src/ultron/orbStates.ts: Zustandstabelle und Überblenden (gekürzt)
-- src/theme/ultron.css und src/components/Orb.tsx: Ringe um die Kugel und Aufteilung nach dem Vorbild
+- src/theme/ultron.css: Aufteilung der Bedienansicht nach dem Vorbild
 
 Open Ultron baut seinerseits auf OpenJarvis auf (Copyright The OpenJarvis Authors, Apache License 2.0).
-Der Kopf (src/head.ts) ist selbst gebaut und verwendet keine fremden Modelle.
+Das Gehirn (src/brain.ts) und der Kopf (src/head.ts) sind selbst gebaut und verwenden keine fremden Modelle.

@@ -357,22 +357,47 @@ _OPEN_APP = re.compile(
     + _START_APP
     + r")(?: mir)?(?: bitte)?(?: mal)?(?: die| den| das)?(?: app)? "
     + _APP_NAME
-    + r"(?: bitte)?[.!]?\s*$",
+    + r"(?: bitte)?(?: für mich)?(?: bitte)?[.!?]?\s*$",
     re.IGNORECASE,
 )
 _OPEN_APP_END = re.compile(
     _APP_LEAD
-    + r"mach(?: mal)?(?: die| den| das)?(?: app)? "
+    + r"mach(?: mir)?(?: mal)?(?: bitte)?(?: die| den| das)?(?: app)? "
     + _APP_NAME
     + r"(?: bitte)? auf[.!]?\s*$",
     re.IGNORECASE,
 )
+# "YouTube öffnen" (nur ein Wort) und "Kannst du die Disziplin App öffnen?"
+_NOT_A_NAME = (
+    r"(?!(?:es|das|die|den|ihn|sie|was|etwas|wann|wie|wo|wer|nicht|timer|diktat|aufnahme|fo[ck]us"
+    r"|radio|musik|video|pc|computer|rechner|nachtschicht)\b)"
+)
+_OPEN_APP_INF = re.compile(
+    _APP_LEAD
+    + r"(?:(?:kannst|könntest|würdest) du (?:mir )?(?:bitte )?(?:mal )?(?:die |den |das )?(?:app )?"
+    + _NOT_A_NAME
+    + _APP_NAME
+    + r"|(?:die |den |das )?(?:app )?"
+    + _NOT_A_NAME
+    + r"([\w.+-]+))(?: bitte)?(?: für mich)? (?:öffnen|aufmachen)(?: bitte)?[.!?]?\s*$",
+    re.IGNORECASE,
+)
 _USAGE = re.compile(
-    r"^\s*(?:(?:hey |ok |okay )?(?:jarvis|ultron),? )?(?:bitte )?"
-    r"(?:wie lange war ich (heute|gestern|diese woche) "
+    r"^\s*" + _CALL + r"(?:bitte )?"
+    r"(?:wie lange war ich (?:heute|gestern|diese woche) "
     r"(?:am|vor dem) (?:pc|computer|rechner|mac|laptop)"
-    r"|(?:zeig (?:mir )?)?(?:meine |die )?(?:bildschirm[- ]?zeit|nutzungs[- ]?zeit)"
-    r"(?: (?:von )?(heute|gestern|diese woche|dieser woche))?)[?.! ]*$",
+    r"|(?:(?:wie|was|ist|war|viel|hoch|lang|lange|sieht|zeig|zeige|sag|sage|nenn|gib|mir|mal|bitte"
+    r"|habe|hatte|ich|meine|mein|die|an|denn|heute|gestern|eigentlich|kannst|du|jetzt|so) )*"
+    r"(?:bildschirm[- ]?zeit|nutzungs[- ]?zeit)"
+    r"(?: (?:von|am|pc|computer|heute|gestern|diese|dieser|woche|ist|war|aus|sagen|zeigen|denn"
+    r"|gerade|bisher|habe|hatte|ich|so))*)[?.! ]*$",
+    re.IGNORECASE,
+)
+_USAGE_SPAN = re.compile(r"gestern|diese[rn]? woche|heute", re.IGNORECASE)
+# Die Spracherkennung schreibt den Namen manchmal mit ("Hey, Jarvis. Öffne …").
+_WAKE_LEAD = re.compile(
+    r"^\s*(?:(?:hey|hei|ok|okay)[\s,.!]+(?:jarvis|ultron|altron)[\s,.:!]+"
+    r"|(?:jarvis|ultron|altron)\s*[,.:!]\s*)(?!stimme)(?=\w)",
     re.IGNORECASE,
 )
 _CAMERA = re.compile(
@@ -392,6 +417,7 @@ _PC_PREFIX = re.compile(
 _MAC_PREFIX = re.compile(
     rf"^(\s*{_WAKE})(?:am|auf dem|auf meinem) {_MAC_WORD}\s*[:,]\s*", re.IGNORECASE
 )
+_SAYS_MAC = re.compile(rf"\b(?:am|auf dem|auf meinem) {_MAC_WORD}\b", re.IGNORECASE)
 _ON_MAC = re.compile(rf"\s+(?:am|auf dem|auf meinem) {_MAC_WORD}\b", re.IGNORECASE)
 # Womit ein Auftrag oder eine Frage an den PC anfängt. Hilfefragen ("Wie mache ich am PC …") und
 # Feststellungen ("Ich sitze am PC") bleiben beim Modell hier.
@@ -1759,10 +1785,48 @@ def pc_order(message: str) -> str | None:
     return rest if _PC_LEAD.match(rest) else None
 
 
+def _opening(message: str) -> str | None:
+    """Der Name in "Öffne X", "Mach X auf" oder "Kannst du X öffnen", sonst None."""
+    found = _OPEN_APP.match(message) or _OPEN_APP_END.match(message) or _OPEN_APP_INF.match(message)
+    if found is None:
+        return None
+    return next(group for group in found.groups() if group).strip(" .!?")
+
+
+def says_mac(message: str) -> bool:
+    return _SAYS_MAC.search(message) is not None
+
+
+def pc_opening(tool: str, args: Mapping[str, object]) -> str | None:
+    """Will das Modell am Mac etwas öffnen, geht derselbe Wunsch als fester Befehl an den PC.
+    None, wenn er sich nicht als fester Befehl schreiben lässt: Freitext des Modells geht nie an
+    den PC."""
+    name = str(args.get("name", "")).strip()
+    query = str(args.get("suchbegriff", "")).strip()
+    youtube = (
+        (Befehl.YOUTUBE_LATEST, query, f"Öffne das neueste Video von {query}")
+        if args.get("neuestes") is True
+        else (Befehl.YOUTUBE_SEARCH, query, f"Suche auf YouTube nach {query}")
+    )
+    orders = {
+        "open_app": (Befehl.OPEN_APP, name, f"Öffne {name}"),
+        "open_site": (Befehl.OPEN_APP, name, f"Öffne {name}"),
+        "open_images": (Befehl.IMAGES, query, f"Zeig mir Bilder von {query}"),
+        "youtube_open": youtube,
+    }
+    if tool not in orders:
+        return None
+    wanted, text, order = orders[tool]
+    if "\n" in text:
+        return None
+    found = parse_befehl(order)
+    return order if found is not None and (found.befehl, found.text) == (wanted, text) else None
+
+
 def parse_befehl(message: str) -> Request | None:
     """Der Befehl, wenn die GANZE Nachricht einer ist. "Wie ist der Status der Bahn?" ist keiner.
     Mit "/" darf ein Zusatz folgen ("/focus 45")."""
-    message = heard_as_said(message)
+    message = _WAKE_LEAD.sub("", heard_as_said(message))
     job = _NIGHT_ADD.match(message)
     if job is not None:
         return Request(Befehl.NIGHT_ADD, text=job.group(1).strip())
@@ -1823,19 +1887,20 @@ def parse_befehl(message: str) -> Request | None:
             )
     used = _USAGE.match(message)
     if used is not None:
-        span = (used.group(1) or used.group(2) or "heute").casefold()
+        when = _USAGE_SPAN.search(message)
+        span = when.group(0).casefold() if when else "heute"
         return Request(Befehl.APP_USAGE, text="woche" if "woche" in span else span)
     if _CAMERA.match(message):
         return Request(Befehl.CAMERA, text=message.strip())
     remote = _ON_PC.search(message)
     if remote is not None:  # "Öffne Spotify am PC": erst der Zusatz weg, dann wie gewohnt
         rest = message[: remote.start()] + message[remote.end() :]
-        there = _OPEN_APP.match(rest) or _OPEN_APP_END.match(rest)
+        there = _opening(rest)
         if there is not None:
-            return Request(Befehl.OPEN_ON_PC, text=there.group(1).strip(" .!"))
-    app = _OPEN_APP.match(message) or _OPEN_APP_END.match(message)
+            return Request(Befehl.OPEN_ON_PC, text=there)
+    app = _opening(message)
     if app is not None:
-        return Request(Befehl.OPEN_APP, text=app.group(1).strip(" .!"))
+        return Request(Befehl.OPEN_APP, text=app)
     text = normalized(message)
     closing = _CLOSE_APP.match(message) or _CLOSE_APP_END.match(message)
     if closing is not None and text not in _PHRASES and text not in VIEWS:
@@ -2048,6 +2113,7 @@ _PC_COMMANDS = (
     Befehl.APP_USAGE,
     Befehl.GITHUB,
     Befehl.NEWS,
+    Befehl.IMAGES,
     Befehl.CLOSE_APP,
     Befehl.VOLUME,
     Befehl.BRIGHTNESS,
@@ -2065,6 +2131,7 @@ _DEVICE_COMMANDS = (
     Befehl.LOCK,
     Befehl.GITHUB,
     *YOUTUBE_COMMANDS,
+    Befehl.IMAGES,
 )
 
 # Feste Befehle mit eigenem Ablauf (Dienst: _daily)

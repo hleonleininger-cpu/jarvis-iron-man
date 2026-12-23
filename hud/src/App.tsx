@@ -320,7 +320,7 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
               {orbOn ? (
                 <SafeBoundary onError={noWebgl}>
                   <Suspense fallback={null}>
-                    <Orb ring={ring} scheme={settings.scheme} level={state.level} profile={state.profile} now={now} onFail={noWebgl} />
+                    <Orb ring={ring} scheme={settings.scheme} onFail={noWebgl} />
                   </Suspense>
                 </SafeBoundary>
               ) : null}

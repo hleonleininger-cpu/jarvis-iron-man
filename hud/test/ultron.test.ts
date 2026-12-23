@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { brainMotion, brainWeb } from "../src/brain";
 import { headPoints } from "../src/head";
 import { accentFor, orbStateOf } from "../src/orb";
 import { DEFAULT_SETTINGS, loadSettings } from "../src/settings";
@@ -30,6 +31,27 @@ describe("Kugel wie Ultron: Zustände", () => {
     expect(accentFor("cyan", "confirm", 0)).toBe("#ffa63c");
     expect(accentFor("regenbogen", "idle", 0)).not.toBe(accentFor("regenbogen", "idle", 5));
     expect(accentFor("regenbogen", "confirm", 0)).toBe(accentFor("regenbogen", "confirm", 5));
+  });
+});
+
+describe("Gehirn nach Masters Vorlage", () => {
+  const web = brainWeb();
+  const parts = Array.from({ length: web.length / 8 }, (_, i) => web.subarray(i * 8, i * 8 + 8));
+  const fibres = parts.filter((p) => p[7] === 0);
+  it("ist eine dichte Kugel aus kurzen Fäden, jedes Mal gleich", () => {
+    expect(fibres.length).toBeGreaterThan(8000);
+    expect(Math.max(...fibres.map((p) => Math.hypot(p[0]!, p[1]!, p[2]!)))).toBeLessThan(1.25);
+    expect(Math.max(...fibres.map((p) => Math.hypot(p[3]! - p[0]!, p[4]! - p[1]!, p[5]! - p[2]!)))).toBeLessThan(0.3);
+    expect(brainWeb()).toEqual(web);
+    expect(parts.length - fibres.length).toBe(2); // die zwei Strahlen beim Denken
+  });
+  it("steht fast still und bewegt sich nur beim Sprechen", () => {
+    for (const state of ["idle", "listen", "normal", "tool", "wake", "success", "easy"] as const) {
+      expect(brainMotion(state).spin).toBeLessThan(0.05);
+      expect(brainMotion(state).pulse).toBe(0);
+    }
+    expect(brainMotion("speak").spin).toBeGreaterThan(0.1);
+    expect(brainMotion("speak").pulse).toBeGreaterThan(0);
   });
 });
 
