@@ -1485,7 +1485,7 @@ class ChatService:
     async def _pc_order(self, message: str, local: bool, queue: asyncio.Queue[Any]) -> bool:
         """ "… am PC" (M17.21): an den PC-Core schicken und dessen Antwort ausgeben. False:
         der Satz bleibt hier. Die Antwort kommt nie in den Verlauf und nie ans Modell."""
-        order = befehle.pc_order(message)
+        order = befehle.pc_order(message) or self._pc_by_default(message, local)
         if order is None:
             return False
         async with self._turn(queue), self.hub:
@@ -1495,6 +1495,20 @@ class ChatService:
         queue.put_nowait(TextDelta(said))
         queue.put_nowait(None)
         return True
+
+    def _pc_by_default(self, message: str, local: bool) -> str | None:
+        """Am Mac ohne Ortsangabe: Befehle für ein Gerät meinen den PC, nur von Master selbst."""
+        if self.hub.server_declaring("pc_auftrag") is None:
+            return None
+        if not (local and current_channel.get() in _OWN_CHANNELS):
+            return None
+        return befehle.pc_default(message)
+
+    def _here(self, message: str) -> str:
+        """ "… am Mac" (nur am Mac): ohne den Zusatz wie gewohnt hier ausführen."""
+        if self.hub.server_declaring("pc_auftrag") is None and sys.platform != "darwin":
+            return message
+        return befehle.without_mac(message)
 
     async def _ask_pc(self, order: str, local: bool) -> str | None:
         """None: hier gibt es keinen PC-Knoten und das ist nicht der Mac, also ist das der PC."""
@@ -1793,6 +1807,7 @@ class ChatService:
                 return
             if await self._pc_order(message, local, queue):
                 return
+            message = self._here(message)
             if diagnose.is_diagnose_request(message):  # ohne Modell (M4.12)
                 async with self._turn(queue), self.hub:
                     await self._run_diagnose(queue)

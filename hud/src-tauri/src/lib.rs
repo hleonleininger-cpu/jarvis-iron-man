@@ -173,8 +173,16 @@ fn events_start(app: AppHandle, hud: State<'_, Hud>) {
                         if let Some(on) = screen_switch_of(&event) {
                             screen.store(on, Ordering::SeqCst);
                         }
-                        if let Some(open) = flag_of(&event, "app_window") {
+                        // nur frische Meldungen: ein neu gestartetes HUD am PC bleibt sichtbar
+                        let fresh = event.event != "snapshot" || cfg!(target_os = "macos");
+                        if let Some(open) = flag_of(&event, "app_window").filter(|_| fresh) {
                             set_beside(&app, open);
+                        }
+                        // "Öffne JARVIS am PC" holt es auch dann, wenn es zurückgetreten ist
+                        if event.event == "show" {
+                            if let Some(hud) = app.try_state::<Hud>() {
+                                hud.beside.store(false, Ordering::SeqCst);
+                            }
                         }
                         if let Some(on) = flag_of(&event, "recording") {
                             recording.store(on, Ordering::SeqCst);
@@ -434,13 +442,20 @@ pub fn makes_room(mac: bool, monitors: usize, overlay: bool) -> bool {
     mac && monitors < 2 && !overlay
 }
 
-/// Eine App wurde geöffnet (Platz machen: linke Hälfte) oder geschlossen (wieder Vollbild).
+/// Am PC gehört die geöffnete App nach vorne: das HUD geht in die Taskleiste und bleibt dort, bis
+/// Master es selbst holt ("Hey Jarvis" am Mac wirft es nicht wieder über die App).
+pub fn steps_back(mac: bool, overlay: bool) -> bool {
+    !mac && !overlay
+}
+
+/// Eine App wurde geöffnet (Platz machen: linke Hälfte, am PC zurücktreten) oder geschlossen.
 fn set_beside(app: &AppHandle, open: bool) {
     let (Some(window), Some(hud)) = (app.get_webview_window("main"), app.try_state::<Hud>()) else {
         return;
     };
     if !open {
-        if hud.beside.swap(false, Ordering::SeqCst) {
+        // Am PC bleibt das HUD, wo es ist: es zieht sich nie selbst wieder nach vorne.
+        if hud.beside.swap(false, Ordering::SeqCst) && cfg!(target_os = "macos") {
             let _ = window.set_fullscreen(true);
         }
         return;
@@ -450,6 +465,10 @@ fn set_beside(app: &AppHandle, open: bool) {
     if makes_room(cfg!(target_os = "macos"), monitors, overlay) {
         hud.beside.store(true, Ordering::SeqCst);
         tauri::async_runtime::spawn(move_left(app.clone()));
+    } else if steps_back(cfg!(target_os = "macos"), overlay) && window.is_visible().unwrap_or(false)
+    {
+        hud.beside.store(true, Ordering::SeqCst);
+        let _ = window.minimize();
     }
 }
 
@@ -905,6 +924,9 @@ mod tests {
         assert!(makes_room(true, 1, false));
         assert!(!makes_room(false, 1, false) && !makes_room(true, 2, false));
         assert!(!makes_room(true, 1, true));
+        // Am PC tritt das HUD nach dem Öffnen zurück, damit die App vorne bleibt
+        assert!(steps_back(false, false));
+        assert!(!steps_back(true, false) && !steps_back(false, true));
         assert!(stop_key_from(Some("ctrl+alt+b")).is_err());
         assert!(stop_key_from(Some("ctrl+alt+r")).is_err());
         let recording = event("snapshot", serde_json::json!({"recording": {"on": true}}));

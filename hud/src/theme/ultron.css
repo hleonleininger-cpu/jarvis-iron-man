@@ -60,6 +60,27 @@ html:not(.overlay) body {
   animation-duration: 6s;
 }
 
+/* Gehirn-Ansicht und schwebende Kugel: nur das Gehirn, nichts dreht sich darum, kein Raster
+   (Master 23.12.), und das Gehirn ist größer als sein Feld. */
+.hud.brain .orb-rings,
+.hud.overlay .orb-rings {
+  display: none;
+}
+
+html:not(.overlay):has(.hud.brain),
+html:not(.overlay):has(.hud.brain) body {
+  background: radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--cyan) 14%, #0a0506) 0%, var(--bg) 55%, #000 100%) fixed;
+}
+
+.hud.brain:not(.overlay) .orb {
+  inset: -18%;
+  pointer-events: none;
+}
+
+.hud.brain:not(.overlay) .caption {
+  position: relative;
+}
+
 /* Der Schein der Kugel läuft rund aus, ohne die Ecken der Zeichenfläche. */
 .orb canvas {
   -webkit-mask-image: radial-gradient(closest-side, #000 78%, transparent 100%);

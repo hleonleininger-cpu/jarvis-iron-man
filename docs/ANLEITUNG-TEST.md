@@ -489,6 +489,11 @@ auf GitHub am PC?", "Bildschirmzeit am PC", "Was läuft gerade auf dem PC?" gehe
 hörst "Am PC: ...". Was am PC eine Rückfrage braucht (Schließen, PowerShell), wird nicht
 ausgeführt. Aus Telegram oder vom Handy wird nichts weitergereicht.
 
+**Am Mac ist der PC der Standard:** "Öffne Spotify", "Schließ Spotify", "Bildschirmzeit", Lautstärke
+und YouTube ohne Ortsangabe gehen an den PC; mit "am Mac" bleibt es auf dem Mac. Am PC tritt
+JARVIS nach dem Öffnen in die Taskleiste, die App bleibt vorne. Schließen am PC braucht eine
+Bestätigung, die vom Mac aus nicht geht.
+
 **Bildschirmzeit:** "Bildschirmzeit" oder "Wie lange war ich gestern am PC?" nennt die drei
 meistbenutzten Programme, sofort und ohne Modell.
 

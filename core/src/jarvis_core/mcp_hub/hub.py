@@ -774,13 +774,11 @@ class McpHub:
         return None if channel == TELEGRAM_CHANNEL and _is_private(data) else data
 
     def _announce_window(self, tool: str, result: Any) -> None:
-        """Das HUD macht Platz, wenn eine App aufgeht, und nimmt ihn sich wieder (M17.21)."""
-        if (
-            self.status is not None
-            and tool in ("open_app", "close_app")
-            and not _is_failure(result)
-        ):
-            self.status.publish("app_window", on=tool == "open_app")
+        """Das HUD macht Platz, wenn eine App oder Seite aufgeht, und nimmt ihn sich wieder
+        (M17.21)."""
+        opened = ("open_app", "open_site", "youtube_open")
+        if self.status is not None and tool in (*opened, "close_app") and not _is_failure(result):
+            self.status.publish("app_window", on=tool in opened)
 
     def has_read_tool(self, tool: str) -> bool:
         """Ist ein Werkzeug als READ deklariert (unabhängig davon, ob der Server gerade läuft)?"""

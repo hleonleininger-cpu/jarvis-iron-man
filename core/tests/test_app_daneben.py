@@ -1,6 +1,7 @@
 """M17.21: Öffnet JARVIS eine App, weiß das HUD Bescheid und der Mac legt sie neben das Gehirn."""
 
 from pathlib import Path
+from typing import cast
 
 import pytest
 from pydantic_ai.models.test import TestModel
@@ -8,7 +9,9 @@ from pydantic_ai.models.test import TestModel
 from jarvis_core.agent import TextDelta, befehle, build_service
 from jarvis_core.audit import AuditLog
 from jarvis_core.config.settings import McpServerConfig, Settings
+from jarvis_core.mcp_hub.hub import McpHub
 from jarvis_core.policy import RiskClass
+from jarvis_core.status import StatusBus
 from mcp_servers.pc import server
 from mcp_servers.pc.adapter import PcError
 from mcp_servers.pc.mac import MacAdapter
@@ -146,3 +149,17 @@ async def test_the_order_goes_to_the_pc_and_its_text_is_not_repeated(
         if isinstance(event, TextDelta):
             text += event.text
     assert text == expected
+
+
+def test_a_web_page_and_a_video_count_as_opened(tmp_path: Path) -> None:
+    announced: list[tuple[str, object]] = []
+
+    class Bus:
+        def publish(self, kind: str, **values: object) -> None:
+            announced.append((kind, values["on"]))
+
+    hub = McpHub.__new__(McpHub)
+    hub.status = cast(StatusBus, Bus())
+    for tool in ("open_site", "youtube_open", "close_app", "list_events"):
+        hub._announce_window(tool, {"ok": True})  # pyright: ignore[reportPrivateUsage]
+    assert announced == [("app_window", True), ("app_window", True), ("app_window", False)]

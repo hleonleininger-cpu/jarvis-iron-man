@@ -371,7 +371,7 @@ _USAGE = re.compile(
     r"^\s*(?:(?:hey |ok |okay )?(?:jarvis|ultron),? )?(?:bitte )?"
     r"(?:wie lange war ich (heute|gestern|diese woche) "
     r"(?:am|vor dem) (?:pc|computer|rechner|mac|laptop)"
-    r"|(?:zeig (?:mir )?)?(?:meine |die )?(?:bildschirmzeit|nutzungszeit)"
+    r"|(?:zeig (?:mir )?)?(?:meine |die )?(?:bildschirm[- ]?zeit|nutzungs[- ]?zeit)"
     r"(?: (?:von )?(heute|gestern|diese woche|dieser woche))?)[?.! ]*$",
     re.IGNORECASE,
 )
@@ -384,9 +384,15 @@ _CAMERA = re.compile(
     re.IGNORECASE,
 )
 _WAKE = r"(?:(?:hey |ok |okay )?(?:jarvis|ultron),? )?"
+_PC_WORD = r"(?:pc|p\.c\.?|computer|gaming ?pc|game ?pc)"
+_MAC_WORD = r"(?:mac ?book(?: air)?|mac|laptop)"
 _PC_PREFIX = re.compile(
-    rf"^(\s*{_WAKE})(?:am|auf dem|auf meinem) (?:pc|computer)\s*[:,]\s*", re.IGNORECASE
+    rf"^(\s*{_WAKE})(?:am|auf dem|auf meinem) {_PC_WORD}\s*[:,]\s*", re.IGNORECASE
 )
+_MAC_PREFIX = re.compile(
+    rf"^(\s*{_WAKE})(?:am|auf dem|auf meinem) {_MAC_WORD}\s*[:,]\s*", re.IGNORECASE
+)
+_ON_MAC = re.compile(rf"\s+(?:am|auf dem|auf meinem) {_MAC_WORD}\b", re.IGNORECASE)
 # Womit ein Auftrag oder eine Frage an den PC anfängt. Hilfefragen ("Wie mache ich am PC …") und
 # Feststellungen ("Ich sitze am PC") bleiben beim Modell hier.
 _PC_LEAD = re.compile(
@@ -396,7 +402,8 @@ _PC_LEAD = re.compile(
     re.IGNORECASE,
 )
 _ON_PC = re.compile(
-    r"\s+(?:am|auf dem|auf meinem) (?:pc|computer|gaming ?pc|game ?pc)\b", re.IGNORECASE
+    r"\s+(?:am|auf dem|auf meinem) (?:pc|p\.c\.?|computer|gaming ?pc|game ?pc)(?!\w)",
+    re.IGNORECASE,
 )
 # "Schließ Spotify", "Mach Discord zu": mit der Rückfrage aus der Policy. Fenster, Ansichten, Tabs,
 # Fokus und Diktat sind keine Apps; kennt der Server `pc` den Namen nicht, fragt das Modell weiter.
@@ -1709,6 +1716,28 @@ def heard_as_said(message: str) -> str:
     return text
 
 
+def without_mac(message: str) -> str:
+    """ "Öffne X am Mac": der Zusatz fällt weg, wenn dahinter ein Befehl für ein Gerät steht."""
+    prefix = _MAC_PREFIX.match(message)
+    if prefix is not None:
+        rest = prefix.group(1) + message[prefix.end() :]
+    else:
+        found = _ON_MAC.search(message)
+        if found is None:
+            return message
+        rest = message[: found.start()] + message[found.end() :]
+    there = parse_befehl(rest)
+    return rest if there is not None and there.befehl in _DEVICE_COMMANDS else message
+
+
+def pc_default(message: str) -> str | None:
+    """Am Mac: ein Befehl für ein Gerät ohne Ortsangabe meint den PC (Master 23.12.)."""
+    if _ON_PC.search(message) or _ON_MAC.search(message) or _MAC_PREFIX.match(message):
+        return None
+    command = parse_befehl(message)
+    return message if command is not None and command.befehl in _DEVICE_COMMANDS else None
+
+
 def pc_order(message: str) -> str | None:
     """Was von diesem Satz an den PC geht (M17.21). None: nichts, er bleibt auf diesem Rechner.
     "Öffne X am PC" hat seinen eigenen festen Weg (OPEN_ON_PC)."""
@@ -2024,6 +2053,18 @@ _PC_COMMANDS = (
     Befehl.BRIGHTNESS,
     Befehl.LOCK,
     Befehl.NOW_PLAYING,
+)
+
+# Was an einem Gerät passiert: am Mac gilt ohne Ortsangabe der PC
+_DEVICE_COMMANDS = (
+    Befehl.OPEN_APP,
+    Befehl.CLOSE_APP,
+    Befehl.APP_USAGE,
+    Befehl.VOLUME,
+    Befehl.BRIGHTNESS,
+    Befehl.LOCK,
+    Befehl.GITHUB,
+    *YOUTUBE_COMMANDS,
 )
 
 # Feste Befehle mit eigenem Ablauf (Dienst: _daily)

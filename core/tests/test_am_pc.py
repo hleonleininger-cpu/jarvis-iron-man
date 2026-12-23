@@ -97,3 +97,66 @@ async def test_on_the_pc_itself_nothing_changes(
     monkeypatch.setattr(sys, "platform", "win32")
     service = _service(tmp_path, "", tools=False)
     assert await _say(service, "Was läuft gerade am PC?") == "MODELL"
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "Öffne Spotify",
+        "Öffne Schach",
+        "Mach YouTube auf",
+        "Schließ Spotify",
+        "Bildschirmzeit",
+        "Bildschirm Zeit",
+        "Was gibt es auf GitHub?",
+    ],
+)
+def test_without_a_machine_these_mean_the_pc(said: str) -> None:
+    assert befehle.pc_default(said) == said
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "Öffne Spotify am Mac",
+        "Morgenbriefing",
+        "Erinnere mich morgen um 8 an Mathe",
+        "Wie geht es?",
+    ],
+)
+def test_these_stay_on_the_mac(said: str) -> None:
+    assert befehle.pc_default(said) is None
+
+
+@pytest.mark.parametrize(
+    ("said", "here"),
+    [
+        ("Öffne Spotify am Mac", "Öffne Spotify"),
+        ("Hey Jarvis, öffne Schach auf dem MacBook", "Hey Jarvis, öffne Schach"),
+        ("Am Mac: öffne Spotify", "öffne Spotify"),
+        ("Wie lange war ich heute am Mac?", "Wie lange war ich heute am Mac?"),
+        ("Was kostet ein Akku am Mac?", "Was kostet ein Akku am Mac?"),
+    ],
+)
+def test_am_mac_is_taken_off_only_for_orders(said: str, here: str) -> None:
+    assert befehle.without_mac(said) == here
+
+
+@pytest.mark.parametrize("said", ["Bildschirm Zeit am PC", "Bildschirmzeit am P.C."])
+def test_heard_in_two_words_it_is_still_the_screen_time(said: str) -> None:
+    order = befehle.pc_order(said)
+    assert order is not None
+    request = befehle.parse_befehl(order)
+    assert request is not None and request.befehl is befehle.Befehl.APP_USAGE
+
+
+@pytest.mark.anyio
+async def test_on_the_mac_opening_goes_to_the_pc(tmp_path: Path) -> None:
+    service = _service(tmp_path, "Spotify wird geöffnet.")
+    assert await _say(service, "Öffne Spotify") == "Am PC: Spotify wird geöffnet."
+
+
+@pytest.mark.anyio
+async def test_from_outside_the_default_does_not_apply(tmp_path: Path) -> None:
+    service = _service(tmp_path, "GEHEIM")
+    assert "GEHEIM" not in await _say(service, "Öffne Spotify", "telegram")
