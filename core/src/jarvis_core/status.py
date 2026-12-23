@@ -36,11 +36,12 @@ FIELDS: Final[dict[str, frozenset[str]]] = {
     "mode": frozenset({"name"}),  # aktiver Modus: normal, match, gym, school, focus (M6.8)
     "show": frozenset(),  # HUD-Fenster nach vorn holen (Mac fragt beim Start, 22.12.)
     "view": frozenset({"name"}),  # Ansicht per Sprache: system, termine, missionen, alles, ruhe
+    "model": frozenset({"name"}),  # welches Modell zuletzt geantwortet hat (ADR-035)
 }
 # Arten, deren letzter Stand im Snapshot steht.
 SNAPSHOT_KINDS: Final = (
     "state", "mic", "thinking", "screen_read", "screen_switch", "input_active", "recording",
-    "profile", "mode",
+    "profile", "mode", "model",
 )  # fmt: skip
 # Bei vollem Puffer werden zuerst diese Arten verworfen (häufig und ohne bleibende Wirkung).
 DROPPABLE: Final = frozenset({"level", "heartbeat"})

@@ -55,6 +55,8 @@ export interface HudState {
   confirms: ConfirmItem[];
   messages: Message[];
   sessionId: string | null;
+  /** Welches Modell zuletzt geantwortet hat (ADR-035: Cloud oder lokal). */
+  model: string | null;
   chatting: boolean;
   stoppedAt: number | null;
   stopFailed: boolean;
@@ -83,6 +85,7 @@ export const initialState: HudState = {
   confirms: [],
   messages: [],
   sessionId: null,
+  model: null,
   chatting: false,
   stoppedAt: null,
   stopFailed: false,
@@ -142,8 +145,10 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
       const recording = data.recording as Record<string, unknown> | undefined;
       const profile = data.profile as Record<string, unknown> | undefined;
       const mode = data.mode as Record<string, unknown> | undefined;
+      const model = data.model as Record<string, unknown> | undefined;
       return {
         ...state,
+        model: model ? str(model.name) || null : state.model,
         voiceState: voice ? str(voice.state) || null : null,
         mic: mic && typeof mic.on === "boolean" ? mic.on : null,
         // Ein Snapshot sagt nichts darüber, ob der Sprachclient noch lebt: erst seine nächste
@@ -212,6 +217,8 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
         : [{ call: call ?? 0, tool: str(data.tool, "?"), risk: str(data.risk), ...done }, ...state.activities];
       return { ...state, activities: activities.slice(0, MAX_ACTIVITIES), errorAt: failed ? now : state.errorAt };
     }
+    case "model":
+      return { ...state, model: str(data.name) || null };
     case "stop":
       return { ...state, stoppedAt: now, thinking: false, inputActive: false };
     case "confirm":
@@ -266,7 +273,7 @@ function applyChat(state: HudState, { event, data }: ServerEvent, now: number | 
             text: "JARVIS kannte das bisherige Gespräch nicht mehr (z. B. nach einem Neustart).",
           })
         : state.messages;
-      return { ...state, sessionId: id, messages };
+      return { ...state, sessionId: id, messages, model: str(data.model) || state.model };
     }
     default:
       return state; // "tool" zeigt die Aktivitätsliste schon über den Status-Strom

@@ -1,6 +1,8 @@
 # ADR-021: Cloud-Stufe als abgeschaltetes Gerüst
 
 **Status:** akzeptiert. Ändert ADR-003 an genau einer Stelle: "Keine Cloud-Modelle".
+Für das Cloud-Modell als Hauptmodell gilt seit 23.12.2026 ADR-035; die Regeln unten gelten weiter
+für `/cloud`.
 
 ## Kontext
 Der Masterauftrag erlaubt ein Cloud-Modell "nur nach Freigabe pro Aufgabe und nie mit privaten

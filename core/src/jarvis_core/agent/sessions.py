@@ -46,6 +46,7 @@ def _chars(messages: Sequence[ModelMessage]) -> int:
 class _Turn:
     messages: list[ModelMessage]
     chars: int
+    local: bool = False  # Mail-Runde: geht nie an ein Cloud-Modell (ADR-035)
 
 
 @dataclass
@@ -53,6 +54,7 @@ class _Session:
     last_used: float
     turns: list[_Turn] = field(default_factory=lambda: [])
     mail_read: bool = False  # Mailinhalt steht im Verlauf (M6.4): Senden bleibt gesperrt
+    mail_at: float | None = None  # letzte Frage zu Mails (ADR-035)
 
 
 class SessionStore:
@@ -79,18 +81,21 @@ class SessionStore:
         self._expire()
         return len(self._sessions)
 
-    def history(self, session_id: str, max_chars: int | None = None) -> list[ModelMessage]:
+    def history(
+        self, session_id: str, max_chars: int | None = None, cloud: bool = False
+    ) -> list[ModelMessage]:
         """Bisherige Nachrichten der Sitzung (leer, wenn unbekannt oder abgelaufen).
 
         Mit `max_chars` nur die jüngsten ganzen Runden, die zusammen hineinpassen (das
-        Kontextfenster des Modells ist knapp; ältere Runden bleiben gespeichert).
+        Kontextfenster des Modells ist knapp; ältere Runden bleiben gespeichert). Mit `cloud`
+        ohne die Mail-Runden.
         """
         self._expire()
         session = self._sessions.get(session_id)
         if session is None:
             return []
         self._touch(session_id, session)
-        turns = session.turns
+        turns = [t for t in session.turns if not (cloud and t.local)]
         if max_chars is not None:
             kept: list[_Turn] = []
             used = 0
@@ -128,8 +133,15 @@ class SessionStore:
             [ModelRequest.user_text_prompt(question), ModelResponse(parts=[TextPart(reply)])],
         )
 
-    def append(self, session_id: str, messages: Sequence[ModelMessage]) -> None:
-        """Hängt eine abgeschlossene Runde an und kürzt den Verlauf von vorn."""
+    def append(
+        self,
+        session_id: str,
+        messages: Sequence[ModelMessage],
+        local: bool = False,
+        mail: bool = False,
+    ) -> None:
+        """Hängt eine abgeschlossene Runde an und kürzt den Verlauf von vorn. `local`: nie an ein
+        Cloud-Modell; `mail`: es ging um Mails, Folgefragen bleiben eine Weile lokal."""
         if self._max_turns <= 0 or not messages:
             return
         self._expire()
@@ -137,7 +149,9 @@ class SessionStore:
         if session is None:
             session = self._sessions[session_id] = _Session(self._clock())
         self._touch(session_id, session)
-        session.turns.append(_Turn(list(messages), _chars(messages)))
+        if mail:
+            session.mail_at = self._clock()
+        session.turns.append(_Turn(list(messages), _chars(messages), local))
         # Immer ganze Runden entfernen, damit Werkzeugaufruf und -ergebnis zusammenbleiben.
         while len(session.turns) > self._max_turns or (
             len(session.turns) > 1 and sum(t.chars for t in session.turns) > self._max_chars
@@ -147,6 +161,14 @@ class SessionStore:
             session.turns.clear()  # eine einzelne übergroße Runde nützt dem Modell nicht
         while len(self._sessions) > self._max_sessions:
             self._sessions.popitem(last=False)
+
+    def near_mail(self, session_id: str, seconds: float) -> bool:
+        """Ging es in den letzten `seconds` Sekunden um Mails?"""
+        self._expire()
+        session = self._sessions.get(session_id)
+        if session is None or session.mail_at is None:
+            return False
+        return self._clock() - session.mail_at <= seconds
 
     def mail_read(self, session_id: str) -> bool:
         """Wurde in dieser Sitzung Mailinhalt gelesen? "/neu" (clear) beendet die Sperre."""

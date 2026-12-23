@@ -21,6 +21,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from jarvis_core import __version__
 from jarvis_core.agent import (
     SESSION_ID_PATTERN,
+    Answered,
     ChatError,
     ChatService,
     ConfirmRequested,
@@ -470,7 +471,7 @@ def create_app(
 
     @app.get("/health")
     async def health() -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
-        return {"status": "ok", "version": __version__, "model": service.model_name}
+        return {"status": "ok", "version": __version__, "model": service.shown_model}
 
     @app.post("/v1/chat", dependencies=guarded)
     async def chat(request: ChatRequest) -> StreamingResponse:  # pyright: ignore[reportUnusedFunction]
@@ -491,6 +492,7 @@ def create_app(
         accepted_at = service.stop_count
 
         async def events() -> AsyncIterator[str]:
+            answered = service.model_name
             stream = service.stream(
                 request.message,
                 channel="voice" if request.voice else "api",
@@ -502,6 +504,8 @@ def create_app(
                     match event:
                         case None:
                             yield KEEPALIVE
+                        case Answered(model):
+                            answered = model
                         case TextDelta(text):
                             yield _sse("delta", {"text": text})
                         case ToolUsed(name):
@@ -519,9 +523,7 @@ def create_app(
             except ChatError as exc:
                 yield _sse("error", {"message": str(exc)})
                 return
-            yield _sse(
-                "done", {"model": service.model_name, "session_id": session_id, "neu": fresh}
-            )
+            yield _sse("done", {"model": answered, "session_id": session_id, "neu": fresh})
 
         return StreamingResponse(events(), media_type="text/event-stream", headers=SSE_HEADERS)
 

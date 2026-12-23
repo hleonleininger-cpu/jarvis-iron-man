@@ -40,7 +40,9 @@ automatisch veröffentlicht). Blockiertes dokumentieren, mit anderer Arbeit weit
 - Vorhandene Architektur und Patterns erweitern, minimale Diffs, keine toten Dateien.
 - Keine parallelen State-Systeme.
 - Keine neuen Abhängigkeiten ohne Rückfrage.
-- Nur localhost/Tailnet (ADR-003), keine Cloud-Modelle, keine Secrets in Repo, Logs oder Audit.
+- Nur localhost/Tailnet (ADR-003), keine Secrets in Repo, Logs oder Audit.
+- Cloud-Modell nur als NVIDIA-Hauptmodell nach ADR-035 (Masters Entscheidung vom 23.12.2026);
+  Mail-Inhalte gehen nie an ein Cloud-Modell. Keine weiteren Cloud-Anbieter ohne Rückfrage.
 - Audit-Einträge enthalten nie Nachrichteninhalte.
 
 ## Qualitätsregeln

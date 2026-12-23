@@ -269,6 +269,11 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
             Modus: {state.mode}
           </span>
         ) : null}
+        {state.model !== null ? (
+          <span className="mode-badge" title="Dieses Modell hat zuletzt geantwortet.">
+            {state.model}
+          </span>
+        ) : null}
         {state.screenSwitch ? (
           <button
             type="button"

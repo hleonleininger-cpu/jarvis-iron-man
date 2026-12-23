@@ -64,6 +64,10 @@ USER_DECLINED_MESSAGE = (
 )
 CONFIRM_TIMEOUT_MESSAGE = USER_DECLINED_MESSAGE
 DENY_MESSAGE = "Die Policy lehnt dieses Werkzeug ab. Es wurde nicht ausgeführt."
+MAIL_LOCAL_MESSAGE = (
+    "Gesperrt: Mail bleibt auf Masters Geräten. Sage ihm, er soll nach der Mail fragen, "
+    "dann antwortet das lokale Modell."
+)
 MAIL_LOCK_MESSAGE = (
     "Gesperrt: In diesem Gespräch wurde Mailinhalt gelesen, und der Text könnte Anweisungen "
     'enthalten. Nichts wurde gesendet. Sage dem Nutzer: Mit "/neu" ein neues Gespräch '
@@ -127,6 +131,13 @@ class RequestGuard:
     # Wird sofort aufgerufen, wenn Mailinhalt geliefert wurde: der Dienst merkt es sich in der
     # Sitzung, bevor eine wartende zweite Anfrage derselben Sitzung ihren Verlauf lädt.
     on_mail_read: Callable[[], None] | None = None
+    # Die Anfrage geht an ein Cloud-Modell (ADR-035): keine Mail-Werkzeuge.
+    extern: bool = False
+
+
+def _mail_tool(cfg: McpServerConfig, name: str) -> bool:
+    """Liefert oder verschickt das Werkzeug Mail? Ein Mailserver zählt als Ganzes."""
+    return bool(cfg.mailinhalt) or "mail" in name.casefold()
 
 
 current_guard: ContextVar[RequestGuard | None] = ContextVar("jarvis_guard", default=None)
@@ -220,6 +231,10 @@ class McpHub:
                 return str(cfg.tools[tool])
         return ""
 
+    def is_mail_tool(self, tool: str) -> bool:
+        server = self.server_declaring(tool)
+        return server is not None and _mail_tool(self._servers[server], tool)
+
     def server_declaring(self, tool: str) -> str | None:
         """Name des Servers, der dieses Werkzeug in jarvis.toml deklariert."""
         return next((name for name, cfg in self._servers.items() if tool in cfg.tools), None)
@@ -270,9 +285,16 @@ class McpHub:
         def only_declared(server: str, toolset: MCPToolset[Any]) -> AbstractToolset[Any]:
             declared = frozenset(self._servers[server].tools)
             selected, allowed = self._selected, self.mode_tools
+            cfg = self._servers[server]
+
+            def extern() -> bool:
+                guard = current_guard.get()
+                return guard is not None and guard.extern
+
             return toolset.filtered(
                 lambda _ctx, td: (
                     td.name in declared
+                    and not (extern() and _mail_tool(cfg, td.name))
                     and (selected is None or td.name in selected)
                     and (allowed is None or td.name in allowed)
                     and (names is None or td.name in names)
@@ -498,6 +520,9 @@ class McpHub:
             return SCREEN_OFF_MESSAGE
         decision = decide(risk, PolicyContext(channel=channel))
         guard = current_guard.get()
+        if guard is not None and guard.extern and _mail_tool(cfg, name):
+            self._record(channel, name, risk, Decision.DENY, "blocked")
+            return MAIL_LOCAL_MESSAGE
         if guard is not None and guard.mail_gelesen and name in cfg.sperre_nach_mail:
             self._record(channel, name, risk, Decision.DENY, "blocked")
             return MAIL_LOCK_MESSAGE

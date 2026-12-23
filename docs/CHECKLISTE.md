@@ -218,6 +218,10 @@ mit Gedächtnis, Audit und Geheimnissen; der PC-Zugang ist `pcnode` aus M2.14.
 - [x] N2 Ideen, Aufträge (mit Frist, Betrag und Summen) und Entwürfe als Textdateien, für Nebeneinkünfte, alles lokal
 - [~] N3 Notion-Einrichtungshelfer: `jarvis notion discover` listet die Datenbanken der Integration und erzeugt den jarvis.toml-Block (nur lesende Suche, ADR-008 ergänzt; Probe mit echtem Token offen)
 
+## M17 – Ultron und JARVIS ein Assistent (Masters Auftrag vom 23.12.2026)
+
+- [~] M17.1 NVIDIA als Hauptmodell, lokales Modell als Rückfall, Mail bleibt lokal, Anzeige des Modells (ADR-035; mit Attrappen getestet, mit echtem Schlüssel und NVIDIA noch nicht)
+
 ## Offene Entscheidungen von Master
 - [x] Dauerläufer-Gerät: nein (Master 12.12.: der Mac ist die Zentrale; für PC-Zugriff läuft der PC bei Bedarf mit, kein Zusatzgerät)
 - [ ] Messenger-Kanal ja oder nein

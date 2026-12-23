@@ -46,14 +46,18 @@ context_tokens = 8192
 # IRREVERSIBLE, EXTERNAL_COMMUNICATION, FINANCIAL. READ und WRITE_LOCAL laufen direkt, die
 # übrigen Schreibklassen nur nach Rückfrage, FINANCIAL nie.
 # command = "python" steht für den Interpreter des Cores (venv).
-# Cloud-Stufe (nur Gerüst, standardmäßig AUS, siehe ADR-021): `/cloud <Frage>` schickt NUR die Frage
-# nach ausdrücklicher Freigabe an einen Anbieter. Nie mit Kalender, Notizen, Gedächtnis oder Verlauf.
-# Schlüssel: `jarvis secrets set cloud_api_key`. Ohne diesen Abschnitt bleibt alles lokal.
+# Cloud-Modell, standardmäßig AUS. Schlüssel: `jarvis secrets set cloud_api_key` (Eingabe am Gerät,
+# nie in diese Datei). Ohne diesen Abschnitt bleibt alles lokal.
+# `main = true` (ADR-035): Der Anbieter beantwortet Gespräche mit Verlauf, Gedächtnis und Werkzeugen;
+# Mail bleibt lokal, und ohne Antwort des Anbieters übernimmt das lokale Modell. Ohne `main` gibt es
+# nur `/cloud <Frage>` (ADR-021): allein die Frage, je Aufgabe freigegeben.
 # [cloud]
-# enabled = false
-# provider = "Name des Anbieters"
-# model = "modellname"
-# base_url = "https://api.example.com/v1"
+# enabled = true
+# main = true
+# provider = "NVIDIA"
+# model = "nvidia/nemotron-3.5-lightning-30b-a3b"
+# base_url = "https://integrate.api.nvidia.com/v1"
+# extra_body = { chat_template_kwargs = { enable_thinking = false } }   # kurze Antworten, schnell
 
 # Sprachclient (M2, ADR-023; Befehl `jarvis voice ...`, Pakete mit `uv sync --extra voice`).
 # Standardmäßig aus. Unterbrechen per Stimme ("voice") nur mit Kopfhörern sinnvoll.

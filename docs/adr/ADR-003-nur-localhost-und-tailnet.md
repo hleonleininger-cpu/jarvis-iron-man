@@ -1,6 +1,8 @@
 # ADR-003: Nur localhost und Tailnet
 
-**Status:** akzeptiert
+**Status:** akzeptiert. "Keine Cloud-Modelle, keine API-Schlüssel" ist durch ADR-021 und ADR-035
+geändert (Cloud-Hauptmodell mit Schlüssel im Schlüsselbund, Mail bleibt lokal). Bindung und Zugang
+bleiben wie unten.
 
 ## Kontext
 Der Core läuft auf dem Windows-PC, kein Gerät im Dauerbetrieb. Das iPhone soll später zugreifen

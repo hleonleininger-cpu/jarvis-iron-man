@@ -123,6 +123,24 @@ describe("Gespräch", () => {
   });
 });
 
+describe("Antwortendes Modell (ADR-035)", () => {
+  it("merkt sich, welches Modell zuletzt geantwortet hat", () => {
+    const done = (model?: string) =>
+      reducer(initialState, { type: "chat", event: { event: "done", data: { session_id: "s", model } } });
+    expect(done("NVIDIA/nemotron").model).toBe("NVIDIA/nemotron");
+    expect(done().model).toBeNull();
+  });
+
+  it("zeigt es auch nach einer gesprochenen Frage (Status-Strom)", () => {
+    const state = reducer(initialState, {
+      type: "server",
+      event: { event: "model", data: { name: "qwen3.5:4b" } },
+      now: 1,
+    });
+    expect(state.model).toBe("qwen3.5:4b");
+  });
+});
+
 describe("Zustände Führt aus und Fehler (Kern)", () => {
   it("laufendes Werkzeug zeigt FÜHRT AUS, danach wieder bereit", () => {
     const start = run(connected, server("tool_start", { call: 1, tool: "web_search", risk: "READ" }));

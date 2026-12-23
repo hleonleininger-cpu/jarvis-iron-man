@@ -3,7 +3,7 @@
 import ipaddress
 import os
 from pathlib import Path
-from typing import Literal, Self
+from typing import Any, Literal, Self
 from urllib.parse import urlsplit
 
 from pydantic import (
@@ -231,6 +231,11 @@ class CloudConfig(BaseModel):
     model: str | None = Field(default=None, max_length=80)
     # OpenAI-kompatible Schnittstelle des Anbieters; nur verschlüsselt (https).
     base_url: str | None = None
+    # Hauptmodell (ADR-035): antwortet im Gespräch, das lokale springt bei Ausfall ein.
+    # Mail-Inhalte bleiben lokal.
+    main: bool = False
+    # Zusätzliche Felder der Anfrage, z. B. um bei NVIDIA das lange Nachdenken abzuschalten.
+    extra_body: dict[str, Any] = {}
 
     @field_validator("base_url")
     @classmethod

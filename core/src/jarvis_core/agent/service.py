@@ -8,7 +8,7 @@ import re
 import time
 from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable, Sequence
 from contextlib import aclosing, asynccontextmanager, nullcontext, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
@@ -20,6 +20,7 @@ from openai import AsyncOpenAI
 from pydantic_ai import Agent
 from pydantic_ai.agent import AgentRunResult
 from pydantic_ai.exceptions import (
+    FallbackExceptionGroup,
     ModelAPIError,
     ModelHTTPError,
     ModelTimeoutError,
@@ -75,7 +76,7 @@ from jarvis_core.mcp_hub import (
 from jarvis_core.mcp_hub.hub import USER_DECLINED_MESSAGE
 from jarvis_core.mcp_hub.select import Selection, ToolSelector
 from jarvis_core.policy import RiskClass
-from jarvis_core.status import StatusBus
+from jarvis_core.status import MAX_TEXT, StatusBus
 
 # Kein Werbebanner von Pydantic AI auf stdout/stderr.
 os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
@@ -126,6 +127,7 @@ MAX_MODEL_REQUESTS = 8
 # Längste Funkstille des Modells (auch das erstmalige Laden großer Modelle). Ohne Grenze hielte
 # ein hängendes Ollama die Anfrage (und alle wartenden) bis zu 30 Minuten fest.
 MODEL_TIMEOUT_SECONDS = 300.0
+CLOUD_MAIN_TIMEOUT_SECONDS = 30.0  # Hauptmodell: lieber schnell lokal als lange warten
 # Grobe Umrechnung für deutschen Text (eher vorsichtig) und Platz, der für die Antwort frei
 # bleiben muss: auch die erzeugten Tokens zählen zum Kontextfenster.
 CHARS_PER_TOKEN = 3
@@ -341,7 +343,23 @@ class Progress:
     text: str
 
 
-StreamEvent = TextDelta | ToolUsed | Notice | ConfirmRequested | Progress
+@dataclass(frozen=True)
+class Answered:
+    """Welches Modell geantwortet hat; nur wenn ein Cloud-Hauptmodell beteiligt sein sollte."""
+
+    model: str
+
+
+@dataclass
+class _Choice:
+    model: Model
+    cloud: bool  # das Cloud-Hauptmodell wird zuerst gefragt
+    about_mail: bool
+    local_only: bool
+    fell_back: list[bool] = field(default_factory=list[bool])
+
+
+StreamEvent = TextDelta | ToolUsed | Notice | ConfirmRequested | Progress | Answered
 
 
 class ChatError(Exception):
@@ -442,6 +460,8 @@ class ChatService:
         self._cloud = cloud_config or CloudConfig()
         self._cloud_model = cloud_model  # baut das Cloud-Modell erst, wenn es gebraucht wird
         self.model_name = model_name
+        self._remote: Model | None = None  # Cloud-Hauptmodell, erst mit Schlüssel (ADR-035)
+        self._fallback_told = False
         self._selector = selector
         self._fast = fast  # (Modell, Name) für kurze Fragen ohne Werkzeugbedarf, sonst None
         # Rolle -> Modellname, die die Volldiagnose (M4.12) bei Ollama sucht.
@@ -687,7 +707,10 @@ class ChatService:
             log.warning(
                 "chat_failed", channel=channel, model=self.model_name, error=type(exc).__name__
             )
-            raise _translate(exc, self.model_name, self._base_url, channel == "voice") from None
+            failed: Exception = exc
+            if self._cloud.main and isinstance(exc, FallbackExceptionGroup):
+                failed = exc.exceptions[-1]  # der lokale Fehler, nicht der des Anbieters
+            raise _translate(failed, self.model_name, self._base_url, channel == "voice") from None
         finally:
             if not task.done():
                 task.cancel()
@@ -749,6 +772,86 @@ class ChatService:
             yield
         finally:
             self._run_lock.release()
+
+    def _choose_model(
+        self,
+        message: str,
+        session_id: str | None,
+        selection: Selection | None,
+        queue: asyncio.Queue[StreamEvent | BaseException | None],
+        routed: list[str],
+    ) -> _Choice:
+        """Cloud-Hauptmodell mit lokalem Rückfall (ADR-035), sonst der lokale Router."""
+        # Mail-Fragen und ihre Folgefragen beantwortet immer das lokale Modell.
+        about_mail = cloud.mentions_mail(message)
+        local_only = about_mail or bool(
+            session_id and self.sessions.near_mail(session_id, cloud.MAIL_WINDOW_SECONDS)
+        )
+        remote = None
+        if not local_only and current_channel.get() not in cloud.LOCAL_CHANNELS:
+            remote = self._remote_model()
+        if remote is None:
+            model = self._route(selection, message, queue, routed)
+            return _Choice(model, False, about_mail, local_only)
+        fell_back: list[bool] = []
+
+        def fall_back(exc: Exception) -> bool:
+            if not isinstance(exc, ModelAPIError):
+                return False
+            log.warning("cloud_model_failed", error=type(exc).__name__)
+            fell_back.append(True)
+            return True
+
+        guard = current_guard.get()
+        if guard is not None:
+            guard.extern = True  # keine Mail-Werkzeuge
+        model = FallbackModel(remote, self._model, fallback_on=fall_back)
+        return _Choice(model, True, about_mail, local_only, fell_back)
+
+    def _note_model(
+        self,
+        choice: _Choice,
+        queue: asyncio.Queue[StreamEvent | BaseException | None],
+        routed: list[str],
+    ) -> None:
+        """Hält fest und meldet, wer geantwortet hat."""
+        if choice.cloud:
+            cloud_name = f"{self._cloud.provider}/{self._cloud.model}"
+            routed[0] = self.model_name if choice.fell_back else cloud_name
+            if choice.fell_back and not self._fallback_told:
+                queue.put_nowait(Notice(cloud.FALLBACK_MESSAGE))
+            self._fallback_told = bool(choice.fell_back)
+            queue.put_nowait(Answered(routed[0]))
+        if self._cloud.main:  # auch beim Sprechen sichtbar (das HUD hört nur den Status)
+            self.status.publish("model", name=routed[0][:MAX_TEXT])
+
+    def _remember(self, session_id: str, choice: _Choice, new: Sequence[ModelMessage]) -> None:
+        """Runde in den Verlauf; Mail-Runden gehen nie an das Cloud-Modell."""
+        used_mail = any(
+            isinstance(part, ToolCallPart) and self.hub.is_mail_tool(part.tool_name)
+            for m in new
+            for part in m.parts
+        )
+        self.sessions.append(
+            session_id,
+            new,
+            local=choice.local_only or used_mail,
+            mail=choice.about_mail or used_mail,
+        )
+
+    @property
+    def shown_model(self) -> str:
+        """Das Modell, das im Gespräch zuerst gefragt wird (für die Anzeige)."""
+        if self._remote_model() is None:
+            return self.model_name
+        return f"{self._cloud.provider}/{self._cloud.model}"
+
+    def _remote_model(self) -> Model | None:
+        if not (self._cloud.main and self._cloud.usable):
+            return None
+        if self._remote is None and self._cloud_model is not None:
+            self._remote = self._cloud_model()  # None, solange der Schlüssel fehlt
+        return self._remote
 
     def _route(
         self,
@@ -1744,12 +1847,12 @@ class ChatService:
                     queue.put_nowait(None)
                     return
                 selection = await self._select_tools(message, session_id)
-                model = self._route(selection, message, queue, routed)
+                choice = self._choose_model(message, session_id, selection, queue, routed)
                 # `instructions` statt `system_prompt`: gilt je Anfrage neu (aktuelles Datum) und
                 # landet nicht im gespeicherten Verlauf.
                 instructions = self._prompt() + await self._rules_text()
                 agent: Agent[None, str] = Agent(
-                    model, instructions=instructions, toolsets=self.hub.toolsets
+                    choice.model, instructions=instructions, toolsets=self.hub.toolsets
                 )
                 # Was neben Systemanweisung, Werkzeugen, Frage und Antwort-Reserve noch frei ist,
                 # bekommt der Verlauf (jüngste Runden zuerst).
@@ -1759,7 +1862,7 @@ class ChatService:
                 if free < 0:
                     queue.put_nowait(Notice(CONTEXT_WARNING.format(tokens=self.context_tokens)))
                 history = (
-                    self.sessions.history(session_id, max_chars=max(free, 0))
+                    self.sessions.history(session_id, max_chars=max(free, 0), cloud=choice.cloud)
                     if session_id
                     else None
                 )
@@ -1773,6 +1876,7 @@ class ChatService:
                     usage_limits=UsageLimits(request_limit=MAX_MODEL_REQUESTS),
                 )
                 usage[0] = result.usage.total_tokens or None
+                self._note_model(choice, queue, routed)
                 if claims_unbacked_change(
                     result.output, result.new_messages(), self.hub.has_read_tool
                 ):
@@ -1782,7 +1886,7 @@ class ChatService:
                 ) is not None:
                     queue.put_nowait(Notice(f"Hinweis: Das war nicht erfolgreich. {why}"))
                 if session_id:
-                    self.sessions.append(session_id, result.new_messages())
+                    self._remember(session_id, choice, result.new_messages())
             queue.put_nowait(None)
         except asyncio.CancelledError:
             raise
@@ -1839,7 +1943,9 @@ def _tool_selector(settings: Settings) -> ToolSelector | None:
     return ToolSelector(embedder, settings.tool_select_limit, always=settings.tool_select_always)
 
 
-def _cloud_model_factory(config: CloudConfig) -> Callable[[], Model | None]:
+def _cloud_model_factory(
+    config: CloudConfig, timeout: float = MODEL_TIMEOUT_SECONDS
+) -> Callable[[], Model | None]:
     """Baut das Cloud-Modell erst bei Gebrauch; None, wenn kein Schlüssel im Schlüsselbund liegt."""
 
     def build() -> Model | None:
@@ -1853,11 +1959,13 @@ def _cloud_model_factory(config: CloudConfig) -> Callable[[], Model | None]:
             return None
         # trust_env=False: kein .netrc und keine Proxy-Umgebung; nur der Schlüssel aus dem
         # Schlüsselbund geht an den Anbieter.
-        http = httpx2.AsyncClient(
-            trust_env=False, timeout=httpx2.Timeout(MODEL_TIMEOUT_SECONDS, connect=10.0)
-        )
+        http = httpx2.AsyncClient(trust_env=False, timeout=httpx2.Timeout(timeout, connect=5.0))
         client = AsyncOpenAI(base_url=config.base_url, api_key=key, http_client=http, max_retries=0)
-        return OpenAIChatModel(config.model, provider=OpenAIProvider(openai_client=client))
+        return OpenAIChatModel(
+            config.model,
+            provider=OpenAIProvider(openai_client=client),
+            settings={"extra_body": config.extra_body} if config.extra_body else None,
+        )
 
     return build
 
@@ -1895,7 +2003,11 @@ def build_service(
         night_file=settings.data_dir / "nachtschicht.json",
         selector=selector or _tool_selector(settings),
         fast=fast, tool_match=settings.router_tool_match,
-        cloud_config=settings.cloud, cloud_model=_cloud_model_factory(settings.cloud),
+        cloud_config=settings.cloud,
+        cloud_model=_cloud_model_factory(
+            settings.cloud,
+            CLOUD_MAIN_TIMEOUT_SECONDS if settings.cloud.main else MODEL_TIMEOUT_SECONDS,
+        ),
         subagent_parallel=settings.subagent_parallel, status=hub.status or status,
         diagnose_models=_diagnose_models(name, settings), modes=settings.modi,
     )  # fmt: skip

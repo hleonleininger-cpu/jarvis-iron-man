@@ -1,6 +1,7 @@
 from jarvis_core.agent.confirmation import ConfirmationBroker, ConfirmRequest
 from jarvis_core.agent.reminders import Reminder, ReminderWatcher
 from jarvis_core.agent.service import (
+    Answered,
     ChatError,
     ChatService,
     ConfirmRequested,
@@ -15,6 +16,7 @@ from jarvis_core.agent.service import (
 from jarvis_core.agent.sessions import SESSION_ID_PATTERN, SessionStore, is_valid_session_id
 
 __all__ = [
+    "Answered",
     "ChatError",
     "ChatService",
     "ConfirmRequest",

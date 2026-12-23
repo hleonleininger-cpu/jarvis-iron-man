@@ -24,6 +24,7 @@ import uvicorn
 from pydantic import ValidationError
 
 from jarvis_core.agent import (
+    Answered,
     ChatError,
     ChatService,
     ConfirmationBroker,
@@ -616,6 +617,9 @@ async def _chat(service: ChatService, text: str, session_id: str | None = None) 
                 sys.stdout.write(f"{'' if at_line_start else chr(10)}{_printable(preview)}\n")
                 at_line_start = True
                 service.broker.resolve(request_id, _ask_yes_no(_printable(question)))
+            case Answered(model):
+                sys.stdout.write(f"{'' if at_line_start else chr(10)}[Antwort: {model}]\n")
+                at_line_start = True
         sys.stdout.flush()
     sys.stdout.write("\n")
 

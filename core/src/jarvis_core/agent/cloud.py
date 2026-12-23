@@ -1,6 +1,13 @@
-"""Cloud-Stufe (M1.6): nur ein abgeschaltetes Gerüst (ADR-021, ändert ADR-003).
+"""Cloud-Stufe (M1.6, ADR-021) und Cloud-Modell als Hauptmodell (ADR-035).
 
-Standard ist AUS und ohne Anbieter. Selbst eingeschaltet gilt:
+Standard ist AUS und ohne Anbieter.
+
+Als Hauptmodell (`main = true`, Masters Entscheidung vom 23.12.2026) bekommt der Anbieter Frage,
+Verlauf, Gedächtnis und Werkzeugergebnisse. Mail bleibt lokal: Fragen zu Mails beantwortet das
+lokale Modell, das Cloud-Modell sieht keine Mail-Werkzeuge und keine Mail-Runden im Verlauf.
+Evals und Nachtschicht bleiben lokal. Fällt der Anbieter aus, antwortet das lokale Modell.
+
+Ohne `main`, für `/cloud` allein, gilt:
 - Nur ausdrücklich: `/cloud <Frage>`; nie automatisch, nie als Ausweichweg bei einem Fehler.
 - Freigabe pro Aufgabe: Der Nutzer sieht den genauen Text, der das Gerät verlässt, und sagt Ja.
 - Harte Sperre für private Daten: Die Cloud-Anfrage besteht aus der Nutzerfrage und einer festen
@@ -12,6 +19,8 @@ Standard ist AUS und ohne Anbieter. Selbst eingeschaltet gilt:
 - Audit: Ein Eintrag mit Anbieter, Modell und Ergebnis, ohne Inhalt.
 """
 
+import re
+
 from jarvis_core.config.settings import CloudConfig
 
 CLOUD_TOOL = "cloud_model"  # Name des Audit-Eintrags (kein Werkzeug des Modells)
@@ -20,6 +29,18 @@ CLOUD_PREFIX = "/cloud"
 # tragen, ADR-021).
 NO_CLOUD_CHANNELS = frozenset({"eval", "voice", "nacht"})
 CLOUD_SECRET = "cloud_api_key"  # Name im Schlüsselbund; Feld "token"
+
+# Hauptmodell (ADR-035): diese Kanäle bleiben immer lokal.
+LOCAL_CHANNELS = frozenset({"eval", "nacht"})
+# Nach einer Mail-Frage antwortet so lange das lokale Modell (Folgefragen wie "antworte ihm").
+MAIL_WINDOW_SECONDS = 300.0
+FALLBACK_MESSAGE = "Das Cloud-Modell ist nicht erreichbar, ich antworte lokal."
+_MAIL = re.compile(r"mail|postfach|posteingang|\bmir\b[\w ]*\bgeschrieben\b", re.IGNORECASE)
+
+
+def mentions_mail(message: str) -> bool:
+    return _MAIL.search(message) is not None
+
 
 # Die einzige Anweisung, die eine Cloud-Anfrage trägt. Absichtlich ohne Datum, Ort, Anrede.
 CLOUD_INSTRUCTIONS = "Beantworte die Frage sachlich und knapp auf Deutsch."

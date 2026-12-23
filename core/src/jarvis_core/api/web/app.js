@@ -150,6 +150,7 @@ function handle(event, data, state) {
         element("div", "info", "Hinweis: JARVIS kannte das bisherige Gespräch nicht mehr (z. B. nach einem Neustart). Diese Antwort beruht nur auf der letzten Nachricht.");
       }
       sessionId = data.session_id;
+      document.getElementById("model").textContent = "Modell " + data.model;
       break;
   }
 }
