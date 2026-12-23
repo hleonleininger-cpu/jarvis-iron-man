@@ -1,5 +1,7 @@
 # Stand von JARVIS (15.11.2026)
 
+Stand 23.12. (Sprachen, M17.12): `[voice] language` kennt jetzt auch Englisch, Hindi und brasilianisches Portugiesisch (Verstehen, Antworten, Stimme); feste Befehle und Core-Meldungen bleiben deutsch. Die Stimmen lädt Master mit `jarvis voice setup` (Hindi-Stimme nur für privaten Gebrauch, CC BY-NC-SA). Laut Mac-Sitzung antwortet `qwen3.5:4b` in allen drei Sprachen; Erkennung und Stimme auf Hindi und Portugiesisch sind ungeprüft.
+
 Stand 23.12. (Bildschirmfrage, M17.3): Mac-Zweig `claude/m17-bildschirm` zusammengeführt: "Was ist auf meinem Bildschirm?" beschreibt das Bild mit einem lokalen Ollama-Modell (`--bildmodell`, nur 127.0.0.1), auch am Mac, ohne Sprachmodell und ohne Eintrag im Verlauf. Dazu eine Lücke geschlossen: das direkte Lesen (`read_tool`) prüft jetzt selbst den Bildschirm-Schalter. Am Mac echt geprüft: Fensterliste, Freigabe, Foto, Bildmodell mit Testbild. Nicht geprüft: die ganze Kette im laufenden JARVIS und der PC; am PC ist der Server `screen` nicht eingerichtet.
 
 Stand 23.12. (Stimme wie Ultron, M17.12, Teil 1): "Ultron-Stimme an" macht die Stimme tiefer und metallisch, "Normale Stimme" stellt zurück; Standard aus, gilt bis zum Neustart. Nur mit Attrappen und künstlicher Stimme getestet, gehört hat sie noch niemand. Offen: weitere Sprachen, Stimmerkennung am Mac (Master: `jarvis voice setup --nur speaker_titanet`, `jarvis voice anlernen`, `speaker_check = true`).

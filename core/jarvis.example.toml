@@ -63,7 +63,9 @@ context_tokens = 8192
 # Standardmäßig aus. Unterbrechen per Stimme ("voice") nur mit Kopfhörern sinnvoll.
 # [voice]
 # enabled = true
-# language = "de"          # de, en oder auto (auto rät bei kurzen Sätzen oft falsch)
+# language = "de"          # de, en, hi (Hindi), pt (Brasilien) oder auto (rät oft falsch);
+#                          # nach dem Wechsel einmal "jarvis voice setup" (lädt die Stimme)
+# tts_metallic = false     # true: Stimme wie Ultron schon beim Start
 # stt_model = "small"      # base (schnell) oder small (versteht Deutsch deutlich besser, langsamer)
 # follow_up_seconds = 8    # Folgefrage ohne Wake Word
 # barge_in = "key"         # off, key (Tastenkürzel) oder voice
