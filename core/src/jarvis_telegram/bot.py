@@ -41,7 +41,8 @@ class Sender(Protocol):
 class Telegram:
     def __init__(self, token: str, transport: httpx2.AsyncBaseTransport | None = None) -> None:
         # Das Token steht in der Adresse: Anfragen dürfen deshalb nirgends protokolliert werden.
-        logging.getLogger("httpx2").setLevel(logging.WARNING)
+        for name in ("httpx2", "httpcore2"):
+            logging.getLogger(name).setLevel(logging.WARNING)
         self._http = httpx2.AsyncClient(
             base_url=f"{API}/bot{token}/", trust_env=False, transport=transport,
             timeout=httpx2.Timeout(POLL_SECONDS + 10, connect=10.0),

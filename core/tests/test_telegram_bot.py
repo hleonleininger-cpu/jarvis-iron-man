@@ -186,3 +186,18 @@ async def test_the_core_is_told_that_the_text_comes_from_telegram() -> None:
     events = [event async for event in core.ask("Hallo", None)]
     assert sent == [{"message": "Hallo", "telegram": True}] and isinstance(events[0], CoreDone)
     await core.aclose()
+
+
+@pytest.mark.anyio
+async def test_the_token_is_not_logged_even_with_debug_logging(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Das Token steht in jeder Adresse; die Netzbibliothek protokolliert Adressen."""
+    caplog.set_level("DEBUG")
+    telegram = Telegram(
+        "123:GEHEIM", transport=httpx2.MockTransport(lambda _request: httpx2.Response(200, json={}))
+    )
+    await telegram.send(ME, "Hallo")
+    await telegram.updates(0)
+    assert "GEHEIM" not in caplog.text
+    await telegram.aclose()
