@@ -5,6 +5,7 @@ import { Markdown } from "./Markdown";
 interface Props {
   messages: Message[];
   busy: boolean;
+  name?: string;
   onSend: (text: string) => void;
 }
 
@@ -20,7 +21,7 @@ export const QUICK_COMMANDS: ReadonlyArray<{ label: string; message: string }> =
 ];
 
 /** Gespräch mit Jarvis per Tastatur. Antworten von Jarvis mit einfachem Markdown (sicher, ohne HTML). */
-export function ChatPanel({ messages, busy, onSend }: Props) {
+export function ChatPanel({ messages, busy, name = "Jarvis", onSend }: Props) {
   const [text, setText] = useState("");
   const end = useRef<HTMLDivElement>(null);
 
@@ -56,10 +57,10 @@ export function ChatPanel({ messages, busy, onSend }: Props) {
       </div>
       <form onSubmit={submit}>
         <input
-          aria-label="Nachricht an Jarvis"
+          aria-label={`Nachricht an ${name}`}
           value={text}
           maxLength={20000}
-          placeholder={busy ? "Jarvis antwortet …" : "Nachricht an Jarvis"}
+          placeholder={busy ? `${name} antwortet …` : `Nachricht an ${name}`}
           onChange={(event) => setText(event.target.value)}
         />
         <button type="submit" disabled={busy || !text.trim()}>

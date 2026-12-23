@@ -456,6 +456,8 @@ class Settings(BaseSettings):
     embed_model: str = Field(default="nomic-embed-text", min_length=1, max_length=80)
     # Wohnort für Fragen ohne Ortsangabe (z. B. "Wie ist das Wetter?"), etwa "Dortmund".
     home_location: str | None = Field(default=None, max_length=80)
+    # Wie sich der Assistent nennt und zeigt (M17.13). Hören auf "Hey Ultron": voice.wake_ultron.
+    name: Literal["JARVIS", "Ultron"] = "JARVIS"
     # Wie JARVIS den Nutzer anspricht (Masterauftrag: "Master").
     anrede: str = Field(default="Master", min_length=1, max_length=40)
     # Geplante Routinen (M7): Morgenbriefing, Abendrückblick, Wochen-/Monats-/Jahresrückblick.

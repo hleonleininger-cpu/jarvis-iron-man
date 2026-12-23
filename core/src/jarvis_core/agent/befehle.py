@@ -38,6 +38,7 @@ class Befehl(StrEnum):
     NIGHT_ADD = "nacht_neu"
     SHOPPING = "einkauf"
     NOTE = "notiz"
+    WHO = "name"  # "Wie heißt du?"
     DIRECT = "direkt"  # Antwort steht schon fest (Gruß, Kopfrechnen)
     MACHINE = "rechner"  # Speicher und Akku dieses Rechners
     RESUME = "weiter-hoeren"
@@ -1326,8 +1327,8 @@ def quick_answer(message: str, now: datetime) -> "Request | None":
         return Request(Befehl.DIRECT, text=f"Guten {part}, Master.")
     if text in ("was kannst du", "was kannst du alles", "was kannst du so"):
         return Request(Befehl.DIRECT, text=CAPABILITIES)
-    if text == "wie heisst du":
-        return Request(Befehl.DIRECT, text="Ich bin JARVIS, dein Assistent.")
+    if text in ("wie heisst du", "wer bist du"):
+        return Request(Befehl.WHO)
     if text in ("wie geht es dir", "wie geht s dir", "wie gehts dir", "wie geht s", "wie gehts"):
         return Request(Befehl.DIRECT, text="Alles läuft. Was brauchst du?")
     share = _PERCENT.match(text)
@@ -1368,8 +1369,10 @@ def machine_text(asked: str, status: Mapping[str, Any]) -> str:
     return f"Der Arbeitsspeicher ist zu {ram['belegt_prozent']} Prozent belegt.{free}"
 
 
-def local_text(request: "Request") -> str:
+def local_text(request: "Request", name: str = "JARVIS") -> str:
     """Antworten ohne jedes Werkzeug."""
+    if request.befehl is Befehl.WHO:
+        return f"Ich bin {name}, dein Assistent."
     if request.befehl in (Befehl.TIME, Befehl.DATE):
         return clock_text(request.befehl, datetime.now(ZoneInfo("Europe/Berlin")))
     if request.befehl is Befehl.OTHER_DEVICE:
@@ -1381,7 +1384,14 @@ def local_text(request: "Request") -> str:
     return request.text
 
 
-LOCAL_COMMANDS = (Befehl.TIME, Befehl.DATE, Befehl.OTHER_DEVICE, Befehl.DIRECT, Befehl.MACHINE)
+LOCAL_COMMANDS = (
+    Befehl.WHO,
+    Befehl.TIME,
+    Befehl.DATE,
+    Befehl.OTHER_DEVICE,
+    Befehl.DIRECT,
+    Befehl.MACHINE,
+)
 
 
 def calendar_call(request: "Request") -> tuple[str, dict[str, str]]:

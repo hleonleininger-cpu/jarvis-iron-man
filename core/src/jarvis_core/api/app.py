@@ -346,7 +346,9 @@ def create_app(
         watcher.announce,
         lambda: watcher.listening,
     )
-    pusher = Pusher(settings.push)
+    pusher = Pusher(settings.push, name=settings.name)
+    if settings.name != "JARVIS":
+        service.status.publish("assistant", name=settings.name)
     beat = Heartbeat(
         settings.heartbeat,
         HeartbeatState(settings.data_dir / "heartbeat.json"),

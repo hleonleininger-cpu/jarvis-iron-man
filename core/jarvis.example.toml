@@ -14,6 +14,7 @@ ollama_base_url = "http://127.0.0.1:11434/v1"
 # model_fallback = "qwen3.5:4b-16k"
 # model = "qwen3.5:4b"       # ohne Eintrag gilt die Empfehlung von `jarvis doctor`
 data_dir = "data"
+# name = "JARVIS"    # oder "Ultron": so nennt und zeigt er sich (Hören: wake_ultron)
 # anrede = "Master"  # wie JARVIS dich anspricht (Standard: Master)
 # Werkzeugauswahl: nur die N passendsten Werkzeuge je Anfrage ans Modell geben (spart Kontext).
 # 0 = alle. Braucht "ollama pull nomic-embed-text"; ohne das Modell werden alle angeboten.
