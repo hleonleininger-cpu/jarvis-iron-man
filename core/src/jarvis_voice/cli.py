@@ -34,7 +34,7 @@ class PrintTts:
     metallic = False
 
     async def synthesize(
-        self, text: str, language: str, whisper: bool
+        self, text: str, language: str, whisper: bool, pitch: float = 1.0
     ) -> AsyncIterator[tuple[bytes, int]]:
         suffix = " (flüsternd)" if whisper else ""
         typer.echo(f"JARVIS [{language}]{suffix}: {text}")

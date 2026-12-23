@@ -71,7 +71,9 @@ class ModeConfig(BaseModel):
     erinnerungen: Literal["alle", "stumm"] = "alle"
 
 
-TEAM = ("jarvis", "astra", "neon", "qwen")
+# Das Team und seine Tonlagen (M14.4): dieselbe Stimme, höher oder tiefer gesprochen.
+TEAM_PITCH = {"Jarvis": 1.0, "Astra": 1.14, "Neon": 0.9, "Qwen": 1.24}
+TEAM = tuple(name.casefold() for name in TEAM_PITCH)
 
 
 class RoleConfig(BaseModel):
@@ -83,7 +85,8 @@ class RoleConfig(BaseModel):
     # Werkzeuge, die die Rolle bekommt; nur Einschränkung, nie Erweiterung. None = alle.
     werkzeuge: list[str] | None = None
     farbe: str = Field(default="", max_length=20)  # Farbschema des HUD, z. B. "violett"
-    stimme: str = Field(default="", max_length=60)  # leer = die Stimme von JARVIS
+    # Tonlage der Stimme: 1.0 = JARVIS, mehr = höher. None = Vorbelegung.
+    tonhoehe: float | None = Field(default=None, ge=0.75, le=1.35)
 
 
 class RoutineConfig(BaseModel):
@@ -92,7 +95,7 @@ class RoutineConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=1, max_length=40)
-    art: Literal["morgen", "abend", "woche", "monat", "jahr"]
+    art: Literal["morgen", "abend", "woche", "monat", "jahr", "meeting"]
     zeit: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")  # HH:MM, Europe/Berlin
     # Wochentage ("mo" bis "so"); leer = Vorgabe der Art (täglich, Woche: Sonntag). Monat und
     # Jahr laufen am Ersten bzw. am 1. Januar.
@@ -524,6 +527,10 @@ class Settings(BaseSettings):
                 f"Unbekannter Modus {unknown}; erlaubt: match, gym, school, focus, erklaeren."
             )
         return value
+
+    def team_pitches(self) -> dict[str, float]:
+        own = {name: role.tonhoehe for name, role in self.team.items()}
+        return {name: own.get(name.casefold()) or pitch for name, pitch in TEAM_PITCH.items()}
 
     @field_validator("team")
     @classmethod
