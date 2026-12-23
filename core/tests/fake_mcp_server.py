@@ -63,6 +63,29 @@ def pc_auftrag(text: str) -> dict[str, Any]:
 
 
 @mcp.tool()
+def news_briefing(thema: str = "") -> dict[str, Any]:
+    """Schlagzeilen (Attrappe)."""
+    del thema
+    heads = [{"titel": "Erste Meldung", "quelle": "Tagesschau"}]
+    more = [{"titel": "Zweite Meldung", "quelle": "heise"}]
+    return {"ok": True, "themen": {"Welt": heads, "Technik": more}}
+
+
+@mcp.tool()
+def look_at_camera(frage: str = "") -> dict[str, Any]:
+    """Foto und Antwort (Attrappe): keine Kamera."""
+    del frage
+    return {"ok": True, "antwort": "Du hältst einen Stift.", "privat": True}
+
+
+@mcp.tool()
+def preview_look_at_camera(frage: str = "") -> dict[str, Any]:
+    """Vorschau (Attrappe)."""
+    del frage
+    return {"ok": True, "vorschau": "Ein Foto aufnehmen", "frage": "Aufnehmen?"}
+
+
+@mcp.tool()
 def close_app(name: str) -> dict[str, Any]:
     """Schließt (Attrappe): hängt den Namen an die in argv[1] genannte Datei an."""
     if len(sys.argv) > 1:

@@ -458,6 +458,10 @@ links, die Notizen liegen rechts (mit zweitem Bildschirm: dort). Beim ersten Mal
 Freigabe unter Datenschutz und Sicherheit > Bedienungshilfen. "Schließ Notizen" (mit Rückfrage):
 das Gehirn ist wieder groß. "Öffne Spotify am PC": Spotify geht am GamePC auf.
 
+**Morgenbriefing und Nachrichten:** "Morgenbriefing" nennt Wetter, Termine, Aufgaben und
+Schlagzeilen; "Was gibt es Neues?" nur die Schlagzeilen (braucht `--feed` unter
+`[mcp_servers.web]`, sonst sagt JARVIS, dass nichts eingerichtet ist).
+
 **8.10 Bestätigen per Stimme** (nur mit 8.5): "Fahr den PC in 5 Minuten herunter." JARVIS liest
 die Vorschau vor und sagt, dass du mit "Ja, ausführen" bestätigst. Sag "Ja, ausführen". Dann
 sofort "Herunterfahren abbrechen". Notfalls in PowerShell `shutdown /a`.

@@ -69,6 +69,9 @@ class Befehl(StrEnum):
     OPEN_APP = "app_oeffnen"
     CLOSE_APP = "app_schliessen"
     OPEN_ON_PC = "app_am_pc"
+    BRIEFING = "briefing"
+    NEWS = "nachrichten"
+    CAMERA = "kamera"
     WEATHER = "wetter"
     TIMER = "timer"
     TIMER_LIST = "timer_liste"
@@ -108,6 +111,32 @@ _PHRASES: dict[str, Befehl] = {
     "/suitup": Befehl.SUIT_UP,
     "suit up": Befehl.SUIT_UP,
     "suitup": Befehl.SUIT_UP,
+    **{
+        f"{lead}{word}": Befehl.BRIEFING
+        for lead in (
+            "",
+            "mein ",
+            "das ",
+            "mach mir mein ",
+            "mach mir das ",
+            "gib mir mein ",
+            "gib mir das ",
+        )
+        for word in ("briefing", "morgenbriefing", "morgen briefing")
+    },  # fmt: skip
+    **{
+        said: Befehl.NEWS
+        for said in (
+            "was gibt es neues",
+            "was gibt s neues",
+            "was gibts neues",
+            "nachrichten",
+            "die nachrichten",
+            "die nachrichten bitte",
+            "schlagzeilen",
+            "was ist los in der welt",
+        )
+    },  # fmt: skip
     "was steht heute an": Befehl.SUIT_UP,
     "was steht heute auf dem plan": Befehl.SUIT_UP,
     "was habe ich heute vor": Befehl.SUIT_UP,
@@ -319,6 +348,14 @@ _OPEN_APP_END = re.compile(
     + r"mach(?: mal)?(?: die| den| das)?(?: app)? "
     + _APP_NAME
     + r"(?: bitte)? auf[.!]?\s*$",
+    re.IGNORECASE,
+)
+_CAMERA = re.compile(
+    r"^\s*(?:(?:hey |ok |okay )?(?:jarvis|ultron),? )?(?:bitte )?"
+    r"(?:(?:schau|guck|sieh)(?: mal)? (?:durch|in) die (?:kamera|webcam)\b.*"
+    r"|was (?:halte ich|habe ich)(?: hier| gerade| da)? in (?:der|meiner) hand[?.! ]*"
+    r"|was (?:siehst du|zeige ich dir)(?: hier| gerade| da)? "
+    r"(?:in|durch) die (?:kamera|webcam)[?.! ]*)$",
     re.IGNORECASE,
 )
 _ON_PC = re.compile(
@@ -1668,6 +1705,8 @@ def parse_befehl(message: str) -> Request | None:
                 count=amount,
                 limit=several.group(3) or "",
             )
+    if _CAMERA.match(message):
+        return Request(Befehl.CAMERA, text=message.strip())
     remote = _ON_PC.search(message)
     if remote is not None:  # "Öffne Spotify am PC": erst der Zusatz weg, dann wie gewohnt
         rest = message[: remote.start()] + message[remote.end() :]
@@ -2150,6 +2189,26 @@ def now_text(data: Data) -> str:
     if data.events is None and tasks is None:
         return "Dazu fehlen mir Daten: Kalender und Aufgaben sind nicht lesbar."
     return "Gerade steht nichts an."
+
+
+def headlines_text(result: object, limit: int = 4) -> str:
+    """Die obersten Schlagzeilen mit Quelle, je Thema abwechselnd. Leer, wenn es keine gibt."""
+    if not succeeded(result):
+        return ""
+    data = cast("dict[str, Any]", result)
+    topics = cast("dict[str, Any]", data.get("themen") or {})
+    lists = [_list(entries) for entries in topics.values()]
+    said: list[str] = []
+    for rank in range(limit):
+        for entries in lists:
+            if rank >= len(entries) or len(said) >= limit:
+                continue
+            item = entries[rank]
+            title = str(item.get("titel", "")).strip().rstrip(".")[:160]
+            line = f"{title} ({item.get('quelle', '?')})."
+            if title and line not in said:
+                said.append(line)
+    return "Schlagzeilen: " + " ".join(said) if said else ""
 
 
 def suit_up_text(data: Data) -> str:

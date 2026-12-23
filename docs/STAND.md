@@ -1,5 +1,7 @@
 # Stand von JARVIS (15.11.2026)
 
+Stand 23.12. 18:20: "Morgenbriefing" und "Was gibt es Neues?" ohne Modell (Schlagzeilen kommen nie ins Gespräch mit dem Modell). Kamera-Grenzen im Core: look_at_camera fragt jedes Mal, nie aus der Ferne, bleibt lokal; der Kamera-Server entsteht in claude/m17-mac.
+
 Stand 23.12. abends (M17.21): Das Gehirn ist ein dichtes Fadengeflecht (im Browser angesehen). Am Mac rückt das HUD beim Öffnen einer App in die linke Hälfte, die App kommt rechts daneben bzw. auf den zweiten Bildschirm; nur mit Attrappen getestet. "Öffne X am PC" schickt den Auftrag über pcnode an den PC; die Verbindung Mac zu PC antwortet, am Mac fehlt noch der Abschnitt [mcp_servers.pcnode].
 
 Stand 23.12.: "Apps schließen" am PC freigeschaltet (Masters Ja; close_app in jarvis.toml, Bestätigen per Klick, kill_app nicht). Vorher gesperrt: Explorer (träfe Taskleiste und Desktop) und JARVIS selbst. Am PC geprüft: Rückfrage bei "Schließ Editor", Ablehnung bei "Schließ Explorer"; das Schließen nach einem Ja ist am PC noch nicht ausprobiert.

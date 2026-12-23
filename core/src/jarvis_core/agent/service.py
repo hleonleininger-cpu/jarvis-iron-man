@@ -1254,6 +1254,32 @@ class ChatService:
             data.weather = await hub.read_tool("get_weather", {"ort": self.home})
         return data
 
+    async def _camera(self, question: str) -> str:
+        """Ein Foto auf Ansage (M17.10), mit Rückfrage. Was zu sehen war, kommt nicht in den
+        Verlauf und geht an kein Modell außer dem lokalen Bildmodell des Werkzeugs."""
+        result: Any = await self.hub.call_confirmed("look_at_camera", {"frage": question})
+        if result is None:
+            return "Die Kamera ist hier nicht eingerichtet."
+        if not isinstance(result, dict):
+            return "Gut, ich mache kein Foto."
+        data = cast("dict[str, Any]", result)
+        if data.get("ok") is not True:
+            return str(data.get("fehler") or "Das Foto hat nicht geklappt.")
+        return str(data.get("antwort") or "Ich konnte auf dem Foto nichts erkennen.")
+
+    async def _briefing(self, kind: befehle.Befehl) -> str:
+        """Morgenbriefing (Tag und Schlagzeilen) oder nur die Schlagzeilen, ohne Modell (M17.8).
+        Schlagzeilen sind fremder Text: sie werden vorgelesen, aber nie dem Modell gegeben."""
+        news = ""
+        if self.hub.has_read_tool("news_briefing"):
+            news = befehle.headlines_text(await self.hub.read_tool("news_briefing", {}))
+        if kind is befehle.Befehl.NEWS:
+            return news or "Nachrichten sind hier nicht eingerichtet oder nicht erreichbar."
+        data = await self._befehl_data(befehle.Request(befehle.Befehl.SUIT_UP))
+        hour = data.now.hour
+        part = "Morgen" if 4 <= hour < 11 else "Tag" if 11 <= hour < 18 else "Abend"
+        return f"Guten {part}, {self.address}. {befehle.suit_up_text(data)} {news}".strip()
+
     def _run_night(self, request: befehle.Request) -> str:
         """Nachtschicht-Befehle (M7.12): vormerken, anzeigen, leeren, Bericht lesen."""
         kind, queue = request.befehl, self.night
@@ -1581,6 +1607,10 @@ class ChatService:
                 else None
             )
             text = befehle.tasks_text(kind, listed)
+        elif kind is befehle.Befehl.CAMERA:
+            text = await self._camera(request.text)
+        elif kind in (befehle.Befehl.BRIEFING, befehle.Befehl.NEWS):
+            text = await self._briefing(kind)
         else:
             data = await self._befehl_data(request)
             if kind is befehle.Befehl.VIEW:
