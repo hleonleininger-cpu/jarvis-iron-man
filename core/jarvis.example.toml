@@ -188,8 +188,8 @@ delete_event = "IRREVERSIBLE"
 # [mcp_servers.github.tools]
 # list_github_notifications = "READ"
 
-# Apple-Notizen (nur Mac, nur suchen und lesen, M17.14). Inhalte bleiben lokal. Beim ersten
-# Aufruf fragt macOS, ob JARVIS die Notizen-App steuern darf (Automation).
+# Apple-Notizen, -Erinnerungen, -Kontakte (nur Mac, nur lesen, M17.14). Inhalte bleiben lokal.
+# Beim ersten Aufruf je App fragt macOS, ob JARVIS sie steuern darf (Automation).
 # [mcp_servers.apple]
 # command = "python"
 # args = ["-m", "mcp_servers.apple"]
@@ -198,6 +198,8 @@ delete_event = "IRREVERSIBLE"
 # [mcp_servers.apple.tools]
 # search_apple_notes = "READ"
 # read_apple_note = "READ"
+# list_apple_reminders = "READ"
+# search_apple_contacts = "READ"
 
 # Kamera-Frage am Mac (M17.10): ein Foto nach Rückfrage, nur lokal ausgewertet, nie gespeichert.
 # Braucht ein lokales Bildmodell und die Command Line Tools (das Programm wird einmal übersetzt).
