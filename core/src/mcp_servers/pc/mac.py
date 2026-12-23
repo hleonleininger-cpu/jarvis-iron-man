@@ -74,11 +74,11 @@ SCREENS_SCRIPT = (
 PLACE_SCRIPT = """
 repeat 25 times
 tell application "System Events"
-set front to first application process whose frontmost is true
-set fileName to name of (application file of front)
-if fileName is (item 1 of argv) and (count of windows of front) > 0 then
-set position of window 1 of front to {(item 2 of argv) as integer, (item 3 of argv) as integer}
-set size of window 1 of front to {(item 4 of argv) as integer, (item 5 of argv) as integer}
+set frontApp to first application process whose frontmost is true
+set fileName to name of (application file of frontApp)
+if fileName is (item 1 of argv) and (count of windows of frontApp) > 0 then
+set position of window 1 of frontApp to {(item 2 of argv) as integer, (item 3 of argv) as integer}
+set size of window 1 of frontApp to {(item 4 of argv) as integer, (item 5 of argv) as integer}
 return "ok"
 end if
 end tell
