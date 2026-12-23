@@ -110,6 +110,8 @@ class Bot:
         text = str(message.get("text") or "").strip()
         if not text:
             return "Ich verstehe hier vorerst nur Text."
+        if text == "/start":  # schickt Telegram beim ersten Öffnen eines Bots
+            return "JARVIS ist bereit. Schreib einfach, was du brauchst. Mit „Stopp“ halte ich an."
         if text.casefold().strip(".!") in STOP_WORDS:
             await self._core.stop()
             return "Angehalten."

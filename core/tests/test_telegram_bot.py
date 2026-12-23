@@ -201,3 +201,11 @@ async def test_the_token_is_not_logged_even_with_debug_logging(
     await telegram.updates(0)
     assert "GEHEIM" not in caplog.text
     await telegram.aclose()
+
+
+@pytest.mark.anyio
+async def test_the_first_message_of_a_bot_is_greeted_without_the_core() -> None:
+    core = FakeCore()
+    bot, telegram, _ = make(core)
+    await bot.handle(message("/start"))
+    assert core.asked == [] and "bereit" in telegram.sent[0][1]
