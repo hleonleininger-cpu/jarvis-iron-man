@@ -79,6 +79,22 @@ dateien = [
   { name = "de_DE-kerstin-low.onnx.json", url = "https://huggingface.co/rhasspy/piper-voices/resolve/9f800697ad9dfc9533f9e6191d04da0ecdd204f5/de/de_DE/kerstin/low/de_DE-kerstin-low.onnx.json", sha256 = "56e708556b7b9b7a53c4f8957e021421e69f11a600962bba554cffbe72cf2d47", bytes = 4158 },
 ]
 
+[piper_hi]
+zweck = "Sprachausgabe Hindi (M17.12, optional)"
+lizenz = "CC BY-NC-SA 4.0 (Stimme pratham), Piper GPL-3; nur privater Gebrauch"
+dateien = [
+  { name = "hi_IN-pratham-medium.onnx", url = "https://huggingface.co/rhasspy/piper-voices/resolve/97f2183611472245675bc257b5849a85ad0e853e/hi/hi_IN/pratham/medium/hi_IN-pratham-medium.onnx", sha256 = "169964b0871667f6793416d4b35e97357a68ba1ad01df8580c28048989ee7693", bytes = 63516050 },
+  { name = "hi_IN-pratham-medium.onnx.json", url = "https://huggingface.co/rhasspy/piper-voices/resolve/97f2183611472245675bc257b5849a85ad0e853e/hi/hi_IN/pratham/medium/hi_IN-pratham-medium.onnx.json", sha256 = "b68edd2cd7950dd436314013b7cd12e9699e5a3f6fe5af5af94294cf6aa7b9fd", bytes = 4970 },
+]
+
+[piper_pt]
+zweck = "Sprachausgabe brasilianisches Portugiesisch (M17.12, optional)"
+lizenz = "CC0 (Stimme faber), Piper GPL-3"
+dateien = [
+  { name = "pt_BR-faber-medium.onnx", url = "https://huggingface.co/rhasspy/piper-voices/resolve/97f2183611472245675bc257b5849a85ad0e853e/pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx", sha256 = "75e913eb463db0b6ac7ddf68d3e4c9ac19ace36dc3b710a81039b448352b8ffc", bytes = 63221984 },
+  { name = "pt_BR-faber-medium.onnx.json", url = "https://huggingface.co/rhasspy/piper-voices/resolve/97f2183611472245675bc257b5849a85ad0e853e/pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx.json", sha256 = "6b6801319e5a70aa4d75c63343515f55d1cd671ecd1ac511586bc16216812261", bytes = 6257 },
+]
+
 [speaker_titanet]
 zweck = "Sprecherprüfung: nur Masters Stimme (M2.9), optional"
 lizenz = "CC BY-4.0 (NVIDIA NeMo TitaNet small, Angabe laut NGC; nicht vor Ort geprüft), Code Apache-2.0"

@@ -74,6 +74,26 @@ MESSAGES = {
         "core_down": "The core is not reachable.",
         "no_dictation": "Dictation is not available here.",
     },
+    "hi": {
+        "moment": "एक क्षण।",
+        "screen": "कृपया स्क्रीन या फ़ोन पर पुष्टि करें।",
+        "execute": "कृपया स्क्रीन या फ़ोन पर पुष्टि करें।",
+        "sleep": "शुभ रात्रि।",
+        "core_down": "मुख्य सिस्टम से संपर्क नहीं हो पा रहा है।",
+        "no_dictation": "यहाँ श्रुतलेख उपलब्ध नहीं है।",
+        "voice_metal": "अब मेरी आवाज़ ऐसी है।",
+        "voice_normal": "सामान्य आवाज़।",
+    },
+    "pt": {
+        "moment": "Um momento.",
+        "screen": "Confirme na tela ou no celular.",
+        "execute": "Confirme na tela ou no celular.",
+        "sleep": "Boa noite.",
+        "core_down": "O núcleo não está acessível.",
+        "no_dictation": "O ditado não está disponível aqui.",
+        "voice_metal": "Agora eu soo assim.",
+        "voice_normal": "Voz normal.",
+    },
 }
 
 
@@ -185,7 +205,8 @@ class VoiceSession:
         self._echo = EchoGuard()
         self._reply: asyncio.Task[None] | None = None
         self._turn: Turn | None = None
-        self._language = "de"
+        language = self.config.language  # auch vor der ersten Äußerung richtig
+        self._language = language if language != "auto" else "de"
         self._answer: asyncio.Future[bool | None] | None = None
         self._needs_execute = False  # laufende Rückfrage ist IRREVERSIBLE: nur "Ja, ausführen"
         self._wake_event = asyncio.Event()
@@ -511,7 +532,7 @@ class VoiceSession:
 
     async def handle_text(self, text: str, language: str | None = None) -> None:
         """Eine fertig erkannte Äußerung (auch vom Textmodus `jarvis voice text` genutzt)."""
-        if language in ("de", "en"):
+        if language in MESSAGES:
             self._language = language or self._language
         command = parse_command(text)
         if command is not None:

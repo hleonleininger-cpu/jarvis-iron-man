@@ -12,6 +12,7 @@ from typer.testing import CliRunner
 from jarvis_core.cli import main as cli_main
 from jarvis_voice import setup as voice_setup
 from jarvis_voice.models import (
+    LANGUAGE_VOICES,
     ModelError,
     fetch,
     load_registry,
@@ -217,3 +218,14 @@ def test_setup_plan_notices_same_size_wrong_content(
     (tmp_path / "demo" / "m.bin").write_bytes(b"X" * len(PAYLOAD))
     ((_entry, missing),) = voice_setup.plan(tmp_path, ("demo",))
     assert missing  # wird erkannt und vor dem Laden angezeigt, nicht still ersetzt
+
+
+@pytest.mark.parametrize(("language", "key"), [("hi", "piper_hi"), ("pt", "piper_pt")])
+def test_setup_loads_the_voice_of_the_chosen_language(language: str, key: str) -> None:
+    voices = ("de_DE-kerstin-low", "en_GB-northern_english_male-medium")
+    assert key not in voice_setup.default_keys(*voices)
+    chosen = voice_setup.default_keys(*voices, language=language)
+    assert key in chosen
+    registry = load_registry()
+    assert voice_entry(registry, LANGUAGE_VOICES[language]).key == key
+    assert registry[key].total_bytes > 60_000_000

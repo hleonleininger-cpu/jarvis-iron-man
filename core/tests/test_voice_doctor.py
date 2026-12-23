@@ -41,6 +41,8 @@ def test_missing_models_are_reported_per_group(tmp_path: Path) -> None:
         "Modell piper_en",
         "Modell piper_de",
         "Modell piper_de_thorsten_high",
+        "Modell piper_hi",
+        "Modell piper_pt",
         "Modell whisper_small",
     }
     required = [c for c in checks if c.name not in optional]
@@ -105,3 +107,9 @@ def test_run_refuses_when_voice_is_switched_off(
     monkeypatch.setenv("JARVIS_CONFIG", str(config))
     result = CliRunner().invoke(cli_main.app, ["voice", "run"])
     assert result.exit_code == 1 and "enabled = true" in result.output
+
+
+def test_the_chosen_language_needs_its_voice(tmp_path: Path) -> None:
+    checks = {c.name: c for c in model_checks(tmp_path, language="pt")}
+    assert checks["Modell piper_pt"].ok is False
+    assert checks["Modell piper_hi"].ok is True

@@ -187,3 +187,15 @@ def test_console_indicator_survives_a_broken_console(monkeypatch: pytest.MonkeyP
 
     monkeypatch.setattr(typer, "echo", broken_echo)
     ConsoleIndicator().show(State.LISTENING)  # darf nicht werfen
+
+
+def test_hindi_and_portuguese_sentences_end_where_they_should() -> None:
+    from jarvis_voice.sentences import SentenceChunker
+
+    chunker = SentenceChunker()
+    assert chunker.feed("आज मौसम बहुत अच्छा है। कल बारिश होगी। ") == [
+        "आज मौसम बहुत अच्छा है।",
+        "कल बारिश होगी।",
+    ]
+    other = SentenceChunker()
+    assert other.feed("Hoje faz muito sol. Águas calmas amanhã.") == ["Hoje faz muito sol."]

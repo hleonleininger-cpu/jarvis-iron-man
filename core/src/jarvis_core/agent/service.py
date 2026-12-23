@@ -149,6 +149,14 @@ VOICE_STYLE = (
     "technische Erklärungen. Ist der Auftrag unklar, stelle eine kurze Rückfrage. Schlägt etwas "
     "fehl, sage kurz, was nicht ging. Gibt es mehr zu sagen, biete an, es aufzuschreiben."
 )
+# [voice] language: nur Gesprochenes wird in dieser Sprache beantwortet, Getipptes bleibt deutsch.
+# Der Satz in der Zielsprache selbst, sonst bleibt das kleine Modell beim Deutschen.
+ANSWER_LANGUAGES = {
+    "en": "Always answer in English.",
+    "hi": "हमेशा हिन्दी में उत्तर दें।",
+    "pt": "Responda sempre em português do Brasil.",
+}
+GERMAN_ANSWERS = "Antworte immer auf Deutsch, knapp und sachlich. "
 FOLLOW_UP_CHARS = 80  # kürzere Fragen gelten als Folgefrage zur vorigen
 # Erfolgsmeldung ohne Werkzeugaufruf (T17: "Ich habe den Lernzettel gespeichert", nichts war
 # gespeichert). Nur Ich-Form mit verändernden Verben; Verneinungen zählen nicht.
@@ -445,6 +453,7 @@ class ChatService:
         fast: tuple[Model, str] | None = None,
         tool_match: float = DEFAULT_TOOL_MATCH,
         cloud_config: CloudConfig | None = None,
+        voice_language: str = "de",
         cloud_model: Callable[[], Model | None] | None = None,
         subagent_parallel: int = 1,
         status: StatusBus | None = None,
@@ -462,6 +471,7 @@ class ChatService:
         self._idle: asyncio.Task[object] | None = None  # laufende Arbeit ohne Modell (Kacheln)
         self._subagent_parallel = subagent_parallel
         self._cloud = cloud_config or CloudConfig()
+        self._voice_language = voice_language
         self._cloud_model = cloud_model  # baut das Cloud-Modell erst, wenn es gebraucht wird
         self.model_name = model_name
         self._remote: Model | None = None  # Cloud-Hauptmodell, erst mit Schlüssel (ADR-035)
@@ -523,7 +533,13 @@ class ChatService:
         hint = modi.profile(self.mode, self._modes).antwort
         if hint:
             text = f"{text}\n{hint}"
-        return f"{text}\n{VOICE_STYLE}" if current_channel.get() == "voice" else text
+        if current_channel.get() != "voice":
+            return text
+        answer = ANSWER_LANGUAGES.get(self._voice_language)
+        if answer is None:
+            return f"{text}\n{VOICE_STYLE}"
+        text = text.replace(GERMAN_ANSWERS, "")
+        return f"{text}\n{VOICE_STYLE}\n{answer}"
 
     def record_event(self, channel: str, tool: str, risk: str, decision: str, status: str) -> None:
         """Ein Ereignis ohne Inhalt ins Audit (z. B. Diktiermodus an/aus im Sprachclient)."""
@@ -2049,6 +2065,7 @@ def build_service(
         selector=selector or _tool_selector(settings),
         fast=fast, tool_match=settings.router_tool_match,
         cloud_config=settings.cloud,
+        voice_language=settings.voice.language,
         cloud_model=_cloud_model_factory(
             settings.cloud,
             CLOUD_MAIN_TIMEOUT_SECONDS if settings.cloud.main else MODEL_TIMEOUT_SECONDS,

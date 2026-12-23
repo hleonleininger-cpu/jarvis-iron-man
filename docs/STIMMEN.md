@@ -14,6 +14,8 @@ bekannten Stimme (Masterauftrag §7).
 | Stimme Englisch | `en_GB-northern_english_male-medium` | CC BY-SA 4.0 | britischer Sprecher, kein "Butler" im engeren Sinn; Namensnennung hier |
 | Stimme Deutsch (Standard) | `de_DE-kerstin-low` | CC0 | Frauenstimme, 16 kHz (Qualität "low", leicht dumpfer als thorsten) |
 | Stimme Deutsch (Alternative) | `de_DE-thorsten-medium` | CC0 | Männerstimme, `tts_voice_de = "de_DE-thorsten-medium"` |
+| Stimme Hindi (optional) | `hi_IN-pratham-medium` | **CC BY-NC-SA 4.0** | nur privater Gebrauch; `[voice] language = "hi"` |
+| Stimme Portugiesisch, Brasilien (optional) | `pt_BR-faber-medium` | CC0 | `[voice] language = "pt"` |
 | Sprecherprüfung (optional) | sherpa-onnx mit NeMo TitaNet small (`nemo_en_titanet_small.onnx`) | Code Apache-2.0; Modell CC BY-4.0 laut NVIDIA NGC (Angabe nicht vor Ort geprüft) | Namensnennung: NVIDIA NeMo TitaNet; nur der Stimm-Vektor wird gespeichert |
 
 Nicht gewählt: die Stimmen `alan` und `jenny_dioco` (Lizenz ungeprüft). Eine andere freie Stimme

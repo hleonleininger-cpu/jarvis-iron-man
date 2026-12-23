@@ -77,3 +77,18 @@ def test_voice_sound_commands(said: str, command: Command) -> None:
 )
 def test_talking_about_the_voice_is_no_command(said: str) -> None:
     assert parse_command(said) is None
+
+
+@pytest.mark.parametrize(
+    ("said", "command"),
+    [
+        ("रुको।", Command.STOP),
+        ("Pare.", Command.STOP),
+        ("शुभ रात्रि", Command.SLEEP),
+        ("Boa noite!", Command.SLEEP),
+        ("नहीं", Command.NO),
+        ("Não.", Command.NO),
+    ],
+)
+def test_stopping_and_refusing_work_in_hindi_and_portuguese(said: str, command: Command) -> None:
+    assert parse_command(said) is command

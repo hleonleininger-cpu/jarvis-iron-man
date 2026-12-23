@@ -242,3 +242,33 @@ def test_events_and_voice_event_need_the_token(tmp_path: Path) -> None:
         headers={"Authorization": "Bearer geheim"},
     )
     assert ok.status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("language", "name"),
+    [("en", "English"), ("hi", "हिन्दी"), ("pt", "português do Brasil")],
+)
+def test_voice_answers_in_the_chosen_language_and_typed_chat_stays_german(
+    tmp_path: Path, language: str, name: str
+) -> None:
+    from pydantic_ai.messages import ModelMessage
+    from pydantic_ai.models.function import AgentInfo, FunctionModel
+
+    seen: list[str] = []
+
+    async def stream(_m: list[ModelMessage], info: AgentInfo):  # noqa: ANN202
+        seen.append(info.instructions or "")
+        yield "Ok."
+
+    settings = _settings(tmp_path)
+    settings = settings.model_copy(
+        update={"voice": settings.voice.model_copy(update={"language": language})}
+    )
+    client = TestClient(
+        create_app(settings, FunctionModel(stream_function=stream), "t"),
+        base_url="http://127.0.0.1",
+    )
+    client.post("/v1/chat", json={"message": "Hallo", "voice": True})
+    client.post("/v1/chat", json={"message": "Hallo"})
+    assert name in seen[0] and "Antworte immer auf Deutsch" not in seen[0]
+    assert "Antworte immer auf Deutsch" in seen[1] and name not in seen[1]

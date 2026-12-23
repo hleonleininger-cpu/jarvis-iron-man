@@ -75,12 +75,12 @@ def metallic(samples: Any, rate: int) -> Any:
 
 
 class PiperTts:
-    def __init__(self, voices: dict[str, Path], pitch: float = 1.0) -> None:
-        """`voices`: Sprache ("de", "en") -> Pfad der .onnx-Datei (die .json liegt daneben)."""
+    def __init__(self, voices: dict[str, Path], pitch: float = 1.0, metal: bool = False) -> None:
+        """`voices`: Sprache ("de", "en", "hi", "pt") -> .onnx-Datei (die .json liegt daneben)."""
         self._module = need("piper", "Sprachausgabe")
         self._paths = voices
         self._pitch = pitch
-        self.metallic = False  # "Ultron-Stimme an": gilt bis zum Neustart
+        self.metallic = metal  # "Ultron-Stimme an/aus" gilt bis zum Neustart
         self._voices: dict[str, object] = {}
         self._lock = threading.Lock()
 
