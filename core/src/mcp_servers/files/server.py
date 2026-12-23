@@ -15,6 +15,7 @@ Regeln (docs/PLAN-M4.md, Abschnitt 3):
 import argparse
 import os
 import sys
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -27,6 +28,8 @@ from mcp_servers.web.text import TextError, decode, docx_text, pdf_text, tidy
 
 MAX_RESULTS = 50
 MAX_SCANNED = 20_000  # ein ganzes Laufwerk durchsuchen dauert zu lange
+MAX_CONTENT_FILES = 300  # so viele Dateien liest die Suche im Inhalt höchstens
+CONTENT_SECONDS = 20.0
 MAX_SORT = 500
 MAX_PREVIEW_NAMES = 5
 MAX_READ_CHARS = 8000
@@ -180,6 +183,7 @@ def find_data(
     ordner: str | None = None,
     tage: int | None = None,
     now: datetime | None = None,
+    inhalt: str = "",
 ) -> dict[str, Any]:
     if not _roots:
         return _no_roots()
@@ -193,11 +197,16 @@ def find_data(
     suffix = ("." + endung.strip().lstrip(".").casefold()) if endung and endung.strip() else None
     since = (now or datetime.now()) - timedelta(days=tage) if tage else None
     hits: list[dict[str, Any]] = []
-    scanned = 0
+    scanned = read = 0
+    wanted_text = inhalt.strip().casefold()
+    deadline = time.monotonic() + CONTENT_SECONDS
+    cut = False
     for root in roots:
         for path in _walk(root):
             scanned += 1
-            if scanned > MAX_SCANNED or len(hits) >= MAX_RESULTS:
+            if wanted_text and (read >= MAX_CONTENT_FILES or time.monotonic() > deadline):
+                cut = True  # die Suche im Inhalt ist teuer und braucht eine Grenze
+            if scanned > MAX_SCANNED or len(hits) >= MAX_RESULTS or cut:
                 break
             if needle and needle not in path.name.casefold():
                 continue
@@ -210,6 +219,18 @@ def find_data(
             changed = datetime.fromtimestamp(stat.st_mtime)
             if since and changed < since:
                 continue
+            if wanted_text:
+                if path.suffix.casefold() not in READABLE or stat.st_size > MAX_READ_BYTES:
+                    continue
+                # Nur innerhalb der Freigabe lesen, auch wenn dort eine Verknüpfung liegt.
+                if root.path not in path.resolve().parents:
+                    continue
+                read += 1
+                try:
+                    if wanted_text not in _text_of(path).casefold():
+                        continue
+                except (TextError, OSError):
+                    continue
             hits.append(
                 {
                     "pfad": _shown(root, path),
@@ -218,7 +239,7 @@ def find_data(
                 }
             )
     result: dict[str, Any] = {"ok": True, "anzahl": len(hits), "dateien": hits}
-    if len(hits) >= MAX_RESULTS or scanned > MAX_SCANNED:
+    if len(hits) >= MAX_RESULTS or scanned > MAX_SCANNED or cut:
         result["hinweis"] = "Nicht alles durchsucht oder gezeigt: Suche genauer eingrenzen."
     return result
 
@@ -247,6 +268,17 @@ def open_data(pfad: str) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------------------- Lesen
+def _text_of(path: Path) -> str:
+    suffix = path.suffix.casefold()
+    data = path.read_bytes()
+    if suffix == ".pdf":
+        return pdf_text(data)
+    if suffix == ".docx":
+        return docx_text(data)
+    raw = decode(data, None).replace("\r\n", "\n")
+    return raw.strip() if suffix == ".csv" else tidy(raw)  # CSV: Spalten nicht verrücken
+
+
 def read_data(pfad: str, ab: int = 0) -> dict[str, Any]:
     resolved = _resolve(pfad)
     if isinstance(resolved, dict):
@@ -261,14 +293,7 @@ def read_data(pfad: str, ab: int = 0) -> dict[str, Any]:
     try:
         if path.stat().st_size > MAX_READ_BYTES:
             return _fail("Die Datei ist zu groß zum Lesen (über 20 MB).", "not_allowed")
-        data = path.read_bytes()
-        if suffix == ".pdf":
-            text = pdf_text(data)
-        elif suffix == ".docx":
-            text = docx_text(data)
-        else:
-            raw = decode(data, None).replace("\r\n", "\n")
-            text = raw.strip() if suffix == ".csv" else tidy(raw)  # CSV: Spalten nicht verrücken
+        text = _text_of(path)
     except TextError as exc:
         return _fail(str(exc), "unreadable")
     except OSError:
@@ -410,11 +435,14 @@ def find_files(
     endung: str | None = None,
     ordner: str | None = None,
     tage: int | None = None,
+    inhalt: str = "",
 ) -> dict[str, Any]:
     """Sucht Dateien in den freigegebenen Ordnern nach Namen (suchbegriff, Teil des Namens),
     optional endung ('pdf'), ordner (z. B. 'Downloads') und tage (nur in den letzten N Tagen
-    geändert). Liefert pfad wie 'Downloads/Rechnung.pdf' für die anderen Datei-Werkzeuge."""
-    return find_data(suchbegriff, endung, ordner, tage)
+    geändert). inhalt: Wörter, die IN der Datei stehen müssen (Text, PDF, Word), für Fragen wie
+    "in welcher Datei steht ...". Liefert pfad wie 'Downloads/Rechnung.pdf' für die anderen
+    Datei-Werkzeuge."""
+    return find_data(suchbegriff, endung, ordner, tage, inhalt=inhalt)
 
 
 @mcp.tool()

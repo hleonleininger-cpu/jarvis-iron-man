@@ -156,3 +156,23 @@ def test_read_refuses_scans_and_hostile_word_files(downloads: Path) -> None:
     assert "unerlaubte" in server.read_data("Downloads/bombe.docx")["fehler"]
     (downloads / "kaputt.docx").write_bytes(b"kein zip")
     assert server.read_data("Downloads/kaputt.docx")["grund"] == "unreadable"
+
+
+def test_find_by_what_is_written_inside(downloads: Path) -> None:
+    """M17.16: Suche im Inhalt. Zurück kommen nur Namen, nie der Text."""
+    (downloads / "notiz.txt").write_text("Der Zahnarzt ist am Freitag.", encoding="utf-8")
+    (downloads / "anderes.md").write_text("Einkaufen gehen", encoding="utf-8")
+    result = server.find_data(inhalt="ZAHNARZT")
+    assert [f["pfad"] for f in result["dateien"]] == ["Downloads/notiz.txt"]
+    assert "Freitag" not in str(result)
+    assert server.find_data("anderes", inhalt="zahnarzt")["anzahl"] == 0
+
+
+def test_the_content_search_stops_after_a_limit(
+    downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for number in range(3):
+        (downloads / f"n{number}.txt").write_text("Treffer", encoding="utf-8")
+    monkeypatch.setattr(server, "MAX_CONTENT_FILES", 2)
+    result = server.find_data(inhalt="treffer")
+    assert result["anzahl"] <= 2 and "Nicht alles" in result["hinweis"]

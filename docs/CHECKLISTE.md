@@ -222,7 +222,7 @@ mit Gedächtnis, Audit und Geheimnissen; der PC-Zugang ist `pcnode` aus M2.14.
 
 - [~] M17.1 NVIDIA als Hauptmodell, lokales Modell als Rückfall, Mail bleibt lokal, Anzeige des Modells (ADR-035; mit Attrappen getestet, mit echtem Schlüssel und NVIDIA noch nicht)
 - [~] M17.2 Vergleich mit Ultron: docs/ULTRON-VERGLEICH.md
-- [~] M17.3 Sofortbefehle wie Ultron (Helligkeit, Apps, Lautstärke ohne Modell) und "Was ist auf meinem Bildschirm?" mit lokalem Bildmodell (Stand 23.12.: Helligkeit, Sperren, "Lautstärke 30" ohne Modell; Bildschirm- und Ablagefragen bleiben beim lokalen Modell; Apps schließen offen. Bildmodell: read_screen beschreibt mit --bildmodell über Ollama auf 127.0.0.1, fester Befehl ohne Sprachmodell, am Mac gebaut und mit Testbild geprüft, 30 s; in jarvis.toml noch nirgends eingeschaltet)
+- [~] M17.3 Sofortbefehle wie Ultron (Helligkeit, Apps, Lautstärke ohne Modell) und "Was ist auf meinem Bildschirm?" mit lokalem Bildmodell (Stand 23.12.: Helligkeit, Sperren, "Lautstärke 30" ohne Modell; Bildschirm- und Ablagefragen bleiben beim lokalen Modell; Apps schließen ohne Modell gebaut (am PC noch nicht freigeschaltet: close_app fehlt in jarvis.toml). Bildmodell: read_screen beschreibt mit --bildmodell über Ollama auf 127.0.0.1, fester Befehl ohne Sprachmodell, am Mac gebaut und mit Testbild geprüft, 30 s; in jarvis.toml noch nirgends eingeschaltet)
 - [~] M17.4 PC-Pflege: App-Nutzungszeit, Autostart-Programme zeigen und abschalten, alte Temp-Dateien löschen, alles Ändernde mit Rückfrage
 - [ ] M17.5 Mac zu PC über Tailscale am echten Gerät prüfen (M16)
 - [~] M17.6 Pilot Windows: selbstständig klicken, scrollen, tippen, Knopfnamen lesen, Stopp mit 2x Esc oder Mausbewegung, Rückfrage vor Senden, Kaufen, Löschen; bei Mail nur das lokale Modell
@@ -235,7 +235,7 @@ mit Gedächtnis, Audit und Geheimnissen; der PC-Zugang ist `pcnode` aus M2.14.
 - [~] M17.13 Name Ultron (Master 23.12., erst wenn alles andere fertig ist): hört auf "Hey Ultron" und weiter auf "Hey Jarvis", nennt und zeigt sich als Ultron. Ultron erkennt seinen Namen über die Spracherkennung, ein eigenes Weckwort-Modell braucht es dafür nicht Der Name wird auch im Zuhörfenster abgeschnitten (hey/hi/ei Ultron). Rechenlast bei Gespräch im Raum auf dem M1: etwa 1,3 Kerne statt 0,03, je Prüfung rund 1 s.
 - [ ] M17.14 Weitere Quellen: Drive, Kontakte, Aufgaben, Apple-Notizen, Nachrichten-Feeds, GitHub-Meldungen, Outlook, Dropbox, Obsidian, Strava, Oura (Master 23.12.: alles, was Ultron kann)
 - [ ] M17.15 Weitere Kanäle: WhatsApp, Discord, Signal, SMS; Senden nur mit Rückfrage
-- [ ] M17.16 Suche über eigene Dateien und Anhänge
+- [~] M17.16 Suche über eigene Dateien und Anhänge (Stand 23.12.: find_files sucht auch im Inhalt von Text, PDF und Word in freigegebenen Ordnern; Mail-Anhänge offen; am PC ist der Datei-Server nicht eingerichtet)
 - [ ] M17.17 Eigenen Code auf Zuruf erweitern (über Forge, eigener Zweig, mit Rückfrage)
 - [ ] M17.18 Befehle und Code am Windows-PC ausführen, nur mit Rückfrage am Bildschirm
 - [ ] M17.19 Handy-App und Kopplung (später)
