@@ -126,6 +126,19 @@ def test_the_command_runs_without_profile_and_its_output_is_private() -> None:
     assert result["ok"] is True and result["gekuerzt"] is True and result["privat"] is True
 
 
+def test_the_examples_in_the_tool_description_pass_the_filter() -> None:
+    """Das Modell schreibt nach diesen Vorbildern; sie dürfen nie an der Sperre scheitern."""
+    description = server.run_windows_command.__doc__ or ""
+    examples = [
+        line.split("Beispiel: ", 1)[1].strip()
+        for line in description.splitlines()
+        if "Beispiel: " in line
+    ]
+    assert len(examples) >= 3
+    for example in examples:
+        assert freecmd.check_windows(example) is None, example
+
+
 def test_the_preview_shows_the_whole_command() -> None:
     preview = server.preview_windows_command_data("ipconfig /all", "Zeigt die Netzwerkdaten.")
     assert preview["ok"] is True and "Befehl: ipconfig /all" in preview["vorschau"]

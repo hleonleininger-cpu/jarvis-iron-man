@@ -724,7 +724,12 @@ def run_windows_command(befehl: str, erklaerung: str) -> dict[str, Any]:
     PowerShell-Befehl aus (Get-..., Sort-Object, ipconfig, tasklist, winget list).
     erklaerung: ein bis zwei einfache deutsche Sätze, was der Befehl tut. Direkt aufrufen: die
     Rückfrage mit Erklärung und vollständigem Befehl holt das System selbst. Ändern, Löschen,
-    Installieren, Programme starten und Passwörter sind gesperrt, auch nach einem Ja."""
+    Installieren, Programme starten und Passwörter sind gesperrt, auch nach einem Ja.
+    Schreibe den Befehl ganz einfach: keine @{...}-Spalten, kein [math]::, keine Semikolons,
+    keine Methodenaufrufe; Rechnen und Umrechnen übernimmst du danach selbst.
+    Beispiel: Get-Process | Sort-Object WS -Descending | Select-Object -First 5 Name, WS
+    Beispiel: Get-Volume | Format-Table DriveLetter, SizeRemaining, Size
+    Beispiel: ipconfig"""
     return freecmd.execute_windows(befehl)
 
 

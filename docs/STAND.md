@@ -1,5 +1,7 @@
 # Stand von JARVIS (15.11.2026)
 
+Stand 23.12. 18:45: Am PC eingetragen (Masters Ja "Alle drei"): Nachrichten (nur news_briefing), run_windows_command (mit Rückfrage), Forge-Projekt "jarvis". Echt geprüft: Schlagzeilen kommen; "Bring dir bei" zeigt den vollen Auftrag, Nein startet nichts. Das lokale Modell braucht für Befehle einfache Vorbilder (Werkzeugbeschreibung), manche Vorschläge lehnt der Filter weiter ab.
+
 Stand 23.12. 18:40: claude/m17-mac gemergt (Apple-Notizen, Kamera, Fix beim Danebenlegen). Volle Suite: 2493 bestanden, 3 Mac-Tests unter Windows gescheitert und jetzt dort übersprungen; danach Sperrfilter verschärft (nur Liste lesender Befehle), betroffene Tests erneut grün. HUD: typecheck, lint, 108 Tests, cargo 13. Am PC echt geprüft: "Morgenbriefing". Nicht am Gerät geprüft: App daneben, Notizen, Foto, PowerShell über den Chat, "Bring dir bei" mit Projekt.
 
 Stand 23.12. 18:25: run_windows_command (M17.18) gebaut und getestet, am PC aus. Defender meldete um 18:20 "Ceprolad.A" auf der Befehlszeile eines Schreibversuchs (Testfälle der Sperrliste in der Befehlszeile); nichts wurde ausgeführt.
