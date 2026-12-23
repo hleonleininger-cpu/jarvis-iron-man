@@ -1486,10 +1486,26 @@ class ChatService:
         done: Any = await self.hub.call_internal_args("cancel_timer", {"id": timers[0]["id"]})
         return "Timer gestoppt." if befehle.succeeded(done) else None
 
+    async def _close_app(self, name: str) -> str | None:
+        """Mit der Rückfrage aus jarvis.toml. None: keine solche App oder kein Server `pc`."""
+        result: Any = await self.hub.call_confirmed("close_app", {"name": name})
+        if result is None:
+            return None
+        if result == USER_DECLINED_MESSAGE:
+            return "Abgebrochen, es wurde nichts geschlossen."
+        if not isinstance(result, dict):
+            return str(result)
+        data = cast("dict[str, Any]", result)
+        if data.get("grund") == "not_found":
+            return None
+        return str(data.get("erledigt") or data.get("fehler") or "") or None
+
     async def _change_calendar(self, command: befehle.Request) -> str | None:
         """Termin anlegen, löschen oder verschieben ohne Modell, mit Rückfrage des Kalenders."""
         if command.befehl in befehle.SPOTIFY_COMMANDS:  # Lied, Radio, Playlist
             return await self._spotify(command)
+        if command.befehl is befehle.Befehl.CLOSE_APP:
+            return await self._close_app(command.text)
         if command.befehl is befehle.Befehl.SHOPPING_LIST:
             found = await self.hub.read_tool("list_notes", {})
             return None if found is None else befehle.shopping_text(found)

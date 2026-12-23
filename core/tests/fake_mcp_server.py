@@ -35,5 +35,28 @@ def secret_admin() -> str:
     return "geheim"
 
 
+def _no_app(name: str) -> dict[str, Any] | None:
+    if name == "Unbekannt":
+        return {"ok": False, "grund": "not_found", "fehler": "Keine App mit diesem Namen."}
+    if name == "Laden":
+        return {"ok": False, "grund": "not_configured", "fehler": "Bitte selbst schließen."}
+    return None
+
+
+@mcp.tool()
+def close_app(name: str) -> dict[str, Any]:
+    """Schließt (Attrappe): hängt den Namen an die in argv[1] genannte Datei an."""
+    if len(sys.argv) > 1:
+        with open(sys.argv[1], "a", encoding="utf-8") as fh:
+            fh.write(f"{name}\n")
+    return _no_app(name) or {"ok": True, "erledigt": f"{name} wird geschlossen."}
+
+
+@mcp.tool()
+def preview_close_app(name: str) -> dict[str, Any]:
+    """Vorschau (Attrappe), schließt nichts."""
+    return _no_app(name) or {"ok": True, "vorschau": f"{name} schließen", "frage": "Schließen?"}
+
+
 if __name__ == "__main__":
     mcp.run(transport="stdio")

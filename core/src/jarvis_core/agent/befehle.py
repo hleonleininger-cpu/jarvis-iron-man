@@ -67,6 +67,7 @@ class Befehl(StrEnum):
     TIME = "uhrzeit"
     DATE = "datum"
     OPEN_APP = "app_oeffnen"
+    CLOSE_APP = "app_schliessen"
     WEATHER = "wetter"
     TIMER = "timer"
     TIMER_LIST = "timer_liste"
@@ -297,6 +298,30 @@ _OPEN_APP_END = re.compile(
     + r"mach(?: mal)?(?: die| den| das)?(?: app)? "
     + _APP_NAME
     + r"(?: bitte)? auf[.!]?\s*$",
+    re.IGNORECASE,
+)
+# "Schließ Spotify", "Mach Discord zu": mit der Rückfrage aus der Policy. Fenster, Ansichten, Tabs,
+# Fokus und Diktat sind keine Apps; kennt der Server `pc` den Namen nicht, fragt das Modell weiter.
+_NOT_AN_APP = (
+    r"(?!(?:(?:die|den|das|der|alle|alles) )?"
+    r"(?:fenster|ansicht|alle[sn]?\b|tabs?\b|fo[ck]us|diktat|timer|gespräch|chat|vorschau|es\b|sie\b))"
+)
+_CLOSE_APP = re.compile(
+    _APP_LEAD
+    + r"(?:schließ|schliess|schließe|schliesse|beende)(?: mir)?(?: bitte)?(?: mal)? "
+    + _NOT_AN_APP
+    + r"(?:(?:die|den|das) )?(?:app )?"
+    + _APP_NAME
+    + r"(?: bitte)?[.!]?\s*$",
+    re.IGNORECASE,
+)
+_CLOSE_APP_END = re.compile(
+    _APP_LEAD
+    + r"mach(?: mal)? "
+    + _NOT_AN_APP
+    + r"(?:(?:die|den|das) )?(?:app )?"
+    + _APP_NAME
+    + r"(?: bitte)? zu[.!]?\s*$",
     re.IGNORECASE,
 )
 # "Wie ist das Wetter in Berlin?", "Wetter morgen", "Wie wird das Wetter morgen in Köln": ohne
@@ -1621,6 +1646,9 @@ def parse_befehl(message: str) -> Request | None:
     if app is not None:
         return Request(Befehl.OPEN_APP, text=app.group(1).strip(" .!"))
     text = normalized(message)
+    closing = _CLOSE_APP.match(message) or _CLOSE_APP_END.match(message)
+    if closing is not None and text not in _PHRASES and text not in VIEWS:
+        return Request(Befehl.CLOSE_APP, text=closing.group(1).strip(" .!"))
     other = _other_device(text)
     if other is not None:
         return other
@@ -1817,6 +1845,7 @@ CALENDAR_COMMANDS = (
     Befehl.RESUME,
     Befehl.TIMER_STOP,
     Befehl.SHOPPING_LIST,
+    Befehl.CLOSE_APP,
     *SPOTIFY_COMMANDS,
 )
 
