@@ -241,6 +241,22 @@ def test_protected_apps_are_refused_before_any_question(fake: FakeOs) -> None:
     assert fake.calls == []
 
 
+def test_names_are_found_with_or_without_a_hyphen_and_by_short_form(fake: FakeOs) -> None:
+    """Am Mac gesehen: "Schach Coach" und "VS Code" wurden nicht gefunden."""
+    server.configure(["Schach-Coach=https://example.org"])
+    fake.menu.append(StartEntry("Visual Studio Code", f"{MENU}/C.lnk", "C:/VS/Code.exe"))
+    assert server.open_app_data("Schach Coach")["ok"] is True
+    assert "Visual Studio Code" in server.preview_close_data("VS Code")["vorschau"]
+
+
+def test_closing_a_web_entry_closes_the_installed_app_of_that_name(fake: FakeOs) -> None:
+    server.configure(["Disziplin=https://example.org"])
+    assert server.close_app_data("Disziplin")["grund"] == "not_configured"
+    fake.menu.append(StartEntry("Disziplin BABY", f"{MENU}/D.lnk", "C:/D/Disziplin.exe"))
+    assert "Disziplin BABY schließen" in server.preview_close_data("Disziplin")["vorschau"]
+    assert server.kill_app_data("Disziplin")["grund"] == "not_configured"  # hart nie geraten
+
+
 def test_media_keys_accept_only_known_actions(fake: FakeOs) -> None:
     assert server.media_data("weiter")["erledigt"] == "Nächster Titel."
     assert server.media_data("start_pause")["ok"] is True

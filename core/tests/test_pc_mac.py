@@ -140,3 +140,19 @@ def test_server_knows_the_process_name_of_a_mac_app(tmp_path: Path) -> None:
         assert recorder.last_argv() == ["Safari"] and "quit" in recorder.last_script()
     finally:
         server._adapter = None  # pyright: ignore[reportPrivateUsage]
+
+
+@pytest.mark.parametrize(
+    ("stem", "said"),
+    [
+        ("Calculator", "Taschenrechner"),
+        ("System Settings", "Systemeinstellungen"),
+        ("Shortcuts", "Kurzbefehle"),
+        ("Contacts", "Kontakte"),
+        ("Mail", "E-Mail"),
+    ],
+)
+def test_german_names_of_mac_apps(tmp_path: Path, stem: str, said: str) -> None:
+    (tmp_path / f"{stem}.app").mkdir()
+    names = [entry.name for entry in MacAdapter(folders=(tmp_path,)).start_menu()]
+    assert said in names and stem in names

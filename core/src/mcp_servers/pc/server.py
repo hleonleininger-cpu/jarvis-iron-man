@@ -101,13 +101,23 @@ def configure(specs: list[str], blocked: list[str] | None = None) -> None:
     _apps.clear()
     for spec in specs[:MAX_APPS]:
         app = parse_app(spec)
-        _apps[app.name.casefold()] = app
+        _apps[_key(app.name)] = app
     _blocked.clear()
     _blocked.update(_stem(b) for b in blocked or [] if b.strip())
 
 
 def _fail(message: str, reason: str = "invalid_input") -> dict[str, Any]:
     return {"ok": False, "fehler": message, "grund": reason}
+
+
+# Kurzformen, die man sagt, aber in keinem Programmnamen stehen.
+ALIASES = {"vs code": "visual studio code"}
+
+
+def _key(name: str) -> str:
+    """Vergleichsform eines App-Namens: "Schach-Coach" und "Schach Coach" sind dasselbe."""
+    key = " ".join(name.casefold().replace("-", " ").split())
+    return ALIASES.get(key, key)
 
 
 def _stem(value: str) -> str:
@@ -148,12 +158,27 @@ def _start_menu() -> list[StartEntry]:
 
 def _matches(query: str, entries: list[StartEntry]) -> list[StartEntry]:
     """Erst genau gleicher Name, sonst alle Namen, die jedes Wort der Anfrage enthalten."""
-    wanted = query.strip().casefold()
-    exact = [e for e in entries if e.name.strip().casefold() == wanted]
+    wanted = _key(query)
+    exact = [e for e in entries if _key(e.name) == wanted]
     if exact:
         return exact
     words = wanted.split()
-    return [e for e in entries if words and all(w in e.name.casefold() for w in words)]
+    return [e for e in entries if words and all(w in _key(e.name) for w in words)]
+
+
+def _program_of(entry: StartEntry) -> str | None:
+    resolved = entry.resolved.casefold()
+    if resolved.endswith(".app"):  # Mac: der Prozessname der App ist ihr Dateiname ohne .app
+        return Path(entry.resolved).stem
+    return PureWindowsPath(entry.resolved).name if resolved.endswith(".exe") else None
+
+
+def _installed(name: str) -> App | None:
+    """Genau eine erlaubte installierte App dieses Namens, deren Programm bekannt ist."""
+    found = [e for e in _matches(name, _start_menu()) if blocked_reason(e) is None]
+    if len(found) == 1 and (exe := _program_of(found[0])) is not None:
+        return App(found[0].name, found[0].target, exe)
+    return None
 
 
 def _find(name: str) -> App | dict[str, Any]:
@@ -161,7 +186,7 @@ def _find(name: str) -> App | dict[str, Any]:
     stripped = name.strip()
     if stripped.casefold().endswith(("-app", " app")):
         name = stripped[:-4].strip()
-    app = _apps.get(name.strip().casefold())
+    app = _apps.get(_key(name))
     if app is not None:
         return app
     if not name.strip():
@@ -180,11 +205,7 @@ def _find(name: str) -> App | dict[str, Any]:
     reason = blocked_reason(entry)
     if reason is not None:
         return _fail(reason, "not_allowed")
-    resolved = entry.resolved.casefold()
-    exe = PureWindowsPath(entry.resolved).name if resolved.endswith(".exe") else ""
-    if resolved.endswith(".app"):  # Mac: der Prozessname der App ist ihr Dateiname ohne .app
-        exe = Path(entry.resolved).stem
-    return App(entry.name, entry.target, exe or None)
+    return App(entry.name, entry.target, _program_of(entry))
 
 
 def _running_program(name: str) -> str | None:
@@ -201,8 +222,11 @@ def _closable(name: str, by_name: bool = False) -> App | dict[str, Any]:
     found = _find(name)
     if isinstance(found, dict):
         return found
-    if found.exe is None and by_name:
-        found = App(found.name, found.target, _running_program(found.name))
+    if found.exe is None and by_name:  # Store-App oder Web-Adresse in jarvis.toml
+        program = _running_program(found.name)
+        found = (
+            App(found.name, found.target, program) if program else _installed(found.name) or found
+        )
     if found.exe is None:
         return _fail(
             f"Für '{found.name}' ist kein Programmname bekannt (Store-App oder ohne Angabe in "
@@ -242,7 +266,7 @@ def list_apps_data(suchbegriff: str = "") -> dict[str, Any]:
             with contextlib.suppress(PcError):  # anderes System: dann ohne Angabe
                 entry["laeuft"] = adapter().running(app.exe) > 0
         entries.append(entry)
-    menu = [e for e in _start_menu() if e.name.casefold() not in _apps]
+    menu = [e for e in _start_menu() if _key(e.name) not in _apps]
     if wanted:
         menu = _matches(suchbegriff, menu)
     allowed = sorted((e.name for e in menu if blocked_reason(e) is None), key=str.casefold)

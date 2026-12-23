@@ -161,6 +161,10 @@ _PHRASES: dict[str, Befehl] = {
     "wie viel uhr ist es": Befehl.TIME,
     "wieviel uhr ist es": Befehl.TIME,
     "wie spät": Befehl.TIME,
+    "wie spät haben wir es": Befehl.TIME,
+    "wie spät haben wir": Befehl.TIME,
+    "wie viel uhr haben wir": Befehl.TIME,
+    "wieviel uhr haben wir": Befehl.TIME,
     "uhrzeit": Befehl.TIME,
     "/zeit": Befehl.TIME,
     "welcher tag ist heute": Befehl.DATE,
@@ -170,6 +174,10 @@ _PHRASES: dict[str, Befehl] = {
     "der wievielte ist heute": Befehl.DATE,
     "welches datum ist heute": Befehl.DATE,
     "welches datum haben wir": Befehl.DATE,
+    "welches datum haben wir heute": Befehl.DATE,
+    "welcher wochentag ist heute": Befehl.DATE,
+    "was für ein datum haben wir": Befehl.DATE,
+    "was für ein datum ist heute": Befehl.DATE,
     "datum": Befehl.DATE,
     "/datum": Befehl.DATE,
     "focus beenden": Befehl.FOCUS_END,
@@ -248,7 +256,12 @@ _PHRASES: dict[str, Befehl] = {
     "pausier die musik": Befehl.PAUSE,
     "spotify pause": Befehl.PAUSE,
     "stopp die musik": Befehl.PAUSE,
+    "stoppe die musik": Befehl.PAUSE,
+    "halt die musik an": Befehl.PAUSE,
+    "musik aus": Befehl.PAUSE,
+    "mach die musik aus": Befehl.PAUSE,
     "nächstes lied": Befehl.NEXT,
+    "skip": Befehl.NEXT,
     "nächster titel": Befehl.NEXT,
     "nächster song": Befehl.NEXT,
     "überspring das lied": Befehl.NEXT,
@@ -286,9 +299,16 @@ _PROJECT = re.compile(
 # `pc` die App nicht, geht der Satz ganz normal ans Modell.
 _APP_NAME = r"(?!.*\bund\b)([\w.+-]+(?: [\w.+-]+){0,2}?)"
 _APP_LEAD = r"^\s*" + _CALL + r"(?:bitte )?"
+# "Starte Spotify" öffnet; Fokus, Timer, Diktat, Musik und "den PC neu" sind etwas anderes.
+_START_APP = (
+    r"starte(?!.*\bneu\b)(?! (?:(?:den|die|das|einen|eine|ein) )?"
+    r"(?:fo[ck]us|timer|diktat|aufnahme|nachtschicht|radio|musik|video|pc|computer|rechner)\b)"
+)
 _OPEN_APP = re.compile(
     _APP_LEAD
-    + r"(?:öffne|oeffne)(?: mir)?(?: bitte)?(?: mal)?(?: die| den| das)?(?: app)? "
+    + r"(?:öffne|oeffne|"
+    + _START_APP
+    + r")(?: mir)?(?: bitte)?(?: mal)?(?: die| den| das)?(?: app)? "
     + _APP_NAME
     + r"(?: bitte)?[.!]?\s*$",
     re.IGNORECASE,
@@ -303,8 +323,8 @@ _OPEN_APP_END = re.compile(
 # "Schließ Spotify", "Mach Discord zu": mit der Rückfrage aus der Policy. Fenster, Ansichten, Tabs,
 # Fokus und Diktat sind keine Apps; kennt der Server `pc` den Namen nicht, fragt das Modell weiter.
 _NOT_AN_APP = (
-    r"(?!(?:(?:die|den|das|der|alle|alles) )?"
-    r"(?:fenster|ansicht|alle[sn]?\b|tabs?\b|fo[ck]us|diktat|timer|gespräch|chat|vorschau|es\b|sie\b))"
+    r"(?!(?:die|den|das) vorschau\b)(?!(?:(?:die|den|das|der|alle|alles) )?"
+    r"(?:fenster|ansicht|alle[sn]?|tabs?|fo[ck]us|diktat|timer|gespräch|chat|es|sie)\b)"
 )
 _CLOSE_APP = re.compile(
     _APP_LEAD
@@ -604,7 +624,8 @@ _WHEN = r"(heute|morgen|übermorgen|diese woche|nächste woche)"
 _CALENDAR_ASK = re.compile(
     rf"^(?:(?:habe|hab) ich {_WHEN} (?:termine|einen termin|was vor|etwas vor)"
     r"|was (?:habe|hab) ich (morgen|übermorgen|diese woche|nächste woche)(?: so)? vor"
-    r"|was steht (morgen|übermorgen|diese woche|nächste woche) an)$"
+    r"|was steht (morgen|übermorgen|diese woche|nächste woche) an"
+    rf"|was sind (?:meine )?termine {_WHEN})$"
 )
 
 
@@ -698,7 +719,8 @@ _BRIGHTNESS = re.compile(
     r"helligkeit (?:auf )?(\d{1,3})(?: prozent| %)?$"
 )
 _LOCK = re.compile(
-    r"^(?:sperr|sperre)(?: mal)? (?:den|meinen) (?:pc|computer|rechner|bildschirm|mac)$"
+    r"^(?:(?:sperr|sperre)(?: mal)? (?:den|meinen) (?:pc|computer|rechner|bildschirm|mac)"
+    r"|(?:pc|computer|rechner|bildschirm|mac) sperren)$"
 )
 
 

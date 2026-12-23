@@ -24,18 +24,23 @@ FOLDERS = (
 HIDDEN = frozenset({"terminal", "iterm", "iterm2", "script editor", "warp", "ghostty"})
 # Deutsche Namen der Apps, die macOS nur unter englischem Dateinamen führt.
 GERMAN = {
-    "Calculator": "Rechner",
-    "Calendar": "Kalender",
-    "Notes": "Notizen",
-    "System Settings": "Einstellungen",
-    "Maps": "Karten",
-    "Photos": "Fotos",
-    "Music": "Musik",
-    "Reminders": "Erinnerungen",
-    "Messages": "Nachrichten",
-    "Preview": "Vorschau",
-    "Weather": "Wetter",
-    "Clock": "Uhr",
+    "Calculator": ("Rechner", "Taschenrechner"),
+    "Calendar": ("Kalender",),
+    "Notes": ("Notizen",),
+    "System Settings": ("Einstellungen", "Systemeinstellungen"),
+    "Maps": ("Karten",),
+    "Photos": ("Fotos",),
+    "Music": ("Musik",),
+    "Reminders": ("Erinnerungen",),
+    "Messages": ("Nachrichten",),
+    "Preview": ("Vorschau",),
+    "Weather": ("Wetter",),
+    "Clock": ("Uhr",),
+    "Shortcuts": ("Kurzbefehle",),
+    "Books": ("Bücher",),
+    "Contacts": ("Kontakte",),
+    "Phone": ("Telefon",),
+    "Mail": ("E-Mail",),
 }
 
 
@@ -97,7 +102,7 @@ class MacAdapter(Unsupported):
             for app in sorted(folder.glob("*.app")):
                 if app.stem.casefold() in HIDDEN:
                     continue
-                names = [app.stem, *([GERMAN[app.stem]] if app.stem in GERMAN else [])]
+                names = [app.stem, *GERMAN.get(app.stem, ())]
                 entries.extend(StartEntry(name, str(app), str(app)) for name in names)
         return entries
 
