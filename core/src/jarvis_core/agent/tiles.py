@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 import psutil
 import structlog
 
+from jarvis_core.agent import rollen
 from jarvis_core.agent.service import ChatService
 from jarvis_core.mcp_hub import current_channel
 
@@ -162,15 +163,17 @@ def events_tile(data: object, now: datetime) -> Tile:
 
 
 def tasks_tile(data: object) -> Tile:
-    """Offene Aufgaben: nur Einträge mit Fälligkeit oder Erinnerung. Reine Merkzettel (etwa ein
-    Passwort für Gäste) gehören nicht dauerhaft sichtbar auf den Bildschirm."""
+    """Offene Aufgaben: Einträge mit Fälligkeit, Erinnerung oder Agent (Board). Reine
+    Merkzettel (etwa ein Passwort für Gäste) gehören nicht dauerhaft auf den Bildschirm."""
     result = _as_dict(data)
     if result is None or result.get("ok") is not True:
         return _none("Aufgaben konnten nicht gelesen werden.")
     entries = [
         entry
         for entry in _as_list(result.get("eintraege"))
-        if isinstance(entry.get("faellig"), str) or isinstance(entry.get("erinnern_um"), str)
+        if isinstance(entry.get("faellig"), str)
+        or isinstance(entry.get("erinnern_um"), str)
+        or rollen.agent_name(str(entry.get("kategorie", "")))
     ]
     return {
         "ok": True,
@@ -180,6 +183,7 @@ def tasks_tile(data: object) -> Tile:
                 "text": _short(entry.get("text")),
                 "faellig": entry.get("faellig") if isinstance(entry.get("faellig"), str) else None,
                 "ueberfaellig": entry.get("ueberfaellig") is True,
+                "agent": rollen.agent_name(str(entry.get("kategorie", ""))) or None,
             }
             for entry in entries[:MAX_TASKS]
         ],

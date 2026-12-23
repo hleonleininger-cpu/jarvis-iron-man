@@ -71,6 +71,21 @@ class ModeConfig(BaseModel):
     erinnerungen: Literal["alle", "stumm"] = "alle"
 
 
+TEAM = ("jarvis", "astra", "neon", "qwen")
+
+
+class RoleConfig(BaseModel):
+    """Rolle im Agenten-Team (M14.2, [team.astra] usw. in jarvis.toml). Ändert nie Rechte."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    auftrag: str = Field(default="", max_length=600)
+    # Werkzeuge, die die Rolle bekommt; nur Einschränkung, nie Erweiterung. None = alle.
+    werkzeuge: list[str] | None = None
+    farbe: str = Field(default="", max_length=20)  # Farbschema des HUD, z. B. "violett"
+    stimme: str = Field(default="", max_length=60)  # leer = die Stimme von JARVIS
+
+
 class RoutineConfig(BaseModel):
     """Geplante Routine (M7, [[routinen]] in jarvis.toml)."""
 
@@ -438,6 +453,8 @@ class Settings(BaseSettings):
     countdown_stichworte: list[str] = ["klausur", "prüfung", "abgabe", "spiel", "match", "turnier"]
     # Modi (M6.8): Einstellungen je Modus; fehlende Modi behalten ihre Vorbelegung.
     modi: dict[str, ModeConfig] = {}
+    # Agenten-Team (M14.2): fehlende Rollen und Felder behalten ihre Vorbelegung.
+    team: dict[str, RoleConfig] = {}
     # Cloud-Stufe (M1.6, ADR-021): ein abgeschaltetes Gerüst, standardmäßig aus und ohne Anbieter.
     cloud: CloudConfig = CloudConfig()
     # Sprachclient (M2, ADR-023): standardmäßig aus.
@@ -503,6 +520,14 @@ class Settings(BaseSettings):
             raise ValueError(
                 f"Unbekannter Modus {unknown}; erlaubt: match, gym, school, focus, erklaeren."
             )
+        return value
+
+    @field_validator("team")
+    @classmethod
+    def _known_agents(cls, value: dict[str, RoleConfig]) -> dict[str, RoleConfig]:
+        unknown = sorted(set(value) - set(TEAM))
+        if unknown:
+            raise ValueError(f"Unbekannter Agent {unknown}; erlaubt: {', '.join(TEAM)}.")
         return value
 
     @field_validator("log_level")

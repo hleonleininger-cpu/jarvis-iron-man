@@ -54,6 +54,7 @@ from jarvis_core.agent import (
     modi,
     nachtschicht,
     planner,
+    rollen,
     subagents,
 )
 from jarvis_core.agent.confirmation import ConfirmationBroker, ConfirmRequest
@@ -62,7 +63,7 @@ from jarvis_core.agent.router import DEFAULT_TOOL_MATCH, FAST, choose_tier
 from jarvis_core.agent.sessions import SessionStore
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings
-from jarvis_core.config.settings import CloudConfig, ModeConfig
+from jarvis_core.config.settings import CloudConfig, ModeConfig, RoleConfig
 from jarvis_core.hardware import detect_hardware, power, recommend
 from jarvis_core.hardware.ollama import check_ollama
 from jarvis_core.mcp_hub import (
@@ -474,6 +475,7 @@ class ChatService:
         status: StatusBus | None = None,
         diagnose_models: dict[str, str] | None = None,
         modes: dict[str, ModeConfig] | None = None,
+        team: dict[str, RoleConfig] | None = None,
         screen_file: Path | None = None,
     ) -> None:
         # Status-Ereignisse fürs HUD (M3): was gerade läuft, nie Inhalte. Der Hub meldet seine
@@ -506,6 +508,7 @@ class ChatService:
         self._weather_cache: tuple[datetime, dict[str, Any] | None] | None = None
         # Modus (M6.8): nur im Arbeitsspeicher, Standard "normal". Ändert nie Rechte (siehe modi).
         self._modes = modes or {}
+        self._team = team or {}  # Rollen (M14.2)
         self._mode = modi.NORMAL
         self._mode_until: float | None = None  # Wanduhr wie die Timer; Focus endet mit seinem Timer
         self.context_tokens = context_tokens
@@ -554,6 +557,8 @@ class ChatService:
         hint = modi.profile(self.mode, self._modes).antwort
         if hint:
             text = f"{text}\n{hint}"
+        if role := rollen.current_role.get():
+            text = f"{text}\n{rollen.instructions(role, rollen.profile(role, self._team))}"
         if current_channel.get() != "voice":
             return text
         answer = ANSWER_LANGUAGES.get(self._voice_language)
@@ -700,6 +705,7 @@ class ChatService:
                 )  # fmt: skip
             )
 
+        role, message = befehle.addressed(message)
         guard = RequestGuard(mail_gelesen=bool(session_id and self.sessions.mail_read(session_id)))
         if session_id:
             guard.on_mail_read = lambda: self.sessions.mark_mail_read(session_id)
@@ -725,12 +731,14 @@ class ChatService:
         channel_token = current_channel.set(channel)
         confirmer_token = current_confirmer.set(confirmer)
         guard_token = current_guard.set(guard)
+        role_token = rollen.current_role.set(role)
         try:
             task = asyncio.create_task(self._run(message, session_id, queue, usage, routed, local))
         finally:
             current_channel.reset(channel_token)
             current_confirmer.reset(confirmer_token)
             current_guard.reset(guard_token)
+            rollen.current_role.reset(role_token)
         self._tasks.add(task)
         run = next(self._runs)
         self._active_runs.add(run)
@@ -928,6 +936,10 @@ class ChatService:
         bewertet, sonst fände sie das Werkzeug der ersten Frage nicht mehr. `read_only`
         (Simulationen): nur unter den lesenden Werkzeugen wählen."""
         infos = self.hub.read_only_infos() if read_only else self.hub.list_tools()
+        role = rollen.current_role.get()
+        if role and (own := rollen.profile(role, self._team).werkzeuge) is not None:
+            infos = [info for info in infos if info.name in own]
+            read_only = True  # auch ohne Bewertung nie mehr als die eigenen Werkzeuge
         selection = None
         if self._selector is not None:
             query = message
@@ -1673,6 +1685,29 @@ class ChatService:
             return None
         return str(data.get("erledigt") or data.get("fehler") or "") or None
 
+    async def _board(self, command: befehle.Request) -> str | None:
+        """Das Board vorlesen oder eine Aufgabe abhaken (M14.3), ohne Modell."""
+        found = await self.hub.read_tool("list_notes", {})
+        if found is None:
+            return None
+        if command.befehl is befehle.Befehl.BOARD:
+            self.status.publish("view", name="missionen")  # das HUD zeigt die Kachel dazu
+            return befehle.board_text(found, command.to)
+        wanted = command.text.casefold()
+        hits = [
+            entry
+            for entry in befehle.board_tasks(found)[command.to]
+            if wanted in str(entry.get("text", "")).casefold()
+        ]
+        if len(hits) != 1:
+            if hits:
+                return f"{command.to} hat dazu mehrere Aufgaben offen. Sag es genauer."
+            return f"{command.to} hat keine offene Aufgabe, die so heißt."
+        done: Any = await self.hub.call_internal_args("complete_note", {"id": hits[0]["id"]})
+        if not befehle.succeeded(done):
+            return befehle.failure_text(done) if done is not None else None
+        return f"Erledigt für {command.to}: {hits[0]['text']}."
+
     async def _change_calendar(self, command: befehle.Request) -> str | None:
         """Termin anlegen, löschen oder verschieben ohne Modell, mit Rückfrage des Kalenders."""
         if command.befehl in befehle.SPOTIFY_COMMANDS:  # Lied, Radio, Playlist
@@ -1687,6 +1722,8 @@ class ChatService:
         if command.befehl is befehle.Befehl.SHOPPING_LIST:
             found = await self.hub.read_tool("list_notes", {})
             return None if found is None else befehle.shopping_text(found)
+        if command.befehl in (befehle.Befehl.BOARD, befehle.Befehl.BOARD_DONE):
+            return await self._board(command)
         if command.befehl is befehle.Befehl.TIMER_STOP:
             return await self._stop_timer()
         if command.befehl in befehle.DAILY_COMMANDS:  # Erinnerung, Lautstärke, "Merk dir"
@@ -2303,6 +2340,7 @@ def build_service(
         ),
         subagent_parallel=settings.subagent_parallel, status=hub.status or status,
         diagnose_models=_diagnose_models(name, settings), modes=settings.modi,
+        team=settings.team,
     )  # fmt: skip
 
 

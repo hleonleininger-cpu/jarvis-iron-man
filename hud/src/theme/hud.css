@@ -933,6 +933,19 @@ html.overlay[data-scheme="rot"] body {
   background: transparent;
 }
 
+/* Board (M14.3): eine Spalte je Agent, auf schmalen Kacheln untereinander. */
+.board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 12px;
+}
+
+.board h3 {
+  margin: 0 0 6px;
+  font-size: 0.85rem;
+  color: var(--cyan);
+}
+
 /* ------------------------------------------------------------- Gehirn-Ansicht (M3.11, M3.13) */
 /* Nur die Kugel. Kopfzeile schrumpft auf Verbindungspunkt, Hinweise, Einstellungen und Not-Aus;
    Arbeit, Termin und Rückfrage erscheinen nur, wenn sie gebraucht werden (situation.ts). */

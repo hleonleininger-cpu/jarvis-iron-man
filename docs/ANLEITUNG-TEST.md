@@ -489,6 +489,11 @@ auf GitHub am PC?", "Bildschirmzeit am PC", "Was läuft gerade auf dem PC?" gehe
 hörst "Am PC: ...". Was am PC eine Rückfrage braucht (Schließen, PowerShell), wird nicht
 ausgeführt. Aus Telegram oder vom Handy wird nichts weitergereicht.
 
+**Agenten-Team und Board** (Mac): "Astra soll den Clip schneiden" -> steht auf dem Board. "Was hat
+Astra offen?" und "Zeig mir das Board" lesen vor, das HUD zeigt eine Spalte je Agent. "Astra ist
+fertig mit dem Clip" hakt ab. "Astra, was ist gerade im Trend?" beantwortet das Modell als Astra.
+Namen: Astra (Clips), Neon (Kunden, Vinted), Qwen (Schule).
+
 **WhatsApp und SMS vorbereiten** (nach dem Einschalten von `prepare_message`): "Schreib Mama auf
 WhatsApp, dass ich später komme" öffnet am PC WhatsApp mit "Ich komme später" (ohne App im Browser,
 dort einmal mit dem Handy anmelden). Du wählst den Kontakt und drückst selbst auf Senden. "Schick

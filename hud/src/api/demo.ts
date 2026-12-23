@@ -87,7 +87,7 @@ export function createDemoTransport(): Transport {
         aktuell: true,
         system: { ok: true, cpu: 23, ram: 58, akku: null, warnungen: [] },
         termine: { ok: true, eintraege: [{ titel: "Mathe Lernen (Demo)", start: soon, ganztaegig: false, ort: null }] },
-        missionen: { ok: true, anzahl: 2, eintraege: [{ text: "Demo-Aufgabe prüfen", faellig: null, ueberfaellig: false }] },
+        missionen: { ok: true, anzahl: 2, eintraege: [{ text: "Demo-Aufgabe prüfen", faellig: null, ueberfaellig: false, agent: null }, { text: "Demo-Clip schneiden", faellig: null, ueberfaellig: false, agent: "Astra" }] },
         fokus: { ok: false, grund: "Demo" },
       };
     },

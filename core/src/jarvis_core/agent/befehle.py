@@ -16,6 +16,7 @@ from enum import StrEnum
 from typing import Any, cast
 from zoneinfo import ZoneInfo
 
+from jarvis_core.agent import rollen
 from jarvis_core.agent.diagnose import NAME_LEADS, Check, normalized
 
 FOCUS_LABEL = "Fokus"  # Name des Timers; daran findet "Fokus beenden" ihn wieder
@@ -51,6 +52,9 @@ class Befehl(StrEnum):
     YOUTUBE_SEARCH = "youtube_suche"
     YOUTUBE_LATEST = "youtube_neuestes"
     MESSAGE = "nachricht_vorbereiten"
+    BOARD = "board"
+    BOARD_ADD = "board_aufgabe"
+    BOARD_DONE = "board_erledigt"
     IMPROVE = "projekt_verbessern"
     SELF_EXTEND = "selbst_erweitern"
     SITE_ASK = "webseite_fragen"
@@ -897,6 +901,10 @@ def daily_reply(request: "Request", result: object, today: date) -> str:
         return f"Gemerkt: {request.text}."
     if request.befehl is Befehl.NOTE:
         return f"Notiert: {request.text}."
+    if request.befehl is Befehl.BOARD_ADD:
+        return f"Auf dem Board für {request.to}: {request.text}."
+    if request.befehl is Befehl.MESSAGE:
+        return str(cast("dict[str, Any]", result).get("erledigt", ""))
     if request.befehl is Befehl.RESUME:
         return "Weiter."
     if request.befehl is Befehl.LOCK:
@@ -933,6 +941,8 @@ def daily_call(request: "Request") -> tuple[str, dict[str, Any]]:
         return "lock_pc", {}
     if request.befehl is Befehl.BRIGHTNESS:
         return "set_brightness", {"prozent": int(request.text)}
+    if request.befehl is Befehl.BOARD_ADD:
+        return "add_note", {"text": request.text, "kategorie": request.to}
     if request.befehl is Befehl.MESSAGE:
         return "prepare_message", {"app": request.app, "text": request.text, "an": request.to}
     if request.text.isdigit():
@@ -949,6 +959,7 @@ DAILY_COMMANDS = (
     Befehl.NOTE,
     Befehl.RESUME,
     Befehl.MESSAGE,
+    Befehl.BOARD_ADD,
 )
 
 _NOTE = re.compile(
@@ -1299,7 +1310,7 @@ class Request:
     start: str = ""  # neuer Termin und Verschieben: JJJJ-MM-TTTHH:MM; Löschen: Tag JJJJ-MM-TT
     old_day: str = ""  # nur beim Verschieben: bisheriger Tag JJJJ-MM-TT
     app: str = ""  # nur bei einer Nachricht: "whatsapp" oder "sms"
-    to: str = ""  # nur dort: Name des Empfängers, wie gesagt
+    to: str = ""  # Empfänger einer Nachricht (wie gesagt) oder Agent auf dem Board
 
 
 # "Wie viel Speicher ist am Mac frei?" am PC-Core: die Werte des anderen Rechners liegen hier nicht
@@ -1610,6 +1621,78 @@ def message_entry(message: str) -> Request | None:
     return Request(Befehl.MESSAGE, text=text, app=app, to="" if to.casefold() == "mir" else to)
 
 
+# Das Board des Agenten-Teams (M14.3): Aufgaben mit dem Namen des Agenten als Kategorie.
+_AGENT = rf"(?P<to>{rollen.NAME})"
+_BOARD = re.compile(
+    _APP_LEAD + rf"(?:was hat {_AGENT} (?:noch |gerade )?(?:offen|zu tun|auf dem (?:board|zettel))"
+    rf"|welche aufgaben hat {_AGENT.replace('to', 'of')}(?: noch)?(?: offen)?"
+    rf"|(?:zeig(?: mir)? )?(?:die )?aufgaben (?:von|für) {_AGENT.replace('to', 'by')}"
+    r"|(?:zeig|öffne)(?: mir)? das board|was steht auf dem board|board)[?.! ]*$",
+    re.IGNORECASE,
+)
+_BOARD_ADD = re.compile(
+    _APP_LEAD + rf"(?:gib {_AGENT} (?:die|eine|noch eine|folgende) aufgabe"
+    rf"|(?:neue )?aufgabe für {_AGENT.replace('to', 'of')}"
+    rf"|{_AGENT.replace('to', 'by')} soll)\s*[:,]?\s+(?P<text>\S[^\n]{{1,300}}?)\s*[.!]?\s*$",
+    re.IGNORECASE,
+)
+_BOARD_DONE = re.compile(
+    _APP_LEAD + rf"{_AGENT} ist (?P<now>fertig )?mit (?:der aufgabe |dem |der |den )?"
+    r"(?P<text>\S[^\n]{1,200}?)(?(now)| fertig)\s*[.!]?\s*$",
+    re.IGNORECASE,
+)
+
+
+def board_entry(message: str) -> Request | None:
+    for kind, pattern in (
+        (Befehl.BOARD, _BOARD),
+        (Befehl.BOARD_ADD, _BOARD_ADD),
+        (Befehl.BOARD_DONE, _BOARD_DONE),
+    ):
+        found = pattern.match(message)
+        if found is not None:
+            groups = found.groupdict()
+            named = groups.get("to") or groups.get("of") or groups.get("by") or ""
+            return Request(kind, text=groups.get("text") or "", to=rollen.agent_name(named))
+    return None
+
+
+def addressed(message: str) -> tuple[str, str]:
+    """Wer aus dem Team gemeint ist. "Astra, was hast du offen?" fragt das Board."""
+    role, rest = rollen.addressed(message)
+    own = role and re.fullmatch(
+        r"was (?:hast du|steht bei dir)(?: noch| gerade)? (?:offen|zu tun|an)[?.! ]*", rest, re.I
+    )
+    return ("", f"Was hat {role} offen?") if own else (role, rest)
+
+
+def board_tasks(result: object) -> dict[str, list[dict[str, Any]]]:
+    """Offene Aufgaben je Agent, in der Reihenfolge des Teams."""
+    entries = _list(cast("dict[str, Any]", result).get("eintraege")) if succeeded(result) else []
+    board: dict[str, list[dict[str, Any]]] = {name: [] for name in rollen.AGENTS}
+    for entry in entries:
+        name = rollen.agent_name(str(entry.get("kategorie", "")))
+        if name:
+            board[name].append(entry)
+    return board
+
+
+def board_text(result: object, agent: str) -> str:
+    if not succeeded(result):
+        return "Das Board ließ sich nicht lesen."
+    lines = {
+        name: "; ".join(str(entry.get("text", "")) for entry in entries)
+        for name, entries in board_tasks(result).items()
+        if entries
+    }
+    if agent:
+        found = lines.get(agent)
+        return f"{agent} hat offen: {found}." if found else f"{agent} hat nichts offen."
+    if not lines:
+        return "Das Board ist leer."
+    return " ".join(f"{name}: {tasks}." for name, tasks in lines.items())
+
+
 _PREVIEW = re.compile(
     _APP_LEAD
     + r"(?:zeig|zeige|öffne|oeffne)(?: mir)?(?: mal)?(?: bitte)?(?: die| den| das)?"
@@ -1915,7 +1998,7 @@ def parse_befehl(message: str) -> Request | None:
     if searched is not None:
         return Request(Befehl.YOUTUBE_SEARCH, text=searched.group(1).strip())
     now = datetime.now(ZoneInfo("Europe/Berlin"))
-    entry = message_entry(message)
+    entry = board_entry(message) or message_entry(message)
     entry = entry or calendar_entry(message, now) or calendar_removal(message, now)
     entry = entry or calendar_move(message, now) or calendar_list(message)
     entry = entry or reminder_entry(message, now)
@@ -2162,6 +2245,10 @@ CALENDAR_COMMANDS = (
     Befehl.RESUME,
     Befehl.TIMER_STOP,
     Befehl.SHOPPING_LIST,
+    Befehl.MESSAGE,
+    Befehl.BOARD,
+    Befehl.BOARD_ADD,
+    Befehl.BOARD_DONE,
     Befehl.CLOSE_APP,
     Befehl.OPEN_ON_PC,
     Befehl.APP_USAGE,

@@ -1,5 +1,5 @@
 import type { Focus } from "../situation";
-import type { Missing, Tiles } from "../tiles";
+import { byAgent, type Missing, type Tiles } from "../tiles";
 
 function Empty({ tile }: { tile: Missing }) {
   return <p className="empty">{tile.grund}</p>;
@@ -106,17 +106,24 @@ export function TileGrid({
           missionen.eintraege.length === 0 ? (
             <p className="empty">Keine offenen Aufgaben.</p>
           ) : (
-            <ul>
-              {missionen.eintraege.map((t, index) => (
-                <li key={index} className={t.ueberfaellig ? "overdue" : undefined}>
-                  {t.text}
-                  {t.faellig ? <span className="tile-note"> · fällig {dueDate(t.faellig)}</span> : null}
-                </li>
+            <div className="board">
+              {byAgent(missionen.eintraege).map(([agent, tasks]) => (
+                <section key={agent ?? ""} aria-label={agent ? `Aufgaben von ${agent}` : "Eigene Aufgaben"}>
+                  {agent ? <h3>{agent}</h3> : null}
+                  <ul>
+                    {tasks.map((t, index) => (
+                      <li key={index} className={t.ueberfaellig ? "overdue" : undefined}>
+                        {t.text}
+                        {t.faellig ? <span className="tile-note"> · fällig {dueDate(t.faellig)}</span> : null}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               ))}
               {missionen.anzahl > missionen.eintraege.length ? (
-                <li className="tile-note">und {missionen.anzahl - missionen.eintraege.length} weitere</li>
+                <p className="tile-note">und {missionen.anzahl - missionen.eintraege.length} weitere</p>
               ) : null}
-            </ul>
+            </div>
           )
         ) : (
           <Empty tile={missionen} />
