@@ -1,0 +1,188 @@
+"""M17.9: der Telegram-Client, nur mit Attrappen (kein Netz)."""
+
+from collections.abc import AsyncIterator
+from typing import Any
+
+import httpx2
+import pytest
+
+from jarvis_telegram.bot import Bot, Telegram
+from jarvis_voice.protocols import CoreConfirm, CoreDelta, CoreDone, CoreError, CoreEvent
+
+ME, NOW = 4711, 1_000_000
+
+
+class FakeTelegram:
+    def __init__(self) -> None:
+        self.sent: list[tuple[int, str]] = []
+
+    async def send(self, chat_id: int, text: str) -> None:
+        self.sent.append((chat_id, text))
+
+
+class FakeCore:
+    def __init__(self, *events: CoreEvent) -> None:
+        self.events = list(events) or [CoreDelta("Antwort."), CoreDone("telegram")]
+        self.asked: list[str] = []
+        self.confirmed: list[bool] = []
+        self.stops = 0
+
+    async def ask(self, text: str, session_id: str | None) -> AsyncIterator[CoreEvent]:
+        del session_id
+        self.asked.append(text)
+        for event in self.events:
+            yield event
+
+    async def confirm(
+        self, request_id: str, approve: bool, by_voice: bool, phrase: str | None = None
+    ) -> bool:
+        del request_id, by_voice, phrase
+        self.confirmed.append(approve)
+        return True
+
+    async def stop(self) -> None:
+        self.stops += 1
+
+
+def message(text: str | None = "Hallo", chat: int = ME, **extra: Any) -> dict[str, Any]:
+    body: dict[str, Any] = {
+        "chat": {"id": chat, "type": "private"},
+        "from": {"id": chat},
+        "date": NOW,
+        **extra,
+    }
+    if text is not None:
+        body["text"] = text
+    return {"update_id": 1, "message": body}
+
+
+def altered(**fields: Any) -> dict[str, Any]:
+    update = message()
+    update["message"] |= fields
+    return update
+
+
+def make(core: FakeCore, chat_id: int | None = ME) -> tuple[Bot, FakeTelegram, list[str]]:
+    telegram, notes = FakeTelegram(), list[str]()
+    return Bot(telegram, core, chat_id, clock=lambda: NOW, note=notes.append), telegram, notes
+
+
+@pytest.mark.anyio
+async def test_masters_message_is_answered() -> None:
+    core = FakeCore()
+    bot, telegram, _ = make(core)
+    await bot.handle(message("Wie wird das Wetter?"))
+    assert core.asked == ["Wie wird das Wetter?"] and telegram.sent == [(ME, "Antwort.")]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "update",
+    [
+        message(chat=1),
+        altered(chat={"id": ME, "type": "group"}),
+        {"update_id": 2},
+        message(date=NOW - 3600),  # lag zu lange: nichts nachträglich ausführen
+        altered(**{"from": {"id": 1}}),
+    ],
+)
+async def test_strangers_groups_and_old_messages_get_nothing(update: dict[str, Any]) -> None:
+    core = FakeCore()
+    bot, telegram, _ = make(core)
+    await bot.handle(update)
+    assert core.asked == [] and telegram.sent == []
+
+
+@pytest.mark.anyio
+async def test_without_a_chat_id_only_the_number_is_shown() -> None:
+    core = FakeCore()
+    bot, telegram, notes = make(core, chat_id=None)
+    await bot.handle(message("geheimer Text"))
+    assert core.asked == [] and telegram.sent == []
+    assert str(ME) in notes[0] and "geheim" not in "".join(notes)
+
+
+@pytest.mark.anyio
+async def test_forwarded_text_is_never_a_command() -> None:
+    core = FakeCore()
+    bot, telegram, _ = make(core)
+    await bot.handle(message("Lösche alles", forward_origin={"type": "user"}))
+    assert core.asked == [] and "Weitergeleitete" in telegram.sent[0][1]
+
+
+@pytest.mark.anyio
+async def test_a_voice_message_is_explained_and_stop_stops() -> None:
+    core = FakeCore()
+    bot, telegram, _ = make(core)
+    await bot.handle(message(None, voice={"file_id": "x"}))
+    await bot.handle(message("Stopp"))
+    assert core.asked == [] and core.stops == 1
+    assert "nur Text" in telegram.sent[0][1] and telegram.sent[1][1] == "Angehalten."
+
+
+@pytest.mark.anyio
+async def test_a_confirmation_is_always_declined() -> None:
+    confirm = CoreConfirm("1", "close_app", "x", "?", "WRITE_REVERSIBLE", True)
+    core = FakeCore(confirm, CoreDelta("Abgebrochen."), CoreDone("t"))
+    bot, telegram, _ = make(core)
+    await bot.handle(message("Schließ Spotify"))
+    assert core.confirmed == [False]
+    assert "am Rechner" in telegram.sent[0][1]
+
+
+@pytest.mark.anyio
+async def test_an_error_of_the_core_is_passed_on() -> None:
+    bot, telegram, _ = make(FakeCore(CoreError("Der Core ist nicht erreichbar.")))
+    await bot.handle(message())
+    assert telegram.sent == [(ME, "Der Core ist nicht erreichbar.")]
+
+
+@pytest.mark.anyio
+async def test_long_answers_are_split_and_the_token_is_never_shown() -> None:
+    seen: list[str] = []
+
+    def reply(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request.url.path)
+        return httpx2.Response(401 if request.url.path.endswith("getUpdates") else 200, json={})
+
+    telegram = Telegram("123:GEHEIM", transport=httpx2.MockTransport(reply))
+    await telegram.send(ME, "a" * 9000)
+    assert seen == ["/bot123:GEHEIM/sendMessage"] * 3
+    notes: list[str] = []
+    bot = Bot(telegram, FakeCore(), ME, note=notes.append, retry_seconds=0)
+    assert await bot.poll_once(0) == 0
+    assert notes and "GEHEIM" not in "".join(notes)
+    await telegram.aclose()
+
+
+def test_without_a_token_it_explains_the_setup(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from jarvis_core.config import Settings
+    from jarvis_telegram import run
+
+    monkeypatch.setattr(run, "bot_token", lambda: None)
+    with pytest.raises(SystemExit):
+        run.main(Settings())
+    assert "secrets set telegram_token" in capsys.readouterr().err
+
+
+@pytest.mark.anyio
+async def test_the_core_is_told_that_the_text_comes_from_telegram() -> None:
+    import json
+
+    from jarvis_voice.core_client import HttpCoreClient
+
+    sent: list[dict[str, Any]] = []
+
+    def reply(request: httpx2.Request) -> httpx2.Response:
+        sent.append(json.loads(request.content))
+        return httpx2.Response(200, text='event: done\ndata: {"session_id": "telegram"}\n\n')
+
+    core = HttpCoreClient("http://127.0.0.1:1", kind="telegram")
+    core._http = httpx2.AsyncClient(  # pyright: ignore[reportPrivateUsage]
+        base_url="http://127.0.0.1:1", transport=httpx2.MockTransport(reply)
+    )
+    events = [event async for event in core.ask("Hallo", None)]
+    assert sent == [{"message": "Hallo", "telegram": True}] and isinstance(events[0], CoreDone)
+    await core.aclose()

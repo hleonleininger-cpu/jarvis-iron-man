@@ -250,6 +250,17 @@ class CloudConfig(BaseModel):
         return self.enabled and bool(self.provider and self.model and self.base_url)
 
 
+class TelegramConfig(BaseModel):
+    """Abschnitt `[telegram]` (M17.9, ADR-038). Ohne `chat_id` antwortet niemandem."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # Nur dieser private Chat wird beantwortet.
+    chat_id: int | None = None
+    # Nur diese Werkzeug-Server, und dort nur Lesen und lokales Schreiben ohne Rückfrage.
+    server: list[str] = ["weather", "notes"]
+
+
 class VoiceConfig(BaseModel):
     """Abschnitt `[voice]` in jarvis.toml (M2, ADR-023). Der Sprachclient ist standardmäßig aus."""
 
@@ -429,6 +440,7 @@ class Settings(BaseSettings):
     cloud: CloudConfig = CloudConfig()
     # Sprachclient (M2, ADR-023): standardmäßig aus.
     voice: VoiceConfig = VoiceConfig()
+    telegram: TelegramConfig = TelegramConfig()
     # Zugangstoken für /v1/* (ADR-011). None = automatisch: Pflicht, sobald host nicht lokal ist.
     require_api_token: bool | None = None
     # Zweite Adresse nur fürs Handy (Tailnet-IP dieses Rechners). Lokal geht weiter alles ohne

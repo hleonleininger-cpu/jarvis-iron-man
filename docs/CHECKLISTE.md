@@ -228,7 +228,7 @@ mit Gedächtnis, Audit und Geheimnissen; der PC-Zugang ist `pcnode` aus M2.14.
 - [~] M17.6 Pilot Windows: selbstständig klicken, scrollen, tippen, Knopfnamen lesen, Stopp mit 2x Esc oder Mausbewegung, Rückfrage vor Senden, Kaufen, Löschen; bei Mail nur das lokale Modell
 - [~] M17.7 Pilot Mac (gebaut über die Bedienungshilfen, ohne neue Abhängigkeit; an einem eigenen TextEdit-Fenster echt getestet: Elemente lesen, Klick ins Feld, Tippen mit Umlauten, Cmd+S, Rückfrage bei Cmd+W; noch nicht eingeschaltet, Stopp mit 2x Esc, Browserseiten und Systemabfragen nicht echt getestet; minimierte Fenster und Menüleiste sieht er nicht)
 - [ ] M17.8 Gmail (lesen und Entwürfe, nie senden), Google-Kalender, Morgen-Briefing, Erinnerungen
-- [ ] M17.9 Telegram mit Text und Sprachnachrichten (von Master am 23.12. freigegeben)
+- [~] M17.9 Telegram mit Text und Sprachnachrichten (von Master am 23.12. freigegeben)
 - [ ] M17.10 Kamera-Fragen zu Bildern, offene Hand stoppt die Ausgabe
 - [~] M17.11 Oberfläche wie Ultron (Master 23.12.: das HUD soll genau so aussehen wie bei Ultron, unseres ist ihm zu lahm): Kugel, Gesicht (humanoid), Vollbild, schwebende Kugel; übernommene Teile mit Herkunft in NOTICE (Stand 23.12.: Staubkugel aus Open Ultron, eigenes Gesicht aus Lichtpunkten, Aufteilung und Rot wie dort, kleine Kugel im Overlay, Herkunft in hud/NOTICE; im Browser mit Demo-Daten geprüft, Desktop-App am Gerät noch nicht; schwebende Kugel nicht verschiebbar)
 - [~] M17.12 Tiefere Stimme, Stimmerkennung einschalten, weitere Sprachen

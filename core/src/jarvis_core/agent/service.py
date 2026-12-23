@@ -1256,6 +1256,8 @@ class ChatService:
     def _run_night(self, request: befehle.Request) -> str:
         """Nachtschicht-Befehle (M7.12): vormerken, anzeigen, leeren, Bericht lesen."""
         kind, queue = request.befehl, self.night
+        if current_channel.get() == "telegram":  # der Bericht kann Privates enthalten
+            return "Die Nachtschicht geht nur am Rechner."
         if kind is befehle.Befehl.NIGHT_ADD:
             if current_channel.get() == "voice":  # ohne Sprecherprüfung nie per Stimme
                 return "Aufträge für die Nacht nehme ich nur per Tastatur an."
@@ -2105,6 +2107,7 @@ def build_service(
         settings.mcp_servers, audit, name, log_dir=settings.data_dir / "logs", status=status
     )
     hub.night_servers = frozenset(settings.nachtschicht.server)
+    hub.telegram_servers = frozenset(settings.telegram.server)
     sessions = SessionStore(settings.history_max_turns, settings.history_max_chars)
     return ChatService(
         model, name, settings.ollama_base_url, audit, hub, sessions=sessions,

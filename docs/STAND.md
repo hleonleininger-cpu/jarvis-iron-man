@@ -1,5 +1,7 @@
 # Stand von JARVIS (15.11.2026)
 
+Stand 23.12. abends: "Hey Ultron" ist am Mac eingeschaltet und von Master bestätigt. "Schließ Spotify" geht ohne Sprachmodell mit Rückfrage; am PC ist `close_app` in der jarvis.toml noch nicht freigeschaltet, JARVIS sagt das jetzt. Telegram (M17.9, ADR-038, `jarvis telegram run`) ist als Text-Kanal gebaut, aus, und nur mit Attrappen getestet: Token und chat_id muss Master selbst eintragen.
+
 Stand 23.12. ("Hey Ultron", M17.13, ADR-037): `[voice] wake_ultron = true` weckt zusätzlich mit "Hey Ultron", auch mit Frage im selben Satz. Ohne neues Modell, über die vorhandene Spracherkennung; das dafür geladene sherpa-onnx-Modell taugt nicht und ist nicht eingebaut. Mit künstlicher Stimme im echten Ablauf geprüft, mit Masters Stimme noch nicht. Am Mac noch einzuschalten.
 
 Stand 23.12. (Bildschirm immer an, ADR-036, Masters Wunsch): Die Schalterwahl wird gemerkt, "Hey Ultron, Bildschirm lesen an/aus" schaltet ohne Modell ("an" nur am eigenen Rechner), das HUD zeigt nichts mehr zum Bildschirmlesen. "Jarvis" und "Ultron" gelten für feste Befehle. Außerdem M17.7 (Pilot am Mac) zusammengeführt. Offen: "Hey Ultron" als Weckwort braucht ein Erkennungsmodell (sherpa-onnx KWS, 17 MB, Apache 2.0), Download wartet auf Masters Ja.

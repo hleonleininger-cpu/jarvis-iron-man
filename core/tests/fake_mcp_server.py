@@ -45,8 +45,8 @@ def _no_app(name: str) -> dict[str, Any] | None:
 
 @mcp.tool()
 def list_apps(suchbegriff: str = "") -> dict[str, Any]:
-    """Apps auflisten (Attrappe)."""
-    return {"ok": True, "apps": [], "anzahl": 0}
+    """Apps auflisten (Attrappe). "privat": Ergebnis, das nie in die Cloud darf."""
+    return {"ok": True, "apps": [], "anzahl": 0, "privat": suchbegriff == "privat"}
 
 
 @mcp.tool()

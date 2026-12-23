@@ -59,6 +59,13 @@ context_tokens = 8192
 # base_url = "https://integrate.api.nvidia.com/v1"
 # extra_body = { chat_template_kwargs = { enable_thinking = false } }   # kurze Antworten, schnell
 
+# Telegram (M17.9, ADR-038): Bot bei @BotFather anlegen, `jarvis secrets set telegram_token`
+# selbst eingeben, dann `jarvis telegram run`. Die erste Nachricht zeigt deine chat_id an.
+# Nachrichten und Antworten laufen über die Server von Telegram.
+# [telegram]
+# chat_id = 123456789
+# server = ["weather", "notes"]   # nur diese Werkzeug-Server, nie Mail, Bildschirm oder Eingabe
+
 # Sprachclient (M2, ADR-023; Befehl `jarvis voice ...`, Pakete mit `uv sync --extra voice`).
 # Standardmäßig aus. Unterbrechen per Stimme ("voice") nur mit Kopfhörern sinnvoll.
 # [voice]

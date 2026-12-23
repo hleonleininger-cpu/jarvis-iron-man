@@ -441,6 +441,11 @@ Zum Schluss "Weck den PC morgen um 7" und dann "Lösch die Weckzeit".
 **"Hey Ultron"** (am Mac, `wake_ultron = true`): "Hey Ultron, wie spät ist es?" in einem Atemzug,
 dann nur "Hey Ultron" und nach dem Ton die Frage. Ein normales Gespräch darf ihn nicht wecken.
 
+**Telegram** (am PC oder Mac): in Telegram @BotFather schreiben, `/newbot`, Token selbst mit
+`jarvis secrets set telegram_token` eingeben. `jarvis telegram run`, dem Bot schreiben: das Terminal
+zeigt deine chat_id. In jarvis.toml `[telegram] chat_id = ...` eintragen, neu starten. Dann
+"Wie wird das Wetter?" (Antwort kommt), "Lies meine Mails" und "Schließ Spotify" (beides geht nicht).
+
 **8.10 Bestätigen per Stimme** (nur mit 8.5): "Fahr den PC in 5 Minuten herunter." JARVIS liest
 die Vorschau vor und sagt, dass du mit "Ja, ausführen" bestätigst. Sag "Ja, ausführen". Dann
 sofort "Herunterfahren abbrechen". Notfalls in PowerShell `shutdown /a`.

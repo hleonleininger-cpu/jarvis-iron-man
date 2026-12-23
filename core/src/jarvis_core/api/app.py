@@ -72,6 +72,8 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=20_000)
     # Anfrage per Sprache (Kanal "voice", Antwort wird vorgelesen).
     voice: bool = False
+    # Vom Telegram-Client (M17.9): Kanal "telegram" mit engen Rechten und eigenem Gespräch.
+    telegram: bool = False
     # Ohne Angabe gilt das gemeinsame Gespräch "haupt" (M8.7); die ID steht im `done`-Ereignis.
     session_id: str | None = Field(default=None, pattern=SESSION_ID_PATTERN)
 
@@ -477,6 +479,9 @@ def create_app(
     async def chat(request: ChatRequest, http: Request) -> StreamingResponse:  # pyright: ignore[reportUnusedFunction]
         local = _is_loopback(http.client.host if http.client else "")
         session_id = request.session_id or SHARED_SESSION
+        channel = "voice" if request.voice else "api"
+        if request.telegram:  # nie das gemeinsame Gespräch, nie als "am Gerät"
+            channel, session_id, local = "telegram", "telegram", False
         if request.message.strip().lower() in NEW_SESSION_WORDS:
             service.sessions.clear(session_id)
 
@@ -496,7 +501,7 @@ def create_app(
             answered = service.model_name
             stream = service.stream(
                 request.message,
-                channel="voice" if request.voice else "api",
+                channel=channel,
                 session_id=session_id,
                 accepted_at=accepted_at,
                 local=local,
