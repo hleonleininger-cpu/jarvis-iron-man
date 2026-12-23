@@ -136,7 +136,7 @@ fi
 # 4. Sprache, nur wenn in jarvis.toml unter [voice] eingeschaltet
 if (cd "$REPO/core" && uv run python -c "import sys; from jarvis_core.config import load_settings; sys.exit(0 if load_settings().voice.enabled else 1)") 2>/dev/null; then
     echo "Starte die Sprachsteuerung ..."
-    (cd "$REPO/core" && JARVIS_FRAGE_PC="$leise" exec uv run jarvis voice run) >"$LOG/voice.log" 2>&1 &
+    (cd "$REPO/core" && exec uv run jarvis voice run) >"$LOG/voice.log" 2>&1 &
     pids+=($!)
 else
     echo "Sprache ist aus ([voice] enabled in jarvis.toml)."
@@ -149,12 +149,8 @@ if command -v caffeinate >/dev/null 2>&1; then
     pids+=($!)
 fi
 
-# Antwortet der PC, fragt ein Fenster, ob sich das HUD dort auch öffnen soll (ohne Ja nichts).
-# Beim leisen Start fragt stattdessen die Stimme beim ersten "Hey Jarvis" (JARVIS_FRAGE_PC).
-if [ "$leise" -eq 0 ]; then
-    (cd "$REPO/core" && exec uv run python -m mcp_servers.pcnode.hud) >"$LOG/pc-hud.log" 2>&1 &
-    pids+=($!)
-fi
+# Die Frage "auch auf dem PC öffnen?" (Fenster und Stimme) ist aus: Masters Wunsch (23.12.),
+# eine andere Lösung folgt. Der Code bleibt (mcp_servers.pcnode.hud, JARVIS_FRAGE_PC).
 
 if [ "$leise" -eq 0 ]; then
     if [ -n "$HUD_URL" ]; then open "$HUD_URL"; else open "$APP"; fi
