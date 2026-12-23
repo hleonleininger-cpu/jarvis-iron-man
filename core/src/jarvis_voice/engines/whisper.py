@@ -61,14 +61,19 @@ class FasterWhisperStt:
     def warm_up(self) -> None:
         self._load()
 
-    def _run(self, pcm: bytes) -> Transcript:
+    def with_hint(self, hint: str) -> "HintedStt":
+        """Dieselbe Erkennung (ein geladenes Modell), aber mit Worthinweis, z. B. auf den Namen."""
+        return HintedStt(self, hint)
+
+    def _run(self, pcm: bytes, hint: str | None = None) -> Transcript:
         np = self._np
         model = self._load()
         audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
         segments, info = model.transcribe(  # type: ignore[attr-defined]
             audio, language=self.language, beam_size=1, vad_filter=False,
             condition_on_previous_text=False,
-            initial_prompt=GERMAN_WORDS if self.language == "de" else None,
+            # Mit Hinweis (z. B. auf den Namen) zählt nur dieser als Vorwissen.
+            initial_prompt=hint or (GERMAN_WORDS if self.language == "de" else None),
         )  # fmt: skip
         if self.language is None and info.language not in ("de", "en"):
             # Whisper kennt 99 Sprachen und rät bei kurzen Äußerungen gern falsch (z. B.
@@ -88,3 +93,11 @@ class FasterWhisperStt:
 
     async def transcribe(self, pcm: bytes) -> Transcript:
         return await asyncio.to_thread(self._run, pcm)
+
+
+class HintedStt:
+    def __init__(self, stt: FasterWhisperStt, hint: str) -> None:
+        self._stt, self._hint = stt, hint
+
+    async def transcribe(self, pcm: bytes) -> Transcript:
+        return await asyncio.to_thread(self._stt._run, pcm, self._hint)

@@ -140,6 +140,7 @@ class Parts:
     typer: TextTyper | None = None  # Diktiermodus (M2.12); None = nicht verfügbar
     window: WindowWatcher | None = None  # erkennt den Fensterwechsel beim Diktieren
     clap: ClapDetector | None = None  # Doppelklatschen als Start (M2.13)
+    name_stt: SpeechToText | None = None  # "Hey Ultron"; None = aus
 
 
 FILLER_AFTER_SECONDS = 8.0  # so lange ohne Antwort, dann "Einen Moment."
@@ -174,6 +175,27 @@ def spoken_reminder(text: str) -> str:
     if text.startswith(PLAIN_ANNOUNCEMENTS):  # Warnung (M4.10), Routinen (M7): ohne Vorsatz
         return f"{text}."
     return f"Erinnerung: {text}."
+
+
+# "Hey Ultron" (M17.13) ohne eigenes Wake-Word-Modell: kurze Sprachfetzen gehen lokal durch die
+# Spracherkennung. Behalten wird davon nur, was mit dem Namen beginnt.
+NAME_PRE_ROLL = 10  # Frames vor dem ersten Sprachlaut
+NAME_MIN_SPEECH = 10  # ca. 0,3 s Sprache, sonst nicht erst erkennen (Klopfen, Husten)
+NAME_END_QUIET = 22  # ca. 0,7 s Stille beenden den Fetzen
+NAME_MAX_FRAMES = 190  # ca. 6 s
+_NAME = re.compile(
+    r"\W*(?:hey|hei|hay|hi|ey|ei|ai)\b\W*(?:ultron|altron|oltron)\b\W*", re.IGNORECASE
+)
+
+
+def after_name(text: str) -> str | None:
+    """Was nach "Hey Ultron" kommt ("" = nur der Name), None ohne den Namen am Anfang."""
+    found = _NAME.match(text)
+    if found is None:
+        return None
+    rest = text[found.end() :].strip()
+    # "Hey, Ultron-Stimme an": der Name gehört dann zum Befehl.
+    return f"Ultron {rest}" if rest.casefold().startswith("stimme") else rest
 
 
 AGREE = frozenset({"ja", "jo", "jep", "klar", "gerne", "gern", "yes"})
@@ -211,6 +233,9 @@ class VoiceSession:
         self._needs_execute = False  # laufende Rückfrage ist IRREVERSIBLE: nur "Ja, ausführen"
         self._wake_event = asyncio.Event()
         self._tasks: set[asyncio.Task[None]] = set()
+        self._name_frames: list[bytes] = []  # Sprachfetzen für "Hey Ultron", nur im Speicher
+        self._name_speech = self._name_quiet = 0
+        self._name_task: asyncio.Task[None] | None = None
         # Wake Word mitten im Satz (M2.10): die letzten Sekunden bleiben NUR im Arbeitsspeicher.
         pre_roll = self.config.pre_roll_seconds
         self._ring: deque[bytes] | None = (
@@ -320,7 +345,12 @@ class VoiceSession:
                 self.parts.turn.feed(speech[-1], True)  # der Satzende-Erkenner kennt die Sprache
         self._set(state)
 
+    def _drop_name_audio(self) -> None:
+        self._name_frames.clear()
+        self._name_speech = self._name_quiet = 0
+
     def _to_waiting(self) -> None:
+        self._drop_name_audio()
         self.parts.wake.reset()
         self._set(State.WAITING)
 
@@ -394,12 +424,57 @@ class VoiceSession:
                 self._ring.append(frame)
             clap = self.parts.clap
             if self.parts.wake.process(frame) or (clap is not None and clap.process(frame, now)):
+                self._drop_name_audio()
                 self._start_listening(now, with_context=True)
+            elif self.parts.name_stt is not None:
+                self._collect_name(frame)
         elif self.state in (State.LISTENING, State.CONFIRM, State.DICTATION):
             self._report_level(frame, "mic")
             self._listen(frame, now)
         elif self.state is State.SPEAKING:
             self._maybe_barge_in(frame, now)
+
+    def _collect_name(self, frame: bytes) -> None:
+        """Sammelt einen Sprachfetzen und prüft ihn auf "Hey Ultron"."""
+        speech = self.parts.vad.is_speech(frame)
+        self._name_frames.append(frame)
+        self._name_speech += speech
+        self._name_quiet = 0 if speech else self._name_quiet + 1
+        if not self._name_speech:
+            del self._name_frames[:-NAME_PRE_ROLL]
+            return
+        if self._name_quiet < NAME_END_QUIET and len(self._name_frames) < NAME_MAX_FRAMES:
+            return
+        pcm = b"".join(self._name_frames)
+        enough = self._name_speech >= NAME_MIN_SPEECH
+        self._drop_name_audio()
+        if enough and (self._name_task is None or self._name_task.done()):
+            self._name_task = asyncio.ensure_future(self._check_name(pcm))
+            self._tasks.add(self._name_task)
+            self._name_task.add_done_callback(self._tasks.discard)
+
+    async def _check_name(self, pcm: bytes) -> None:
+        assert self.parts.name_stt is not None
+        try:
+            rest = after_name((await self.parts.name_stt.transcribe(pcm)).text)
+            if rest is None or self.state is not State.WAITING:
+                return
+            speaker = self.parts.speaker
+            if speaker is not None and not await asyncio.to_thread(speaker.verify, pcm):
+                return
+            now = self.clock()
+            if not rest:
+                self._start_listening(now)
+                return
+            self._turn = Turn(wake_at=now)
+            self._turn.utterance_end = self._turn.transcribed = now
+            self.parts.indicator.cue("wake")
+            self._set(State.THINKING)
+            await self.handle_text(rest)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # Erkennung gescheitert: weiter auf das Wake Word warten
+            self._to_waiting()
 
     def _start_listening(self, now: float, with_context: bool = False) -> None:
         """Wake Word, Doppelklatschen oder Tastenkürzel: ab jetzt zuhören."""

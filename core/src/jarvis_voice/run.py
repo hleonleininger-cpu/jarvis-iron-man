@@ -32,6 +32,9 @@ from jarvis_voice.protocols import (
 from jarvis_voice.session import FirstWake, Parts, VoiceSession
 from jarvis_voice.speaker import ProfileError, load_profile, profile_path
 
+# Vorwissen für "Hey Ultron": Name und die Sätze, die danach wichtig sind.
+NAME_HINT = "Hey Ultron, Bildschirm lesen aus. Hey Ultron, stopp."
+
 
 def models_dir(settings: Settings) -> Path:
     path = settings.voice.models_dir
@@ -139,12 +142,15 @@ def build_parts(settings: Settings, with_audio: bool = True) -> Parts:
             model_path(directory, registry["smart_turn"], "smart-turn-v3.2-cpu.onnx"),
             max_silence=max(config.end_silence_seconds, 0.5) + 1.2,
         ),
-        stt=FasterWhisperStt(
-            whisper_dir,
-            config.stt_device,
-            "float16" if config.stt_device == "cuda" else "int8",
-            None if config.language == "auto" else config.language,
-        ),  # fmt: skip
+        stt=(
+            stt := FasterWhisperStt(
+                whisper_dir,
+                config.stt_device,
+                "float16" if config.stt_device == "cuda" else "int8",
+                None if config.language == "auto" else config.language,
+            )
+        ),
+        name_stt=stt.with_hint(NAME_HINT) if config.wake_ultron else None,
         tts=PiperTts(voices, config.tts_pitch, config.tts_metallic),
         core=core_client(settings),
         indicator=AudioIndicator(sink),
@@ -217,7 +223,10 @@ async def run(settings: Settings, echo: object) -> None:
     hotkeys = start_hotkeys(settings, session)
     announcer = asyncio.create_task(announce_reminders(parts.core, session))
     print(
-        'Bereit. Sage "Hey Jarvis". Beenden mit Strg+C, schlafen mit "Gute Nacht".', file=sys.stderr
+        'Bereit. Sage "Hey Jarvis"'
+        + (' oder "Hey Ultron"' if settings.voice.wake_ultron else "")
+        + '. Beenden mit Strg+C, schlafen mit "Gute Nacht".',
+        file=sys.stderr,
     )
     try:
         await session.run()

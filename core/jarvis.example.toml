@@ -72,6 +72,8 @@ context_tokens = 8192
 # confirm_by_voice = false # nur WRITE_REVERSIBLE und nur mit Sprecherprüfung
 # wake_threshold = 0.5     # Wake Word: niedriger = empfindlicher
 # hotkey_listen = "<ctrl>+<alt>+j"  # Kürzel (leer = aus): zuhören, mute, interrupt, dictation
+# wake_ultron = false      # "Hey Ultron" zusätzlich; in Bereitschaft wird dafür jeder gehörte
+#                          # Satz lokal erkannt (nichts davon wird gespeichert)
 # clap_wake = false        # Doppelklatschen als Start
 # pre_roll_seconds = 0     # Gespräch vor dem Wake Word (Sekunden, nur im Arbeitsspeicher)
 # speaker_check = false    # nur Masters Stimme (erst `jarvis voice anlernen`)

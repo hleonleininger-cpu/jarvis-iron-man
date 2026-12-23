@@ -438,6 +438,9 @@ Zum Schluss "Weck den PC morgen um 7" und dann "Lösch die Weckzeit".
 7. "Hey Ultron, Bildschirm lesen aus." Danach sagt JARVIS auf Frage 1 wieder, dass der
    Schalter aus ist. "Bildschirm lesen an" und dann Not-Aus (Strg+Alt+N): auch das schaltet aus.
 
+**"Hey Ultron"** (am Mac, `wake_ultron = true`): "Hey Ultron, wie spät ist es?" in einem Atemzug,
+dann nur "Hey Ultron" und nach dem Ton die Frage. Ein normales Gespräch darf ihn nicht wecken.
+
 **8.10 Bestätigen per Stimme** (nur mit 8.5): "Fahr den PC in 5 Minuten herunter." JARVIS liest
 die Vorschau vor und sagt, dass du mit "Ja, ausführen" bestätigst. Sag "Ja, ausführen". Dann
 sofort "Herunterfahren abbrechen". Notfalls in PowerShell `shutdown /a`.

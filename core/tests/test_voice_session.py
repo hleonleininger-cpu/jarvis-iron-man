@@ -20,7 +20,14 @@ from jarvis_voice.protocols import (
     State,
     Transcript,
 )
-from jarvis_voice.session import MESSAGES, FirstWake, Parts, VoiceSession, spoken_reminder
+from jarvis_voice.session import (
+    MESSAGES,
+    FirstWake,
+    Parts,
+    VoiceSession,
+    after_name,
+    spoken_reminder,
+)
 from jarvis_voice.turn import EnergyVad, SilenceTurnDetector
 
 pytestmark = pytest.mark.anyio
@@ -163,6 +170,7 @@ class Rig:
         config: VoiceConfig | None = None,
         speaker: Speaker | None = None,
         source: FakeSource | None = None,
+        name_stt: FakeStt | None = None,
     ) -> None:
         self.clock = Clock()
         self.source = source or FakeSource()
@@ -176,6 +184,7 @@ class Rig:
             Parts(
                 self.source, self.sink, FakeWake(), EnergyVad(), SilenceTurnDetector(0.2),
                 self.stt, self.tts, self.core, self.indicator, speaker,
+                name_stt=name_stt,
             ),
             config,
             clock=self.clock,
@@ -1176,3 +1185,63 @@ async def test_fixed_answers_use_the_configured_language(language: str) -> None:
     await rig.session.handle_text("Ultron Stimme an")
     said, spoken_language, _whisper = rig.tts.said[-1]
     assert spoken_language == language and said == MESSAGES[language]["voice_metal"]
+
+
+# --------------------------------------------------------- "Hey Ultron" ohne eigenes Modell
+CALL = [SPEECH] * 20 + [QUIET] * 25  # ein Satz mit anschließender Pause
+
+
+@pytest.mark.parametrize(
+    ("heard", "rest"),
+    [
+        ("Hey Ultron, Bildschirm lesen aus.", "Bildschirm lesen aus."),
+        ("hei Altron", ""),
+        ("Ei Ultron, wie wird das Wetter?", "wie wird das Wetter?"),  # so schreibt Whisper es auch
+        ("Hey, Ultron-Stimme an.", "Ultron Stimme an."),
+        ("Ultron ist ein Film.", None),
+        ("Hey Tom, wie geht es dir?", None),
+        ("", None),
+    ],
+)
+def test_only_a_sentence_that_starts_with_the_name_counts(heard: str, rest: str | None) -> None:
+    assert after_name(heard) == rest
+
+
+async def test_hey_ultron_with_a_request_is_answered_at_once() -> None:
+    name = FakeStt(("Hey Ultron, wie wird das Wetter?", "de"))
+    rig = Rig(name_stt=name, core=FakeCore(answer("Es wird sonnig.")))
+    await rig.frames(*CALL)
+    await rig.session.wait_idle()
+    assert rig.core.asked == [("wie wird das Wetter?", None)]
+    assert "wake" in rig.indicator.cues
+    assert rig.stt.calls == 0  # nicht doppelt erkennen
+
+
+async def test_hey_ultron_alone_starts_listening() -> None:
+    name = FakeStt(("Hey Ultron.", "de"))
+    rig = Rig(name_stt=name, stt=FakeStt(("Und morgen?", "de")), core=FakeCore(answer("Regen.")))
+    await rig.frames(*CALL)
+    await rig.session.wait_idle()
+    assert rig.session.state is State.LISTENING and rig.core.asked == []
+    await rig.frames(*([SPEECH] * 5 + [QUIET] * 8))
+    await rig.session.wait_idle()
+    assert rig.core.asked == [("Und morgen?", None)]
+
+
+async def test_other_talk_and_short_noises_change_nothing() -> None:
+    name = FakeStt(("Wollen wir uns heute treffen?", "de"))
+    rig = Rig(name_stt=name)
+    await rig.frames(*([SPEECH] * 4 + [QUIET] * 25))  # zu kurz: gar nicht erst erkennen
+    assert name.calls == 0
+    await rig.frames(*CALL)
+    await rig.session.wait_idle()
+    assert name.calls == 1
+    assert rig.session.state is State.WAITING and rig.core.asked == [] and rig.stt.calls == 0
+
+
+async def test_a_foreign_voice_cannot_call_hey_ultron() -> None:
+    name = FakeStt(("Hey Ultron, Bildschirm lesen an.", "de"))
+    rig = Rig(name_stt=name, speaker=Speaker(accept=False))
+    await rig.frames(*CALL)
+    await rig.session.wait_idle()
+    assert rig.session.state is State.WAITING and rig.core.asked == []
