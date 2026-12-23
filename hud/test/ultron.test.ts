@@ -42,7 +42,9 @@ describe("Gehirn nach Masters Vorlage", () => {
     expect(fibres.length).toBeGreaterThan(8000);
     expect(Math.max(...fibres.map((p) => Math.hypot(p[0]!, p[1]!, p[2]!)))).toBeLessThan(1.25);
     expect(Math.max(...fibres.map((p) => Math.hypot(p[3]! - p[0]!, p[4]! - p[1]!, p[5]! - p[2]!)))).toBeLessThan(0.3);
-    expect(brainWeb()).toEqual(web);
+    const again = brainWeb(); // toEqual braucht hier unter Last mehrere Sekunden
+    expect(again.length).toBe(web.length);
+    expect(again.every((value, i) => value === web[i])).toBe(true);
     expect(parts.length - fibres.length).toBe(2); // die zwei Strahlen beim Denken
   });
   it("steht fast still und bewegt sich nur beim Sprechen", () => {
