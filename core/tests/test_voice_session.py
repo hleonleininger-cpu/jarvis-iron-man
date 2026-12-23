@@ -92,6 +92,7 @@ class FakeStt:
 class FakeTts:
     def __init__(self) -> None:
         self.said: list[tuple[str, str, bool]] = []
+        self.metallic = False
 
     async def synthesize(
         self, text: str, language: str, whisper: bool
@@ -1151,3 +1152,15 @@ async def test_first_wake_asks_once_and_then_waits() -> None:
     assert rig.session.first_wake is None
     rig.session._start_listening(1.0)  # pyright: ignore[reportPrivateUsage]
     assert rig.session.state is State.LISTENING
+
+
+async def test_the_ultron_voice_is_switched_by_voice_and_is_heard_at_once() -> None:
+    core = FakeCore()
+    rig = Rig(stt=FakeStt(("Ultron Stimme an", "de"), ("Normale Stimme", "de")), core=core)
+    await rig.say_something()
+    assert rig.tts.metallic is True
+    assert rig.tts.said[-1][0] == "So klinge ich jetzt."
+    await rig.say_something()
+    assert rig.tts.metallic is False
+    assert rig.tts.said[-1][0] == "Normale Stimme."
+    assert core.asked == []  # beides ohne Modell

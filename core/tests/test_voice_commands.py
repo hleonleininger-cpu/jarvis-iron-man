@@ -52,3 +52,28 @@ def test_setup_loads_the_chosen_recognition_model() -> None:
     keys = default_keys("de_DE-thorsten-medium", "en_GB-northern_english_male-medium", "small")
     assert "whisper_small" in keys and "whisper_base" not in keys
     assert load_registry()["whisper_small"].folder == "whisper-small"
+
+
+@pytest.mark.parametrize(
+    ("said", "command"),
+    [
+        ("Ultron Stimme.", Command.METAL_ON),
+        ("Hey Jarvis, Ultron-Stimme an", Command.METAL_ON),
+        ("Ultronstimme an", Command.METAL_ON),
+        ("Ultron-Stimme ein.", Command.METAL_ON),
+        ("Sprich wie Ultron", Command.METAL_ON),
+        ("Roboterstimme an", Command.METAL_ON),
+        ("Ultron Stimme aus", Command.METAL_OFF),
+        ("Roboterstimme aus.", Command.METAL_OFF),
+        ("Normale Stimme", Command.METAL_OFF),
+    ],
+)
+def test_voice_sound_commands(said: str, command: Command) -> None:
+    assert parse_command(said) is command
+
+
+@pytest.mark.parametrize(
+    "said", ["Was ist eine Roboterstimme", "Wer ist Ultron", "Mach die Stimme von Ultron nach"]
+)
+def test_talking_about_the_voice_is_no_command(said: str) -> None:
+    assert parse_command(said) is None

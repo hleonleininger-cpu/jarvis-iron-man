@@ -12,6 +12,8 @@ class Command(StrEnum):
     SLEEP = "sleep"
     WHISPER_ON = "whisper_on"
     WHISPER_OFF = "whisper_off"
+    METAL_ON = "metal_on"  # tiefe, metallische Stimme wie Ultron (M17.12)
+    METAL_OFF = "metal_off"
     DICTATION_ON = "dictation_on"
     DICTATION_OFF = "dictation_off"
     YES = "yes"  # nur die feste Phrase "ja, bestätigt"
@@ -36,6 +38,24 @@ _PHRASES: dict[Command, tuple[str, ...]] = {
         "flüstermodus aus",
         "normal sprechen",
         "whisper mode off",
+    ),
+    Command.METAL_ON: (
+        "ultron stimme",
+        "ultron stimme an",
+        "ultronstimme",
+        "ultronstimme an",
+        "ultron stimme ein",
+        "ultronstimme ein",
+        "sprich wie ultron",
+        "roboterstimme an",
+        "roboter stimme an",
+    ),
+    Command.METAL_OFF: (
+        "ultron stimme aus",
+        "ultronstimme aus",
+        "roboterstimme aus",
+        "roboter stimme aus",
+        "normale stimme",
     ),
     Command.DICTATION_ON: ("diktiermodus an", "diktat an", "dictation on"),
     Command.DICTATION_OFF: ("diktat ende", "diktiermodus aus", "diktat aus", "dictation off"),

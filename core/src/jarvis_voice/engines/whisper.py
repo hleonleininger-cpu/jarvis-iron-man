@@ -18,7 +18,7 @@ GERMAN_WORDS = (
     "Jarvis, Stopp. Sei still. Flüstermodus an. Diktiermodus an. Diktat Ende. Gute Nacht. "
     "Guten Morgen. Wie geht's dir? Trag einen Termin ein. Stell einen Timer. Spiele Musik auf "
     "Spotify. Nächstes Lied. Voriges Lied. Habe ich neue Mails? Notiere, Einkaufsliste, "
-    "Hausaufgaben, Wetter in Dortmund. Countdown. Suit up."
+    "Hausaufgaben, Wetter in Dortmund. Countdown. Suit up. Ultron-Stimme an. Normale Stimme."
 )
 
 # Aus Rauschen und Brummen "hört" Whisper Abspänne aus seinen Lerndaten (gemessen 23.12.:

@@ -31,6 +31,8 @@ PACKAGES = {
 class PrintTts:
     """Textmodus: statt zu sprechen wird der Satz ausgegeben."""
 
+    metallic = False
+
     async def synthesize(
         self, text: str, language: str, whisper: bool
     ) -> AsyncIterator[tuple[bytes, int]]:
