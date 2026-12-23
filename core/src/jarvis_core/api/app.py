@@ -37,6 +37,7 @@ from jarvis_core.agent import (
 from jarvis_core.agent.backup_job import BackupJob
 from jarvis_core.agent.confirmation import ConfirmDone, ConfirmRequest
 from jarvis_core.agent.heartbeat import Finding, Heartbeat, HeartbeatState
+from jarvis_core.agent.heimnetz import HomeNetwork
 from jarvis_core.agent.muster import WINDOW_DAYS, find_patterns, suggestion
 from jarvis_core.agent.nachtschicht import NightShift
 from jarvis_core.agent.push import Pusher
@@ -376,6 +377,11 @@ def create_app(
         watcher.announce,
         lambda: watcher.listening,
         quiet=service.reminders_quiet,
+        network=(
+            HomeNetwork(settings.data_dir / "heimnetz.json").check
+            if settings.waechter.heimnetz
+            else None
+        ),
     )
 
     mirror = PeerMirror(settings.spiegel, service.status)

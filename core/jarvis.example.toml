@@ -512,6 +512,7 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 # cpu_prozent = 90
 # cpu_messungen = 3        # so oft hintereinander über der Schwelle
 # prozess_ram_gb = 4.0
+# heimnetz = true          # neue Geräte im eigenen Netz melden (M12.4); lernt erst drei Tage still
 
 
 # Geplante Routinen (M7): Morgenbriefing, Abendrückblick, Wochen-/Monats-/Jahresrückblick. Die

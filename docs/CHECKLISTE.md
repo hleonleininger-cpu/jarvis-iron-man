@@ -165,7 +165,7 @@ Markierungen:
 - [ ] M12.1 Home Assistant über MCP
 - [ ] M12.2 Licht, Steckdosen, Heizung
 - [ ] M12.3 Szenen wie "Lernmodus" oder "Gute Nacht"
-- [ ] M12.4 Wächter fürs eigene Heimnetz: meldet unbekannte Geräte
+- [~] M12.4 Wächter fürs eigene Heimnetz: meldet unbekannte Geräte (gebaut: `[waechter] heimnetz`, liest nur die Nachbartabelle, sieht also nur Geräte, mit denen der Rechner zu tun hatte; lernt drei Tage still; Beleg: core/tests/test_heimnetz.py; nicht eingeschaltet)
 
 ## M13 – Sicherheit und Selbstpflege
 - [x] M13.1 Policy-Engine vollständig: Riskantes nur mit Bestätigung (Beleg: policy/engine.py, tests/test_policy.py, tests/test_confirm_flow.py; jedes Werkzeug braucht eine deklarierte Risikoklasse)
