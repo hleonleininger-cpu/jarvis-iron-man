@@ -86,6 +86,12 @@ def list_mails(
 
 
 @mcp.tool()
+def app_usage(zeitraum: str = "heute") -> dict[str, Any]:
+    """Nutzungszeit (Attrappe)."""
+    return {"ok": True, "zeitraum": zeitraum, "apps": [{"app": "Editor", "minuten": 12}]}
+
+
+@mcp.tool()
 def news_briefing(thema: str = "") -> dict[str, Any]:
     """Schlagzeilen (Attrappe)."""
     del thema

@@ -73,6 +73,7 @@ class Befehl(StrEnum):
     BRIEFING = "briefing"
     NEWS = "nachrichten"
     CAMERA = "kamera"
+    APP_USAGE = "nutzungszeit"
     WEATHER = "wetter"
     TIMER = "timer"
     TIMER_LIST = "timer_liste"
@@ -349,6 +350,14 @@ _OPEN_APP_END = re.compile(
     + r"mach(?: mal)?(?: die| den| das)?(?: app)? "
     + _APP_NAME
     + r"(?: bitte)? auf[.!]?\s*$",
+    re.IGNORECASE,
+)
+_USAGE = re.compile(
+    r"^\s*(?:(?:hey |ok |okay )?(?:jarvis|ultron),? )?(?:bitte )?"
+    r"(?:wie lange war ich (heute|gestern|diese woche) "
+    r"(?:am|vor dem) (?:pc|computer|rechner|mac|laptop)"
+    r"|(?:zeig (?:mir )?)?(?:meine |die )?(?:bildschirmzeit|nutzungszeit)"
+    r"(?: (?:von )?(heute|gestern|diese woche|dieser woche))?)[?.! ]*$",
     re.IGNORECASE,
 )
 _CAMERA = re.compile(
@@ -1735,6 +1744,10 @@ def parse_befehl(message: str) -> Request | None:
                 count=amount,
                 limit=several.group(3) or "",
             )
+    used = _USAGE.match(message)
+    if used is not None:
+        span = (used.group(1) or used.group(2) or "heute").casefold()
+        return Request(Befehl.APP_USAGE, text="woche" if "woche" in span else span)
     if _CAMERA.match(message):
         return Request(Befehl.CAMERA, text=message.strip())
     remote = _ON_PC.search(message)
@@ -1948,6 +1961,7 @@ CALENDAR_COMMANDS = (
     Befehl.SHOPPING_LIST,
     Befehl.CLOSE_APP,
     Befehl.OPEN_ON_PC,
+    Befehl.APP_USAGE,
     *SPOTIFY_COMMANDS,
 )
 
@@ -2219,6 +2233,29 @@ def now_text(data: Data) -> str:
     if data.events is None and tasks is None:
         return "Dazu fehlen mir Daten: Kalender und Aufgaben sind nicht lesbar."
     return "Gerade steht nichts an."
+
+
+def _duration(minutes: int) -> str:
+    hours, rest = divmod(minutes, 60)
+    said = [f"{hours} Stunde{'n' if hours != 1 else ''}"] if hours else []
+    if rest or not hours:
+        said.append(f"{rest} Minute{'n' if rest != 1 else ''}")
+    return " ".join(said)
+
+
+def usage_text(result: object) -> str:
+    """Die drei meistbenutzten Programme des Zeitraums, in Worten."""
+    if not succeeded(result):
+        return failure_text(result) or "Die Nutzungszeit ließ sich nicht lesen."
+    data = cast("dict[str, Any]", result)
+    span = {"heute": "Heute", "gestern": "Gestern", "woche": "Diese Woche"}.get(
+        str(data.get("zeitraum")), "Zuletzt"
+    )
+    apps = cast("list[dict[str, Any]]", data.get("apps") or [])[:3]
+    if not apps:
+        return f"{span} habe ich noch nichts gezählt. Gezählt wird nur, während ich laufe."
+    said = ", ".join(f"{a.get('app', '?')} {_duration(int(a.get('minuten', 0)))}" for a in apps)
+    return f"{span}: {said}. Gezählt wird nur, während ich laufe."
 
 
 UNREAD_LIMIT = 25  # mehr listet der Mail-Server auf einmal nicht

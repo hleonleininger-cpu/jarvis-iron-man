@@ -1592,6 +1592,9 @@ class ChatService:
             return await self._close_app(command.text)
         if command.befehl is befehle.Befehl.OPEN_ON_PC:
             return await self._open_on_pc(command.text)
+        if command.befehl is befehle.Befehl.APP_USAGE:
+            used = await self.hub.read_tool("app_usage", {"zeitraum": command.text})
+            return None if used is None else befehle.usage_text(used)
         if command.befehl is befehle.Befehl.SHOPPING_LIST:
             found = await self.hub.read_tool("list_notes", {})
             return None if found is None else befehle.shopping_text(found)
