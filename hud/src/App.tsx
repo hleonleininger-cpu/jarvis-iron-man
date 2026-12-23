@@ -8,6 +8,7 @@ import { StateRing } from "./components/StateRing";
 import { SafeBoundary } from "./components/SafeBoundary";
 import { SettingsMenu } from "./components/SettingsMenu";
 import { StopButton } from "./components/StopButton";
+import { TeamView } from "./components/TeamView";
 import { TileGrid } from "./components/TileGrid";
 import { Visualizer } from "./components/Visualizer";
 import { loadSettings, saveSettings, type Settings } from "./settings";
@@ -20,6 +21,7 @@ import { focusOf, overlayPanels } from "./situation";
 import { isScheme, nextScheme, showFull, THEME_KEYS, themeVars } from "./orb";
 import { initialState, micOf, reducer, ringOf, type Ring } from "./state";
 import { parseTiles, type Tiles } from "./tiles";
+import { agentScheme, inMeeting } from "./team";
 
 // three.js nur laden, wenn die 3D-Ansicht gebraucht wird (M3.10): das HUD bleibt sonst schlank.
 const Orb = lazy(() => import("./components/Orb")); // Staubkugel (M17.11), in beiden Ansichten und im Overlay
@@ -207,6 +209,7 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   const ring = ringOf(state, current);
   const brain = !overlay && !showFull(settings.view);
   const full = !overlay && !brain;
+  const meeting = !overlay && inMeeting(state, current);
   const threeD = !webglFailed && full && wants3d(settings.threeD);
   // Situatives HUD (M3.7): was gerade wichtig ist, steht vorn; im Overlay nur das.
   const { focus, why } = focusOf({ state, tiles, now: current });
@@ -215,11 +218,11 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   const spoken = [...state.messages].reverse().find((m) => m.role !== "me");
   const caption = spoken ? (spoken.text.length > CAPTION_CHARS ? `${spoken.text.slice(0, CAPTION_CHARS)} …` : spoken.text) : null;
   // Gesicht statt Kugel; im Overlay bleibt immer die Kugel (schwebend).
-  const face = settings.look === "gesicht" && !webglFailed && (brain || threeD);
-  const orbOn = !face && !webglFailed && (brain || threeD || overlay);
+  const face = settings.look === "gesicht" && !webglFailed && !meeting && (brain || threeD);
+  const orbOn = !face && !meeting && !webglFailed && (brain || threeD || overlay);
   // Still nur, solange nichts gebraucht wird: Rückfrage, Fehler, Not-Aus und gewünschte Ansichten bleiben sichtbar.
   const needed = !state.connected || state.confirms.length > 0 || typing || stopped || state.stopFailed;
-  const quiet = brain && !touched && !needed && ring !== "error" && focus !== "ansicht";
+  const quiet = brain && !touched && !needed && !meeting && ring !== "error" && focus !== "ansicht";
   const toggleFullscreen = () => {
     try {
       if (document.fullscreenElement) void document.exitFullscreen();
@@ -315,18 +318,21 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
       ) : null}
       <main className={`focus-${focus}`} data-why={why}>
         <div className="center">
-          <FloatingBall active={overlay} report={reportBall}>
+          {meeting ? (
+            <TeamView speaking={state.agent} colors={state.teamColors} drawn={!webglFailed} onFail={noWebgl} />
+          ) : null}
+          {meeting ? null : <FloatingBall active={overlay} report={reportBall}>
             <StateRing ring={ring} mic={micOf(state, current)} flat={!orbOn && !face} onDoubleClick={overlay ? undefined : toggleFullscreen}>
               {orbOn ? (
                 <SafeBoundary onError={noWebgl}>
                   <Suspense fallback={null}>
-                    <Orb ring={ring} scheme={settings.scheme} onFail={noWebgl} />
+                    <Orb ring={ring} scheme={state.agent ? agentScheme(state.agent, state.teamColors[state.agent]) : settings.scheme} onFail={noWebgl} />
                   </Suspense>
                 </SafeBoundary>
               ) : null}
               {orbOn || face ? null : <Visualizer level={state.level} now={now} />}
             </StateRing>
-          </FloatingBall>
+          </FloatingBall>}
           {brain && caption ? (
             <p className="caption" aria-live="polite">
               {caption}
@@ -346,11 +352,11 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
           {typing ? "Schließen" : "Tastatur"}
         </button>
       ) : null}
-      {shown.tiles ? <TileGrid
+      {shown.tiles || meeting ? <TileGrid
           tiles={tiles}
           focus={focus}
           problem={tilesProblem}
-          only={overlay && focus !== "ansicht" ? "termine" : null}
+          only={meeting ? "missionen" : overlay && focus !== "ansicht" ? "termine" : null}
           view={focus === "ansicht" ? (state.view?.name ?? null) : null}
         /> : null}
     </div>

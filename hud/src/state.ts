@@ -46,6 +46,10 @@ export interface HudState {
   mode: string;
   /** Ansicht per Sprache ("analysiere meinen Computer"): welche Kachel vorn steht, seit wann. */
   view: { name: string; at: number } | null;
+  /** Wer aus dem Team gerade spricht (M14.5), null = JARVIS wie immer. */
+  agent: string | null;
+  /** Gemeldete Farben je Agent. */
+  teamColors: Record<string, string>;
   thinking: boolean;
   activities: Activity[];
   confirms: ConfirmItem[];
@@ -74,6 +78,8 @@ export const initialState: HudState = {
   profile: null,
   mode: "normal",
   view: null,
+  agent: null,
+  teamColors: {},
   thinking: false,
   activities: [],
   confirms: [],
@@ -152,6 +158,7 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
         mode: mode ? str(mode.name) || "normal" : "normal",
         level: null,
         view: null,
+        agent: null,
         confirms: [],
         activities: [],
       };
@@ -180,6 +187,11 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
       const name = str(data.name);
       if (name.startsWith("farbe-")) return state; // Farbwunsch: das übernimmt App.tsx
       return { ...state, view: name && name !== "ruhe" ? { name, at: now } : null };
+    }
+    case "agent": {
+      const name = str(data.name);
+      if (!name) return { ...state, agent: null };
+      return { ...state, agent: name, teamColors: { ...state.teamColors, [name]: str(data.farbe) } };
     }
     case "thinking":
       return { ...state, thinking: data.active === true };

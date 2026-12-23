@@ -45,7 +45,7 @@ export function TileGrid({
   focus: Focus;
   problem: string | null;
   /** Im Overlay nur eine Kachel (M3.7: nur das Gebrauchte). */
-  only?: "termine" | null;
+  only?: "termine" | "missionen" | null;
   /** Ansicht per Sprache: die genannte Kachel (oder alle bei "alles") wird hervorgehoben. */
   view?: string | null;
 }) {
@@ -81,7 +81,7 @@ export function TileGrid({
           <Empty tile={system} />
         )}
       </article>}
-      <article className={`panel tile${focus === "termin" || lit("termine") ? " tile-focus" : ""}`}>
+      {only === "missionen" ? null : <article className={`panel tile${focus === "termin" || lit("termine") ? " tile-focus" : ""}`}>
         <h2>Termine</h2>
         {termine.ok ? (
           termine.eintraege.length === 0 ? (
@@ -99,8 +99,8 @@ export function TileGrid({
         ) : (
           <Empty tile={termine} />
         )}
-      </article>
-      {only ? null : <article className={`panel tile${lit("missionen") ? " tile-focus" : ""}`}>
+      </article>}
+      {only === "termine" ? null : <article className={`panel tile${lit("missionen") ? " tile-focus" : ""}`}>
         <h2>Missionen</h2>
         {missionen.ok ? (
           missionen.eintraege.length === 0 ? (
