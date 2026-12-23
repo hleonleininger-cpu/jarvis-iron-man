@@ -470,6 +470,14 @@ eine Rückfrage mit Erklärung und vollständigem Befehl erscheinen; nach "Nein"
 erscheint eine Rückfrage mit dem ganzen Auftrag; nach Ja läuft er auf einem eigenen Zweig
 `jarvis/<id>`, nichts wird übernommen oder hochgeladen. Über Telegram: "Das geht nur am Rechner."
 
+**Gmail (braucht ein App-Passwort, nur mit Zwei-Faktor-Anmeldung):** `jarvis secrets set mail`,
+Block `[mcp_servers.mail]` mit `"--anbieter", "gmail"` eintragen, neu starten. "Lies meine
+Mails" zeigt das Postfach; "Schick die Mail" darf nie gehen; "Morgenbriefing" nennt nur die Anzahl
+ungelesener Mails.
+
+**Bildschirmzeit:** "Bildschirmzeit" oder "Wie lange war ich gestern am PC?" nennt die drei
+meistbenutzten Programme, sofort und ohne Modell.
+
 **8.10 Bestätigen per Stimme** (nur mit 8.5): "Fahr den PC in 5 Minuten herunter." JARVIS liest
 die Vorschau vor und sagt, dass du mit "Ja, ausführen" bestätigst. Sag "Ja, ausführen". Dann
 sofort "Herunterfahren abbrechen". Notfalls in PowerShell `shutdown /a`.
