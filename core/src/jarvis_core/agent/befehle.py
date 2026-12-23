@@ -68,6 +68,7 @@ class Befehl(StrEnum):
     DATE = "datum"
     OPEN_APP = "app_oeffnen"
     CLOSE_APP = "app_schliessen"
+    OPEN_ON_PC = "app_am_pc"
     WEATHER = "wetter"
     TIMER = "timer"
     TIMER_LIST = "timer_liste"
@@ -319,6 +320,9 @@ _OPEN_APP_END = re.compile(
     + _APP_NAME
     + r"(?: bitte)? auf[.!]?\s*$",
     re.IGNORECASE,
+)
+_ON_PC = re.compile(
+    r"\s+(?:am|auf dem|auf meinem) (?:pc|computer|gaming ?pc|game ?pc)\b", re.IGNORECASE
 )
 # "Schließ Spotify", "Mach Discord zu": mit der Rückfrage aus der Policy. Fenster, Ansichten, Tabs,
 # Fokus und Diktat sind keine Apps; kennt der Server `pc` den Namen nicht, fragt das Modell weiter.
@@ -1664,6 +1668,12 @@ def parse_befehl(message: str) -> Request | None:
                 count=amount,
                 limit=several.group(3) or "",
             )
+    remote = _ON_PC.search(message)
+    if remote is not None:  # "Öffne Spotify am PC": erst der Zusatz weg, dann wie gewohnt
+        rest = message[: remote.start()] + message[remote.end() :]
+        there = _OPEN_APP.match(rest) or _OPEN_APP_END.match(rest)
+        if there is not None:
+            return Request(Befehl.OPEN_ON_PC, text=there.group(1).strip(" .!"))
     app = _OPEN_APP.match(message) or _OPEN_APP_END.match(message)
     if app is not None:
         return Request(Befehl.OPEN_APP, text=app.group(1).strip(" .!"))
@@ -1868,6 +1878,7 @@ CALENDAR_COMMANDS = (
     Befehl.TIMER_STOP,
     Befehl.SHOPPING_LIST,
     Befehl.CLOSE_APP,
+    Befehl.OPEN_ON_PC,
     *SPOTIFY_COMMANDS,
 )
 

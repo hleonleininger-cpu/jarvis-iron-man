@@ -62,6 +62,31 @@ LOCK_SESSION = Path(
     "/System/Library/CoreServices/Menu Extras/User.menu/Contents/Resources/CGSession"
 )
 
+# Alle Bildschirme als "x y breite höhe", oben links gezählt wie bei System Events.
+SCREENS_SCRIPT = (
+    "ObjC.import('AppKit'); const s=$.NSScreen.screens; "
+    "const h=s.objectAtIndex(0).frame.size.height; const out=[]; "
+    "for (let i=0;i<s.count;i++){const f=s.objectAtIndex(i).visibleFrame; "
+    "out.push([f.origin.x, h-f.origin.y-f.size.height, f.size.width, f.size.height].join(' '))} "
+    "out.join(';')"
+)
+# Wartet bis zu 5 s, bis genau die geöffnete App vorne ist: nie ein anderes Fenster verschieben.
+PLACE_SCRIPT = """
+repeat 25 times
+tell application "System Events"
+set front to first application process whose frontmost is true
+set fileName to name of (application file of front)
+if fileName is (item 1 of argv) and (count of windows of front) > 0 then
+set position of window 1 of front to {(item 2 of argv) as integer, (item 3 of argv) as integer}
+set size of window 1 of front to {(item 4 of argv) as integer, (item 5 of argv) as integer}
+return "ok"
+end if
+end tell
+delay 0.2
+end repeat
+return "nicht da"
+"""
+
 type Runner = Callable[[list[str], str | None], str]
 
 
@@ -111,6 +136,22 @@ class MacAdapter(Unsupported):
             subprocess.run(["/usr/bin/open", target], check=True, timeout=15, capture_output=True)  # noqa: S603
         except (OSError, subprocess.SubprocessError):
             raise PcError("Die App ließ sich nicht öffnen.") from None
+
+    def place_beside(self, target: str) -> None:
+        """Die gerade geöffnete App neben das Gehirn legen: auf den zweiten Bildschirm, sonst in
+        die rechte Hälfte. Braucht am Mac die Freigabe unter Bedienungshilfen."""
+        app = Path(target).name
+        if not target.endswith(".app") or Path(target).stem.casefold() in PROTECTED:
+            return
+        screens = self._run(["/usr/bin/osascript", "-l", "JavaScript", "-e", SCREENS_SCRIPT], None)
+        frames = [[int(float(n)) for n in part.split()] for part in screens.split(";") if part]
+        if not frames or any(len(frame) != 4 for frame in frames):
+            raise PcError("Die Bildschirmgröße ließ sich nicht lesen.")
+        x, y, width, height = frames[-1]
+        if len(frames) == 1:
+            x, width = x + width // 2, width - width // 2
+        if _script(self._run, PLACE_SCRIPT, app, str(x), str(y), str(width), str(height)) != "ok":
+            raise PcError("Das Fenster ließ sich nicht verschieben.")
 
     def running(self, exe: str) -> int:
         out = _script(

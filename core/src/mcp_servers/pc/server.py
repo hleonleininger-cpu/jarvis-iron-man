@@ -35,6 +35,7 @@ from mcp_servers.pc.adapter import (
     default_adapter,
 )
 from mcp_servers.pc.mac import PROTECTED as MAC_PROTECTED
+from mcp_servers.pc.mac import MacAdapter
 
 MAX_APPS = 50
 MAX_LISTED = 40  # so viele Namen zeigt list_apps höchstens
@@ -287,7 +288,16 @@ def open_app_data(name: str) -> dict[str, Any]:
     found = _find(name)
     if isinstance(found, dict):
         return found
-    return _os(f"{found.name} wird geöffnet.", lambda: adapter().launch(found.target))
+    result = _os(f"{found.name} wird geöffnet.", lambda: adapter().launch(found.target))
+    current = adapter()
+    if result.get("ok") is True and isinstance(current, MacAdapter):
+        try:
+            current.place_beside(found.target)
+        except PcError:
+            result["erledigt"] += (
+                " Zum Daneben-Legen fehlt am Mac die Freigabe unter Bedienungshilfen."
+            )
+    return result
 
 
 def preview_close_data(name: str) -> dict[str, Any]:

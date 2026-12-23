@@ -601,6 +601,7 @@ class McpHub:
                 status.publish(shown, on=False)
         failed = _is_failure(result)
         self._record(channel, name, risk, decision, "error" if failed else "ok")
+        self._announce_window(name, result)
         guard = current_guard.get()
         if guard is not None and not failed and cfg.fremdinhalt:
             guard.fremdinhalt = True
@@ -755,7 +756,17 @@ class McpHub:
             return None
         data: Any = result.data
         self._record(channel, tool, risk, decision, "error" if _is_failure(data) else "ok")
+        self._announce_window(tool, data)
         return None if channel == TELEGRAM_CHANNEL and _is_private(data) else data
+
+    def _announce_window(self, tool: str, result: Any) -> None:
+        """Das HUD macht Platz, wenn eine App aufgeht, und nimmt ihn sich wieder (M17.21)."""
+        if (
+            self.status is not None
+            and tool in ("open_app", "close_app")
+            and not _is_failure(result)
+        ):
+            self.status.publish("app_window", on=tool == "open_app")
 
     def has_read_tool(self, tool: str) -> bool:
         """Ist ein Werkzeug als READ deklariert (unabhängig davon, ob der Server gerade läuft)?"""

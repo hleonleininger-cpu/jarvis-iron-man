@@ -50,6 +50,19 @@ def list_apps(suchbegriff: str = "") -> dict[str, Any]:
 
 
 @mcp.tool()
+def open_app(name: str) -> dict[str, Any]:
+    """Öffnet (Attrappe): tut nichts."""
+    return _no_app(name) or {"ok": True, "erledigt": f"{name} wird geöffnet."}
+
+
+@mcp.tool()
+def pc_auftrag(text: str) -> dict[str, Any]:
+    """Auftrag an den PC (Attrappe): antwortet mit argv[2]."""
+    del text
+    return {"ok": True, "antwort": sys.argv[2] if len(sys.argv) > 2 else ""}
+
+
+@mcp.tool()
 def close_app(name: str) -> dict[str, Any]:
     """Schließt (Attrappe): hängt den Namen an die in argv[1] genannte Datei an."""
     if len(sys.argv) > 1:

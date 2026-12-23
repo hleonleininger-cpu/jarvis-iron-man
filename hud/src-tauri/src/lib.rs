@@ -19,7 +19,7 @@ use serde::Serialize;
 use tauri::async_runtime::JoinHandle;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, PhysicalSize, State, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
@@ -90,6 +90,8 @@ struct Hud {
     screen_key: Mutex<Option<Shortcut>>,
     /// Bildschirm-Schalter laut Core (aus den Ereignissen `snapshot` und `screen_switch`).
     screen: Arc<AtomicBool>,
+    /// Das HUD liegt links, rechts daneben eine geöffnete App (nur Mac, ein Bildschirm).
+    beside: AtomicBool,
     record_key: Mutex<Option<Shortcut>>,
     /// Läuft eine Vormachen-Aufnahme? (Ereignisse `snapshot` und `recording`.)
     recording: Arc<AtomicBool>,
@@ -170,6 +172,9 @@ fn events_start(app: AppHandle, hud: State<'_, Hud>) {
                     |event: ServerEvent| {
                         if let Some(on) = screen_switch_of(&event) {
                             screen.store(on, Ordering::SeqCst);
+                        }
+                        if let Some(open) = flag_of(&event, "app_window") {
+                            set_beside(&app, open);
                         }
                         if let Some(on) = flag_of(&event, "recording") {
                             recording.store(on, Ordering::SeqCst);
@@ -424,7 +429,52 @@ fn over(cursor: (f64, f64), origin: (f64, f64), scale: f64, rect: HitRect) -> bo
     (0.0..rect.width).contains(&x) && (0.0..rect.height).contains(&y)
 }
 
+/// Nur bei einem Bildschirm rückt das HUD zur Seite; mit zweitem legt der Core die App dorthin.
+pub fn makes_room(mac: bool, monitors: usize, overlay: bool) -> bool {
+    mac && monitors < 2 && !overlay
+}
+
+/// Eine App wurde geöffnet (Platz machen: linke Hälfte) oder geschlossen (wieder Vollbild).
+fn set_beside(app: &AppHandle, open: bool) {
+    let (Some(window), Some(hud)) = (app.get_webview_window("main"), app.try_state::<Hud>()) else {
+        return;
+    };
+    if !open {
+        if hud.beside.swap(false, Ordering::SeqCst) {
+            let _ = window.set_fullscreen(true);
+        }
+        return;
+    }
+    let monitors = window.available_monitors().map_or(1, |all| all.len());
+    let overlay = hud.overlay.load(Ordering::SeqCst);
+    if makes_room(cfg!(target_os = "macos"), monitors, overlay) {
+        hud.beside.store(true, Ordering::SeqCst);
+        tauri::async_runtime::spawn(move_left(app.clone()));
+    }
+}
+
+async fn move_left(app: AppHandle) {
+    let (Some(window), Some(hud)) = (app.get_webview_window("main"), app.try_state::<Hud>()) else {
+        return;
+    };
+    if window.is_fullscreen().unwrap_or(false) {
+        let _ = window.set_fullscreen(false);
+        tokio::time::sleep(LEAVE_FULLSCREEN).await;
+    }
+    if !hud.beside.load(Ordering::SeqCst) {
+        return;
+    }
+    if let Ok(Some(monitor)) = window.current_monitor() {
+        let area = monitor.work_area();
+        let half = PhysicalSize::new(area.size.width / 2, area.size.height);
+        let _ = window.set_position(area.position);
+        let _ = window.set_size(half);
+        let _ = window.show();
+    }
+}
+
 fn set_overlay(app: &AppHandle, hud: &Hud, on: bool) {
+    hud.beside.store(false, Ordering::SeqCst);
     hud.overlay.store(on, Ordering::SeqCst);
     *hud.ball.lock().expect("ball") = None;
     let run = hud.overlay_run.fetch_add(1, Ordering::SeqCst) + 1;
@@ -512,6 +562,7 @@ fn spawn_stop(app: &AppHandle) {
 /// Tray und Dock holen das ganze HUD: das Overlay endet dabei.
 fn open_main(app: &AppHandle) {
     if let Some(hud) = app.try_state::<Hud>() {
+        hud.beside.store(false, Ordering::SeqCst);
         if hud.overlay.load(Ordering::SeqCst) {
             set_overlay(app, &hud, false);
         }
@@ -524,9 +575,10 @@ fn show_main(app: &AppHandle) {
     #[cfg(target_os = "macos")]
     let _ = app.show();
     // Im Overlay zeigt die Kugel selbst, dass zugehört wird: kein Vollbild über alles.
+    // Neben einer App bleibt es links: "Hey Jarvis" legt sich nicht über sie.
     let floating = app
         .try_state::<Hud>()
-        .is_some_and(|hud| hud.overlay.load(Ordering::SeqCst));
+        .is_some_and(|hud| hud.overlay.load(Ordering::SeqCst) || hud.beside.load(Ordering::SeqCst));
     if let Some(window) = app.get_webview_window("main").filter(|_| !floating) {
         let _ = window.show();
         let _ = window.unminimize();
@@ -745,6 +797,7 @@ pub fn run() {
             overlay_key: Mutex::new(None),
             screen_key: Mutex::new(None),
             screen: Arc::new(AtomicBool::new(false)),
+            beside: AtomicBool::new(false),
             record_key: Mutex::new(None),
             recording: Arc::new(AtomicBool::new(false)),
             problems: Mutex::new(Vec::new()),
@@ -848,6 +901,10 @@ mod tests {
         assert_eq!(screen_switch_of(&snapshot), Some(false));
         let other = event("screen_read", serde_json::json!({"on": true}));
         assert_eq!(screen_switch_of(&other), None);
+        // Platz machen: nur am Mac, mit einem Bildschirm und ohne Overlay
+        assert!(makes_room(true, 1, false));
+        assert!(!makes_room(false, 1, false) && !makes_room(true, 2, false));
+        assert!(!makes_room(true, 1, true));
         assert!(stop_key_from(Some("ctrl+alt+b")).is_err());
         assert!(stop_key_from(Some("ctrl+alt+r")).is_err());
         let recording = event("snapshot", serde_json::json!({"recording": {"on": true}}));

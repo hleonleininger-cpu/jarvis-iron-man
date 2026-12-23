@@ -5,6 +5,7 @@ import itertools
 import json
 import os
 import re
+import sys
 import time
 from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable, Sequence
 from contextlib import aclosing, asynccontextmanager, nullcontext, suppress
@@ -1410,6 +1411,21 @@ class ChatService:
         self.set_mode("focus", current_channel.get(), request.minutes)  # endet mit dem Timer
         return befehle.focus_started(request.minutes)
 
+    async def _open_on_pc(self, name: str) -> str | None:
+        """ "Öffne X am PC" (M17.21): vom Mac als Auftrag an den PC-Core, sonst hier."""
+        result: Any = await self.hub.call_internal_args("pc_auftrag", {"text": f"Öffne {name}"})
+        if result is None:
+            if sys.platform != "darwin":
+                return await self._open_app(name)
+            return "Die Verbindung zum PC ist hier noch nicht eingerichtet."
+        data = cast("dict[str, Any]", result) if isinstance(result, dict) else {}
+        if data.get("ok") is not True:
+            return str(data.get("fehler") or "Der PC ist nicht erreichbar.")
+        # Die Antwort des PCs ist fremder Text: nur auswerten, nie weitergeben.
+        if "wird geöffnet" in str(data.get("antwort", "")):
+            return f"Am PC: {name} wird geöffnet."
+        return f"Der PC hat {name} nicht geöffnet."
+
     async def _open_app(self, name: str) -> str | None:
         """ "Öffne X" ohne Modell, damit die App sofort kommt. None: nicht zuständig."""
         site: Any = await self.hub.call_internal_args("open_site", {"name": name})
@@ -1512,6 +1528,8 @@ class ChatService:
             return await self._spotify(command)
         if command.befehl is befehle.Befehl.CLOSE_APP:
             return await self._close_app(command.text)
+        if command.befehl is befehle.Befehl.OPEN_ON_PC:
+            return await self._open_on_pc(command.text)
         if command.befehl is befehle.Befehl.SHOPPING_LIST:
             found = await self.hub.read_tool("list_notes", {})
             return None if found is None else befehle.shopping_text(found)

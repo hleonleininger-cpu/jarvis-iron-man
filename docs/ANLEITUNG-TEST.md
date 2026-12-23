@@ -453,6 +453,11 @@ Dann dieselbe Wetterfrage als Sprachnachricht: erst "Verstanden: ...", dann die 
 **Schwebende Kugel** (Strg+Alt+O oder Tray "Overlay"): mit der Maus verschieben, daneben klicken
 geht durch; Overlay aus und wieder an: sie bleibt an ihrer Stelle.
 
+**Gehirn links, App rechts** (am Mac, nach dem Einspielen): "Öffne Notizen". Das Gehirn rückt nach
+links, die Notizen liegen rechts (mit zweitem Bildschirm: dort). Beim ersten Mal verlangt macOS die
+Freigabe unter Datenschutz und Sicherheit > Bedienungshilfen. "Schließ Notizen" (mit Rückfrage):
+das Gehirn ist wieder groß. "Öffne Spotify am PC": Spotify geht am GamePC auf.
+
 **8.10 Bestätigen per Stimme** (nur mit 8.5): "Fahr den PC in 5 Minuten herunter." JARVIS liest
 die Vorschau vor und sagt, dass du mit "Ja, ausführen" bestätigst. Sag "Ja, ausführen". Dann
 sofort "Herunterfahren abbrechen". Notfalls in PowerShell `shutdown /a`.

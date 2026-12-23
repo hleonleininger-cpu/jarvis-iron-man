@@ -34,6 +34,7 @@ FIELDS: Final[dict[str, frozenset[str]]] = {
     "recording": frozenset({"on"}),  # Vormachen: Aufnahme läuft (M4.14)
     "profile": frozenset({"name"}),  # Hardware-Profil S/M/L (z. B. 3D-Ansicht nur ab M)
     "mode": frozenset({"name"}),  # aktiver Modus: normal, match, gym, school, focus (M6.8)
+    "app_window": frozenset({"on"}),  # App geöffnet oder geschlossen: Platz daneben (M17.21)
     "show": frozenset(),  # HUD-Fenster nach vorn holen (Mac fragt beim Start, 22.12.)
     "view": frozenset({"name"}),  # Ansicht per Sprache: system, termine, missionen, alles, ruhe
     "model": frozenset({"name"}),  # welches Modell zuletzt geantwortet hat (ADR-035)

@@ -351,8 +351,17 @@ type Target = { fb: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number };
 // ------------------------------------------------------------------ the synapse web
 
 /** 230 neurons wired to their nearest neighbours, as in the reference render. */
+// JARVIS (M17.21): dichtes Fadengeflecht statt weniger blasser Fasern, nach Masters Vorlage.
+const WEB_NODES = 430;
+const WEB_NEIGHBOURS = 4;
+const STRAND_WEIGHT = 6.5;
+const WEB_REACH = 1.7; // das Geflecht füllt die ganze Kugel
+const WEB_CURL = 0.42; // gewundene statt gerade Fäden
+const STRAND_STEP = 1.2; // Punkte je Pixel Fadenlänge
+const DUST_UNDER_WEB = 0.22; // der Staub tritt zurück, damit die Fäden sichtbar sind
+
 function makeWeb(rnd: () => number) {
-  const NN = 230;
+  const NN = WEB_NODES;
   const pos = new Float32Array(NN * 3);
   for (let i = 0; i < NN; i++) {
     const r = 0.25 + 0.72 * Math.pow(rnd(), 0.6);
@@ -368,7 +377,7 @@ function makeWeb(rnd: () => number) {
       near.push([Math.hypot(pos[j * 3] - pos[i * 3], pos[j * 3 + 1] - pos[i * 3 + 1], pos[j * 3 + 2] - pos[i * 3 + 2]), j]);
     }
     near.sort((a, b) => a[0] - b[0]);
-    for (const [d, j] of near.slice(0, 3)) {
+    for (const [d, j] of near.slice(0, WEB_NEIGHBOURS)) {
       const key = Math.min(i, j) * NN + Math.max(i, j);
       if (d < 0.45 && !seen.has(key)) {
         seen.add(key);
@@ -380,7 +389,7 @@ function makeWeb(rnd: () => number) {
   const f = (g: () => number) => Float32Array.from({ length: NE }, g);
   return {
     NN, NE, pos, edges: Uint16Array.from(edges),
-    off: f(rnd), spd: f(() => 1 + Math.floor(rnd() * 3)), rank: f(rnd), bend: f(() => gauss(rnd) * 0.18),
+    off: f(rnd), spd: f(() => 1 + Math.floor(rnd() * 3)), rank: f(rnd), bend: f(() => gauss(rnd) * WEB_CURL),
     dir: f(() => (rnd() < 0.5 ? 0 : 1)),
     seed: Float32Array.from({ length: NN }, () => rnd() * TAU),
     jit: Float32Array.from({ length: NN * 3 }, () => gauss(rnd)),
@@ -430,7 +439,7 @@ export class NeuralOrb {
   private pointVao: WebGLVertexArrayObject;
   private quadVao: WebGLVertexArrayObject;
   private pointBuf: WebGLBuffer;
-  private pointData = new Float32Array(4 * 120000);
+  private pointData = new Float32Array(4 * 260000);
   private nGrains: number;
   private nDust: number;
   private targets: Record<string, Target> = {};
@@ -668,7 +677,7 @@ export class NeuralOrb {
       uMorph: morph, uRing: ring, uHeat: heat, uBright: p('bright'), uRipple: p('ripple'), uScatter: p('scatter'),
       uEnergy: p('energy'), uFlush: p('flush'), uEmber: p('ember'), uEmberPhase: (16 * t) / LOOP_S,
       uR: R, uPS: 1, uC: [C, C], uRes: [S, S],
-      uGain: REF_GRAIN_DENSITY / (this.nGrains / (S * S)),
+      uGain: (DUST_UNDER_WEB * REF_GRAIN_DENSITY) / (this.nGrains / (S * S)),
     });
     gl.uniform1i(this.u(gp, 'uKind'), 0);
     gl.bindVertexArray(this.grainVao);
@@ -742,7 +751,7 @@ export class NeuralOrb {
     const sx = new Float32Array(W.NN), sy = new Float32Array(W.NN), dep = new Float32Array(W.NN);
     for (let i = 0; i < W.NN; i++) {
       const s = W.seed[i];
-      const k = 0.72 + 0.1 * Math.max(morph, ring) + 0.04 * Math.sin(12 * th + s) + 0.05 * amp * Math.sin(66 * th + s * 2);
+      const k = 0.72 * WEB_REACH + 0.1 * Math.max(morph, ring) + 0.04 * Math.sin(12 * th + s) + 0.05 * amp * Math.sin(66 * th + s * 2);
       let x = W.pos[i * 3] * k + 0.035 * Math.sin(th * 2 + s) + 0.02 * Math.sin(th * 5 + s * 3) + settle * W.jit[i * 3];
       let y = W.pos[i * 3 + 1] * k + 0.035 * Math.sin(th * 3 + s * 2) + 0.02 * Math.cos(th * 4 + s) + settle * W.jit[i * 3 + 1];
       let z = W.pos[i * 3 + 2] * k + 0.035 * Math.cos(th * 2 + s * 1.7) + settle * W.jit[i * 3 + 2];
@@ -775,10 +784,10 @@ export class NeuralOrb {
       const mx = (sx[a] + sx[b]) / 2 - (sy[b] - sy[a]) * bend;
       const my = (sy[a] + sy[b]) / 2 + (sx[b] - sx[a]) * bend;
       const L = Math.hypot(sx[b] - sx[a], sy[b] - sy[a]);
-      const m = Math.max(8, Math.floor(L * 2));
+      const m = Math.max(8, Math.floor(L * STRAND_STEP));
       const d = (dep[a] + dep[b]) / 2;
       // strand: a faint nerve fibre (weighted x2: the reference blurs strands less than dust)
-      const ws = (0.05 + 0.16 * d * d) * (vis + 0.4 * amp + 0.3 * heat) * 2;
+      const ws = (0.05 + 0.16 * d * d) * (vis + 0.4 * amp + 0.3 * heat) * STRAND_WEIGHT;
       for (let j = 0; j < m; j++) {
         const u = j / (m - 1);
         put((1 - u) ** 2 * sx[a] + 2 * (1 - u) * u * mx + u * u * sx[b], (1 - u) ** 2 * sy[a] + 2 * (1 - u) * u * my + u * u * sy[b], ws, 0);

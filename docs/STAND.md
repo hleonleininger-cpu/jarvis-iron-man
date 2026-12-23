@@ -1,5 +1,7 @@
 # Stand von JARVIS (15.11.2026)
 
+Stand 23.12. abends (M17.21): Das Gehirn ist ein dichtes Fadengeflecht (im Browser angesehen). Am Mac rückt das HUD beim Öffnen einer App in die linke Hälfte, die App kommt rechts daneben bzw. auf den zweiten Bildschirm; nur mit Attrappen getestet. "Öffne X am PC" schickt den Auftrag über pcnode an den PC; die Verbindung Mac zu PC antwortet, am Mac fehlt noch der Abschnitt [mcp_servers.pcnode].
+
 Stand 23.12.: "Apps schließen" am PC freigeschaltet (Masters Ja; close_app in jarvis.toml, Bestätigen per Klick, kill_app nicht). Vorher gesperrt: Explorer (träfe Taskleiste und Desktop) und JARVIS selbst. Am PC geprüft: Rückfrage bei "Schließ Editor", Ablehnung bei "Schließ Explorer"; das Schließen nach einem Ja ist am PC noch nicht ausprobiert.
 
 Stand 23.12. 17:40 (86a1839): Telegram auch mit Sprachnachrichten (lokale Erkennung am PC echt geprüft, mit künstlicher Testsprache; mit Telegram selbst noch nie). Mac-Gerätetest von 280c1d4 bestanden (Vollbild, Overlay, Kugel verschieben); die blasse Kugel und das schiebende Einstellungsmenü sind behoben, am Mac noch nicht angesehen. Offen: Durchklicken neben der Kugel, echte Stimme, zweiter Bildschirm.

@@ -240,6 +240,7 @@ mit Gedächtnis, Audit und Geheimnissen; der PC-Zugang ist `pcnode` aus M2.14.
 - [ ] M17.18 Befehle und Code am Windows-PC ausführen, nur mit Rückfrage am Bildschirm
 - [ ] M17.19 Handy-App und Kopplung (später)
 - [ ] M17.20 Bug-Bounty-Werkzeuge, nur für ein Programm, das Master das Testen erlaubt
+- [~] M17.21 Gehirn links, geöffnete App rechts (Master 23.12., Vorlage-Bild): am Mac daneben oder auf dem zweiten Bildschirm, "Öffne X am PC" vom Mac, Gehirn als dichtes Fadengeflecht. Am Gerät noch nicht geprüft; am Mac fehlen die Bedienungshilfen-Freigabe und der Abschnitt [mcp_servers.pcnode]
 
 ## Offene Entscheidungen von Master
 - [x] Dauerläufer-Gerät: nein (Master 12.12.: der Mac ist die Zentrale; für PC-Zugriff läuft der PC bei Bedarf mit, kein Zusatzgerät)
