@@ -39,6 +39,20 @@ def _rows(settings: Settings) -> list[tuple[str, str]]:
 
 
 @pytest.mark.anyio
+async def test_reading_without_model_also_needs_the_switch(tmp_path: Path) -> None:
+    settings = _settings(tmp_path)
+    service = build_service(
+        settings, AuditLog(settings.audit_db_path), TestModel(call_tools=[]), "t"
+    )
+    service.set_screen(True, "test")
+    async with service.hub:  # der Server läuft noch, dann geht der Schalter aus
+        assert await service.hub.read_tool("get_weather", {"ort": "Bonn"}) is not None
+        service.hub.screen_enabled = False
+        assert await service.hub.read_tool("get_weather", {"ort": "Bonn"}) is None
+    assert _rows(settings)[-1] == ("get_weather", "DENY/blocked")
+
+
+@pytest.mark.anyio
 async def test_screen_servers_only_run_while_the_switch_is_on(tmp_path: Path) -> None:
     settings = _settings(tmp_path)
     service = build_service(

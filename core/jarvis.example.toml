@@ -561,9 +561,11 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 ## solange der Bildschirm-Schalter an ist (Tray oder Strg+Alt+B; "Bildschirm aus" schaltet ab,
 ## nach einem Neustart ist er aus). Passwortmanager und Banking werden nie gelesen, eigene
 ## Sperrwörter mit "--gesperrt".
+## "--bildmodell": lokales Ollama-Modell, das Bilder versteht. Damit beantwortet "Was ist auf meinem
+## Bildschirm?" auch Bilder; ohne gibt es nur die Texterkennung. Das Bild bleibt auf diesem Rechner.
 # [mcp_servers.screen]
 # command = "python"
-# args = ["-m", "mcp_servers.screen", "--gesperrt", "Steuer"]
+# args = ["-m", "mcp_servers.screen", "--gesperrt", "Steuer", "--bildmodell", "qwen3.5:4b"]
 # requires = "screen"
 # fremdinhalt = true
 #

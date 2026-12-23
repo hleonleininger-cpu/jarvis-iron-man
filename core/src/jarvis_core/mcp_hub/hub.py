@@ -758,6 +758,8 @@ class McpHub:
             return None
         channel = current_channel.get()
         decision = decide(RiskClass.READ, PolicyContext(channel=channel))
+        if self._servers[server].requires == "screen" and not self.screen_enabled:
+            decision = Decision.DENY  # der Server kann noch laufen, der Schalter zählt
         if decision is not Decision.ALLOW:
             self._record(channel, tool, RiskClass.READ, decision, "blocked")
             return None
