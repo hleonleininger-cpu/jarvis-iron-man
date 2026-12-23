@@ -1239,6 +1239,31 @@ async def test_other_talk_and_short_noises_change_nothing() -> None:
     assert rig.session.state is State.WAITING and rig.core.asked == [] and rig.stt.calls == 0
 
 
+@pytest.mark.parametrize(
+    "heard",
+    ["Hi Ultron, Bildschirm lesen aus.", "Ei Ultron, Bildschirm lesen aus."],
+)
+async def test_the_name_is_cut_off_in_a_listening_window_too(heard: str) -> None:
+    rig = Rig(stt=FakeStt((heard, "de")), core=FakeCore(answer("Ist aus.")))
+    await rig.say_something()
+    await rig.session.wait_idle()
+    assert rig.core.asked == [("Bildschirm lesen aus.", None)]
+
+
+async def test_only_the_name_in_a_listening_window_keeps_listening() -> None:
+    rig = Rig(stt=FakeStt(("Hi Ultron.", "de")))
+    await rig.say_something()
+    await rig.session.wait_idle()
+    assert rig.session.state is State.LISTENING and rig.core.asked == []
+
+
+async def test_the_ultron_voice_command_keeps_its_name_in_a_listening_window() -> None:
+    rig = Rig(stt=FakeStt(("Hey Ultron-Stimme an.", "de")))
+    await rig.say_something()
+    await rig.session.wait_idle()
+    assert rig.tts.metallic is True and rig.core.asked == []
+
+
 async def test_a_foreign_voice_cannot_call_hey_ultron() -> None:
     name = FakeStt(("Hey Ultron, Bildschirm lesen an.", "de"))
     rig = Rig(name_stt=name, speaker=Speaker(accept=False))

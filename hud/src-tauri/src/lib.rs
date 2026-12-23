@@ -11,7 +11,7 @@ mod sse;
 
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -32,6 +32,10 @@ const RECORDING: bool = !cfg!(target_os = "macos");
 const STOP_TIMEOUT: Duration = Duration::from_secs(5);
 const RETRY_MIN: Duration = Duration::from_secs(1);
 const RETRY_MAX: Duration = Duration::from_secs(10);
+/// So oft schaut das Overlay, ob die Maus auf der schwebenden Kugel liegt.
+const FOLLOW_MOUSE: Duration = Duration::from_millis(60);
+/// macOS: so lange läuft die Animation aus dem Vollbild; vorher zählt keine neue Größe.
+const LEAVE_FULLSCREEN: Duration = Duration::from_millis(900);
 /// N wie Not-Aus: auf deutscher Tastatur ohne AltGr-Zeichen. Windows meldet AltGr als Strg+Alt;
 /// Strg+Alt+Q (= AltGr+Q = "@") würde jedes getippte @ schlucken. Strg+Alt+F12 öffnet auf vielen
 /// Windows-Rechnern die Intel-Grafiksteuerung und ist unter X11 ein Konsolenwechsel.
@@ -75,6 +79,10 @@ struct Hud {
     events: Mutex<Option<JoinHandle<()>>>,
     chats: Mutex<HashMap<u64, JoinHandle<()>>>,
     overlay: AtomicBool,
+    /// Zählt die Umschaltungen: ein Folgen der Maus endet, sobald sich die Nummer ändert.
+    overlay_run: AtomicU32,
+    /// Bereich der schwebenden Kugel, den die Oberfläche meldet (M17.11).
+    ball: Mutex<Option<HitRect>>,
     stop_key: Mutex<Option<Shortcut>>,
     /// Anzeige des Not-Aus-Kürzels im Tray, z. B. "ctrl+alt+n".
     stop_label: Mutex<String>,
@@ -400,20 +408,89 @@ async fn emergency_stop(app: &AppHandle, hud: &Hud) -> bool {
     ok
 }
 
+/// Bereich der Oberfläche in CSS-Pixeln, in dem das Overlay die Maus annimmt (die schwebende Kugel).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HitRect {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
+/// Liegt der Mauszeiger auf diesem Bereich? Zeiger und Fensterecke in Bildschirmpixeln.
+fn over(cursor: (f64, f64), origin: (f64, f64), scale: f64, rect: HitRect) -> bool {
+    let x = (cursor.0 - origin.0) / scale - rect.x;
+    let y = (cursor.1 - origin.1) / scale - rect.y;
+    (0.0..rect.width).contains(&x) && (0.0..rect.height).contains(&y)
+}
+
 fn set_overlay(app: &AppHandle, hud: &Hud, on: bool) {
     hud.overlay.store(on, Ordering::SeqCst);
+    *hud.ball.lock().expect("ball") = None;
+    let run = hud.overlay_run.fetch_add(1, Ordering::SeqCst) + 1;
     if let Some(window) = app.get_webview_window("main") {
-        // Overlay: rahmenlos, immer vorn, Klicks gehen durch. Not-Aus und Verlassen dann über
-        // Kürzel und Tray (der rote Knopf ist im Overlay nicht klickbar).
-        let _ = window.set_decorations(!on);
+        // Overlay: immer vorn, auf jedem Schreibtisch, Klicks gehen durch (außer auf der Kugel).
+        // Not-Aus und Verlassen über Kürzel und Tray (der rote Knopf ist dort nicht klickbar).
         let _ = window.set_always_on_top(on);
+        let _ = window.set_visible_on_all_workspaces(on);
         let _ = window.set_ignore_cursor_events(on);
         if on {
             let _ = window.unminimize();
             let _ = window.show();
+        } else if window.is_visible().unwrap_or(false) {
+            let _ = window.set_fullscreen(true);
         }
     }
     emit(app, "hud://overlay", on);
+    if on {
+        tauri::async_runtime::spawn(float(app.clone(), run));
+    }
+}
+
+/// Legt das Overlay über den Arbeitsbereich und nimmt die Maus nur über der Kugel an.
+async fn float(app: AppHandle, run: u32) {
+    let (Some(window), Some(hud)) = (app.get_webview_window("main"), app.try_state::<Hud>()) else {
+        return;
+    };
+    let current = || hud.overlay_run.load(Ordering::SeqCst) == run;
+    if window.is_fullscreen().unwrap_or(false) {
+        let _ = window.set_fullscreen(false);
+        tokio::time::sleep(LEAVE_FULLSCREEN).await;
+    }
+    if !current() {
+        return;
+    }
+    if let Ok(Some(monitor)) = window.current_monitor() {
+        let area = monitor.work_area();
+        let _ = window.set_position(area.position);
+        let _ = window.set_size(area.size);
+    }
+    let mut catching = false;
+    while current() {
+        let ball = *hud.ball.lock().expect("ball");
+        let found = (
+            window.cursor_position(),
+            window.inner_position(),
+            window.scale_factor(),
+        );
+        let hit = matches!((ball, found), (Some(rect), (Ok(cursor), Ok(origin), Ok(scale)))
+            if over((cursor.x, cursor.y), (origin.x.into(), origin.y.into()), scale, rect));
+        if hit != catching {
+            catching = hit;
+            let _ = window.set_ignore_cursor_events(!hit);
+        }
+        tokio::time::sleep(FOLLOW_MOUSE).await;
+    }
+}
+
+#[tauri::command]
+fn overlay_hit(hud: State<'_, Hud>, x: f64, y: f64, width: f64, height: f64) {
+    *hud.ball.lock().expect("ball") = Some(HitRect {
+        x,
+        y,
+        width,
+        height,
+    });
 }
 
 fn toggle_overlay(app: &AppHandle) {
@@ -432,11 +509,25 @@ fn spawn_stop(app: &AppHandle) {
     });
 }
 
+/// Tray und Dock holen das ganze HUD: das Overlay endet dabei.
+fn open_main(app: &AppHandle) {
+    if let Some(hud) = app.try_state::<Hud>() {
+        if hud.overlay.load(Ordering::SeqCst) {
+            set_overlay(app, &hud, false);
+        }
+    }
+    show_main(app);
+}
+
 fn show_main(app: &AppHandle) {
     // macOS: eine mit Cmd+H ausgeblendete App zeigt ihr Fenster sonst nicht.
     #[cfg(target_os = "macos")]
     let _ = app.show();
-    if let Some(window) = app.get_webview_window("main") {
+    // Im Overlay zeigt die Kugel selbst, dass zugehört wird: kein Vollbild über alles.
+    let floating = app
+        .try_state::<Hud>()
+        .is_some_and(|hud| hud.overlay.load(Ordering::SeqCst));
+    if let Some(window) = app.get_webview_window("main").filter(|_| !floating) {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_fullscreen(true);
@@ -602,7 +693,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     }
     let toggle = start.clone();
     tray.on_menu_event(move |app, event| match event.id.as_ref() {
-        "show" => show_main(app),
+        "show" => open_main(app),
         "overlay" => toggle_overlay(app),
         "screen" => toggle_screen(app),
         "record" => toggle_recording(app),
@@ -648,6 +739,8 @@ pub fn run() {
             stop_label: Mutex::new(String::new()),
             chats: Mutex::new(HashMap::new()),
             overlay: AtomicBool::new(false),
+            overlay_run: AtomicU32::new(0),
+            ball: Mutex::new(None),
             stop_key: Mutex::new(None),
             overlay_key: Mutex::new(None),
             screen_key: Mutex::new(None),
@@ -683,6 +776,7 @@ pub fn run() {
             stop,
             shortcut_problems,
             overlay_state,
+            overlay_hit,
             tiles
         ])
         .build(tauri::generate_context!())
@@ -691,7 +785,7 @@ pub fn run() {
             // macOS: Klick auf das Dock-Symbol holt das versteckte Fenster zurück.
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = _event {
-                show_main(_app);
+                open_main(_app);
             }
         });
 }
@@ -699,6 +793,24 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_floating_ball_takes_the_mouse() {
+        let ball = HitRect {
+            x: 100.0,
+            y: 200.0,
+            width: 260.0,
+            height: 260.0,
+        };
+        // Retina: ein CSS-Pixel sind zwei Bildschirmpixel, das Fenster beginnt unter der Menüleiste.
+        let over_ball = |x, y| over((x, y), (0.0, 66.0), 2.0, ball);
+        assert!(over_ball(200.0, 466.0));
+        assert!(over_ball(719.0, 985.0));
+        assert!(!over_ball(199.0, 466.0));
+        assert!(!over_ball(720.0, 466.0));
+        assert!(!over_ball(200.0, 465.0));
+        assert!(!over_ball(200.0, 986.0));
+    }
 
     #[test]
     fn only_the_quiet_flag_hides_the_window() {

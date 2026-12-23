@@ -11,6 +11,10 @@ describe("Desktop-App: Sicherheitseinstellungen", () => {
     expect(csp).not.toContain("unsafe");
   });
 
+  it("die schwebende Kugel nimmt am Mac schon den ersten Klick an (M17.11)", () => {
+    expect(config.app.windows[0]).toMatchObject({ acceptFirstMouse: true });
+  });
+
   it("die Webview darf nur Ereignisse empfangen, keine Plugin-Befehle aufrufen", () => {
     expect(capabilities.permissions).toEqual(["core:event:allow-listen", "core:event:allow-unlisten"]);
     expect(config.app.withGlobalTauri).toBe(false);

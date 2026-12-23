@@ -603,7 +603,12 @@ class VoiceSession:
         if not text:  # nichts oder eine fremde Stimme: kein neues Folgefragen-Fenster öffnen
             self._to_waiting()
             return
-        await self.handle_text(text)
+        # "Hi Ultron, ..." auch im Zuhörfenster (M17.13): der Name gehört nicht zum Befehl.
+        rest = after_name(text)
+        if rest == "":  # nur der Name: weiter zuhören
+            self._start_listening(self.clock())
+            return
+        await self.handle_text(text if rest is None else rest)
 
     async def handle_text(self, text: str, language: str | None = None) -> None:
         """Eine fertig erkannte Äußerung (auch vom Textmodus `jarvis voice text` genutzt)."""
