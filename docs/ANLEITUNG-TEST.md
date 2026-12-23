@@ -453,6 +453,11 @@ Server einladen, Token selbst mit `jarvis secrets set discord_token` eingeben, i
 `[discord] user_id = ...` eintragen, `jarvis discord run`. Dann dem Bot als Direktnachricht dieselben
 Sätze schreiben wie bei Telegram.
 
+**Google-Kalender** (am Mac, nur lesen): calendar.google.com im Browser, Einstellungen, den Kalender
+links anklicken, "Kalender integrieren", "Privatadresse im iCal-Format" kopieren. Dann selbst
+`jarvis secrets set google_kalender` eingeben und die Adresse einfügen (nie in einen Chat). Core neu
+starten. "Was steht diese Woche an?" nennt jetzt auch Google-Termine, auch wiederkehrende.
+
 **Frag das Team** (dauert mit dem lokalen Modell mehrere Minuten): "Frag das Team, was diese Woche
 für Schule und Clip-Kanal wichtig ist". Im HUD laufen die Teilaufgaben mit den Namen Astra, Neon
 und Qwen durch, am Ende kommt eine Zusammenfassung.

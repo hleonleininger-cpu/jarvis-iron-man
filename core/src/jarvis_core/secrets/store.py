@@ -35,6 +35,11 @@ SECRETS: dict[str, SecretSpec] = {
             SecretField("password", "App-spezifisches Passwort", hidden=True),
         ),
     ),
+    # Google-Kalender nur lesend (M17.8, ADR-040): wer die Adresse kennt, liest den Kalender mit.
+    "google_kalender": SecretSpec(
+        "google_kalender",
+        (SecretField("url", "Privatadresse im iCal-Format (endet auf .ics)", hidden=True),),
+    ),
     # iCloud-Mail (M6.4, IMAP/SMTP): Apple-ID und ein app-spezifisches Passwort.
     "mail": SecretSpec(
         "mail",

@@ -147,6 +147,8 @@ open_preview = "READ"
 # `previews` nennt das Vorschau-Werkzeug (schreibt nichts, wird dem Modell nicht angeboten).
 # Gelesen werden alle Kalender, neue Termine landen im ersten. Mit
 # args = [..., "--kalender", "Privat"] wird nur dieser eine gelesen und beschrieben.
+# Google-Kalender dazu, nur lesend (ADR-040): `jarvis secrets set google_kalender` mit der
+# "Privatadresse im iCal-Format" aus den Google-Einstellungen. Mehr ist nicht nötig.
 [mcp_servers.calendar]
 command = "python"
 args = ["-m", "mcp_servers.calendar"]

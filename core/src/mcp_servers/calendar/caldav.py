@@ -62,6 +62,11 @@ ERROR_TEXTS: dict[str, str] = {
         "Dieser Kalender lässt keine Änderungen zu (z. B. ein abonnierter oder nur zum Lesen "
         "freigegebener Kalender)."
     ),
+    "google_address": (
+        "Die hinterlegte Google-Adresse gilt nicht (mehr). Bitte 'jarvis secrets set "
+        "google_kalender' mit der Privatadresse im iCal-Format ausführen."
+    ),
+    "google_unavailable": "Der Google-Kalender ist gerade nicht erreichbar.",
     "recurring": "Serientermine können (noch) nicht geändert oder gelöscht werden.",
 }
 
@@ -420,7 +425,7 @@ class CalDavClient:
                 self.unreadable.append(calendar.display_name or "ohne Namen")
         if first_error is not None and len(self.unreadable) == len(calendars):
             raise first_error
-        events.sort(key=lambda e: _sort_key(e))
+        events.sort(key=lambda e: sort_key(e))
         return events
 
     def _events_of(self, calendar: Calendar, time_min: datetime, time_max: datetime) -> list[Event]:
@@ -442,7 +447,7 @@ class CalDavClient:
             event_id = _event_id(calendar, urljoin(resp.url, hrefs[0])) if hrefs else None
             blocks = [el.text for el in _find_all(response, "calendar-data") if el.text]
             for event in parse_events(blocks):
-                if _overlaps(event, time_min, time_max):
+                if overlaps(event, time_min, time_max):
                     events.append(
                         dataclasses.replace(
                             event, calendar=calendar.display_name, event_id=event_id
@@ -545,11 +550,11 @@ def _instant(value: datetime | date) -> datetime:
     return value if isinstance(value, datetime) else start_of_day(value)
 
 
-def _sort_key(event: Event) -> datetime:
+def sort_key(event: Event) -> datetime:
     return _instant(event.start)
 
 
-def _overlaps(event: Event, time_min: datetime, time_max: datetime) -> bool:
+def overlaps(event: Event, time_min: datetime, time_max: datetime) -> bool:
     if event.unexpanded:
         # Serie nicht aufgelöst: ob eine Wiederholung ins Fenster fällt, ist unbekannt. Behalten
         # (der Aufrufer weist darauf hin), statt den Termin still zu verlieren.

@@ -2,7 +2,7 @@
 
 import re
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -61,7 +61,7 @@ def _escape(text: str) -> str:
     return text.replace("\n", _BACKSLASH + "n")
 
 
-def _to_value(value: str, params: dict[str, str]) -> datetime | date | None:
+def to_value(value: str, params: dict[str, str]) -> datetime | date | None:
     """ICS-Wert -> date (ganztägig) oder datetime in Europe/Berlin. Unlesbares -> None."""
     try:
         if len(value) == 8 and value.isdigit():
@@ -136,70 +136,93 @@ def _split_key(raw_key: str) -> tuple[str, dict[str, str]]:
     return name.upper(), params
 
 
-def parse_events(ics_blocks: list[str]) -> list[Event]:
-    events: list[Event] = []
+@dataclass
+class Component:
+    """Ein VEVENT, wie es in der Datei steht (nur die benötigten Felder)."""
+
+    start: datetime | date | None = None
+    end: datetime | date | None = None
+    duration: timedelta | None = None
+    summary: str = ""
+    location: str = ""
+    uid: str = ""
+    zone: ZoneInfo = TZ  # Zeitzone von DTSTART: in ihr wiederholt sich eine Serie
+    rrule: str | None = None
+    recurrence_id: datetime | date | None = None
+    changed_single: bool = False  # RECURRENCE-ID vorhanden, auch wenn sie unlesbar ist
+    exdates: list[datetime | date] = field(default_factory=list[datetime | date])
+    rdates: list[datetime | date] = field(default_factory=list[datetime | date])
+    cancelled: bool = False
+
+    def event(self) -> Event | None:
+        if self.cancelled or self.start is None:
+            return None
+        end = self.end
+        if end is None and self.duration is not None and self.duration >= timedelta():
+            with suppress(OverflowError):  # Dauer über das Jahr 9999 hinaus
+                end = self.start + self.duration
+        return Event(
+            self.summary.strip() or "Ohne Titel",
+            self.start,
+            end,
+            self.location or None,
+            unexpanded=self.rrule is not None,
+            recurring=self.rrule is not None or self.changed_single,
+        )
+
+    def read(self, name: str, params: dict[str, str], value: str) -> None:
+        if name == "SUMMARY":
+            self.summary = _unescape(value)
+        elif name == "LOCATION":
+            self.location = _unescape(value).strip()
+        elif name == "STATUS":
+            self.cancelled = value.strip().upper() == "CANCELLED"
+        elif name == "UID":
+            self.uid = value.strip()
+        elif name == "DTSTART":
+            self.start = to_value(value, params)
+            self.zone = ZoneInfo("UTC") if value.endswith("Z") else _zone(params.get("TZID"))
+        elif name == "DTEND":
+            self.end = to_value(value, params)
+        elif name == "RRULE":
+            self.rrule = value
+        elif name == "RECURRENCE-ID":
+            self.recurrence_id, self.changed_single = to_value(value, params), True
+        elif name in ("EXDATE", "RDATE"):
+            days = [to_value(part.strip(), params) for part in value.split(",")]
+            target = self.exdates if name == "EXDATE" else self.rdates
+            target += [day for day in days if day is not None]
+        elif name == "DURATION":
+            self.duration = _duration(value)
+
+
+def parse_components(ics_blocks: list[str]) -> list[Component]:
+    found: list[Component] = []
     for ics in ics_blocks:
-        current: dict[str, object] | None = None
+        current: Component | None = None
         nested = 0  # Tiefe innerhalb von VALARM & Co.: deren SUMMARY/DTSTART gehören nicht dazu
         for line in _unfold(ics):
             if line == "BEGIN:VEVENT":
-                current, nested = {}, 0
+                current, nested = Component(), 0
+            elif current is None:
                 continue
-            if current is not None and line.startswith("BEGIN:"):
+            elif line.startswith("BEGIN:"):
                 nested += 1
-                continue
-            if current is not None and nested and line.startswith("END:"):
-                nested -= 1
-                continue
-            if nested:
-                continue
-            if line == "END:VEVENT":
-                cancelled = (
-                    str(current.get("status", "")).upper() == "CANCELLED" if current else False
-                )
-                start = current.get("start") if current else None
-                if current and not cancelled and isinstance(start, datetime | date):
-                    summary = str(current.get("summary") or "").strip() or "Ohne Titel"
-                    raw_end = current.get("end")
-                    end = raw_end if isinstance(raw_end, datetime | date) else None
-                    duration = current.get("duration")
-                    if end is None and isinstance(duration, timedelta) and duration >= timedelta():
-                        with suppress(OverflowError):  # Dauer über das Jahr 9999 hinaus
-                            end = start + duration
-                    location = current.get("location")
-                    events.append(
-                        Event(
-                            summary,
-                            start,
-                            end,
-                            str(location) if location else None,
-                            unexpanded="rrule" in current,
-                            recurring="rrule" in current or "recurrence_id" in current,
-                        )
-                    )
+            elif nested:
+                nested -= line.startswith("END:")
+            elif line == "END:VEVENT":
+                found.append(current)
                 current = None
-                continue
-            if current is None or ":" not in line:
-                continue
-            raw_key, _, value = line.partition(":")
-            name, params = _split_key(raw_key)
-            if name == "SUMMARY":
-                current["summary"] = _unescape(value)
-            elif name == "LOCATION":
-                current["location"] = _unescape(value).strip()
-            elif name == "STATUS":
-                current["status"] = value.strip()
-            elif name == "DTSTART":
-                current["start"] = _to_value(value, params)
-            elif name == "DTEND":
-                current["end"] = _to_value(value, params)
-            elif name == "RRULE":
-                current["rrule"] = value
-            elif name == "RECURRENCE-ID":
-                current["recurrence_id"] = value
-            elif name == "DURATION":
-                current["duration"] = _duration(value)
-    return events
+            elif ":" in line:
+                raw_key, _, value = line.partition(":")
+                name, params = _split_key(raw_key)
+                current.read(name, params, value)
+    return found
+
+
+def parse_events(ics_blocks: list[str]) -> list[Event]:
+    events = [component.event() for component in parse_components(ics_blocks)]
+    return [event for event in events if event is not None]
 
 
 def _utc(value: datetime) -> str:
