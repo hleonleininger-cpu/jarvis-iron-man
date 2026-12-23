@@ -25,6 +25,7 @@ async def describe(
     url: str,
     model: str,
     transport: httpx2.AsyncBaseTransport | None = None,
+    instructions: str = INSTRUCTIONS,
 ) -> str:
     if urlsplit(url).hostname not in LOOPBACK:
         raise ScreenError(
@@ -36,7 +37,7 @@ async def describe(
         "think": False,
         "options": {"num_predict": MAX_TOKENS},
         "messages": [
-            {"role": "system", "content": INSTRUCTIONS},
+            {"role": "system", "content": instructions},
             {
                 "role": "user",
                 "content": question.strip() or QUESTION,

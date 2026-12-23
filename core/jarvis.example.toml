@@ -176,6 +176,31 @@ delete_event = "IRREVERSIBLE"
 # create_mail_draft = "WRITE_REVERSIBLE"
 # send_mail = "EXTERNAL_COMMUNICATION"
 
+# Apple-Notizen (nur Mac, nur suchen und lesen, M17.14). Inhalte bleiben lokal. Beim ersten
+# Aufruf fragt macOS, ob JARVIS die Notizen-App steuern darf (Automation).
+# [mcp_servers.apple]
+# command = "python"
+# args = ["-m", "mcp_servers.apple"]
+# fremdinhalt = true
+#
+# [mcp_servers.apple.tools]
+# search_apple_notes = "READ"
+# read_apple_note = "READ"
+
+# Kamera-Frage am Mac (M17.10): ein Foto nach Rückfrage, nur lokal ausgewertet, nie gespeichert.
+# Braucht ein lokales Bildmodell und die Command Line Tools (das Programm wird einmal übersetzt).
+# Beim ersten Foto fragt macOS nach der Kamera-Freigabe.
+# [mcp_servers.camera]
+# command = "python"
+# args = ["-m", "mcp_servers.camera", "--bildmodell", "qwen3.5:4b-16k"]
+# fremdinhalt = true  # Text im Bild ist Fremdinhalt
+# previews = { look_at_camera = "preview_look_at_camera" }
+# voice_confirm = { look_at_camera = false }  # das Ja zum Foto nie per Stimme
+# tool_timeout = 240
+#
+# [mcp_servers.camera.tools]
+# look_at_camera = "WRITE_REVERSIBLE"  # fragt jedes Mal
+
 # Notizen und Aufgaben, lokal (SQLite, kein Netz). Standard-Datei: ~/.jarvis/notizen.sqlite3,
 # andere mit args = [..., "--datei", "D:/jarvis/notizen.sqlite3"]. WRITE_LOCAL: ohne Rückfrage;
 # wer vorher gefragt werden will, setzt WRITE_REVERSIBLE (die Vorschau-Werkzeuge sind da).
