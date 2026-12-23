@@ -11,10 +11,14 @@ BASE_KEYS = ("silero_vad", "smart_turn", "wake_word", "whisper_base")
 DEFAULT_KEYS = (*BASE_KEYS, "piper_en", "piper_de_kerstin")
 
 
-def default_keys(voice_de: str, voice_en: str) -> tuple[str, ...]:
-    """Grundmodelle plus die in jarvis.toml gewählten Stimmen (tts_voice_de, tts_voice_en)."""
+def default_keys(voice_de: str, voice_en: str, stt: str = "base") -> tuple[str, ...]:
+    """Grundmodelle plus die in jarvis.toml gewählten Stimmen und die Spracherkennung
+    (tts_voice_de, tts_voice_en, stt_model)."""
     registry = load_registry()
-    return (*BASE_KEYS, voice_entry(registry, voice_en).key, voice_entry(registry, voice_de).key)
+    chosen = f"whisper_{stt}"  # ein eigenes Modell (nicht im Verzeichnis) wird nicht geladen
+    keys = tuple(chosen if key == "whisper_base" else key for key in BASE_KEYS)
+    keys = tuple(key for key in keys if key in registry)
+    return (*keys, voice_entry(registry, voice_en).key, voice_entry(registry, voice_de).key)
 
 
 def megabytes(size: int) -> str:

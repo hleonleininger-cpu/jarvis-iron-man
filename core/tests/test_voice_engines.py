@@ -546,3 +546,54 @@ def test_polish_keeps_pure_silence_and_tiny_chunks() -> None:
 
     assert polish(b"\x00\x00" * 1000, 16_000, 1.0) == b"\x00\x00" * 1000
     assert polish(b"\x01\x00", 16_000, 1.0) == b"\x01\x00"
+
+
+@pytest.mark.parametrize(("language", "with_words"), [("de", True), ("en", False)])
+def test_whisper_gets_the_german_command_words(
+    monkeypatch: pytest.MonkeyPatch, language: str, with_words: bool
+) -> None:
+    """Ohne die Wörter hörte small 29 von 45 Sätzen richtig, mit ihnen 35 (23.12.)."""
+    import types
+
+    from jarvis_voice import engines
+    from jarvis_voice.engines import whisper as module
+
+    prompts: list[str | None] = []
+
+    class FakeModel:
+        def __init__(self, *_a: Any, **_k: Any) -> None:
+            pass
+
+        def transcribe(self, _audio: Any, **kwargs: Any) -> Any:
+            prompts.append(kwargs.get("initial_prompt"))
+            info = types.SimpleNamespace(language=language, language_probability=1.0)
+            return [], info
+
+    fake = types.SimpleNamespace(WhisperModel=FakeModel)
+    real_need = engines.need
+
+    def need(name: str, why: str) -> Any:
+        return fake if name == "faster_whisper" else real_need(name, why)
+
+    monkeypatch.setattr(module, "need", need)
+    module.FasterWhisperStt(Path("x"), language=language)._run(bytes(3200))  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+    words = prompts[0] or ""
+    assert ("Diktiermodus" in words) is with_words
+    assert "bestätigt" not in words and "ausführen" not in words  # Zusagen nie vorgeben
+
+
+@pytest.mark.parametrize(
+    ("heard", "invented"),
+    [
+        ("Copyright WDR 2021", True),
+        ("Untertitelung des ZDF, 2020", True),
+        ("Vielen Dank fürs Zuschauen!", True),
+        ("Beep, beep, beep, beep.", True),
+        ("Untertitel an", False),
+        ("Vielen Dank", False),
+    ],
+)
+def test_whisper_drops_text_it_invents_from_noise(heard: str, invented: bool) -> None:
+    from jarvis_voice.engines.whisper import is_invented
+
+    assert is_invented(heard) is invented

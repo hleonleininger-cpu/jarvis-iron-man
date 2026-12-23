@@ -115,7 +115,11 @@ def setup_command(settings: Settings, only: list[str], yes: bool) -> None:
 
     voice = settings.voice
     try:
-        keys = tuple(only) if only else default_keys(voice.tts_voice_de, voice.tts_voice_en)
+        keys = (
+            tuple(only)
+            if only
+            else default_keys(voice.tts_voice_de, voice.tts_voice_en, voice.stt_model)
+        )
     except ModelError as exc:
         typer.echo(f"Fehler: {exc}", err=True)
         raise typer.Exit(1) from None

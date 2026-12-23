@@ -118,7 +118,7 @@ class Parts:
     clap: ClapDetector | None = None  # Doppelklatschen als Start (M2.13)
 
 
-FILLER_AFTER_SECONDS = 3.0  # so lange ohne Antwort, dann "Einen Moment."
+FILLER_AFTER_SECONDS = 8.0  # so lange ohne Antwort, dann "Einen Moment."
 ANNOUNCE_WAIT_STEPS = 120  # höchstens eine Minute auf eine Pause warten
 _SHORT_UNITS = {
     "Std.": ("Stunde", "Stunden"),

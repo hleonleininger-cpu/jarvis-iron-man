@@ -254,8 +254,11 @@ async def test_empty_recognition_does_not_ask_the_core() -> None:
 
 # ------------------------------------------------------------------------- Sprache
 async def test_reply_language_follows_the_recognized_language() -> None:
+    config = VoiceConfig(language="auto", end_silence_seconds=0.2)
     rig = Rig(
-        stt=FakeStt(("What is the weather?", "en")), core=FakeCore(answer("It is sunny today."))
+        config=config,
+        stt=FakeStt(("What is the weather?", "en")),
+        core=FakeCore(answer("It is sunny today.")),
     )
     await rig.say_something()
     assert rig.tts.said[0][1] == "en"

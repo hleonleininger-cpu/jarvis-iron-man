@@ -41,6 +41,7 @@ def test_missing_models_are_reported_per_group(tmp_path: Path) -> None:
         "Modell piper_en",
         "Modell piper_de",
         "Modell piper_de_thorsten_high",
+        "Modell whisper_small",
     }
     required = [c for c in checks if c.name not in optional]
     assert len(required) == 5 and not any(c.ok for c in required)

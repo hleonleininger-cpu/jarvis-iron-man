@@ -52,12 +52,15 @@ def package_checks() -> list[Check]:
 OPTIONAL_MODELS = frozenset({"speaker_titanet", "piper_en"})
 
 
-def model_checks(models_dir: Path, deep: bool = False, voice_de: str | None = None) -> list[Check]:
-    """Nötig ist nur die gewählte deutsche Stimme (ohne Angabe die Standardstimme); die anderen
-    deutschen Stimmen sind optional."""
+def model_checks(
+    models_dir: Path, deep: bool = False, voice_de: str | None = None, stt: str = "base"
+) -> list[Check]:
+    """Nötig sind nur die gewählte deutsche Stimme (ohne Angabe die Standardstimme) und die
+    gewählte Erkennung; die anderen deutschen Stimmen und Erkennungen sind optional."""
     registry = load_registry()
     chosen = voice_entry(registry, voice_de or VoiceConfig().tts_voice_de).key
     optional = OPTIONAL_MODELS | {k for k in registry if k.startswith("piper_de") and k != chosen}
+    optional |= {k for k in registry if k.startswith("whisper_") and k != f"whisper_{stt}"}
     checks: list[Check] = []
     for key, entry in registry.items():
         problems = verify(models_dir, entry, deep=deep)
@@ -156,7 +159,9 @@ def run_doctor(settings: Settings, deep: bool = False) -> list[Check]:
     from jarvis_voice.run import models_dir
 
     checks = [hardware_hint(), *package_checks(), *device_checks(settings)]
-    checks += model_checks(models_dir(settings), deep, settings.voice.tts_voice_de)
+    checks += model_checks(
+        models_dir(settings), deep, settings.voice.tts_voice_de, stt=settings.voice.stt_model
+    )
     if all(c.ok for c in checks if c.name.startswith(("Modell", "Paket"))):
         checks += function_checks(settings)
     else:

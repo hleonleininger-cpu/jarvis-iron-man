@@ -253,7 +253,7 @@ class VoiceConfig(BaseModel):
     enabled: bool = False
     # Adresse des Cores; wie ollama_base_url nur eigener Rechner, Heimnetz oder Tailnet.
     core_url: str = "http://127.0.0.1:8765"
-    language: Literal["auto", "de", "en"] = "auto"
+    language: Literal["auto", "de", "en"] = "de"  # "auto" riet oft die falsche Sprache
     # Sprechpausen: so lange Stille beendet einen Satz (nur der Platzhalter-Erkenner; M2.4).
     end_silence_seconds: float = Field(default=0.8, ge=0.2, le=3.0)
     listen_timeout_seconds: float = Field(default=6.0, ge=1.0, le=30.0)

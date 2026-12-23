@@ -1449,9 +1449,72 @@ VIEWS: dict[str, str] = {
 }
 
 
+# Gesprochenes kommt anders an als Getipptes (Sprachtest 23.12.): Zahlen als Wort, "Mach" als
+# "Macht", "Wetter" als "weiter". Das wird nur für den Abgleich mit den festen Befehlen geglättet;
+# passt keiner, bekommt das Modell den Satz unverändert.
+_UNITS = ("eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun")
+_SPOKEN_NUMBERS = {
+    "ein": 1, "eine": 1, "einer": 1, "zehn": 10, "elf": 11, "zwölf": 12, "dreizehn": 13,
+    "vierzehn": 14, "fünfzehn": 15, "sechzehn": 16, "siebzehn": 17, "achtzehn": 18,
+    "neunzehn": 19, "hundert": 100,
+    **{word: value for value, word in enumerate(_UNITS, 1)},
+}  # fmt: skip
+_TENS = ("zwanzig", "dreißig", "vierzig", "fünfzig", "sechzig", "siebzig", "achtzig", "neunzig")
+for _index, _ten in enumerate(_TENS, 2):
+    _value = _index * 10
+    _SPOKEN_NUMBERS[_ten] = _value
+    for _one, _unit in enumerate(("ein", *_UNITS[1:]), 1):
+        _SPOKEN_NUMBERS[f"{_unit}und{_ten}"] = _value + _one
+_NUMBER_BEFORE_UNIT = re.compile(
+    r"\b(" + "|".join(sorted(_SPOKEN_NUMBERS, key=len, reverse=True)) + r")"
+    r"(?= (?:sekunden?|minuten?|stunden?|uhr|prozent)\b)",
+    re.IGNORECASE,
+)
+_HEARD: tuple[tuple[re.Pattern[str], str], ...] = tuple(
+    (re.compile(pattern, re.IGNORECASE), replacement)
+    for pattern, replacement in (
+        # "Macht das Sinn?" bleibt eine Frage
+        (r"^\s*(mach|zeig|trag|stell|öffne)t\b(?=[^?]*$)", r"\1"),
+        (
+            r"^\s*(mach) (?:das |den |die )?(?:audi|audio|hut|had|hau d\.?|haut) (?=\w+[.!]?\s*$)",
+            r"\1 das HUD ",
+        ),
+        (r"^\s*(mach(?:e)?(?: die musik| den ton)?) (?:leise|luise)(?=[.!]?\s*$)", r"\1 leiser"),
+        (r"\bden tim(?:e|en)(?=[.!]?\s*$)", "den Timer"),
+        (
+            r"^\s*(wie (?:ist|wird)) das weiter(?= (?:heute|morgen|übermorgen|in |am ))",
+            r"\1 das Wetter",
+        ),
+        (r"^\s*((?:such|zeig)e?) mit (?=\d)", r"\1 mir "),
+        (r"^\s*rechen\b(?=.*\d)", "rechne"),
+        (r"^\s*lösche[tl]\b", "lösche"),
+        (r"^\s*öffnest\b(?=[^?]*$)", "öffne"),
+        (r"\bden termin, ", "den Termin "),
+        (r"^\s*(spiel) (?:der|den) von das radio\b", r"\1 davon das Radio"),
+        (r"(\byoutube) noch ", r"\1 nach "),
+        (r"^\s*videopause\b", "Video Pause"),
+    )
+)
+
+
+# "25 Minuten" kommt auch als "5 und 20 Minuten" an.
+_SPLIT_NUMBER = re.compile(
+    r"\b([1-9]) und ([2-9]0)(?= (?:sekunden?|minuten?|stunden?|prozent)\b)", re.IGNORECASE
+)
+
+
+def heard_as_said(message: str) -> str:
+    text = _NUMBER_BEFORE_UNIT.sub(lambda m: str(_SPOKEN_NUMBERS[m[1].casefold()]), message)
+    text = _SPLIT_NUMBER.sub(lambda m: str(int(m[1]) + int(m[2])), text)
+    for pattern, replacement in _HEARD:
+        text = pattern.sub(replacement, text)
+    return text
+
+
 def parse_befehl(message: str) -> Request | None:
     """Der Befehl, wenn die GANZE Nachricht einer ist. "Wie ist der Status der Bahn?" ist keiner.
     Mit "/" darf ein Zusatz folgen ("/focus 45")."""
+    message = heard_as_said(message)
     job = _NIGHT_ADD.match(message)
     if job is not None:
         return Request(Befehl.NIGHT_ADD, text=job.group(1).strip())

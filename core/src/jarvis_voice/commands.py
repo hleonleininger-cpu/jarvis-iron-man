@@ -25,6 +25,7 @@ _PHRASES: dict[Command, tuple[str, ...]] = {
     Command.SLEEP: (
         "gute nacht",
         "gute nacht jarvis",
+        "guten nacht",
         "good night",
         "geh schlafen",
         "schlaf jetzt",
@@ -55,9 +56,32 @@ def normalize(text: str) -> str:
     return text
 
 
+# Die Modi sagt man selten wortgleich ("Aktiviere den Diktiermodus", "Diktier Modus an"). Sonst
+# landet der Satz beim Modell, und das erfindet eine Software, die man laden müsse.
+# Stopp, Not-Aus, Ja und Nein bleiben wortgenau.
+_MODE = re.compile(
+    r"(?:(?P<verb>aktiviere|deaktiviere|starte|beende|schalte|mach) )?(?:(?:den|das) )?"
+    r"(?P<mode>(?:flüster|flüste|flüchte) ?modus|flüstern|diktier ?modus|diktat)"
+    r"(?: (?P<state>an|ein|aktivieren|starten|aus|beenden|ende|deaktivieren))?"
+)
+_OFF = frozenset({"deaktiviere", "beende", "aus", "beenden", "ende", "deaktivieren"})
+
+
+def _mode_command(spoken: str) -> Command | None:
+    match = _MODE.fullmatch(spoken)
+    if match is None:
+        return None
+    verb, state = match["verb"], match["state"]
+    if state is None and verb not in ("aktiviere", "deaktiviere", "starte", "beende"):
+        return None  # "der Diktiermodus" allein ist kein Auftrag
+    if verb in _OFF or state in _OFF:
+        return Command.DICTATION_OFF if "dikt" in match["mode"] else Command.WHISPER_OFF
+    return Command.DICTATION_ON if "dikt" in match["mode"] else Command.WHISPER_ON
+
+
 def parse_command(text: str) -> Command | None:
     spoken = normalize(text)
     for command, phrases in _PHRASES.items():
         if spoken in phrases:
             return command
-    return None
+    return _mode_command(spoken)

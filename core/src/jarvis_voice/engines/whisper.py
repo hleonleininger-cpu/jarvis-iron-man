@@ -4,6 +4,7 @@ Englisch werden je Äußerung automatisch erkannt (M2.7)."""
 
 import asyncio
 import os
+import re
 import threading
 from pathlib import Path
 
@@ -11,6 +12,26 @@ from jarvis_voice.engines import need
 from jarvis_voice.protocols import Transcript
 
 MIN_LANGUAGE_PROBABILITY = 0.5
+# Wörter, die bei JARVIS oft fallen: Whisper rät damit richtig statt "Diktimusus". Nie eine
+# Bestätigungsphrase hier eintragen, sonst hört Whisper sie womöglich, wo keine war.
+GERMAN_WORDS = (
+    "Jarvis, Stopp. Sei still. Flüstermodus an. Diktiermodus an. Diktat Ende. Gute Nacht. "
+    "Guten Morgen. Wie geht's dir? Trag einen Termin ein. Stell einen Timer. Spiele Musik auf "
+    "Spotify. Nächstes Lied. Voriges Lied. Habe ich neue Mails? Notiere, Einkaufsliste, "
+    "Hausaufgaben, Wetter in Dortmund. Countdown. Suit up."
+)
+
+# Aus Rauschen und Brummen "hört" Whisper Abspänne aus seinen Lerndaten (gemessen 23.12.:
+# "Copyright WDR 2021"). Das ist keine Äußerung und darf nicht ans Modell.
+_INVENTED = re.compile(
+    r"(?:copyright\b.*|untertitel(?:ung)? (?:des|der|von|im auftrag)\b.*"
+    r"|vielen dank (?:fürs|für das) zuschauen\W*|(?:beep\W*){2,})",
+    re.IGNORECASE,
+)
+
+
+def is_invented(text: str) -> bool:
+    return _INVENTED.fullmatch(text) is not None
 
 
 class FasterWhisperStt:
@@ -47,6 +68,7 @@ class FasterWhisperStt:
         segments, info = model.transcribe(  # type: ignore[attr-defined]
             audio, language=self.language, beam_size=1, vad_filter=False,
             condition_on_previous_text=False,
+            initial_prompt=GERMAN_WORDS if self.language == "de" else None,
         )  # fmt: skip
         if self.language is None and info.language not in ("de", "en"):
             # Whisper kennt 99 Sprachen und rät bei kurzen Äußerungen gern falsch (z. B.
@@ -59,6 +81,8 @@ class FasterWhisperStt:
                 condition_on_previous_text=False,
             )  # fmt: skip
         text = " ".join(segment.text.strip() for segment in segments).strip()
+        if is_invented(text):
+            text = ""
         language = info.language if info.language_probability >= MIN_LANGUAGE_PROBABILITY else None
         return Transcript(text, language if language in ("de", "en") else None)
 
