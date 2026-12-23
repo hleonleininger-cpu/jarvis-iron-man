@@ -112,9 +112,10 @@ class PcWatchdog:
         if in_quiet_hours(now, cfg.ruhe_von, cfg.ruhe_bis):
             return 0
         sample = await asyncio.to_thread(self._sample)
-        findings = self._cpu_findings(sample, now) + self._ram_findings(sample, now)
-        if self._network is not None:
+        findings: list[Finding] = []
+        if self._network is not None:  # zuerst: ein neues Gerät wird nur dieses eine Mal genannt
             findings += await asyncio.to_thread(self._network, now)
+        findings += self._cpu_findings(sample, now) + self._ram_findings(sample, now)
         today = f"{now:%Y-%m-%d}"
         if self._chain_day != today:  # die Kette zu prüfen kostet Zeit: einmal am Tag
             self._chain_day = today

@@ -6,7 +6,10 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from jarvis_core.agent.heartbeat import HeartbeatState
 from jarvis_core.agent.heimnetz import HomeNetwork, describe, parse_gateway, parse_neighbours
+from jarvis_core.agent.waechter import PcWatchdog, Sample
+from jarvis_core.config.selfcare import WatchdogConfig
 
 NOW = datetime(2026, 12, 23, 18, 0, tzinfo=ZoneInfo("Europe/Berlin"))
 ROUTER, TV, PHONE = "00:11:22:33:44:55", "a0:bb:cc:dd:ee:01", "da:bb:cc:dd:ee:02"
@@ -57,6 +60,37 @@ def test_it_learns_first_and_then_reports_each_device_once(tmp_path: Path) -> No
     assert "192.168.0.77" in found.text and "ee:02" in found.text and "Handy" in found.text
     assert PHONE not in found.text
     assert home.check(later) == [] and HomeNetwork(path, net).check(later) == []
+
+
+def test_many_new_devices_come_in_portions_and_none_is_lost(tmp_path: Path) -> None:
+    net = Net()
+    home = HomeNetwork(tmp_path / "h.json", net)
+    home.check(NOW)
+    net.table |= {f"192.168.0.{i}": f"a0:bb:cc:dd:ee:{i}" for i in range(50, 55)}
+    later = NOW + timedelta(days=4)
+    portions = [len(home.check(later)) for _ in range(3)]
+    assert portions == [3, 2, 0]
+
+
+@pytest.mark.anyio
+async def test_a_busy_pc_does_not_swallow_the_unknown_device(tmp_path: Path) -> None:
+    """Drei RAM-Warnungen füllen den Takt; das fremde Gerät gilt danach trotzdem als bekannt."""
+    net, sent = Net(), list[str]()
+    home = HomeNetwork(tmp_path / "h.json", net)
+    home.check(NOW - timedelta(days=4))
+    net.table["192.168.0.77"] = PHONE
+    dog = PcWatchdog(
+        WatchdogConfig(aktiv=True),
+        HeartbeatState(tmp_path / "w.json"),
+        lambda: Sample(10.0, "", 0.0, [("a", 9.0), ("b", 9.0), ("c", 9.0)]),
+        lambda: True,
+        sent.append,
+        lambda: True,
+        now=lambda: NOW,
+        network=home.check,
+    )
+    await dog.tick()
+    assert any("192.168.0.77" in text for text in sent)
 
 
 def test_a_foreign_wifi_stays_silent(tmp_path: Path) -> None:

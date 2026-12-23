@@ -411,12 +411,13 @@ def _open_app_link(url: str) -> bool:
 
 def _international(number: str) -> str | None:
     """'0171 234-5678' -> '491712345678' (ohne Plus). None: keine Telefonnummer."""
-    digits = re.sub(r"[\s()/-]", "", number)
+    digits = re.sub(r"[\s()/.-]", "", number.replace("(0)", ""))
     if not re.fullmatch(r"\+?\d{6,15}", digits):
         return None
-    if digits.startswith("+"):
-        return digits[1:]
-    return digits[2:] if digits.startswith("00") else re.sub(r"^0", "49", digits)
+    if digits.startswith(("+", "00")):
+        # "+49 0171 ...": die Null der Vorwahl entfällt hinter der Landesvorwahl
+        return re.sub(r"^490", "49", re.sub(r"^(\+|00)", "", digits))
+    return re.sub(r"^0", "49", digits)
 
 
 def prepare_message_data(app: str, text: str, an: str = "", nummer: str = "") -> dict[str, Any]:
