@@ -31,6 +31,22 @@ MAX_TEXT_CHARS = 6000
 MAX_RECIPIENTS = 5  # To, Cc und Bcc zusammen
 FORBIDDEN_TARGETS = ("deleted", "trash", "papierkorb", "gelöscht", "geloescht")
 
+
+@dataclass(frozen=True)
+class Provider:
+    """Ein Mail-Anbieter. Ohne `smtp_host` sendet JARVIS über ihn nie (Gmail, M17.8)."""
+
+    imap_host: str
+    smtp_host: str | None
+    forbidden: tuple[str, ...] = FORBIDDEN_TARGETS
+
+
+PROVIDERS = {
+    "icloud": Provider(IMAP_HOST, SMTP_HOST),
+    # Gmail leert den Spam-Ordner nach 30 Tagen selbst, also ist auch er kein Ziel.
+    "gmail": Provider("imap.gmail.com", None, (*FORBIDDEN_TARGETS, "spam")),
+}
+
 # Nur ASCII: Anzeigenamen, Richtungs- und unsichtbare Zeichen oder ähnlich aussehende Buchstaben
 # anderer Schriften ließen eine fremde Adresse in der Vorschau vertraut aussehen.
 _ADDRESS = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$")
@@ -54,6 +70,7 @@ _TEXTS = {
     "no_recipients": "Der Entwurf hat keinen Empfänger.",
     "too_many_recipients": f"Höchstens {MAX_RECIPIENTS} Empfänger je Mail (To, Cc, Bcc zusammen).",
     "sender_mismatch": "Der Absender des Entwurfs passt nicht zum eingerichteten Konto.",
+    "send_blocked": "Über Gmail sendet JARVIS nie. Der Entwurf liegt in deinem Postfach.",
     "send_failed": "Die Mail wurde nicht gesendet (SMTP-Fehler).",
     "send_unclear": "Der Versand wurde unterbrochen. Ob die Mail rausging, ist unklar: bitte im "
     "Ordner Gesendet nachsehen, bevor sie noch einmal gesendet wird.",
@@ -129,11 +146,15 @@ class Smtp(Protocol):
     def quit(self) -> Any: ...
 
 
-def _imap_default() -> Imap:
+def _imap_default(host: str = IMAP_HOST) -> Imap:
     # Ausdrücklich mit Zertifikats- und Hostnamenprüfung: imaplib prüft sonst nichts.
     return imaplib.IMAP4_SSL(
-        IMAP_HOST, IMAP_PORT, ssl_context=ssl.create_default_context(), timeout=TIMEOUT
+        host, IMAP_PORT, ssl_context=ssl.create_default_context(), timeout=TIMEOUT
     )
+
+
+def _smtp_never() -> Smtp:
+    raise MailError("send_blocked")
 
 
 def _smtp_default() -> Smtp:
@@ -175,13 +196,19 @@ class MailClient:
         self,
         credentials: Credentials,
         sender: str,
-        imap_factory: Callable[[], Imap] = _imap_default,
-        smtp_factory: Callable[[], Smtp] = _smtp_default,
+        imap_factory: Callable[[], Imap] | None = None,
+        smtp_factory: Callable[[], Smtp] | None = None,
+        provider: Provider | None = None,
     ) -> None:
         self._credentials = credentials
         self.sender = sender
-        self._imap_factory = imap_factory
-        self._smtp_factory = smtp_factory
+        self.provider = provider or PROVIDERS["icloud"]
+        host = self.provider.imap_host
+        self._imap_factory = imap_factory or (lambda: _imap_default(host))
+        if self.provider.smtp_host is None:
+            self._smtp_factory: Callable[[], Smtp] = _smtp_never
+        else:
+            self._smtp_factory = smtp_factory or _smtp_default
 
     @contextmanager
     def _imap(self) -> Generator[Imap]:
@@ -325,7 +352,7 @@ class MailClient:
 
     def move(self, mail_id: str, target: str) -> None:
         folder, uid = split_id(mail_id)
-        if any(word in target.lower() for word in FORBIDDEN_TARGETS):
+        if any(word in target.lower() for word in self.provider.forbidden):
             raise MailError("forbidden_target")
         with self._imap() as conn:
             folders = self._folders(conn)

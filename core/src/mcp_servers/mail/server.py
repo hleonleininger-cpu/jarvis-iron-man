@@ -18,6 +18,7 @@ from mcp.server.mcpserver import MCPServer
 
 from mcp_servers.mail.client import (
     MAX_RECIPIENTS,
+    PROVIDERS,
     Credentials,
     Draft,
     Header,
@@ -40,6 +41,7 @@ FOREIGN_NOTE = (
 
 mcp = MCPServer("mail", log_level="WARNING")
 _sender: str | None = None
+_provider = PROVIDERS["icloud"]
 _previewed: dict[str, str] = {}
 _attempted: set[str] = set()  # Entwürfe, deren Versand begann (Ausgang womöglich unklar)
 
@@ -61,7 +63,7 @@ def load_credentials() -> Credentials:
 def make_client() -> MailClient:
     """Wird in Tests ersetzt (IMAP/SMTP-Attrappe statt echtem iCloud)."""
     credentials = load_credentials()
-    return MailClient(credentials, _sender or credentials.username)
+    return MailClient(credentials, _sender or credentials.username, provider=_provider)
 
 
 def _fail(error: MailError | ValueError) -> dict[str, Any]:
@@ -249,6 +251,8 @@ def _fingerprint(draft: Draft) -> str:
 
 
 def preview_send_data(id: str) -> dict[str, Any]:
+    if _provider.smtp_host is None:
+        return _fail(MailError("send_blocked"))
     try:
         draft = make_client().load_draft(id.strip())
     except MailError as exc:
@@ -283,6 +287,8 @@ def preview_send_data(id: str) -> dict[str, Any]:
 
 
 def send_mail_data(id: str) -> dict[str, Any]:
+    if _provider.smtp_host is None:
+        return _fail(MailError("send_blocked"))
     key = id.strip()
     client = make_client()
     try:
@@ -390,9 +396,10 @@ def preview_send_mail(id: str) -> dict[str, Any]:
 
 
 def main() -> None:
-    global _sender
+    global _sender, _provider
     parser = argparse.ArgumentParser(prog="mcp_servers.mail")
-    parser.add_argument("--absender", default=None, help="Absenderadresse (iCloud-Adresse)")
+    parser.add_argument("--absender", default=None, help="Absenderadresse")
+    parser.add_argument("--anbieter", choices=sorted(PROVIDERS), default="icloud")
     args = parser.parse_args()
-    _sender = args.absender
+    _sender, _provider = args.absender, PROVIDERS[args.anbieter]
     mcp.run(transport="stdio")

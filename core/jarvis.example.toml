@@ -160,6 +160,8 @@ delete_event = "IRREVERSIBLE"
 # [mcp_servers.mail]
 # command = "python"
 # args = ["-m", "mcp_servers.mail"]   # optional: , "--absender", "name@icloud.com"
+## Gmail statt iCloud: args ergänzen um "--anbieter", "gmail". Braucht ein App-Passwort von Google
+## (nur mit Zwei-Faktor-Anmeldung). Über Gmail sendet JARVIS nie, es legt nur Entwürfe an.
 # previews = { move_mail = "preview_move_mail", create_mail_draft = "preview_create_mail_draft", send_mail = "preview_send_mail" }
 # fremdinhalt = true
 # netz = true
