@@ -241,6 +241,30 @@ def test_protected_apps_are_refused_before_any_question(fake: FakeOs) -> None:
     assert fake.calls == []
 
 
+@pytest.mark.parametrize(
+    "target", ["explorer.exe", "C:/JARVIS/jarvis-hud.exe", "C:/Ollama/ollama.exe", "python.exe"]
+)
+def test_windows_shell_and_jarvis_itself_are_never_closed(fake: FakeOs, target: str) -> None:
+    """explorer.exe zu schließen träfe Taskleiste und Desktop, nicht nur ein Ordnerfenster."""
+    server.configure([f"Sache={target}"])
+    for call in (
+        server.preview_close_data,
+        server.preview_kill_data,
+        server.close_app_data,
+        server.kill_app_data,
+    ):
+        assert call("Sache")["grund"] == "not_allowed"
+    assert fake.calls == []
+
+
+def test_a_german_store_app_name_finds_its_program(fake: FakeOs) -> None:
+    """Am PC gesehen: "Editor" läuft als notepad.exe."""
+    fake.menu.append(StartEntry("Editor", "shell:AppsFolder\\Microsoft.Notepad!App", "Notepad!App"))
+    fake.procs["notepad.exe"] = 1
+    assert server.close_app_data("Editor")["ok"] is True
+    assert ("close", "notepad.exe") in fake.calls
+
+
 def test_names_are_found_with_or_without_a_hyphen_and_by_short_form(fake: FakeOs) -> None:
     """Am Mac gesehen: "Schach Coach" und "VS Code" wurden nicht gefunden."""
     server.configure(["Schach-Coach=https://example.org"])

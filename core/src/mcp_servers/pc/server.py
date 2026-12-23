@@ -110,6 +110,12 @@ def _fail(message: str, reason: str = "invalid_input") -> dict[str, Any]:
     return {"ok": False, "fehler": message, "grund": reason}
 
 
+# Nie beenden: die Windows-Oberfläche (explorer.exe trägt Taskleiste und Desktop) und JARVIS selbst.
+WINDOWS_PROTECTED = frozenset(
+    {"explorer.exe", "jarvis-hud.exe", "ollama.exe", "ollama app.exe", "python.exe", "pythonw.exe"}
+)
+# Deutsche Namen von Windows-Apps, deren Programm anders heißt.
+STORE_PROGRAMS = {"editor": "notepad.exe", "paint": "mspaint.exe"}
 # Kurzformen, die man sagt, aber in keinem Programmnamen stehen.
 ALIASES = {"vs code": "visual studio code"}
 
@@ -210,7 +216,7 @@ def _find(name: str) -> App | dict[str, Any]:
 
 def _running_program(name: str) -> str | None:
     """Store-Apps nennen kein Programm. Läuft eines, das genau so heißt, ist es gemeint."""
-    exe = f"{name}.exe"
+    exe = STORE_PROGRAMS.get(_key(name), f"{name}.exe")
     if _stem(exe) in _blocked or _stem(exe) in BLOCKED_PROGRAMS:
         return None
     with contextlib.suppress(PcError):
@@ -233,7 +239,9 @@ def _closable(name: str, by_name: bool = False) -> App | dict[str, Any]:
             "jarvis.toml, NAME=ZIEL|PROZESS.exe). Bitte selbst schließen.",
             "not_configured",
         )
-    if found.exe.casefold() in MAC_PROTECTED:  # schon vor der Rückfrage ablehnen
+    if (
+        found.exe.casefold() in MAC_PROTECTED | WINDOWS_PROTECTED
+    ):  # schon vor der Rückfrage ablehnen
         return _fail(
             "Diese App beendet JARVIS nicht (System oder eigene Oberfläche).", "not_allowed"
         )

@@ -449,7 +449,7 @@ Dann dieselbe Wetterfrage als Sprachnachricht: erst "Verstanden: ...", dann die 
 `jarvis voice setup` auf diesem Rechner).
 
 **Sofortbefehle** (Antwort kommt sofort): "Wie spät haben wir es?", "Musik aus", "Starte Spotify",
-"Schließ Discord" (mit Rückfrage; am PC erst, wenn `close_app` freigeschaltet ist).
+"Schließ Discord" (mit Rückfrage). "Schließ Explorer" wird abgelehnt.
 **Schwebende Kugel** (Strg+Alt+O oder Tray "Overlay"): mit der Maus verschieben, daneben klicken
 geht durch; Overlay aus und wieder an: sie bleibt an ihrer Stelle.
 

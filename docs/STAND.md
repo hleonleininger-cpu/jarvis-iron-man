@@ -1,5 +1,7 @@
 # Stand von JARVIS (15.11.2026)
 
+Stand 23.12.: "Apps schließen" am PC freigeschaltet (Masters Ja; close_app in jarvis.toml, Bestätigen per Klick, kill_app nicht). Vorher gesperrt: Explorer (träfe Taskleiste und Desktop) und JARVIS selbst. Am PC geprüft: Rückfrage bei "Schließ Editor", Ablehnung bei "Schließ Explorer"; das Schließen nach einem Ja ist am PC noch nicht ausprobiert.
+
 Stand 23.12. 17:40 (86a1839): Telegram auch mit Sprachnachrichten (lokale Erkennung am PC echt geprüft, mit künstlicher Testsprache; mit Telegram selbst noch nie). Mac-Gerätetest von 280c1d4 bestanden (Vollbild, Overlay, Kugel verschieben); die blasse Kugel und das schiebende Einstellungsmenü sind behoben, am Mac noch nicht angesehen. Offen: Durchklicken neben der Kugel, echte Stimme, zweiter Bildschirm.
 
 Stand 23.12. 17:25 (eine Stunde Alleinarbeit, e8d7af5): Alltagssätze wie "Wie spät haben wir es", "Musik aus", "Starte Spotify" ohne Modell; App-Namen vom Mac-Test behoben; Dateisuche auch im Inhalt. Am PC echt geprüft: Schließ-Meldung und der Telegram-Weg gegen den laufenden Core (ohne Telegram selbst). Offen für Master: close_app am PC freischalten? Telegram-Bot anlegen? Mac-Stand einspielen.
