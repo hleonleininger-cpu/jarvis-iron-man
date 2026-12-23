@@ -66,7 +66,7 @@ def make_google() -> GoogleCalendar | None:
     try:
         raw = keyring.get_password(KEYRING_SERVICE, GOOGLE_ENTRY)
     except KeyringError:
-        raise CalDavError("keyring_unavailable") from None
+        return None  # dass der Schlüsselbund fehlt, meldet schon load_credentials
     if not raw:
         return None
     try:

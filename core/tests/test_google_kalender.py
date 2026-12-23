@@ -5,6 +5,7 @@ from datetime import date, datetime
 from typing import Any
 
 import keyring
+import keyring.errors
 import pytest
 
 from mcp_servers.calendar import google, server
@@ -309,3 +310,14 @@ def test_the_address_comes_from_the_keyring() -> None:
         assert broken is not None and broken.urls == []
     finally:
         keyring.set_keyring(before)
+
+
+def test_a_locked_keyring_does_not_take_the_other_calendar_down(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def locked(*_args: str) -> str:
+        raise keyring.errors.KeyringError
+
+    monkeypatch.setattr(keyring, "get_password", locked)
+    monkeypatch.setattr(server, "make_client", lambda: ICloud([SCHOOL]))
+    assert server.list_events_data("heute", NOW)["anzahl"] == 1

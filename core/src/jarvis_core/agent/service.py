@@ -1783,6 +1783,10 @@ class ChatService:
             return await self._board(command)
         if command.befehl is befehle.Befehl.TIMER_STOP:
             return await self._stop_timer()
+        if command.befehl is befehle.Befehl.LOCK:
+            refusal = befehle.lock_refusal(command.text, sys.platform == "darwin")
+            if refusal is not None:
+                return refusal
         if command.befehl in befehle.DAILY_COMMANDS:  # Erinnerung, Lautstärke, "Merk dir"
             done: Any = await self.hub.call_internal_args(*befehle.daily_call(command))
             if done is None:
@@ -2156,11 +2160,15 @@ class ChatService:
             if command is not None and command.befehl is befehle.Befehl.TIMER:
                 async with self._turn(queue), self.hub:
                     started = await self.hub.call_internal_args(
-                        "set_timer", {"sekunden": command.seconds}
+                        "set_timer",
+                        {"sekunden": command.seconds}
+                        | ({"text": command.text} if command.text else {}),
                     )
                 if started is not None:
                     queue.put_nowait(
-                        TextDelta(befehle.timer_started_text(command.seconds, started))
+                        TextDelta(
+                            befehle.timer_started_text(command.seconds, started, command.text)
+                        )
                     )
                     queue.put_nowait(None)
                     return

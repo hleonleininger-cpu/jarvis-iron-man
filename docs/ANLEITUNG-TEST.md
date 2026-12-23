@@ -464,6 +464,11 @@ und Qwen durch, am Ende kommt eine Zusammenfassung.
 
 **Sofortbefehle** (Antwort kommt sofort): "Wie spät haben wir es?", "Musik aus", "Starte Spotify",
 "Schließ Discord" (mit Rückfrage). "Schließ Explorer" wird abgelehnt.
+Neu am 24.12., bisher nur mit Attrappen geprüft: "Weck mich morgen um halb sieben", "Timer für eine
+halbe Stunde", "Stell einen Timer für die Pizza auf 12 Minuten", "Erinnere mich heute Abend um 8 ans
+Training", "Was habe ich am Freitag vor?", "Neuer Termin: Zahnarzt morgen um 15 Uhr", "Mute", "Wie
+viele Tage bis Weihnachten?". Am Mac sperrt "Sperr den Mac" jetzt den Mac und nicht mehr den PC.
+Bei "morgen um 3" ohne "früh" oder "Nachmittag" antwortet weiter das Modell.
 **Schwebende Kugel** (Strg+Alt+O oder Tray "Overlay"): mit der Maus verschieben, daneben klicken
 geht durch; Overlay aus und wieder an: sie bleibt an ihrer Stelle.
 

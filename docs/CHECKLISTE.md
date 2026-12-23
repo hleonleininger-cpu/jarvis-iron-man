@@ -135,7 +135,7 @@ Markierungen:
 - [x] M8.5 Orts- und Zeit-Auslöser über Kurzbefehle (iOS-Automationen rufen /v1/ask mit festem Befehl; Anleitung T19, nicht auf einem iPhone geprüft)
 - [x] M8.6 Homescreen-Widget (GET /v1/widget: Kurztext aus den Kacheln; Beleg: agent/tiles.py widget_lines, tests/test_pwa.py. Anzeige per Scriptable/Kurzbefehl, T19)
 - [x] M8.7 Gleicher Gesprächskontext auf PC und iPhone (Sitzung "haupt" für Web, HUD, API; /neu für alle; Beleg: api/app.py, tests/test_pwa.py, hud/test/app.test.tsx)
-- [ ] M8.8 Messenger-Kanal, z. B. Telegram (optional, braucht Masters Freigabe)
+- [~] M8.8 Messenger-Kanal, z. B. Telegram (optional, braucht Masters Freigabe) (gebaut unter M17.9, Freigabe vom 23.12.)
 
 ## M9 – Academy
 - [x] M9.1 Lernzettel aus Masters Material (Beleg: mcp_servers/akademie/, tests/test_akademie_server.py, Test T17)
@@ -153,8 +153,8 @@ Markierungen:
 
 - [~] M10.9 Projekte kennen und verbessern ("Mach Euro-Wellness besser"): Projektliste (Name, GitHub, Vercel-Projekt, Seite, Ordner), bei Bedarf Klonen nach Rückfrage, Auftrag an Claude Code (claude_task) im eigenen Worktree, Push nur auf Zweige jarvis/..., nie auf den Hauptzweig; Commit und Push nur nach Masters Ja, nachdem er das Ergebnis gesehen hat (Freigabe 18.12.2026, ADR-028 und M10.4 vorher anpassen). Projekte 18.12.: euro-wellness, fitness-pro, app-nils-disziplin, schach-coach, knisterabend bei Vercel; jarvis-os, jarvis-iron-man, Geld-Verdienen lokal; YoutubeGTA6, Roblox-Spiele nur GitHub (Stand 18.12.: claude_push gebaut und getestet, ADR-028 ergänzt, die fünf Web-Projekte liegen geklont unter ~/jarvis-projekte; offen: forge-Block in jarvis.toml mit Masters Ja, Projektliste für Sprache, Test mit echtem Claude Code)
 - [~] M10.10 "Bau mir eine Webseite über …": JARVIS stellt 5 bis 10 Fragen (eine Runde, Antworten sammeln), recherchiert im Netz (Websuche, Vorbilder), fasst alles zu einem Auftrag zusammen, zeigt ihn zur Rückfrage und baut die Seite per Claude Code in einem neuen Ordner auf einem eigenen Zweig; Vorschau lokal im Browser; Veröffentlichen (GitHub, Vercel) nur nach Masters Ja (Wunsch Master 18.12.2026) (Stand 18.12.: Fragerunde mit 8 Fragen als fester Befehl, der Verlauf ist der Zustand; danach Websuche, Auftrag mit Antworten und Material, Rückfrage mit vollem Text, Claude Code baut im Zweig jarvis/<id> des Projekts webseiten; getestet bis zur Rückfrage; offen: Eintrag `--repo webseiten=...` in jarvis.toml mit Masters Ja, Vorschau-Öffnen, Test mit echtem Claude Code)
-- [ ] M10.11 "Öffne <Seite>" im normalen Chrome: eigene Liste in jarvis.toml (Schach-App = chess.com, Netflix = netflix.com), feste Befehle ohne Modell, der Browser öffnet mit Masters Profil, kein Klicken und keine Anmeldung durch JARVIS (Wunsch Master 18.12.2026)
-- [ ] M10.12 Fragen mit Bildern und mehreren Tabs: Antwort aus der Websuche, "zeig Bilder" öffnet die Bildersuche, "Such 5 Autos für 5.000 €" öffnet 5 Tabs mit je einem Inserat; Seiten nur öffnen, nichts kaufen, nichts senden (Wunsch Master 18.12.2026)
+- [~] M10.11 "Öffne <Seite>" im normalen Chrome: eigene Liste in jarvis.toml (Schach-App = chess.com, Netflix = netflix.com), feste Befehle ohne Modell, der Browser öffnet mit Masters Profil, kein Klicken und keine Anmeldung durch JARVIS (Wunsch Master 18.12.2026) (gebaut und laut docs/MISSION-12H.md am 18.12. am PC geprüft, Commit 6c33bf9; Beleg: core/tests/test_seiten_server.py)
+- [~] M10.12 Fragen mit Bildern und mehreren Tabs: Antwort aus der Websuche, "zeig Bilder" öffnet die Bildersuche, "Such 5 Autos für 5.000 €" öffnet 5 Tabs mit je einem Inserat; Seiten nur öffnen, nichts kaufen, nichts senden (Wunsch Master 18.12.2026) (gebaut und laut docs/MISSION-12H.md am 18.12. am PC geprüft, Commit 6c33bf9; Beleg: core/tests/test_seiten_server.py)
 ## M11 – Sehen
 - [ ] M11.1 Webcam: Anwesenheit erkennen
 - [ ] M11.2 Gestensteuerung
