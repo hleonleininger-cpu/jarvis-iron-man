@@ -6,6 +6,7 @@ import asyncio
 import threading
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
+from typing import Any
 
 from jarvis_voice.engines import need
 
@@ -14,6 +15,10 @@ WHISPER_LENGTH_SCALE = 1.15
 # Piper lässt am Satzanfang, Satzende und an Kommas lange Stille: klingt abgehackt.
 SILENCE_LEVEL = 500
 LEAD_MS, PAUSE_MS, TAIL_MS = 40, 110, 110
+# Stimme wie Ultron (M17.12): tiefer, mit kurzen Echos (Blechklang) und leisem Brummen darunter.
+METAL_PITCH = 0.86
+ECHOES = ((0.0043, 0.55), (0.0079, 0.35))  # (Sekunden, Stärke)
+RING_HZ, RING_MIX = 55.0, 0.3
 
 
 def polish(pcm: bytes, rate: int, pitch: float) -> bytes:
@@ -49,12 +54,33 @@ def polish(pcm: bytes, rate: int, pitch: float) -> bytes:
     return samples.tobytes()
 
 
+def metallic(samples: Any, rate: int) -> Any:
+    """Metallischer Klang für 16-Bit-Mono. Gleich lang und nie lauter als vorher."""
+    import numpy as np
+
+    if not len(samples):
+        return samples
+    dry = samples.astype(np.float64)
+    peak = float(np.abs(dry).max())
+    wet = dry.copy()
+    for seconds, gain in ECHOES:
+        delay = int(rate * seconds)
+        if 0 < delay < len(dry):
+            wet[delay:] += gain * dry[:-delay]
+    wet *= 1.0 - RING_MIX + RING_MIX * np.sin(2 * np.pi * RING_HZ * np.arange(len(dry)) / rate)
+    loudest = float(np.abs(wet).max())
+    if loudest > 0:
+        wet *= peak / loudest
+    return wet.astype(np.int16)
+
+
 class PiperTts:
     def __init__(self, voices: dict[str, Path], pitch: float = 1.0) -> None:
         """`voices`: Sprache ("de", "en") -> Pfad der .onnx-Datei (die .json liegt daneben)."""
         self._module = need("piper", "Sprachausgabe")
         self._paths = voices
         self._pitch = pitch
+        self.metallic = False  # "Ultron-Stimme an": gilt bis zum Neustart
         self._voices: dict[str, object] = {}
         self._lock = threading.Lock()
 
@@ -78,15 +104,23 @@ class PiperTts:
 
     def _chunks(self, text: str, language: str, whisper: bool) -> Iterator[tuple[bytes, int]]:
         voice = self._voice(language)
+        metal = self.metallic
+        pitch = min(self._pitch, METAL_PITCH) if metal else self._pitch
         config = None
         if whisper:
             config = self._module.SynthesisConfig(
-                volume=WHISPER_VOLUME, length_scale=WHISPER_LENGTH_SCALE * self._pitch
+                volume=WHISPER_VOLUME, length_scale=WHISPER_LENGTH_SCALE * pitch
             )
-        elif self._pitch != 1.0:
-            config = self._module.SynthesisConfig(length_scale=self._pitch)
+        elif pitch != 1.0:
+            config = self._module.SynthesisConfig(length_scale=pitch)
         for chunk in voice.synthesize(text, syn_config=config):  # type: ignore[attr-defined]
-            yield polish(chunk.audio_int16_bytes, chunk.sample_rate, self._pitch), chunk.sample_rate
+            pcm = polish(chunk.audio_int16_bytes, chunk.sample_rate, pitch)
+            if metal:
+                import numpy as np
+
+                samples = np.frombuffer(pcm, dtype=np.int16)
+                pcm = metallic(samples, chunk.sample_rate).tobytes()
+            yield pcm, chunk.sample_rate
 
     async def synthesize(
         self, text: str, language: str, whisper: bool

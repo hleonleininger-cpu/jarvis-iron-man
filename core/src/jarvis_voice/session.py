@@ -59,6 +59,8 @@ MESSAGES = {
         "screen": "Bitte am Bildschirm oder am Handy bestätigen.",
         "execute": "Zum Ausführen sage: Ja, ausführen.",
         "sleep": "Gute Nacht.",
+        "voice_metal": "So klinge ich jetzt.",
+        "voice_normal": "Normale Stimme.",
         "core_down": "Der Kern ist nicht erreichbar.",
         "no_dictation": "Das Diktieren ist hier nicht verfügbar.",
     },
@@ -67,6 +69,8 @@ MESSAGES = {
         "screen": "Please confirm on the screen or on your phone.",
         "execute": "To go ahead, say: yes, execute.",
         "sleep": "Good night.",
+        "voice_metal": "This is how I sound now.",
+        "voice_normal": "Normal voice.",
         "core_down": "The core is not reachable.",
         "no_dictation": "Dictation is not available here.",
     },
@@ -529,6 +533,12 @@ class VoiceSession:
                 self.sleep()
             case Command.WHISPER_ON | Command.WHISPER_OFF:
                 self.whisper = command is Command.WHISPER_ON
+                self._after_reply()
+            case Command.METAL_ON | Command.METAL_OFF:
+                metal = command is Command.METAL_ON
+                self.parts.tts.metallic = metal
+                key = "voice_metal" if metal else "voice_normal"
+                await self._say(MESSAGES[self._language][key])
                 self._after_reply()
             case Command.DICTATION_ON:
                 await self.start_dictation()

@@ -597,3 +597,58 @@ def test_whisper_drops_text_it_invents_from_noise(heard: str, invented: bool) ->
     from jarvis_voice.engines.whisper import is_invented
 
     assert is_invented(heard) is invented
+
+
+def test_metallic_rings_without_clipping_or_changing_the_length() -> None:
+    from jarvis_voice.engines.piper_tts import metallic
+
+    rate = 22_050
+    time = np.arange(rate // 2) / rate
+    voice = (32000 * np.sin(2 * np.pi * 180 * time)).astype(np.int16)
+    out = metallic(voice, rate)
+    assert out.dtype == np.int16 and len(out) == len(voice)
+    assert int(np.abs(out.astype(np.int32)).max()) <= 32000  # nie lauter als vorher
+    assert float(np.abs(out.astype(np.float64) - voice).mean()) > 2000  # hörbar anders
+    silent = np.zeros(400, dtype=np.int16)
+    assert np.array_equal(metallic(silent, rate), silent)
+    assert len(metallic(np.zeros(0, dtype=np.int16), rate)) == 0
+
+
+class _Chunk:
+    sample_rate = 16_000
+    audio_int16_bytes = np.full(16_000, 8000, dtype=np.int16).tobytes()
+
+
+class _Voice:
+    configs: list[object] = []
+
+    def synthesize(self, text: str, syn_config: object = None) -> list[_Chunk]:
+        _Voice.configs.append(syn_config)
+        return [_Chunk()]
+
+
+async def test_the_metal_voice_is_deeper_and_off_by_default(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import types
+
+    from jarvis_voice.engines import piper_tts
+
+    def need(*_: str) -> types.SimpleNamespace:
+        return types.SimpleNamespace(SynthesisConfig=dict)
+
+    def voice(_language: str) -> _Voice:
+        return _Voice()
+
+    monkeypatch.setattr(piper_tts, "need", need)
+    tts = piper_tts.PiperTts({"de": tmp_path / "x.onnx"})
+    monkeypatch.setattr(tts, "_voice", voice)
+    _Voice.configs = []
+
+    plain = b"".join([pcm async for pcm, _ in tts.synthesize("Hallo", "de", False)])
+    tts.metallic = True
+    metal = b"".join([pcm async for pcm, _ in tts.synthesize("Hallo", "de", False)])
+
+    assert _Voice.configs == [None, {"length_scale": piper_tts.METAL_PITCH}]
+    assert plain == _Chunk.audio_int16_bytes  # ohne Effekt bleibt alles wie vorher
+    assert len(metal) / len(plain) == pytest.approx(1 / piper_tts.METAL_PITCH, abs=0.01)  # tiefer
