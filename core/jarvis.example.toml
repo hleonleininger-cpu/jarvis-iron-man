@@ -76,6 +76,8 @@ context_tokens = 8192
 # stt_model = "small"      # base (schnell) oder small (versteht Deutsch deutlich besser, langsamer)
 # follow_up_seconds = 8    # Folgefrage ohne Wake Word
 # barge_in = "key"         # off, key (Tastenkürzel) oder voice
+# hand_stop = false        # nur Mac: offene Hand vor der Kamera stoppt das Sprechen; die Kamera
+#                          # läuft dann, solange JARVIS spricht (grünes Licht), nichts gespeichert
 # confirm_by_voice = false # nur WRITE_REVERSIBLE und nur mit Sprecherprüfung
 # wake_threshold = 0.5     # Wake Word: niedriger = empfindlicher
 # hotkey_listen = "<ctrl>+<alt>+j"  # Kürzel (leer = aus): zuhören, mute, interrupt, dictation

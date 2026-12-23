@@ -30,6 +30,7 @@ from jarvis_voice.protocols import (
     CoreDelta,
     CoreDone,
     CoreError,
+    HandWatcher,
     Indicator,
     SpeakerGate,
     SpeechToText,
@@ -51,6 +52,7 @@ REPORT_TIMEOUT_SECONDS = 2.0  # höchstens so lange wartet eine Meldung auf den 
 MAX_TEXT_CHARS = 500  # so viel Text tippt das Diktat je Äußerung höchstens
 MAX_TURNS = 50  # so viele Zeitmessungen bleiben für `jarvis voice bench` im Speicher
 BARGE_IN_FRAMES = 4  # so viele Sprach-Frames in Folge (ca. 130 ms) unterbrechen die Ausgabe
+HAND_LINGER_SECONDS = 1.0  # so lange überbrückt die Kamera die Lücke zwischen zwei Sätzen
 CONFIRM_SECONDS = 10.0  # Zeitfenster für "Ja, bestätigt"
 WHISPER_MAX_SENTENCES = 2
 MESSAGES = {
@@ -141,6 +143,7 @@ class Parts:
     window: WindowWatcher | None = None  # erkennt den Fensterwechsel beim Diktieren
     clap: ClapDetector | None = None  # Doppelklatschen als Start (M2.13)
     name_stt: SpeechToText | None = None  # "Hey Ultron"; None = aus
+    hand: HandWatcher | None = None  # offene Hand stoppt die Ausgabe (M17.10); None = aus
 
 
 FILLER_AFTER_SECONDS = 8.0  # so lange ohne Antwort, dann "Einen Moment."
@@ -224,6 +227,9 @@ class VoiceSession:
         self._heard = False
         self._deadline = 0.0
         self._speech_frames = 0
+        self._cuts = 0  # zählt die Unterbrechungen: was danach noch käme, bleibt stumm
+        self._hand_on = False
+        self._hand_off_later: asyncio.TimerHandle | None = None
         self._echo = EchoGuard()
         self._reply: asyncio.Task[None] | None = None
         self._turn: Turn | None = None
@@ -263,6 +269,8 @@ class VoiceSession:
             return  # aus dem Schlaf kommt nur `run()` nach `wake()` heraus
         if state is not self.state:
             self.state = state
+            if state is not State.SPEAKING:
+                self._close_hand()
             self.parts.indicator.show(state)
             self._report("state", state=state.value)
 
@@ -397,6 +405,7 @@ class VoiceSession:
     async def shutdown(self) -> None:
         self.parts.source.close()
         self.parts.sink.stop()
+        self._close_hand()
         reporter, self._reporter, self._reports = self._reporter, None, None
         if reporter is not None:  # das HUD soll das geschlossene Mikrofon sofort sehen
             reporter.cancel()
@@ -748,7 +757,10 @@ class VoiceSession:
 
     async def _say(self, sentence: str) -> None:
         self._set(State.SPEAKING)
+        cuts = self._cuts
         async for pcm, rate in self.parts.tts.synthesize(sentence, self._language, self.whisper):
+            if cuts != self._cuts:  # unterbrochen: auch die restlichen Sätze entfallen
+                return
             await self._play(pcm, rate)
 
     async def _play(self, pcm: bytes, rate: int) -> None:
@@ -757,11 +769,46 @@ class VoiceSession:
             self._turn.first_audio = self.clock()
         self._echo.played(pcm, self.clock(), len(pcm) / 2 / rate)
         levels = self._speaker_levels(pcm, rate) if self._reports is not None else None
+        self._open_hand()
         try:
             await self.parts.sink.play(pcm, rate)
         finally:
+            self._close_hand_soon()
             if levels is not None:
                 levels.cancel()
+
+    # ------------------------------------------------------------------- Handstopp (M17.10)
+    def _open_hand(self) -> None:
+        """Kamera an, solange wirklich Ton läuft (der Zustand SPRICHT dauert auch über eine
+        Rückfrage am Bildschirm an). Im Schlafmodus bleibt sie aus."""
+        if self.parts.hand is None or self.state is not State.SPEAKING:
+            return
+        if self._hand_off_later is not None:
+            self._hand_off_later.cancel()
+            self._hand_off_later = None
+        if not self._hand_on:
+            self._hand_on = True
+            with contextlib.suppress(Exception):  # ohne Kamera spricht er trotzdem
+                self.parts.hand.start(self._hand_raised)
+
+    def _close_hand_soon(self) -> None:
+        if self._hand_on and self._hand_off_later is None:
+            loop = asyncio.get_running_loop()
+            self._hand_off_later = loop.call_later(HAND_LINGER_SECONDS, self._close_hand)
+
+    def _close_hand(self) -> None:
+        if self._hand_off_later is not None:
+            self._hand_off_later.cancel()
+            self._hand_off_later = None
+        if self._hand_on and self.parts.hand is not None:
+            self._hand_on = False
+            with contextlib.suppress(Exception):
+                self.parts.hand.stop()
+
+    def _hand_raised(self) -> None:
+        """Wie das Kürzel "unterbrechen", nur während er spricht; bestätigt nie etwas."""
+        if self._hand_on and self.state is State.SPEAKING:
+            self._spawn(self.interrupt())
 
     async def announce(self, text: str) -> None:
         """Erinnerung, Timer oder Wecker vorlesen (M4.13). Unterbricht nie: wartet, bis gerade
@@ -900,6 +947,7 @@ class VoiceSession:
             self._to_waiting()
 
     async def _cut_off(self, emergency: bool = False) -> None:
+        self._cuts += 1
         self.parts.sink.stop()
         reply = self._reply
         if reply is not None and not reply.done() and reply is not asyncio.current_task():
