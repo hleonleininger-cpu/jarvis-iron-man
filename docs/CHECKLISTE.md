@@ -159,7 +159,7 @@ Markierungen:
 - [ ] M11.1 Webcam: Anwesenheit erkennen
 - [ ] M11.2 Gestensteuerung
 - [ ] M11.3 Masters Gesicht als Entsperrung (nur lokal, nur das eigene)
-- [ ] M11.4 Dokumente über die Kamera scannen
+- [~] M11.4 Dokumente über die Kamera scannen (gebaut am Mac: "Scann das Blatt und fass es zusammen", mit Rückfrage, nur lokal, Ablage ~/.jarvis/scans; Beleg: core/tests/test_camera_scan.py und test_kamera.py; mit echter Kamera nie gelaufen, nicht eingeschaltet)
 
 ## M12 – Smart Home (optional, braucht Geräte)
 - [ ] M12.1 Home Assistant über MCP
@@ -229,7 +229,7 @@ mit Gedächtnis, Audit und Geheimnissen; der PC-Zugang ist `pcnode` aus M2.14.
 - [~] M17.7 Pilot Mac (gebaut über die Bedienungshilfen, ohne neue Abhängigkeit; an einem eigenen TextEdit-Fenster echt getestet: Elemente lesen, Klick ins Feld, Tippen mit Umlauten, Cmd+S, Rückfrage bei Cmd+W; noch nicht eingeschaltet, Stopp mit 2x Esc, Browserseiten und Systemabfragen nicht echt getestet; minimierte Fenster und Menüleiste sieht er nicht)
 - [~] M17.8 Gmail (lesen und Entwürfe, nie senden), Google-Kalender, Morgen-Briefing, Erinnerungen (gebaut: Briefing mit Anzahl ungelesener Mails, Nachrichten ohne Modell, Gmail über den Mail-Server (lesen, Entwürfe, nie senden); offen: Gmail am echten Konto, Google-Kalender (braucht eine Google-Anmeldung, nicht gebaut))
 - [~] M17.9 Telegram mit Text und Sprachnachrichten (von Master am 23.12. freigegeben)
-- [~] M17.10 Kamera-Fragen zu Bildern, offene Hand stoppt die Ausgabe (Befehl und Grenzen im Core; Kamera-Server am Mac in claude/m17-mac; Handgeste offen)
+- [~] M17.10 Kamera-Fragen zu Bildern, offene Hand stoppt die Ausgabe (Befehl und Grenzen im Core; Kamera-Server am Mac; Handstopp gebaut mit Apples Handerkennung, Schalter [voice] hand_stop, Beleg: core/tests/test_voice_hand.py, mit echter Kamera nie gelaufen, nicht eingeschaltet)
 - [~] M17.11 Oberfläche wie Ultron (Master 23.12.: das HUD soll genau so aussehen wie bei Ultron, unseres ist ihm zu lahm): Kugel, Gesicht (humanoid), Vollbild, schwebende Kugel; übernommene Teile mit Herkunft in NOTICE (Stand 23.12.: Staubkugel aus Open Ultron, eigenes Gesicht aus Lichtpunkten, Aufteilung und Rot wie dort, kleine Kugel im Overlay, Herkunft in hud/NOTICE; im Browser mit Demo-Daten geprüft, Desktop-App am Gerät noch nicht; schwebende Kugel inzwischen verschiebbar) Die schwebende Kugel lässt sich mit der Maus verschieben (nur dort nimmt das Overlay Klicks an); die Stelle bleibt. Am Gerät noch nicht geprüft.
 - [~] M17.12 Tiefere Stimme, Stimmerkennung einschalten, weitere Sprachen
 - [~] M17.13 Name Ultron (Master 23.12., erst wenn alles andere fertig ist): hört auf "Hey Ultron" und weiter auf "Hey Jarvis", nennt und zeigt sich als Ultron. Ultron erkennt seinen Namen über die Spracherkennung, ein eigenes Weckwort-Modell braucht es dafür nicht Der Name wird auch im Zuhörfenster abgeschnitten (hey/hi/ei Ultron). Rechenlast bei Gespräch im Raum auf dem M1: etwa 1,3 Kerne statt 0,03, je Prüfung rund 1 s.

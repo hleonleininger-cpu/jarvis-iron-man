@@ -53,6 +53,7 @@ class Befehl(StrEnum):
     YOUTUBE_LATEST = "youtube_neuestes"
     MESSAGE = "nachricht_vorbereiten"
     MEETING = "teammeeting"
+    SCAN = "blatt_scannen"
     BOARD = "board"
     BOARD_ADD = "board_aufgabe"
     BOARD_DONE = "board_erledigt"
@@ -413,6 +414,17 @@ _CAMERA = re.compile(
     r"|was (?:siehst du|zeige ich dir)(?: hier| gerade| da)? "
     r"(?:in|durch) die (?:kamera|webcam)[?.! ]*)$",
     re.IGNORECASE,
+)
+# "Scann das Blatt und fass es zusammen" (M11.4)
+_SCAN = re.compile(
+    r"^\s*(?:(?:hey |ok |okay )?(?:jarvis|ultron),? )?(?:bitte )?"
+    r"(?:scann?e?|lies|lese)(?: mir)?(?: mal)?(?: bitte)?(?: hier)? (?:das|dieses|den|diesen|ein) "
+    r"(?P<what>blatt|arbeitsblatt|papier|dokument|zettel|brief)(?: ein| vor)?(?P<rest>\b.*)$",
+    re.IGNORECASE,
+)
+_SCAN_SHORT = re.compile(r"zusammen(?:fass|\b)", re.IGNORECASE)
+_SCAN_KEEP = re.compile(
+    r"\b(?:behalte?|speicher\w*) (?:auch )?das bild\b|\bals pdf\b", re.IGNORECASE
 )
 _WAKE = r"(?:(?:hey |ok |okay )?(?:jarvis|ultron),? )?"
 _PC_WORD = r"(?:pc|p\.c\.?|computer|gaming ?pc|game ?pc)"
@@ -2057,6 +2069,9 @@ def parse_befehl(message: str) -> Request | None:
         when = _USAGE_SPAN.search(message)
         span = when.group(0).casefold() if when else "heute"
         return Request(Befehl.APP_USAGE, text="woche" if "woche" in span else span)
+    sheet = _SCAN.match(message)
+    if sheet is not None:
+        return Request(Befehl.SCAN, text=sheet["rest"].strip())
     if _CAMERA.match(message):
         return Request(Befehl.CAMERA, text=message.strip())
     remote = _ON_PC.search(message)
@@ -2129,6 +2144,14 @@ def timer_list(result: object) -> list[dict[str, Any]]:
     """Die laufenden Timer aus der Antwort von list_timers (leer, wenn sie nicht lesbar ist)."""
     mapping: dict[str, Any] = result if isinstance(result, dict) else {}  # pyright: ignore[reportUnknownVariableType]
     return _list(mapping.get("timer"))
+
+
+def scan_args(wishes: str) -> dict[str, Any]:
+    """Was beim Scannen dazu gewünscht ist. Das Bild bleibt nur auf ausdrücklichen Wunsch."""
+    return {
+        "zusammenfassen": _SCAN_SHORT.search(wishes) is not None,
+        "bild_behalten": _SCAN_KEEP.search(wishes) is not None,
+    }
 
 
 def open_homework(result: object) -> list[dict[str, Any]] | None:
@@ -2270,6 +2293,7 @@ CALENDAR_COMMANDS = (
     Befehl.SHOPPING_LIST,
     Befehl.MESSAGE,
     Befehl.MEETING,
+    Befehl.SCAN,
     Befehl.BOARD,
     Befehl.BOARD_ADD,
     Befehl.BOARD_DONE,

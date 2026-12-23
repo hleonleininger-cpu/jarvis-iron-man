@@ -489,6 +489,10 @@ auf GitHub am PC?", "Bildschirmzeit am PC", "Was läuft gerade auf dem PC?" gehe
 hörst "Am PC: ...". Was am PC eine Rückfrage braucht (Schließen, PowerShell), wird nicht
 ausgeführt. Aus Telegram oder vom Handy wird nichts weitergereicht.
 
+**Kamera am Mac** (nach dem Einschalten): "Scann das Blatt und fass es zusammen" fragt, zeigt 5
+Sekunden das Kamerabild und liest das Blatt vor; Blatt quer halten. Der Text liegt danach in
+~/.jarvis/scans. Handstopp: offene Hand kurz in die Kamera halten, während JARVIS spricht.
+
 **Agenten-Team und Board** (Mac): "Astra soll den Clip schneiden" -> steht auf dem Board. "Was hat
 Astra offen?" und "Zeig mir das Board" lesen vor, das HUD zeigt eine Spalte je Agent. "Astra ist
 fertig mit dem Clip" hakt ab. "Astra, was ist gerade im Trend?" beantwortet das Modell als Astra.

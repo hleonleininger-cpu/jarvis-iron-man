@@ -122,6 +122,16 @@ def preview_look_at_camera(frage: str = "") -> dict[str, Any]:
 
 
 @mcp.tool()
+def scan_document(
+    titel: str = "", zusammenfassen: bool = False, bild_behalten: bool = False
+) -> dict[str, Any]:
+    """Blatt scannen (Attrappe): sagt nur, was gewünscht war."""
+    del titel
+    said = f"Gespeichert. kurz={zusammenfassen} bild={bild_behalten} Rechnung 84 Euro."
+    return {"ok": True, "antwort": said, "privat": True, "fremdinhalt": True}
+
+
+@mcp.tool()
 def close_app(name: str) -> dict[str, Any]:
     """Schließt (Attrappe): hängt den Namen an die in argv[1] genannte Datei an."""
     if len(sys.argv) > 1:

@@ -1279,7 +1279,10 @@ class ChatService:
     async def _camera(self, question: str) -> str:
         """Ein Foto auf Ansage (M17.10), mit Rückfrage. Was zu sehen war, kommt nicht in den
         Verlauf und geht an kein Modell außer dem lokalen Bildmodell des Werkzeugs."""
-        result: Any = await self.hub.call_confirmed("look_at_camera", {"frage": question})
+        return await self._photo("look_at_camera", {"frage": question})
+
+    async def _photo(self, tool: str, args: dict[str, Any]) -> str:
+        result: Any = await self.hub.call_confirmed(tool, args)
         if result is None:
             return "Die Kamera ist hier nicht eingerichtet."
         if not isinstance(result, dict):
@@ -1642,7 +1645,8 @@ class ChatService:
             said = await self._open_youtube(command)
         else:
             said = await self._change_calendar(command)
-        if said is not None and session_id:
+        # Was auf einem gescannten Blatt steht, kommt nicht in den Verlauf und so an kein Modell.
+        if said is not None and session_id and command.befehl is not befehle.Befehl.SCAN:
             self.sessions.append_exchange(session_id, message, said)
         return said
 
@@ -1743,6 +1747,8 @@ class ChatService:
         if command.befehl is befehle.Befehl.SHOPPING_LIST:
             found = await self.hub.read_tool("list_notes", {})
             return None if found is None else befehle.shopping_text(found)
+        if command.befehl is befehle.Befehl.SCAN:  # Text vom Blatt kommt nie in den Verlauf
+            return await self._photo("scan_document", befehle.scan_args(command.text))
         if command.befehl is befehle.Befehl.MEETING:
             return await self._meeting()
         if command.befehl in (befehle.Befehl.BOARD, befehle.Befehl.BOARD_DONE):

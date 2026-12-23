@@ -152,6 +152,7 @@ _SCREEN_CONTENT = frozenset(
         "list_apple_reminders",
         "search_apple_contacts",
         "look_at_camera",  # ein Foto: nur lokal, nie aus der Ferne
+        "scan_document",  # ein Blatt vor der Kamera (M11.4): ebenso
         "run_windows_command",  # freie Befehle: nur am Rechner, Ausgabe bleibt lokal
         "run_mac_command",
         "list_github_notifications",  # Titel aus privaten Projekten
