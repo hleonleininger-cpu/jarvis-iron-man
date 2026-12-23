@@ -1,5 +1,7 @@
 # Stand von JARVIS (15.11.2026)
 
+Stand 23.12. 23:20: Agenten-Team (M14.2 bis M14.7: Rollen, Board, Teammeeting mit eigener Tonlage und vier Gehirnen, Übergaben), WhatsApp und SMS vorbereiten (M17.15), Mails durchsuchen und Anhänge lesen (M17.16), Vinted-Bestand (M14.8), Heimnetz-Wächter (M12.4), vom Mac Handstopp (M17.10) und Blatt scannen (M11.4). Alles nur mit Attrappen oder Demo-Daten geprüft. Ohne Eintrag in der jarvis.toml wirken schon Rollen, Board und Teammeeting. Einschalten muss Master: `prepare_message` (Server seiten), Server vinted, `[waechter] heimnetz`, Server camera mit scan_document, `[voice] hand_stop`, `[[routinen]]` art = "meeting".
+
 Stand 23.12. abends, Masters Gerätetest von b8f8e2d (Mac und PC), alle fünf ja: "Öffne YouTube" geht am PC auf, Bildschirmzeit vom PC per Sprache am Mac, "Öffne Spotify am Mac" legt die App rechts neben das Gehirn, nach dem roten Knopf geht JARVIS wieder ins Vollbild, Gehirn wie in der Videovorlage und ruhig bis er spricht.
 
 Stand 23.12. 21:50 (Masters Test: "Öffne Spotify" ging; "Öffne YouTube" und "Bildschirmzeit" liefen am Mac am PC vorbei): Öffnen geht jetzt auch dann an den PC, wenn das Mac-Modell es selbst tun will; mehr Sprechweisen werden erkannt. Gehirn neu nach Masters Videovorlage (src/brain.ts, Ultron-Kugel entfernt), ruhig, bewegt sich beim Sprechen. Mac: Vollbild zurück, wenn die App daneben geschlossen wird. Am Gerät noch nicht geprüft.

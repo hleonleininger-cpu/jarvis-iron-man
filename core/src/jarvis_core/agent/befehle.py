@@ -2762,8 +2762,8 @@ def meeting_text(data: Data, homework: object, address: str, vinted: object = No
     def open_tasks(name: str, nothing: str) -> str:
         tasks = [str(entry.get("text", "")) for entry in board[name]]
         if name == "Neon" and succeeded(vinted):
-            found = cast("dict[str, Any]", vinted).get("aufgaben") or []
-            tasks += [f"Vinted: {task}" for task in cast("list[object]", found)]
+            found = cast("list[object]", cast("dict[str, Any]", vinted).get("aufgaben") or [])
+            tasks += [f"Vinted: {task}" for task in found]
         return f"Offen habe ich: {_few(tasks)}." if tasks else nothing
 
     today = [

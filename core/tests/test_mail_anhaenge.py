@@ -2,9 +2,11 @@
 
 from collections.abc import Iterator
 from email.message import EmailMessage
+from typing import Any
 
 import pytest
 
+from mcp_servers.doubles import mail as double
 from mcp_servers.doubles.mail import Store, make_double_client
 from mcp_servers.mail import client as mail_client
 from mcp_servers.mail import server
@@ -44,21 +46,17 @@ def test_search_finds_the_mail_and_counts_as_mail_content(store: Store) -> None:
 def test_the_search_word_cannot_break_out_of_the_query(
     store: Store, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    sent: list[tuple[object, ...]] = []
-    original = type(store_connection(store)).uid
+    sent: list[tuple[Any, ...]] = []
+    original = double.FakeImap.uid
 
-    def spy(self: object, command: str, *args: object) -> object:
+    def spy(self: double.FakeImap, command: str, *args: Any) -> Any:
         sent.append((command, *args))
-        return original(self, command, *args)  # pyright: ignore[reportArgumentType]
+        return original(self, command, *args)
 
-    monkeypatch.setattr(type(store_connection(store)), "uid", spy)
+    monkeypatch.setattr(double.FakeImap, "uid", spy)
     server.search_mails_data('a" DELETED "Müller\r\nX', 5)
     word = next(args[4] for args in sent if args[0] == "SEARCH")
     assert word == '"a DELETED Müller X"'.encode()
-
-
-def store_connection(store: Store) -> object:
-    return server.make_client()._imap_factory()  # pyright: ignore[reportPrivateUsage]
 
 
 def test_attachments_are_named_and_read_one_at_a_time(store: Store) -> None:
