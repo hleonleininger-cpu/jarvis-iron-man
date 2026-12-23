@@ -178,6 +178,16 @@ delete_event = "IRREVERSIBLE"
 # create_mail_draft = "WRITE_REVERSIBLE"
 # send_mail = "EXTERNAL_COMMUNICATION"
 
+# GitHub-Meldungen (M17.14, nur lesen) über die angemeldete GitHub-CLI (`gh auth login`).
+# [mcp_servers.github]
+# command = "python"
+# args = ["-m", "mcp_servers.github"]
+# fremdinhalt = true
+# netz = true
+#
+# [mcp_servers.github.tools]
+# list_github_notifications = "READ"
+
 # Apple-Notizen (nur Mac, nur suchen und lesen, M17.14). Inhalte bleiben lokal. Beim ersten
 # Aufruf fragt macOS, ob JARVIS die Notizen-App steuern darf (Automation).
 # [mcp_servers.apple]

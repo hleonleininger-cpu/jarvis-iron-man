@@ -74,6 +74,7 @@ class Befehl(StrEnum):
     NEWS = "nachrichten"
     CAMERA = "kamera"
     APP_USAGE = "nutzungszeit"
+    GITHUB = "github"
     WEATHER = "wetter"
     TIMER = "timer"
     TIMER_LIST = "timer_liste"
@@ -137,6 +138,20 @@ _PHRASES: dict[str, Befehl] = {
             "die nachrichten bitte",
             "schlagzeilen",
             "was ist los in der welt",
+        )
+    },  # fmt: skip
+    **{
+        said: Befehl.GITHUB
+        for said in (
+            "was gibt es auf github",
+            "was gibt s auf github",
+            "was gibts auf github",
+            "was gibt es neues auf github",
+            "was gibt s neues auf github",
+            "was gibts neues auf github",
+            "github meldungen",
+            "github benachrichtigungen",
+            "meine github meldungen",
         )
     },  # fmt: skip
     "was steht heute an": Befehl.SUIT_UP,
@@ -2256,6 +2271,21 @@ def usage_text(result: object) -> str:
         return f"{span} habe ich noch nichts gezählt. Gezählt wird nur, während ich laufe."
     said = ", ".join(f"{a.get('app', '?')} {_duration(int(a.get('minuten', 0)))}" for a in apps)
     return f"{span}: {said}. Gezählt wird nur, während ich laufe."
+
+
+def github_text(result: object, limit: int = 4) -> str:
+    """Die neuesten GitHub-Meldungen: Projekt und Titel."""
+    if not succeeded(result):
+        return failure_text(result) or "GitHub ist hier nicht erreichbar."
+    rows = cast("list[dict[str, Any]]", cast("dict[str, Any]", result).get("meldungen") or [])
+    if not rows:
+        return "Auf GitHub gibt es nichts Neues."
+    said = " ".join(
+        f"{r.get('repo', '?')}: {str(r.get('titel', '')).strip().rstrip('.')}."
+        for r in rows[:limit]
+    )
+    noun = "Meldung" if len(rows) == 1 else "Meldungen"
+    return f"{len(rows)} {noun} auf GitHub: {said}"
 
 
 UNREAD_LIMIT = 25  # mehr listet der Mail-Server auf einmal nicht

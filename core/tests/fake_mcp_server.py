@@ -92,6 +92,13 @@ def app_usage(zeitraum: str = "heute") -> dict[str, Any]:
 
 
 @mcp.tool()
+def list_github_notifications() -> dict[str, Any]:
+    """Eine GitHub-Meldung (Attrappe)."""
+    row = {"repo": "master/jarvis", "titel": "Fix the parser", "art": "PullRequest"}
+    return {"ok": True, "privat": True, "meldungen": [row]}
+
+
+@mcp.tool()
 def news_briefing(thema: str = "") -> dict[str, Any]:
     """Schlagzeilen (Attrappe)."""
     del thema

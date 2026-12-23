@@ -147,6 +147,7 @@ _SCREEN_CONTENT = frozenset(
         "look_at_camera",  # ein Foto: nur lokal, nie aus der Ferne
         "run_windows_command",  # freie Befehle: nur am Rechner, Ausgabe bleibt lokal
         "run_mac_command",
+        "list_github_notifications",  # Titel aus privaten Projekten
     }
 )
 

@@ -1300,6 +1300,15 @@ class ChatService:
         greeting = f"Guten {part}, {self.address}. {befehle.suit_up_text(data)}"
         return " ".join(p for p in (greeting, await self._unread(), await self._headlines()) if p)
 
+    async def _github(self) -> str:
+        """GitHub-Meldungen vorlesen (M17.14), ohne Modell. Nie aus der Ferne."""
+        guard = current_guard.get()
+        if guard is not None and guard.extern:
+            return "GitHub-Meldungen lese ich nur am Rechner vor."
+        if not self.hub.has_read_tool("list_github_notifications"):
+            return "GitHub ist hier nicht eingerichtet."
+        return befehle.github_text(await self.hub.read_tool("list_github_notifications", {}))
+
     async def _headlines(self) -> str:
         if not self.hub.has_read_tool("news_briefing"):
             return ""
@@ -1646,6 +1655,8 @@ class ChatService:
                 else None
             )
             text = befehle.tasks_text(kind, listed)
+        elif kind is befehle.Befehl.GITHUB:
+            text = await self._github()
         elif kind is befehle.Befehl.CAMERA:
             text = await self._camera(request.text)
         elif kind in (befehle.Befehl.BRIEFING, befehle.Befehl.NEWS):

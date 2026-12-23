@@ -40,7 +40,8 @@ _PRIVATE = re.compile(
     r"mail|postfach|posteingang|\bmir\b[\w ]*\bgeschrieben\b"
     r"|bildschirm|zwischenablage|\bfenster\b|\bsteht (?:da|hier|dort)\b"
     r"|apple[- ]?notiz|notiz(?:en)?[- ]?app"
-    r"|(?:durch|in) die (?:kamera|webcam)|\bin (?:der|meiner) hand\b",
+    r"|(?:durch|in) die (?:kamera|webcam)|\bin (?:der|meiner) hand\b"
+    r"|\bgithub\b",
     re.IGNORECASE,
 )
 
