@@ -446,6 +446,11 @@ dann nur "Hey Ultron" und nach dem Ton die Frage. Ein normales Gespräch darf ih
 zeigt deine chat_id. In jarvis.toml `[telegram] chat_id = ...` eintragen, neu starten. Dann
 "Wie wird das Wetter?" (Antwort kommt), "Lies meine Mails" und "Schließ Spotify" (beides geht nicht).
 
+**Sofortbefehle** (Antwort kommt sofort): "Wie spät haben wir es?", "Musik aus", "Starte Spotify",
+"Schließ Discord" (mit Rückfrage; am PC erst, wenn `close_app` freigeschaltet ist).
+**Schwebende Kugel** (Strg+Alt+O oder Tray "Overlay"): mit der Maus verschieben, daneben klicken
+geht durch; Overlay aus und wieder an: sie bleibt an ihrer Stelle.
+
 **8.10 Bestätigen per Stimme** (nur mit 8.5): "Fahr den PC in 5 Minuten herunter." JARVIS liest
 die Vorschau vor und sagt, dass du mit "Ja, ausführen" bestätigst. Sag "Ja, ausführen". Dann
 sofort "Herunterfahren abbrechen". Notfalls in PowerShell `shutdown /a`.

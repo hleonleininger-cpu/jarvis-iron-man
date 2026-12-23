@@ -1,5 +1,7 @@
 # Stand von JARVIS (15.11.2026)
 
+Stand 23.12. 17:25 (eine Stunde Alleinarbeit, e8d7af5): Alltagssätze wie "Wie spät haben wir es", "Musik aus", "Starte Spotify" ohne Modell; App-Namen vom Mac-Test behoben; Dateisuche auch im Inhalt. Am PC echt geprüft: Schließ-Meldung und der Telegram-Weg gegen den laufenden Core (ohne Telegram selbst). Offen für Master: close_app am PC freischalten? Telegram-Bot anlegen? Mac-Stand einspielen.
+
 Stand 23.12. 17:15 (Mac-Zweig zusammengeführt): schwebende Kugel verschiebbar (am Gerät noch nicht geprüft), "Hi/Ei Ultron" auch im Zuhörfenster. "Hey Ultron" kostet auf dem Mac bei Gesprächen im Raum etwa 1,3 Kerne. "Schließ JARVIS" wird vor der Rückfrage abgelehnt.
 
 Stand 23.12. abends: "Hey Ultron" ist am Mac eingeschaltet und von Master bestätigt. "Schließ Spotify" geht ohne Sprachmodell mit Rückfrage; am PC ist `close_app` in der jarvis.toml noch nicht freigeschaltet, JARVIS sagt das jetzt. Telegram (M17.9, ADR-038, `jarvis telegram run`) ist als Text-Kanal gebaut, aus, und nur mit Attrappen getestet: Token und chat_id muss Master selbst eintragen.
