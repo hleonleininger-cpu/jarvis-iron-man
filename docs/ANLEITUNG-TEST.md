@@ -428,15 +428,15 @@ Zum Schluss "Weck den PC morgen um 7" und dann "Lösch die Weckzeit".
 **8.9 Bildschirm lesen.**
 1. Editor öffnen, ein paar Sätze tippen. JARVIS fragen: "Was steht auf dem Bildschirm?"
    Erwartet: JARVIS sagt, dass der Bildschirm-Schalter aus ist.
-2. Strg+Alt+B drücken. Im HUD steht oben "Bildschirm: an · aus".
-3. In den Editor klicken, dann fragen: "Was steht da?" Im HUD erscheint kurz das Auge, JARVIS
-   gibt den Text wieder.
+2. Sagen oder tippen: "Hey Ultron, Bildschirm lesen an" (oder Strg+Alt+B). Die Wahl bleibt
+   auch nach einem Neustart (ADR-036). Das HUD zeigt dazu nichts an.
+3. In den Editor klicken, dann fragen: "Was steht da?" JARVIS gibt den Text wieder.
 4. "Welche Fenster sind offen?" und "Mach einen Screenshot vom ganzen Bildschirm." Die Datei liegt
    in `C:\Users\<Name>\.jarvis\screenshots`.
 5. Im Editor speichern unter dem Namen `Passwort.txt`, dann "Was steht da?". Erwartet: abgelehnt.
 6. Einen Satz markieren, Strg+C, dann "Was ist in der Zwischenablage?"
-7. "Jarvis, Bildschirm aus." Der Knopf im HUD verschwindet. Strg+Alt+B noch einmal, dann
-   Not-Aus (Strg+Alt+N): auch das schaltet den Bildschirm aus.
+7. "Hey Ultron, Bildschirm lesen aus." Danach sagt JARVIS auf Frage 1 wieder, dass der
+   Schalter aus ist. "Bildschirm lesen an" und dann Not-Aus (Strg+Alt+N): auch das schaltet aus.
 
 **8.10 Bestätigen per Stimme** (nur mit 8.5): "Fahr den PC in 5 Minuten herunter." JARVIS liest
 die Vorschau vor und sagt, dass du mit "Ja, ausführen" bestätigst. Sag "Ja, ausführen". Dann

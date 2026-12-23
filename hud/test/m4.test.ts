@@ -51,21 +51,6 @@ describe("M4.13 Timer und Wecker", () => {
   });
 });
 
-describe("M4.8 Bildschirm-Schalter", () => {
-  it("Schalter kommt aus Snapshot und Ereignis, aus beendet auch das Lesen", () => {
-    let state = reducer(initialState, {
-      type: "server",
-      event: { event: "snapshot", data: { screen_switch: { on: true }, screen_read: { on: true } } } as ServerEvent,
-      now: 1,
-    });
-    expect(state.screenSwitch).toBe(true);
-    expect(state.screenRead).toBe(true);
-    state = reducer(state, { type: "server", event: { event: "screen_switch", data: { on: false } } as ServerEvent, now: 2 });
-    expect(state.screenSwitch).toBe(false);
-    expect(state.screenRead).toBe(false);
-  });
-});
-
 describe("M4.7 Maus und Tastatur", () => {
   it("Rahmen aus Snapshot und Ereignis, der Not-Aus nimmt ihn weg", () => {
     let state = reducer(initialState, {

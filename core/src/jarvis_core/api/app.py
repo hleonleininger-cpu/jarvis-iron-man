@@ -474,7 +474,8 @@ def create_app(
         return {"status": "ok", "version": __version__, "model": service.shown_model}
 
     @app.post("/v1/chat", dependencies=guarded)
-    async def chat(request: ChatRequest) -> StreamingResponse:  # pyright: ignore[reportUnusedFunction]
+    async def chat(request: ChatRequest, http: Request) -> StreamingResponse:  # pyright: ignore[reportUnusedFunction]
+        local = _is_loopback(http.client.host if http.client else "")
         session_id = request.session_id or SHARED_SESSION
         if request.message.strip().lower() in NEW_SESSION_WORDS:
             service.sessions.clear(session_id)
@@ -498,6 +499,7 @@ def create_app(
                 channel="voice" if request.voice else "api",
                 session_id=session_id,
                 accepted_at=accepted_at,
+                local=local,
             )
             try:
                 async for event in with_keepalive(stream, keepalive_seconds):
@@ -528,7 +530,7 @@ def create_app(
         return StreamingResponse(events(), media_type="text/event-stream", headers=SSE_HEADERS)
 
     @app.post("/v1/ask", dependencies=guarded)
-    async def ask(request: AskRequest) -> dict[str, object]:  # pyright: ignore[reportUnusedFunction]
+    async def ask(request: AskRequest, http: Request) -> dict[str, object]:  # pyright: ignore[reportUnusedFunction]
         """Für iPhone-Kurzbefehle (M8.3 Sprechtaste, M8.5 Orts- und Zeit-Auslöser): ein Text hinein,
         die fertige Antwort als Text heraus. Rückfragen kann ein Kurzbefehl nicht beantworten; sie
         werden abgelehnt, und die Antwort sagt, wo bestätigt werden muss. Fester Befehl wie
@@ -537,7 +539,11 @@ def create_app(
         answer: list[str] = []
         needs_confirm = False
         stream = service.stream(
-            request.text, channel="api", session_id=session_id, accepted_at=service.stop_count
+            request.text,
+            channel="api",
+            session_id=session_id,
+            accepted_at=service.stop_count,
+            local=_is_loopback(http.client.host if http.client else ""),
         )
         try:
             async for event in stream:

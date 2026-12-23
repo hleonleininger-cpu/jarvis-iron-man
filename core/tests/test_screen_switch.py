@@ -12,7 +12,7 @@ from pydantic_ai.models.function import AgentInfo, DeltaToolCall, FunctionModel
 from pydantic_ai.models.test import TestModel
 
 from jarvis_core.agent import ChatService, ConfirmRequested, TextDelta, build_service
-from jarvis_core.agent.service import is_screen_off_request
+from jarvis_core.agent.service import screen_switch_request
 from jarvis_core.api import create_app
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings
@@ -75,16 +75,61 @@ async def test_screen_servers_only_run_while_the_switch_is_on(tmp_path: Path) ->
 
 
 @pytest.mark.anyio
-async def test_screen_off_phrase_works_without_model_and_never_turns_on(tmp_path: Path) -> None:
+async def test_screen_off_phrase_works_without_model(tmp_path: Path) -> None:
     settings = _settings(tmp_path)
     service = build_service(settings, AuditLog(settings.audit_db_path), TestModel(), "t")
     service.set_screen(True)
     events = [e async for e in service.stream("Jarvis, Bildschirm aus!", channel="voice")]
     assert service.hub.screen_enabled is False
     assert any(isinstance(e, TextDelta) and "aus" in e.text for e in events)
-    assert is_screen_off_request("bildschirm ausschalten")
-    assert not is_screen_off_request("Bildschirm an")
-    assert not is_screen_off_request("Mach bitte den Bildschirm aus und lies weiter")
+    assert screen_switch_request("bildschirm ausschalten") is False
+    assert screen_switch_request("Hey Ultron. Bildschirmlesen an.") is True
+    assert screen_switch_request("Altron, Bildschirm lesen wieder an") is True
+    assert screen_switch_request("Mach bitte den Bildschirm aus und lies weiter") is None
+
+
+@pytest.mark.anyio
+async def test_master_switches_by_sentence_and_the_choice_survives_a_restart(
+    tmp_path: Path,
+) -> None:
+    settings = _settings(tmp_path)
+    audit = AuditLog(settings.audit_db_path)
+    service = build_service(settings, audit, TestModel(), "t")
+    assert service.hub.screen_enabled is False  # ohne Masters Satz bleibt es aus
+
+    _ = [e async for e in service.stream("Hey Ultron, Bildschirm lesen an", channel="voice")]
+    assert service.hub.screen_enabled is True
+    assert build_service(settings, audit, TestModel(), "t").hub.screen_enabled is True
+
+    _ = [e async for e in service.stream("Hey Ultron, Bildschirm lesen aus", channel="voice")]
+    assert service.hub.screen_enabled is False
+    assert build_service(settings, audit, TestModel(), "t").hub.screen_enabled is False
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(("channel", "local"), [("nacht", True), ("api", False), ("voice", False)])
+async def test_only_master_at_his_own_computer_switches_on(
+    tmp_path: Path, channel: str, local: bool
+) -> None:
+    settings = _settings(tmp_path)
+    service = build_service(settings, AuditLog(settings.audit_db_path), TestModel(), "t")
+    stream = service.stream("Bildschirm lesen an", channel=channel, local=local)
+    events = [e async for e in stream]
+    assert service.hub.screen_enabled is False
+    assert any(isinstance(e, TextDelta) and "nur" in e.text for e in events)
+
+
+def test_the_phone_cannot_switch_on_by_sentence(tmp_path: Path) -> None:
+    settings = _settings(tmp_path)
+    app = create_app(settings, TestModel(), "t")
+    service: ChatService = app.state.service
+    remote = TestClient(app, base_url="http://127.0.0.1", client=("100.64.0.7", 4000))
+    said = {"message": "Bildschirm lesen an"}
+    assert remote.post("/v1/chat", json=said).status_code == 200
+    assert service.hub.screen_enabled is False
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        assert client.post("/v1/chat", json=said).status_code == 200
+        assert service.hub.screen_enabled is True
 
 
 def test_api_switch_and_emergency_stop(tmp_path: Path) -> None:

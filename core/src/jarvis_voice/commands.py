@@ -73,7 +73,8 @@ def normalize(text: str) -> str:
     # Satzzeichen weg, aber Zeichen zum Buchstaben behalten (Hindi-Vokalzeichen sind kein \w).
     text = "".join(c if c.isalnum() or unicodedata.category(c)[0] == "M" else " " for c in text)
     text = re.sub(r"\s+", " ", text).strip()
-    for lead in ("hey jarvis ", "jarvis "):
+    # Kein bloßes "ultron": "Ultron Stimme an" ist selbst ein Befehl.
+    for lead in ("hey jarvis ", "jarvis ", "hey ultron ", "hey altron "):
         if text.startswith(lead):
             text = text[len(lead) :]
     return text

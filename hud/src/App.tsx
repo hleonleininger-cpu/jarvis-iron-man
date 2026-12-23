@@ -285,25 +285,6 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
             {state.model}
           </span>
         ) : null}
-        {state.screenSwitch ? (
-          <button
-            type="button"
-            className="screen-switch"
-            title={keys("JARVIS darf den Bildschirm lesen. Klicken schaltet aus (an: Tray oder Strg+Alt+B).")}
-            onClick={() => void transport.screenOff?.()}
-          >
-            Bildschirm: an · aus
-          </button>
-        ) : null}
-        {state.screenRead ? (
-          <span className="eye" role="status" title="Jarvis liest gerade den Bildschirm">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" />
-              <circle cx="12" cy="12" r="3.5" />
-            </svg>
-            liest Bildschirm
-          </span>
-        ) : null}
         {state.recording ? (
           <span className="eye" role="status" title={keys("Vormachen: Strg+Alt+R beendet die Aufnahme")}>
             ● Aufnahme läuft

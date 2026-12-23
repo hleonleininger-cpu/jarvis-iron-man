@@ -11,19 +11,11 @@ const server = (event: string, data: Record<string, unknown> = {}, now = 1000): 
   now,
 });
 
-describe("Pegel und Augensymbol im Zustand", () => {
+describe("Pegel im Zustand", () => {
   it("merkt sich den Pegel als Stufe 0..7 mit Quelle und Zeit", () => {
     const state = reducer(initialState, server("level", { level: 12, source: "speaker" }, 500));
     expect(state.level).toEqual({ value: 7, source: "speaker", at: 500 });
     expect(state.voiceSeenAt).toBe(500); // Pegel gilt auch als Lebenszeichen
-  });
-
-  it("zeigt das Lesen des Bildschirms an und vergisst es mit einem leeren Snapshot", () => {
-    let state = reducer(initialState, server("screen_read", { on: true }));
-    expect(state.screenRead).toBe(true);
-    state = reducer(state, server("snapshot", {}));
-    expect(state.screenRead).toBe(false);
-    expect(reducer(initialState, server("snapshot", { screen_read: { on: true } })).screenRead).toBe(true);
   });
 });
 

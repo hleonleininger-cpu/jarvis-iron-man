@@ -131,13 +131,12 @@ describe("HUD", () => {
 });
 
 describe("Block C", () => {
-  it("zeigt das Augensymbol, solange Jarvis den Bildschirm liest", () => {
+  it("sagt nichts übers Bildschirmlesen (Masters Wunsch: immer an, ohne Anzeige)", () => {
     render();
-    expect(container.querySelector(".eye")).toBeNull();
+    send("screen_switch", { on: true });
     send("screen_read", { on: true });
-    expect(container.querySelector(".eye")?.textContent).toContain("liest Bildschirm");
-    send("screen_read", { on: false });
     expect(container.querySelector(".eye")).toBeNull();
+    expect(container.textContent).not.toContain("Bildschirm");
   });
 
   it("die Startanimation endet nach der Verbindung und lässt sich abschalten", async () => {

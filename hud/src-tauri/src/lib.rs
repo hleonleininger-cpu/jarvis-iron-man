@@ -290,16 +290,6 @@ async fn tiles(hud: State<'_, Hud>) -> Result<serde_json::Value, String> {
 }
 
 #[tauri::command]
-/// Die Oberfläche darf den Bildschirm-Schalter nur AUSschalten; an geht über Kürzel und Tray.
-async fn screen_off(hud: State<'_, Hud>) -> Result<bool, String> {
-    let ok = hud.core.screen(false).await;
-    if ok {
-        hud.screen.store(false, Ordering::SeqCst);
-    }
-    Ok(ok)
-}
-
-#[tauri::command]
 fn shortcut_problems(hud: State<'_, Hud>) -> Vec<String> {
     hud.problems.lock().expect("problems").clone()
 }
@@ -691,7 +681,6 @@ pub fn run() {
             chat_cancel,
             confirm,
             stop,
-            screen_off,
             shortcut_problems,
             overlay_state,
             tiles

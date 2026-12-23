@@ -75,7 +75,7 @@ MAIL_LOCK_MESSAGE = (
 )
 SCREEN_OFF_MESSAGE = (
     "Der Bildschirm-Schalter ist aus: JARVIS sieht den Bildschirm nicht. Einschalten kann nur "
-    "Master selbst (Tray-Menü oder Strg+Alt+B). Nichts wurde gelesen."
+    "Master selbst (Satz „Bildschirm lesen an“, Tray-Menü oder Strg+Alt+B). Nichts wurde gelesen."
 )
 
 # Das MCP-SDK gibt Server-Prozessen nur eine Minimal-Umgebung (PATH, HOME, ...). Ohne diese

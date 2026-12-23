@@ -16,7 +16,7 @@ from enum import StrEnum
 from typing import Any, cast
 from zoneinfo import ZoneInfo
 
-from jarvis_core.agent.diagnose import Check, normalized
+from jarvis_core.agent.diagnose import NAME_LEADS, Check, normalized
 
 FOCUS_LABEL = "Fokus"  # Name des Timers; daran findet "Fokus beenden" ihn wieder
 FOCUS_DEFAULT_MINUTES = 25
@@ -272,6 +272,8 @@ _FOCUS = re.compile(
 )
 
 
+_CALL = r"(?:(?:hey )?(?:jarvis|ultron|altron)[,:]? )?"  # dasselbe für Muster mit Original-Text
+
 # "Wie steht es um demo?", "Git-Status von demo": Projektstand aus dem Forge-Server (nur wenn
 # eingerichtet, sonst geht die Frage ans Modell). Ein kleines Modell ruft git_status dafür nicht
 # zuverlässig auf (T20).
@@ -282,7 +284,7 @@ _PROJECT = re.compile(
 # "Öffne die Disziplin-App", "Mach Spotify auf": höchstens drei Wörter als Name. Kennt der Server
 # `pc` die App nicht, geht der Satz ganz normal ans Modell.
 _APP_NAME = r"(?!.*\bund\b)([\w.+-]+(?: [\w.+-]+){0,2}?)"
-_APP_LEAD = r"^\s*(?:(?:hey )?jarvis[,:]? )?(?:bitte )?"
+_APP_LEAD = r"^\s*" + _CALL + r"(?:bitte )?"
 _OPEN_APP = re.compile(
     _APP_LEAD
     + r"(?:öffne|oeffne)(?: mir)?(?: bitte)?(?: mal)?(?: die| den| das)?(?: app)? "
@@ -306,7 +308,7 @@ _WEATHER = re.compile(
 # Frei gesprochen: "Wie kalt ist es draußen?", "Muss ich heute ne Jacke anziehen?"
 _TALK = r"(?: (?:denn|so|heute|morgen|übermorgen|draußen|draussen|gerade|jetzt|eigentlich|noch))*"
 _WEATHER_TALK = re.compile(
-    r"^(?:(?:hey )?jarvis,? )?(?:ähm?,? )?(?:"
+    r"^(?:(?:hey )?(?:jarvis|ultron|altron),? )?(?:ähm?,? )?(?:"
     rf"wie (?:kalt|warm) (?:ist|wird) es{_TALK}"
     rf"|wie (?:ist|wird) es{_TALK} (?:draußen|draussen){_TALK}"
     rf"|(?:regnet es|wird es{_TALK} regnen){_TALK}"
@@ -373,7 +375,7 @@ _MAIL_SELF_TEXT = re.compile(
 # "Trage morgen um 15 Uhr den Termin Zahnarzt ein": Verb, das Wort Termin (oder Kalender), ein Tag
 # und eine Uhrzeit. Fehlt eines davon oder ist etwas unklar, fragt wie bisher das Modell nach.
 _CALENDAR_ADD = re.compile(
-    r"^\s*(?:(?:hey )?jarvis[,:]? )?(?:bitte )?(?:trage?|schreibe?)(?: mir)?(?: bitte)?(?: mal)? "
+    r"^\s*" + _CALL + r"(?:bitte )?(?:trage?|schreibe?)(?: mir)?(?: bitte)?(?: mal)? "
     r"(.{3,160}?) ein(?: bitte)?[.!]?\s*$",
     re.IGNORECASE,
 )
@@ -443,7 +445,7 @@ def calendar_entry(message: str, now: datetime) -> "Request | None":
 
 # "Lösche den Termin Zahnarzt von morgen": Titel und genau ein Tag, sonst fragt das Modell nach.
 _CALENDAR_DELETE = re.compile(
-    r"^\s*(?:(?:hey )?jarvis[,:]? )?(?:bitte )?(?:lösche|loesche|lösch|streiche|entferne)(?: mir)?"
+    r"^\s*" + _CALL + r"(?:bitte )?(?:lösche|loesche|lösch|streiche|entferne)(?: mir)?"
     r"(?: bitte)?(?: mal)? (.{3,160}?)(?: bitte)?[.!]?\s*$",
     re.IGNORECASE,
 )
@@ -481,7 +483,7 @@ def removal_reply(result: object, declined: str) -> str:
 # "Verschiebe den Termin Zahnarzt von morgen auf Freitag um 16 Uhr": bisheriger Tag, "auf", neue
 # Uhrzeit (mit oder ohne neuen Tag). Die Dauer bleibt.
 _CALENDAR_MOVE = re.compile(
-    r"^\s*(?:(?:hey )?jarvis[,:]? )?(?:bitte )?(?:verschiebe|verschieb|verlege|verleg)(?: mir)?"
+    r"^\s*" + _CALL + r"(?:bitte )?(?:verschiebe|verschieb|verlege|verleg)(?: mir)?"
     r"(?: bitte)?(?: mal)? (.{3,120}?) auf (.{3,60}?)(?: bitte)?[.!]?\s*$",
     re.IGNORECASE,
 )
@@ -620,7 +622,7 @@ def list_reply(result: object, window: str) -> str:
 # "Erinnere mich morgen um 8 Uhr an den Müll": Uhrzeit, höchstens ein Tag, dann "an"/"daran". Ohne
 # das Modell, denn es nannte dabei einen falschen Tag (22.12. live: "heute" statt morgen).
 _REMIND = re.compile(
-    r"^\s*(?:(?:hey )?jarvis[,:]? )?(?:bitte )?erinner(?:e)? mich(?: bitte)? (.{3,60}?) "
+    r"^\s*" + _CALL + r"(?:bitte )?erinner(?:e)? mich(?: bitte)? (.{3,60}?) "
     r"(?:daran[,:]? |an )(.{2,200}?)[.!]?\s*$",
     re.IGNORECASE,
 )
@@ -709,7 +711,7 @@ def volume_command(message: str) -> "Request | None":
 
 # "Merk dir: ...": mit Doppelpunkt oder "dass", ohne Zeitangabe (das wären Erinnerungen).
 _REMEMBER = re.compile(
-    r"^\s*(?:(?:hey )?jarvis[,:]? )?(?:bitte )?merk(?:e)? dir(?: bitte)?(?:\s*:\s*|,? dass )"
+    r"^\s*" + _CALL + r"(?:bitte )?merk(?:e)? dir(?: bitte)?(?:\s*:\s*|,? dass )"
     r"(?!.*\b(?:heute|morgen|übermorgen|uhr|kaufen)\b)([^\n]{3,200}?)[.!]?\s*$",
     re.IGNORECASE,
 )
@@ -1194,7 +1196,7 @@ def _with_name(message: str) -> str:
     """Wie `normalized`, aber ein "Jarvis" am Ende bleibt stehen: so heißt auch ein Projekt
     ("Wie steht es um jarvis?")."""
     text = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", message.casefold())).strip()
-    for lead in ("hey jarvis ", "jarvis "):
+    for lead in NAME_LEADS:
         text = text.removeprefix(lead)
     return text
 

@@ -42,6 +42,10 @@ class Check:
     detail: str
 
 
+# So spricht Master den Assistenten an (M17.13); "Altron" schreibt die Diktierfunktion.
+NAME_LEADS = ("hey jarvis ", "jarvis ", "hey ultron ", "ultron ", "hey altron ", "altron ")
+
+
 def normalized(message: str) -> str:
     """Eine Äußerung als Phrase: klein, ohne Satzzeichen, ohne "Jarvis" davor oder "bitte" dahinter.
     Befehle mit "/" geben nur das erste Wort zurück ("/diagnose"). Gemeinsam für alle festen
@@ -51,7 +55,7 @@ def normalized(message: str) -> str:
         return text.split()[0]
     text = re.sub(r"[^\w\s]", " ", text)
     text = re.sub(r"\s+", " ", text).strip()
-    for lead in ("hey jarvis ", "jarvis "):
+    for lead in NAME_LEADS:
         if text.startswith(lead):
             text = text[len(lead) :]
     for tail in (" bitte", " jarvis"):

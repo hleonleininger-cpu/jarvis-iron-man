@@ -37,10 +37,6 @@ export interface HudState {
   voiceSeenAt: number | null;
   /** Letzter Pegel vom Sprachclient (M3.4): nur eine Stufe 0..7, nie Ton. */
   level: { value: number; source: "mic" | "speaker"; at: number } | null;
-  /** Jarvis liest gerade den Bildschirm (M3.9; gespeist ab M4.6). */
-  screenRead: boolean;
-  /** Bildschirm-Schalter (M4.8): darf JARVIS den Bildschirm überhaupt lesen? */
-  screenSwitch: boolean;
   /** Jarvis bedient gerade Maus und Tastatur (M4.7): Rahmen um das HUD. */
   inputActive: boolean;
   /** Vormachen-Aufnahme läuft (M4.14). */
@@ -73,8 +69,6 @@ export const initialState: HudState = {
   mic: null,
   voiceSeenAt: null,
   level: null,
-  screenRead: false,
-  screenSwitch: false,
   inputActive: false,
   recording: false,
   profile: null,
@@ -139,8 +133,6 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
       const voice = data.state as Record<string, unknown> | undefined;
       const mic = data.mic as Record<string, unknown> | undefined;
       const thinking = data.thinking as Record<string, unknown> | undefined;
-      const screen = data.screen_read as Record<string, unknown> | undefined;
-      const screenSwitch = data.screen_switch as Record<string, unknown> | undefined;
       const input = data.input_active as Record<string, unknown> | undefined;
       const recording = data.recording as Record<string, unknown> | undefined;
       const profile = data.profile as Record<string, unknown> | undefined;
@@ -154,8 +146,6 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
         // Ein Snapshot sagt nichts darüber, ob der Sprachclient noch lebt: erst seine nächste
         // Meldung zählt.
         thinking: thinking?.active === true,
-        screenRead: screen?.on === true,
-        screenSwitch: screenSwitch?.on === true,
         inputActive: input?.on === true,
         recording: recording?.on === true,
         profile: profile ? str(profile.name) || null : state.profile,
@@ -178,10 +168,6 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
       const source = data.source === "speaker" ? "speaker" : "mic";
       return { ...state, voiceSeenAt: now, level: { value: Math.max(0, Math.min(7, value)), source, at: now } };
     }
-    case "screen_read":
-      return { ...state, screenRead: data.on === true };
-    case "screen_switch":
-      return { ...state, screenSwitch: data.on === true, screenRead: data.on === true && state.screenRead };
     case "input_active":
       return { ...state, inputActive: data.on === true };
     case "recording":

@@ -252,20 +252,28 @@ EMERGENCY_STOP_TOOL = "emergency_stop"  # Name des Audit-Eintrags (kein Werkzeug
 RECORDING_TOOL = "recording"  # Audit-Eintrag der Aufnahme (M4.14), ohne Inhalt
 SCREEN_SECONDS = 180.0  # so lange darf das lokale Bildmodell brauchen
 SCREEN_SWITCH_TOOL = "screen_switch"  # Audit-Eintrag des Bildschirm-Schalters (M4.8)
-SCREEN_OFF_REPLY = "Bildschirm-Wahrnehmung ist aus. Ich sehe den Bildschirm nicht mehr."
-_SCREEN_OFF_PHRASES = frozenset(
-    {"bildschirm aus", "bildschirm ausschalten", "bildschirmwahrnehmung aus", "screen off"}
+SCREEN_OFF_REPLY = (
+    "Bildschirm lesen ist aus. Ich sehe den Bildschirm nicht mehr, bis du "
+    "„Bildschirm lesen an“ sagst."
 )
+SCREEN_ON_REPLY = "Bildschirm lesen ist an, bis du „Bildschirm lesen aus“ sagst."
+SCREEN_ON_REFUSED = "Einschalten kannst nur du selbst, direkt an diesem Rechner."
+_SCREEN_SWITCH = re.compile(
+    r"(?:bildschirm ?(?:lesen|wahrnehmung)?|screen) (?:wieder )?"
+    r"(?:(?P<on>an|ein|anschalten|einschalten|anmachen|on)|(?:aus|ausschalten|ausmachen|off))"
+)
+# Von hier spricht Master selbst. Nie die Nachtschicht oder ein anderer Lauf ohne ihn.
+_OWN_CHANNELS = frozenset({"cli", "voice", "api"})
 
 
-def is_screen_off_request(message: str) -> bool:
-    """Fester Befehl "Bildschirm aus" (auch mit "Jarvis" davor). Absichtlich kein "an": das
-    Einschalten geht nur über Tray oder Tastenkürzel, nie über Text, den ein Modell oder eine
-    Webseite liefern könnte."""
-    words = re.sub(r"[^\w\s]", " ", message.casefold()).split()
-    if words[:1] == ["jarvis"]:
-        words = words[1:]
-    return " ".join(words) in _SCREEN_OFF_PHRASES
+def screen_switch_request(message: str) -> bool | None:
+    """Fester Befehl "Bildschirm lesen an/aus" (auch mit Namen davor): True, False oder None.
+    Er gilt nur für die eigene Nachricht an JARVIS, nie für Modellausgaben oder Fremdinhalt."""
+    text = " ".join(re.sub(r"[^\w\s]", " ", message.casefold()).split())
+    for lead in diagnose.NAME_LEADS:
+        text = text.removeprefix(lead)
+    found = _SCREEN_SWITCH.fullmatch(text)
+    return None if found is None else found["on"] is not None
 
 
 OVERLOADED_MESSAGE = "JARVIS ist gerade ausgelastet. Bitte gleich noch einmal versuchen."
@@ -459,6 +467,7 @@ class ChatService:
         status: StatusBus | None = None,
         diagnose_models: dict[str, str] | None = None,
         modes: dict[str, ModeConfig] | None = None,
+        screen_file: Path | None = None,
     ) -> None:
         # Status-Ereignisse fürs HUD (M3): was gerade läuft, nie Inhalte. Der Hub meldet seine
         # Werkzeugaufrufe auf denselben Bus.
@@ -494,6 +503,11 @@ class ChatService:
         self._mode_until: float | None = None  # Wanduhr wie die Timer; Focus endet mit seinem Timer
         self.context_tokens = context_tokens
         self.hub = hub
+        # Masters letzte Wahl für den Bildschirm-Schalter: Datei da = an.
+        self._screen_file = screen_file
+        if screen_file is not None and screen_file.is_file():
+            hub.screen_enabled = True
+            self.status.publish("screen_switch", on=True)
         self.broker = broker or ConfirmationBroker()
         self.sessions = sessions or SessionStore()
         self._model = model
@@ -549,9 +563,18 @@ class ChatService:
         )  # fmt: skip
 
     def set_screen(self, on: bool, channel: str = "system") -> bool:
-        """Bildschirm-Schalter (M4.8): nur im Arbeitsspeicher, nach Neustart wieder aus. Im
-        Audit steht nur, dass geschaltet wurde und wohin."""
+        """Bildschirm-Schalter (M4.8): die Wahl bleibt über Neustarts erhalten (Master 23.12.).
+        Im Audit steht nur, dass geschaltet wurde und wohin."""
         self.hub.screen_enabled = on
+        if self._screen_file is not None:
+            try:
+                if on:
+                    self._screen_file.parent.mkdir(parents=True, exist_ok=True)
+                    self._screen_file.touch()
+                else:
+                    self._screen_file.unlink(missing_ok=True)
+            except OSError:  # gilt dann nur bis zum Neustart
+                log.warning("screen_file_failed")
         self._audit.record_tool_call(
             channel=channel, model=self.model_name, tool=SCREEN_SWITCH_TOOL,
             risk="WRITE_LOCAL", decision="ALLOW", status="on" if on else "off",
@@ -633,6 +656,7 @@ class ChatService:
         channel: str,
         session_id: str | None = None,
         accepted_at: int | None = None,
+        local: bool = True,
     ) -> AsyncGenerator[StreamEvent]:
         """Liefert Ereignisse. Schreibt genau einen Chat-Audit-Eintrag (ohne Inhalte).
 
@@ -695,7 +719,7 @@ class ChatService:
         confirmer_token = current_confirmer.set(confirmer)
         guard_token = current_guard.set(guard)
         try:
-            task = asyncio.create_task(self._run(message, session_id, queue, usage, routed))
+            task = asyncio.create_task(self._run(message, session_id, queue, usage, routed, local))
         finally:
             current_channel.reset(channel_token)
             current_confirmer.reset(confirmer_token)
@@ -1557,6 +1581,7 @@ class ChatService:
         queue: asyncio.Queue[StreamEvent | BaseException | None],
         usage: list[int | None],
         routed: list[str],
+        local: bool,
     ) -> None:
         started = False  # Leerraum vor dem ersten Wort (z. B. nach <think>-Block) weglassen
 
@@ -1603,9 +1628,14 @@ class ChatService:
                     await self._run_cloud(cloud_question, queue, usage, routed)
                 queue.put_nowait(None)
                 return
-            if is_screen_off_request(message):  # ohne Modell, nie "an" (M4.8)
-                self.set_screen(False, current_channel.get())
-                queue.put_nowait(TextDelta(SCREEN_OFF_REPLY))
+            wanted = screen_switch_request(message)
+            if wanted is not None:  # ohne Modell (M4.8)
+                channel = current_channel.get()
+                if wanted and not (local and channel in _OWN_CHANNELS):
+                    queue.put_nowait(TextDelta(SCREEN_ON_REFUSED))
+                else:
+                    self.set_screen(wanted, channel)
+                    queue.put_nowait(TextDelta(SCREEN_ON_REPLY if wanted else SCREEN_OFF_REPLY))
                 queue.put_nowait(None)
                 return
             if diagnose.is_diagnose_request(message):  # ohne Modell (M4.12)
@@ -2062,6 +2092,7 @@ def build_service(
         address=settings.anrede,
         countdown_words=tuple(settings.countdown_stichworte),
         night_file=settings.data_dir / "nachtschicht.json",
+        screen_file=settings.data_dir / "bildschirm-an",
         selector=selector or _tool_selector(settings),
         fast=fast, tool_match=settings.router_tool_match,
         cloud_config=settings.cloud,
