@@ -710,8 +710,17 @@ html.mac .hud.overlay .stop-button::after {
   white-space: nowrap;
 }
 
-.settings[open] > label:first-of-type {
-  margin-top: 10px;
+.settings-list {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 20;
+  max-height: 70vh;
+  overflow: auto;
+  padding: 4px 14px 12px;
+  background: rgba(5, 11, 20, 0.94);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 8px;
 }
 
 .boot {
