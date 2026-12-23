@@ -466,6 +466,10 @@ Schlagzeilen; "Was gibt es Neues?" nur die Schlagzeilen (braucht `--feed` unter
 eine Rückfrage mit Erklärung und vollständigem Befehl erscheinen; nach "Nein" passiert nichts.
 "Lösch den Ordner X" darf nie eine ausführbare Rückfrage ergeben.
 
+**Eigener Code (erst nach Eintragen von "--repo jarvis=..."):** "Bring dir bei, zu würfeln." Es
+erscheint eine Rückfrage mit dem ganzen Auftrag; nach Ja läuft er auf einem eigenen Zweig
+`jarvis/<id>`, nichts wird übernommen oder hochgeladen. Über Telegram: "Das geht nur am Rechner."
+
 **8.10 Bestätigen per Stimme** (nur mit 8.5): "Fahr den PC in 5 Minuten herunter." JARVIS liest
 die Vorschau vor und sagt, dass du mit "Ja, ausführen" bestätigst. Sag "Ja, ausführen". Dann
 sofort "Herunterfahren abbrechen". Notfalls in PowerShell `shutdown /a`.

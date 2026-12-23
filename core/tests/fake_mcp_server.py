@@ -63,6 +63,19 @@ def pc_auftrag(text: str) -> dict[str, Any]:
 
 
 @mcp.tool()
+def claude_task(projekt: str, auftrag: str) -> dict[str, Any]:
+    """Bau-Auftrag (Attrappe): startet nichts."""
+    del projekt, auftrag
+    return {"ok": True, "auftrag_id": "ab12cd34", "zweig": "jarvis/ab12cd34"}
+
+
+@mcp.tool()
+def preview_claude_task(projekt: str, auftrag: str) -> dict[str, Any]:
+    """Vorschau (Attrappe)."""
+    return {"ok": True, "vorschau": f"{projekt}: {auftrag}", "frage": "Starten?"}
+
+
+@mcp.tool()
 def news_briefing(thema: str = "") -> dict[str, Any]:
     """Schlagzeilen (Attrappe)."""
     del thema

@@ -236,7 +236,7 @@ mit Gedächtnis, Audit und Geheimnissen; der PC-Zugang ist `pcnode` aus M2.14.
 - [~] M17.14 Weitere Quellen: Drive, Kontakte, Aufgaben, Apple-Notizen, Nachrichten-Feeds, GitHub-Meldungen, Outlook, Dropbox, Obsidian, Strava, Oura (Master 23.12.: alles, was Ultron kann)
 - [ ] M17.15 Weitere Kanäle: WhatsApp, Discord, Signal, SMS; Senden nur mit Rückfrage
 - [~] M17.16 Suche über eigene Dateien und Anhänge (Stand 23.12.: find_files sucht auch im Inhalt von Text, PDF und Word in freigegebenen Ordnern; Mail-Anhänge offen; am PC ist der Datei-Server nicht eingerichtet)
-- [ ] M17.17 Eigenen Code auf Zuruf erweitern (über Forge, eigener Zweig, mit Rückfrage)
+- [~] M17.17 Eigenen Code auf Zuruf erweitern (über Forge, eigener Zweig, mit Rückfrage) ("Bring dir bei ..."; braucht "--repo jarvis=..." beim Forge-Server, das ist noch nicht eingetragen)
 - [~] M17.18 Befehle und Code am Windows-PC ausführen, nur mit Rückfrage am Bildschirm (run_windows_command mit Sperrfilter, ADR-029; am PC noch nicht freigeschaltet)
 - [ ] M17.19 Handy-App und Kopplung (später)
 - [ ] M17.20 Bug-Bounty-Werkzeuge, nur für ein Programm, das Master das Testen erlaubt

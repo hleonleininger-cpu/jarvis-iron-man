@@ -51,6 +51,7 @@ class Befehl(StrEnum):
     YOUTUBE_SEARCH = "youtube_suche"
     YOUTUBE_LATEST = "youtube_neuestes"
     IMPROVE = "projekt_verbessern"
+    SELF_EXTEND = "selbst_erweitern"
     SITE_ASK = "webseite_fragen"
     SITE_BUILD = "webseite_bauen"
     TABS = "tabs"
@@ -1351,6 +1352,32 @@ def improve_reply(result: object, declined: str) -> str:
     return failure_text(result) or "Der Auftrag konnte nicht gestartet werden."
 
 
+# M17.17: JARVIS erweitert den eigenen Code. Das Projekt muss als "--repo jarvis=..." beim
+# Forge-Server eingetragen sein; ohne diesen Eintrag startet nichts.
+SELF_PROJECT = "jarvis"
+_SELF_EXTEND = re.compile(
+    _APP_LEAD
+    + r"(?:(?:bring dir(?: selbst)?(?: bitte)? bei[,:]?"
+    + r"|erweiter(?:e)? (?:dich|deinen code)(?: selbst)?(?: bitte)? (?:um|mit)) (.{5,300}?)"
+    + r"|(?:programmier|bau)e? dir(?: selbst)?(?: bitte)? (.{5,300}?) ein)[.!?]?\s*$",
+    re.IGNORECASE,
+)
+
+
+def self_extend_task(wish: str) -> str:
+    """Auftrag an Claude Code für einen gesprochenen Wunsch, mit den festen Grenzen."""
+    return (
+        f"Erweitere JARVIS um diesen Wunsch von Master: {wish.strip()}.\n"
+        "Halte dich an CLAUDE.md und docs/CHECKLISTE.md. Tests zuerst, kleinste saubere Lösung. "
+        "Nicht anfassen: Policy, Audit, Rückfragen, Berechtigungen, Konfigurationsdateien und "
+        "Zugangsdaten. Keine neuen Abhängigkeiten, nichts veröffentlichen. Führe vorhandene Tests "
+        "aus, wenn ein Testbefehl erlaubt ist. Schreibe am Ende in AENDERUNGEN-JARVIS.md, was du "
+        "geändert hast und was ungetestet blieb."
+    )
+
+
+BUILD_COMMANDS = (Befehl.IMPROVE, Befehl.SELF_EXTEND)
+
 _SITE_ASK = re.compile(
     _APP_LEAD
     + r"(?:bau|baue|erstell\w*|mach\w*|programmier\w*|entwickl\w*|generier\w*)(?: mir)?(?: bitte)?"
@@ -1662,6 +1689,9 @@ def parse_befehl(message: str) -> Request | None:
     bought = _SHOPPING.match(message)
     if bought is not None:
         return Request(Befehl.SHOPPING, text=bought.group(1).strip())
+    own = _SELF_EXTEND.match(message)
+    if own is not None:
+        return Request(Befehl.SELF_EXTEND, text=(own.group(1) or own.group(2)).strip())
     better = _IMPROVE.match(message)
     if better is not None and _IMPROVE_END.search(message.strip()):
         return Request(Befehl.IMPROVE, text=improve_project(better.group(1)))

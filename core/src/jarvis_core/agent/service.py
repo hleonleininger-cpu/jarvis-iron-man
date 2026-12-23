@@ -1267,6 +1267,27 @@ class ChatService:
             return str(data.get("fehler") or "Das Foto hat nicht geklappt.")
         return str(data.get("antwort") or "Ich konnte auf dem Foto nichts erkennen.")
 
+    async def _build_order(self, command: befehle.Request, queue: asyncio.Queue[Any]) -> bool:
+        """Mach <Projekt> besser und Bring dir bei ... (M17.17): Bau-Auftrag nach Rückfrage.
+        False, wenn hier kein Bau-Auftrag eingerichtet ist."""
+        task = {"projekt": command.text, "auftrag": befehle.IMPROVE_TASK}
+        if command.befehl is befehle.Befehl.SELF_EXTEND:
+            if current_channel.get() == "telegram":  # der eigene Code nur am Rechner
+                queue.put_nowait(TextDelta("Das geht nur am Rechner."))
+                queue.put_nowait(None)
+                return True
+            task = {
+                "projekt": befehle.SELF_PROJECT,
+                "auftrag": befehle.self_extend_task(command.text),
+            }
+        async with self._turn(queue), self.hub:
+            started = await self.hub.call_confirmed("claude_task", task)
+        if started is None:
+            return False
+        queue.put_nowait(TextDelta(befehle.improve_reply(started, USER_DECLINED_MESSAGE)))
+        queue.put_nowait(None)
+        return True
+
     async def _briefing(self, kind: befehle.Befehl) -> str:
         """Morgenbriefing (Tag und Schlagzeilen) oder nur die Schlagzeilen, ohne Modell (M17.8).
         Schlagzeilen sind fremder Text: sie werden vorgelesen, aber nie dem Modell gegeben."""
@@ -1748,7 +1769,12 @@ class ChatService:
             if (
                 command is not None
                 and command.befehl
-                in (befehle.Befehl.SITE_ASK, befehle.Befehl.SITE_BUILD, befehle.Befehl.IMPROVE)
+                in (
+                    befehle.Befehl.SITE_ASK,
+                    befehle.Befehl.SITE_BUILD,
+                    befehle.Befehl.IMPROVE,
+                    befehle.Befehl.SELF_EXTEND,
+                )
                 and self.hub.server_declaring("claude_task") is None
             ):
                 command = None  # kein Forge eingerichtet: Frage ans Modell
@@ -1907,17 +1933,8 @@ class ChatService:
                 queue.put_nowait(TextDelta(reply))
                 queue.put_nowait(None)
                 return
-            if command is not None and command.befehl is befehle.Befehl.IMPROVE:
-                async with self._turn(queue), self.hub:
-                    started = await self.hub.call_confirmed(
-                        "claude_task",
-                        {"projekt": command.text, "auftrag": befehle.IMPROVE_TASK},
-                    )
-                if started is not None:
-                    queue.put_nowait(
-                        TextDelta(befehle.improve_reply(started, USER_DECLINED_MESSAGE))
-                    )
-                    queue.put_nowait(None)
+            if command is not None and command.befehl in befehle.BUILD_COMMANDS:
+                if await self._build_order(command, queue):
                     return
                 command = None  # kein Forge-Server: Frage ans Modell
             if command is not None and command.befehl is befehle.Befehl.SHOPPING:
