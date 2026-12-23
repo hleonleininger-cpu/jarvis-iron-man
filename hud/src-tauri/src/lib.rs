@@ -36,6 +36,17 @@ const RETRY_MAX: Duration = Duration::from_secs(10);
 const FOLLOW_MOUSE: Duration = Duration::from_millis(60);
 /// macOS: so lange läuft die Animation aus dem Vollbild; vorher zählt keine neue Größe.
 const LEAVE_FULLSCREEN: Duration = Duration::from_millis(900);
+/// So oft sieht das HUD nach, ob die App daneben noch ein Fenster hat.
+const WATCH_NEIGHBOUR: Duration = Duration::from_millis(1500);
+/// Fenster des aktuellen Schreibtischs, vorne zuerst, nur Prozess und Rahmen: keine Titel, keine
+/// Freigabe nötig.
+const WINDOWS_SCRIPT: &str = "ObjC.import('CoreGraphics'); \
+ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(\
+$.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements, $.kCGNullWindowID)))\
+.filter((w) => w.kCGWindowLayer === 0)\
+.map((w) => { const b = w.kCGWindowBounds; \
+return [w.kCGWindowOwnerPID, b.X, b.Y, b.Width, b.Height].join(' ') })\
+.join(';')";
 /// N wie Not-Aus: auf deutscher Tastatur ohne AltGr-Zeichen. Windows meldet AltGr als Strg+Alt;
 /// Strg+Alt+Q (= AltGr+Q = "@") würde jedes getippte @ schlucken. Strg+Alt+F12 öffnet auf vielen
 /// Windows-Rechnern die Intel-Grafiksteuerung und ist unter X11 ein Konsolenwechsel.
@@ -92,6 +103,8 @@ struct Hud {
     screen: Arc<AtomicBool>,
     /// Das HUD liegt links, rechts daneben eine geöffnete App (nur Mac, ein Bildschirm).
     beside: AtomicBool,
+    /// Zählt die geöffneten Apps: nur die jüngste wird beobachtet.
+    beside_run: AtomicU32,
     record_key: Mutex<Option<Shortcut>>,
     /// Läuft eine Vormachen-Aufnahme? (Ereignisse `snapshot` und `recording`.)
     recording: Arc<AtomicBool>,
@@ -464,7 +477,12 @@ fn set_beside(app: &AppHandle, open: bool) {
     let overlay = hud.overlay.load(Ordering::SeqCst);
     if makes_room(cfg!(target_os = "macos"), monitors, overlay) {
         hud.beside.store(true, Ordering::SeqCst);
-        tauri::async_runtime::spawn(move_left(app.clone()));
+        let run = hud.beside_run.fetch_add(1, Ordering::SeqCst) + 1;
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            move_left(app.clone()).await;
+            watch_neighbour(app, run).await;
+        });
     } else if steps_back(cfg!(target_os = "macos"), overlay) && window.is_visible().unwrap_or(false)
     {
         hud.beside.store(true, Ordering::SeqCst);
@@ -489,6 +507,112 @@ async fn move_left(app: AppHandle) {
         let _ = window.set_position(area.position);
         let _ = window.set_size(half);
         let _ = window.show();
+    }
+}
+
+/// Ein sichtbares Fenster: Prozess und Rahmen in Bildschirmpunkten.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Win {
+    pub pid: u32,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// Liest die Ausgabe von [`WINDOWS_SCRIPT`]: je Fenster "pid x y breite höhe;", vorne zuerst.
+pub fn parse_windows(out: &str) -> Vec<Win> {
+    out.split(';')
+        .filter_map(|part| {
+            let mut fields = part.split_whitespace();
+            let pid = fields.next()?.parse().ok()?;
+            let mut number = || fields.next()?.parse::<f64>().ok();
+            Some(Win {
+                pid,
+                x: number()?,
+                y: number()?,
+                width: number()?,
+                height: number()?,
+            })
+        })
+        .collect()
+}
+
+/// Kleine Leisten und Hinweise zählen nicht.
+fn is_window(win: &Win) -> bool {
+    win.width >= 200.0 && win.height >= 200.0
+}
+
+/// Die App neben dem HUD: das vorderste Fenster, dessen Mitte rechts davon liegt.
+pub fn neighbour(windows: &[Win], own: u32) -> Option<u32> {
+    let hud = windows
+        .iter()
+        .find(|win| win.pid == own && is_window(win))?;
+    windows
+        .iter()
+        .find(|win| win.pid != own && is_window(win) && win.x + win.width / 2.0 > hud.x + hud.width)
+        .map(|win| win.pid)
+}
+
+/// Hat diese App kein Fenster mehr? `None`: das HUD selbst ist gerade nicht zu sehen (anderer
+/// Schreibtisch oder ausgeblendet), dann gibt es kein Urteil.
+pub fn neighbour_gone(windows: &[Win], own: u32, neighbour: u32) -> Option<bool> {
+    windows
+        .iter()
+        .find(|win| win.pid == own && is_window(win))?;
+    Some(
+        !windows
+            .iter()
+            .any(|win| win.pid == neighbour && is_window(win)),
+    )
+}
+
+fn windows_on_screen() -> Option<Vec<Win>> {
+    let done = std::process::Command::new("/usr/bin/osascript")
+        .args(["-l", "JavaScript", "-e", WINDOWS_SCRIPT])
+        .output()
+        .ok()?;
+    done.status
+        .success()
+        .then(|| parse_windows(&String::from_utf8_lossy(&done.stdout)))
+}
+
+/// Schließt Master die App daneben selbst (roter Knopf, Cmd+Q), geht das HUD wieder ins Vollbild.
+async fn watch_neighbour(app: AppHandle, run: u32) {
+    let current = || {
+        app.try_state::<Hud>().is_some_and(|hud| {
+            hud.beside.load(Ordering::SeqCst) && hud.beside_run.load(Ordering::SeqCst) == run
+        })
+    };
+    let own = std::process::id();
+    let (mut found, mut searches, mut misses) = (None, 0, 0);
+    // Zweimal hintereinander weg: ein Fenster im Umbau zählt nicht als geschlossen.
+    while misses < 2 {
+        tokio::time::sleep(WATCH_NEIGHBOUR).await;
+        if !current() {
+            return;
+        }
+        let Ok(Some(windows)) = tauri::async_runtime::spawn_blocking(windows_on_screen).await
+        else {
+            continue;
+        };
+        match found {
+            None => {
+                found = neighbour(&windows, own);
+                searches += 1;
+                if found.is_none() && searches > 6 {
+                    return; // nichts danebenliegend erkannt: alles bleibt, wie es ist
+                }
+            }
+            Some(pid) => match neighbour_gone(&windows, own, pid) {
+                Some(true) => misses += 1,
+                Some(false) => misses = 0,
+                None => {}
+            },
+        }
+    }
+    if current() {
+        set_beside(&app, false);
     }
 }
 
@@ -817,6 +941,7 @@ pub fn run() {
             screen_key: Mutex::new(None),
             screen: Arc::new(AtomicBool::new(false)),
             beside: AtomicBool::new(false),
+            beside_run: AtomicU32::new(0),
             record_key: Mutex::new(None),
             recording: Arc::new(AtomicBool::new(false)),
             problems: Mutex::new(Vec::new()),
@@ -865,6 +990,68 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn win(pid: u32, x: f64, width: f64) -> Win {
+        Win {
+            pid,
+            x,
+            y: 25.0,
+            width,
+            height: 800.0,
+        }
+    }
+
+    #[test]
+    fn window_list_is_read_line_by_line() {
+        let parsed = parse_windows("7 0 25 720 875;9 720 -3.5 800 600;kaputt;8 1 2 3;");
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(
+            parsed[0],
+            Win {
+                pid: 7,
+                x: 0.0,
+                y: 25.0,
+                width: 720.0,
+                height: 875.0
+            }
+        );
+        assert_eq!(parsed[1].y, -3.5);
+    }
+
+    #[test]
+    fn the_neighbour_is_the_front_window_right_of_the_hud() {
+        // vorne zuerst: eine schmale Leiste, ein Fenster links, Spotify (breiter als die Hälfte)
+        let windows = [
+            Win {
+                pid: 3,
+                x: 900.0,
+                y: 0.0,
+                width: 500.0,
+                height: 30.0,
+            },
+            win(4, 100.0, 400.0),
+            win(1, 0.0, 720.0),
+            win(5, 720.0, 800.0),
+            win(6, 800.0, 600.0),
+        ];
+        assert_eq!(neighbour(&windows, 1), Some(5));
+        assert_eq!(neighbour(&windows[..3], 1), None);
+        assert_eq!(neighbour(&windows[3..], 1), None); // ohne das HUD keine Aussage
+    }
+
+    #[test]
+    fn a_closed_neighbour_is_noticed_only_while_the_hud_is_visible() {
+        let both = [win(5, 720.0, 720.0), win(1, 0.0, 720.0)];
+        assert_eq!(neighbour_gone(&both, 1, 5), Some(false));
+        assert_eq!(neighbour_gone(&both[1..], 1, 5), Some(true)); // roter Knopf oder Cmd+Q
+        assert_eq!(neighbour_gone(&both[..1], 1, 5), None); // anderer Schreibtisch
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_window_list_script_runs_on_this_mac() {
+        assert!(windows_on_screen().is_some());
+    }
 
     #[test]
     fn only_the_floating_ball_takes_the_mouse() {
