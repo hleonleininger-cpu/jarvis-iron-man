@@ -316,12 +316,17 @@ def _alive(state: dict[str, Any]) -> bool:
     return now is not None and abs(now - created) < 1.0
 
 
+def _starting(state: dict[str, Any]) -> bool:
+    """Gestartet, aber der Läufer hat seine Prozessnummer noch nicht eingetragen."""
+    fresh = time.time() - float(state.get("start", 0)) < STARTUP_SECONDS
+    return state.get("zustand") == "laeuft" and "pid" not in state and fresh
+
+
 def _current_state(folder: Path) -> dict[str, Any]:
     """Zustand eines Auftrags; ein Läufer, der weg ist, ohne Ergebnis zu schreiben, gilt als
     abgebrochen (und wird so vermerkt)."""
     state = _read_status(folder)
-    starting = "pid" not in state and time.time() - float(state.get("start", 0)) < STARTUP_SECONDS
-    if state.get("zustand") == "laeuft" and not starting and not _alive(state):
+    if state.get("zustand") == "laeuft" and not _starting(state) and not _alive(state):
         state = {**state, "zustand": "abgebrochen"}
         _write_status(folder, state)
     return state
@@ -539,6 +544,9 @@ def stop(base: Path, task_id: str) -> dict[str, Any]:
         return _fail("Ungültige Auftragsnummer.")
     folder = base / task_id
     state = _read_status(folder)
+    while _starting(state):  # sonst liefe ein gerade gestarteter Auftrag trotz Stopp weiter
+        time.sleep(0.05)
+        state = _read_status(folder)
     if state.get("zustand") != "laeuft" or not _alive(state):
         return _fail("Dieser Auftrag läuft nicht.", "not_running")
     _write_status(folder, {**state, "zustand": "gestoppt"})
