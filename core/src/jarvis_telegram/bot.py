@@ -106,7 +106,9 @@ class Bot:
         note: Callable[[str], None] = _stderr,
         retry_seconds: float = RETRY_SECONDS,
         listen: Listen | None = None,
+        name: str = "Telegram",
     ) -> None:
+        self._name = name
         self._listen = listen
         self._telegram, self._core, self._chat_id = telegram, core, chat_id
         self._clock, self._note, self._retry = clock, note, retry_seconds
@@ -145,7 +147,7 @@ class Bot:
         if self._listen is None:
             return (
                 "Sprachnachrichten verstehe ich hier noch nicht. Dafür einmal "
-                "`jarvis voice setup` ausführen und Telegram neu starten."
+                f"`jarvis voice setup` ausführen und {self._name} neu starten."
             )
         too_long = int(voice.get("duration") or 0) > MAX_VOICE_SECONDS
         if too_long or int(voice.get("file_size") or 0) > MAX_VOICE_BYTES:
@@ -193,7 +195,7 @@ class Bot:
             updates = await poller.updates(offset)
         except (httpx2.HTTPError, ValueError):
             # Nie die Ausnahme ausgeben: ihre Meldung enthält die Adresse mit dem Token.
-            self._note("Telegram ist nicht erreichbar oder lehnt das Token ab.")
+            self._note(f"{self._name} ist nicht erreichbar oder lehnt das Token ab.")
             await asyncio.sleep(self._retry)
             return offset
         for update in updates:

@@ -448,6 +448,15 @@ zeigt deine chat_id. In jarvis.toml `[telegram] chat_id = ...` eintragen, neu st
 Dann dieselbe Wetterfrage als Sprachnachricht: erst "Verstanden: ...", dann die Antwort (braucht
 `jarvis voice setup` auf diesem Rechner).
 
+**Discord** (am PC oder Mac): unter discord.com/developers einen Bot anlegen, auf einen eigenen
+Server einladen, Token selbst mit `jarvis secrets set discord_token` eingeben, in jarvis.toml
+`[discord] user_id = ...` eintragen, `jarvis discord run`. Dann dem Bot als Direktnachricht dieselben
+Sätze schreiben wie bei Telegram.
+
+**Frag das Team** (dauert mit dem lokalen Modell mehrere Minuten): "Frag das Team, was diese Woche
+für Schule und Clip-Kanal wichtig ist". Im HUD laufen die Teilaufgaben mit den Namen Astra, Neon
+und Qwen durch, am Ende kommt eine Zusammenfassung.
+
 **Sofortbefehle** (Antwort kommt sofort): "Wie spät haben wir es?", "Musik aus", "Starte Spotify",
 "Schließ Discord" (mit Rückfrage). "Schließ Explorer" wird abgelehnt.
 **Schwebende Kugel** (Strg+Alt+O oder Tray "Overlay"): mit der Maus verschieben, daneben klicken

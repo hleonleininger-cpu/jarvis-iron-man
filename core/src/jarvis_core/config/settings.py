@@ -281,6 +281,17 @@ class TelegramConfig(BaseModel):
     server: list[str] = ["weather", "notes"]
 
 
+class DiscordConfig(BaseModel):
+    """Abschnitt `[discord]` (M17.15, ADR-039). Ohne `user_id` startet der Kanal nicht."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # Nur die Direktnachrichten dieses Kontos werden beantwortet.
+    user_id: int | None = None
+    # Wie bei Telegram: nur diese Server, dort nur Lesen und lokales Schreiben ohne Rückfrage.
+    server: list[str] = ["weather", "notes"]
+
+
 class VoiceConfig(BaseModel):
     """Abschnitt `[voice]` in jarvis.toml (M2, ADR-023). Der Sprachclient ist standardmäßig aus."""
 
@@ -466,6 +477,7 @@ class Settings(BaseSettings):
     # Sprachclient (M2, ADR-023): standardmäßig aus.
     voice: VoiceConfig = VoiceConfig()
     telegram: TelegramConfig = TelegramConfig()
+    discord: DiscordConfig = DiscordConfig()
     # Zugangstoken für /v1/* (ADR-011). None = automatisch: Pflicht, sobald host nicht lokal ist.
     require_api_token: bool | None = None
     # Zweite Adresse nur fürs Handy (Tailnet-IP dieses Rechners). Lokal geht weiter alles ohne

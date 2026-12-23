@@ -61,7 +61,8 @@ def to_event(name: str, data: dict[str, object]) -> CoreEvent | None:
 
 class HttpCoreClient:
     def __init__(self, base_url: str, token: str | None = None, kind: str = "voice") -> None:
-        self._kind = kind  # "voice" oder "telegram": danach richtet der Core Kanal und Rechte aus
+        # "voice", "telegram" oder "discord": danach richtet der Core Kanal und Rechte aus
+        self._kind = kind
         headers = {"Authorization": f"Bearer {token}"} if token else {}
         # trust_env=False: Gespräche gehen nie über einen System-Proxy.
         self._http = httpx2.AsyncClient(

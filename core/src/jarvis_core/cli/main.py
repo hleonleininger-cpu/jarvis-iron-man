@@ -108,6 +108,8 @@ voice_app = typer.Typer(help="Sprachsteuerung (M2)", no_args_is_help=True)
 app.add_typer(voice_app, name="voice")
 telegram_app = typer.Typer(help="Telegram-Kanal (M17.9, ADR-038)", no_args_is_help=True)
 app.add_typer(telegram_app, name="telegram")
+discord_app = typer.Typer(help="Discord-Kanal (M17.15, ADR-039)", no_args_is_help=True)
+app.add_typer(discord_app, name="discord")
 notion_app = typer.Typer(help="Notion einrichten (nur Lesen)", no_args_is_help=True)
 app.add_typer(notion_app, name="notion")
 app.add_typer(selfcare_cli.backup_app, name="backup")
@@ -159,6 +161,14 @@ def telegram_run() -> None:
     from jarvis_telegram import run as telegram_run_module
 
     telegram_run_module.main(_settings(INTERACTIVE_LOG_LEVEL))
+
+
+@discord_app.command("run")
+def discord_run() -> None:
+    """Beantwortet deine Direktnachrichten bei Discord, solange es läuft (Strg+C beendet)."""
+    from jarvis_telegram import run as telegram_run_module
+
+    telegram_run_module.main_discord(_settings(INTERACTIVE_LOG_LEVEL))
 
 
 @voice_app.command("run")

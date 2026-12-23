@@ -67,6 +67,7 @@ from jarvis_core.config.settings import CloudConfig, ModeConfig, RoleConfig
 from jarvis_core.hardware import detect_hardware, power, recommend
 from jarvis_core.hardware.ollama import check_ollama
 from jarvis_core.mcp_hub import (
+    REMOTE_CHANNELS,
     McpHub,
     RequestGuard,
     current_channel,
@@ -1319,7 +1320,7 @@ class ChatService:
         False, wenn hier kein Bau-Auftrag eingerichtet ist."""
         task = {"projekt": command.text, "auftrag": befehle.IMPROVE_TASK}
         if command.befehl is befehle.Befehl.SELF_EXTEND:
-            if current_channel.get() == "telegram":  # der eigene Code nur am Rechner
+            if current_channel.get() in REMOTE_CHANNELS:  # der eigene Code nur am Rechner
                 queue.put_nowait(TextDelta("Das geht nur am Rechner."))
                 queue.put_nowait(None)
                 return True
@@ -1372,7 +1373,7 @@ class ChatService:
     def _run_night(self, request: befehle.Request) -> str:
         """Nachtschicht-Befehle (M7.12): vormerken, anzeigen, leeren, Bericht lesen."""
         kind, queue = request.befehl, self.night
-        if current_channel.get() == "telegram":  # der Bericht kann Privates enthalten
+        if current_channel.get() in REMOTE_CHANNELS:  # der Bericht kann Privates enthalten
             return "Die Nachtschicht geht nur am Rechner."
         if kind is befehle.Befehl.NIGHT_ADD:
             if current_channel.get() == "voice":  # ohne Sprecherprüfung nie per Stimme
@@ -2379,7 +2380,10 @@ def build_service(
         settings.mcp_servers, audit, name, log_dir=settings.data_dir / "logs", status=status
     )
     hub.night_servers = frozenset(settings.nachtschicht.server)
-    hub.telegram_servers = frozenset(settings.telegram.server)
+    hub.remote_servers = {
+        "telegram": frozenset(settings.telegram.server),
+        "discord": frozenset(settings.discord.server),
+    }
     sessions = SessionStore(settings.history_max_turns, settings.history_max_chars)
     return ChatService(
         model, name, settings.ollama_base_url, audit, hub, sessions=sessions,

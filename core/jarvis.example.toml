@@ -66,6 +66,13 @@ context_tokens = 8192
 # chat_id = 123456789
 # server = ["weather", "notes"]   # nur diese Werkzeug-Server, nie Mail, Bildschirm oder Eingabe
 
+# Discord (M17.15, ADR-039): wie Telegram. Bot im Entwicklerbereich von Discord anlegen, auf einen
+# eigenen Server einladen, `jarvis secrets set discord_token` selbst eingeben, dann
+# `jarvis discord run`. user_id: Entwicklermodus an, Rechtsklick auf dich, "Nutzer-ID kopieren".
+# [discord]
+# user_id = 123456789012345678
+# server = ["weather", "notes"]
+
 # Sprachclient (M2, ADR-023; Befehl `jarvis voice ...`, Pakete mit `uv sync --extra voice`).
 # Standardmäßig aus. Unterbrechen per Stimme ("voice") nur mit Kopfhörern sinnvoll.
 # [voice]

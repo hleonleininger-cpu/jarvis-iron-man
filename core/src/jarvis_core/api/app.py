@@ -75,6 +75,7 @@ class ChatRequest(BaseModel):
     voice: bool = False
     # Vom Telegram-Client (M17.9): Kanal "telegram" mit engen Rechten und eigenem Gespräch.
     telegram: bool = False
+    discord: bool = False  # wie Telegram (M17.15)
     # Ohne Angabe gilt das gemeinsame Gespräch "haupt" (M8.7); die ID steht im `done`-Ereignis.
     session_id: str | None = Field(default=None, pattern=SESSION_ID_PATTERN)
 
@@ -492,6 +493,8 @@ def create_app(
         channel = "voice" if request.voice else "api"
         if request.telegram:  # nie das gemeinsame Gespräch, nie als "am Gerät"
             channel, session_id, local = "telegram", "telegram", False
+        elif request.discord:
+            channel, session_id, local = "discord", "discord", False
         if request.message.strip().lower() in NEW_SESSION_WORDS:
             service.sessions.clear(session_id)
 

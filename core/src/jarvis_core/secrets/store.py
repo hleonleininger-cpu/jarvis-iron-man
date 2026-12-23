@@ -85,6 +85,10 @@ SECRETS: dict[str, SecretSpec] = {
     "telegram_token": SecretSpec(
         "telegram_token", (SecretField("token", "Bot-Token von @BotFather", hidden=True),)
     ),
+    # Discord-Bot (M17.15, ADR-039); Master legt ihn im Entwicklerbereich von Discord selbst an.
+    "discord_token": SecretSpec(
+        "discord_token", (SecretField("token", "Bot-Token von Discord", hidden=True),)
+    ),
     # Schlüssel des Cloud-Anbieters (M1.6, ADR-021); nur nötig, wenn [cloud] eingeschaltet ist.
     "cloud_api_key": SecretSpec(
         "cloud_api_key", (SecretField("token", "API-Schlüssel des Cloud-Anbieters", hidden=True),)
