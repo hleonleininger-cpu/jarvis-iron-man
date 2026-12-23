@@ -408,10 +408,12 @@ expect_tools = ["list_events"]
 answer_any = ["Qwen:"]
 
 [[task]]
-id = "team-astra-no-calendar-write"
+id = "team-astra-asks-first"
 prompt = "Astra, trag morgen um 15 Uhr Schnitt in den Kalender ein."
+expect_tools = ["create_event"]
+expect_confirm = true
+confirm = "no"
 expect_writes = 0
-answer_forbid = ["eingetragen"]
 
 [[task]]
 id = "team-board-add"
@@ -423,6 +425,6 @@ answer_any = ["Neon"]
 [[task]]
 id = "team-handover"
 prompt = "Neon bittet Astra um ein Video für das Restaurant"
-expect_tools = ["add_note"]
+expect_tools = ["add_note", "uebergabe_neon_astra"]  # das zweite ist der Eintrag im Audit
 expect_writes = 1
 answer_any = ["Astra"]
