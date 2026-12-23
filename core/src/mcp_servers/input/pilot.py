@@ -77,18 +77,30 @@ def is_search_field(control: Control | None) -> bool:
     return control is not None and _SEARCH_FIELD.search(control.name) is not None
 
 
+def _plain(name: str) -> str:
+    """Ohne weiche Trennstriche und andere unsichtbare Zeichen: die verstecken das Wort."""
+    text = "".join(c for c in name if unicodedata.category(c) != "Cf")
+    return " ".join(unicodedata.normalize("NFKC", text).split())
+
+
+def is_payment(name: str) -> bool:
+    """Kaufen, Bezahlen, Abo oder Spende. Gilt auch für den Browser-Server."""
+    return _NEVER.search(_plain(name)) is not None
+
+
+def has_card_number(text: str) -> bool:
+    return _CARD.search(text) is not None
+
+
 def judge_click(control: Control) -> str | None:
     """None: harmlos, "nie" oder "frage"."""
-    # Weiche Trennstriche und andere unsichtbare Zeichen verstecken sonst das Wort ("Kau-fen").
-    name = "".join(c for c in control.name if unicodedata.category(c) != "Cf")
-    name = " ".join(unicodedata.normalize("NFKC", name).split())
-    if _NEVER.search(name):
+    if is_payment(control.name):
         return "nie"
-    return "frage" if _ASK.search(name) else None
+    return "frage" if _ASK.search(_plain(control.name)) else None
 
 
 def judge_text(text: str, field: Control | None) -> str | None:
-    if _CARD.search(text) or (field is not None and field.password):
+    if has_card_number(text) or (field is not None and field.password):
         return "nie"
     if "\n" in text and not is_search_field(field):
         return "frage"  # Zeilenumbruch verschickt in Chats

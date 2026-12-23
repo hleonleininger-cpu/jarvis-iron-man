@@ -333,3 +333,25 @@ def test_cli_browser_setup_runs_playwright_install(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(subprocess, "run", fake_run)
     cli_main.browser_setup()
     assert seen == [[sys.executable, "-m", "playwright", "install", "chromium"]]
+
+
+@pytest.mark.parametrize(
+    "label",
+    ["Mitgliedschaft starten", "Subscribe", "Jetzt spenden", "Kau\u00adfen", "Abo abschließen"],
+)
+def test_hidden_or_other_words_for_paying_are_payment_too(fake: FakeDriver, label: str) -> None:
+    pay = Element(5, "button", "", label, "")
+    server._driver, server._listing = fake, Snapshot("https://b.example/", "S", "T", False, (pay,))  # pyright: ignore[reportPrivateUsage]
+    assert server.click_data(5)["grund"] == "payment"
+    assert server.preview_click_data(5)["grund"] == "payment"
+
+
+def test_card_numbers_are_never_typed(fake: FakeDriver) -> None:
+    field = Element(5, "input", "text", "Nummer", "")
+    server._driver, server._listing = (
+        fake,
+        Snapshot("https://b.example/", "S", "T", False, (field,)),
+    )  # pyright: ignore[reportPrivateUsage]
+    for run in (server.type_data, server.preview_type_data):
+        assert run(5, "4111 1111 1111 1111")["grund"] == "payment"
+    assert server.preview_type_data(5, "Dortmund 44135")["ok"] is True
