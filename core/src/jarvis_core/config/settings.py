@@ -281,6 +281,9 @@ class VoiceConfig(BaseModel):
     follow_up_seconds: float = Field(default=8.0, ge=0.0, le=60.0)
     # Unterbrechen: "off" gar nicht, "key" nur per Tastenkürzel, "voice" per Stimme (Kopfhörer).
     barge_in: Literal["off", "key", "voice"] = "key"
+    # Handstopp (M17.10, nur Mac): eine offene Hand vor der Kamera unterbricht das Sprechen. Die
+    # Kamera läuft dafür, solange JARVIS spricht; Bilder bleiben im Speicher des Hilfsprogramms.
+    hand_stop: bool = False
     # Per Stimme bestätigen (nur WRITE_REVERSIBLE, nur mit Sprecherprüfung; ADR-023).
     confirm_by_voice: bool = False
     # Globale Tastenkürzel (pynput-Schreibweise). Leer = ausgeschaltet.

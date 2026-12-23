@@ -1,5 +1,6 @@
 """Ein Foto mit Bordmitteln: ein kleines Swift-Programm (capture.swift) mit Apples Frameworks,
-beim ersten Mal mit den vorhandenen Command Line Tools übersetzt, ohne Zusatzpaket.
+beim ersten Mal mit den vorhandenen Command Line Tools übersetzt, ohne Zusatzpaket. Ebenso das
+Programm für den Handstopp des Sprachclients (hand.swift, siehe jarvis_voice/hand.py).
 
 Das Foto kommt nur über die Ausgabe des Programms in den Arbeitsspeicher, nie in eine Datei.
 Fehlertexte enthalten nie Ausgaben eines Befehls."""
@@ -10,6 +11,7 @@ import threading
 from pathlib import Path
 
 SOURCE = Path(__file__).with_name("capture.swift")
+HAND_SOURCE = Path(__file__).with_name("hand.swift")
 BIN_DIR = Path.home() / ".jarvis" / "bin"
 BUILD_SECONDS = 180.0
 PHOTO_SECONDS = 60.0  # beim ersten Mal wartet macOS auf die Antwort zur Kamerafreigabe
@@ -34,13 +36,13 @@ def compile_command(args: list[str]) -> None:
         ) from None
 
 
-def helper_program() -> Path:
+def helper_program(source: Path = SOURCE, name: str = "kamera") -> Path:
     """Das übersetzte Programm; neu nur, wenn sich die Quelle geändert hat."""
-    stamp = hashlib.sha256(SOURCE.read_bytes()).hexdigest()[:12]
-    program = BIN_DIR / f"kamera-{stamp}"
+    stamp = hashlib.sha256(source.read_bytes()).hexdigest()[:12]
+    program = BIN_DIR / f"{name}-{stamp}"
     if not program.exists():
         BIN_DIR.mkdir(parents=True, exist_ok=True)
-        compile_command(["/usr/bin/xcrun", "swiftc", "-O", str(SOURCE), "-o", str(program)])
+        compile_command(["/usr/bin/xcrun", "swiftc", "-O", str(source), "-o", str(program)])
     return program
 
 

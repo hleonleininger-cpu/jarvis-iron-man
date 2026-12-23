@@ -8,6 +8,7 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 
 from jarvis_core.config import Settings
+from jarvis_core.config.settings import VoiceConfig
 from jarvis_voice.clap import ClapDetector
 from jarvis_voice.cli_parts import ConsoleIndicator, NeverWake, NoSource, NullSink, core_client
 from jarvis_voice.engines import MissingPackage
@@ -24,6 +25,7 @@ from jarvis_voice.models import (
 from jarvis_voice.protocols import (
     AudioSink,
     AudioSource,
+    HandWatcher,
     SpeakerGate,
     TextTyper,
     WakeWordDetector,
@@ -72,6 +74,23 @@ def build_speaker(
             "Neu anlernen mit: jarvis voice anlernen"
         )
     return SherpaSpeakerGate(SherpaEmbedder(model), profile, settings.voice.speaker_threshold)
+
+
+def build_hands(config: VoiceConfig) -> HandWatcher | None:
+    """Handstopp (M17.10), nur auf Wunsch und nur am Mac. Fehlt etwas, spricht JARVIS ohne ihn."""
+    if not config.hand_stop:
+        return None
+    if sys.platform != "darwin":
+        print("Hinweis: Handstopp gibt es nur am Mac.", file=sys.stderr)
+        return None
+    from jarvis_voice.hand import CameraHands
+    from mcp_servers.camera import mac  # lokal: nur mit eingeschaltetem Handstopp
+
+    try:
+        return CameraHands(mac.helper_program(mac.HAND_SOURCE, "hand"))
+    except (mac.CameraError, OSError):
+        print("Hinweis: Handstopp ist aus (Command Line Tools fehlen).", file=sys.stderr)
+        return None
 
 
 def build_parts(settings: Settings, with_audio: bool = True) -> Parts:
@@ -158,6 +177,7 @@ def build_parts(settings: Settings, with_audio: bool = True) -> Parts:
         typer=typer,
         window=watcher,
         clap=ClapDetector(config.clap_threshold) if config.clap_wake and with_audio else None,
+        hand=build_hands(config) if with_audio else None,
     )
 
 

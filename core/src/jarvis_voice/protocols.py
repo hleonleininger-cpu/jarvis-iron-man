@@ -5,7 +5,7 @@ Audio überall: 16 kHz, mono, 16 Bit (little endian) als `bytes`. Ein Frame sind
 (32 ms). Aufnahmen bleiben im Arbeitsspeicher und werden nie auf die Platte geschrieben.
 """
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
@@ -132,6 +132,14 @@ class TextTyper(Protocol):
 
 class WindowWatcher(Protocol):
     def current(self) -> object | None: ...  # Kennung des aktiven Fensters, None = unbekannt
+
+
+class HandWatcher(Protocol):
+    """Achtet auf eine offene Hand vor der Kamera (M17.10). Die Kamera läuft nur von `start` bis
+    `stop`; `on_stop` kommt in der Event-Loop an."""
+
+    def start(self, on_stop: Callable[[], None]) -> None: ...
+    def stop(self) -> None: ...
 
 
 class Indicator(Protocol):
