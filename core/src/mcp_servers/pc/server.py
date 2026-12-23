@@ -186,10 +186,22 @@ def _find(name: str) -> App | dict[str, Any]:
     return App(entry.name, entry.target, exe or None)
 
 
-def _closable(name: str) -> App | dict[str, Any]:
+def _running_program(name: str) -> str | None:
+    """Store-Apps nennen kein Programm. Läuft eines, das genau so heißt, ist es gemeint."""
+    exe = f"{name}.exe"
+    if _stem(exe) in _blocked or _stem(exe) in BLOCKED_PROGRAMS:
+        return None
+    with contextlib.suppress(PcError):
+        return exe if adapter().running(exe) else None
+    return None
+
+
+def _closable(name: str, by_name: bool = False) -> App | dict[str, Any]:
     found = _find(name)
     if isinstance(found, dict):
         return found
+    if found.exe is None and by_name:
+        found = App(found.name, found.target, _running_program(found.name))
     if found.exe is None:
         return _fail(
             f"Für '{found.name}' ist kein Programmname bekannt (Store-App oder ohne Angabe in "
@@ -242,7 +254,7 @@ def open_app_data(name: str) -> dict[str, Any]:
 
 
 def preview_close_data(name: str) -> dict[str, Any]:
-    found = _closable(name)
+    found = _closable(name, by_name=True)
     if isinstance(found, dict):
         return found
     return {
@@ -253,7 +265,7 @@ def preview_close_data(name: str) -> dict[str, Any]:
 
 
 def close_app_data(name: str) -> dict[str, Any]:
-    found = _closable(name)
+    found = _closable(name, by_name=True)
     if isinstance(found, dict):
         return found
     exe = found.exe or ""

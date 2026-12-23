@@ -44,6 +44,12 @@ def _no_app(name: str) -> dict[str, Any] | None:
 
 
 @mcp.tool()
+def list_apps(suchbegriff: str = "") -> dict[str, Any]:
+    """Apps auflisten (Attrappe)."""
+    return {"ok": True, "apps": [], "anzahl": 0}
+
+
+@mcp.tool()
 def close_app(name: str) -> dict[str, Any]:
     """Schließt (Attrappe): hängt den Namen an die in argv[1] genannte Datei an."""
     if len(sys.argv) > 1:

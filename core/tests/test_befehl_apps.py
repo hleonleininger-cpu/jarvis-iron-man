@@ -90,6 +90,24 @@ async def test_an_unknown_app_goes_to_the_model_without_a_question(tmp_path: Pat
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("said", "expected"),
+    [("Schließ Spotify", "nicht freigeschaltet"), ("Schließ den Browser", "MODELL")],
+)
+async def test_without_the_close_tool_nothing_else_is_closed(
+    tmp_path: Path, said: str, expected: str
+) -> None:
+    """Am PC echt passiert: das Modell schloss stattdessen den Browser und meldete Erfolg."""
+    fake = str(Path(__file__).parent / "fake_mcp_server.py")
+    pc = McpServerConfig(command="python", args=[fake], tools={"list_apps": RiskClass.READ})
+    settings = Settings(data_dir=tmp_path / "data", mcp_servers={"pc": pc})
+    model = TestModel(custom_output_text="MODELL", call_tools=[])
+    service = build_service(settings, AuditLog(settings.audit_db_path), model, "t")
+    events = [e async for e in service.stream(said, channel="cli")]
+    assert expected in "".join(e.text for e in events if isinstance(e, TextDelta))
+
+
+@pytest.mark.anyio
 async def test_a_store_app_without_a_program_name_is_explained(tmp_path: Path) -> None:
     text, asked, done = await _say(tmp_path, "Schließ Laden", approve=True)
     assert "selbst schließen" in text and asked == [] and done == []

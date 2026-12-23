@@ -220,6 +220,19 @@ def test_close_and_kill(fake: FakeOs) -> None:
     assert ("kill", "Spotify.exe") in fake.calls
 
 
+def test_a_store_app_can_be_closed_when_a_program_of_its_name_runs(fake: FakeOs) -> None:
+    fake.menu.append(StartEntry("Musik", "shell:AppsFolder\\M!App", "Vendor.Musik!App"))
+    assert server.close_app_data("Musik")["grund"] == "not_configured"  # läuft nicht
+    fake.procs["musik.exe"] = 1
+    assert "Musik schließen" in server.preview_close_data("Musik")["vorschau"]
+    assert server.close_app_data("Musik")["ok"] is True
+    assert ("close", "Musik.exe") in fake.calls
+    # Hart beenden rät keinen Programmnamen, und Gesperrtes bleibt gesperrt.
+    assert server.kill_app_data("Musik")["grund"] == "not_configured"
+    server.configure([], blocked=["musik.exe"])
+    assert server.close_app_data("Musik")["ok"] is False
+
+
 def test_media_keys_accept_only_known_actions(fake: FakeOs) -> None:
     assert server.media_data("weiter")["erledigt"] == "Nächster Titel."
     assert server.media_data("start_pause")["ok"] is True

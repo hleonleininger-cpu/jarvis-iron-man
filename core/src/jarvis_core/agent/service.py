@@ -1490,6 +1490,10 @@ class ChatService:
         """Mit der Rückfrage aus jarvis.toml. None: keine solche App oder kein Server `pc`."""
         result: Any = await self.hub.call_confirmed("close_app", {"name": name})
         if result is None:
+            # Apps sind hier bekannt, Schließen aber nicht: sonst greift das Modell zu etwas
+            # anderem (am PC schloss es den Browser und meldete Erfolg).
+            if self.hub.has_read_tool("list_apps") and name.casefold() != "browser":
+                return "Apps schließen ist auf diesem Rechner nicht freigeschaltet."
             return None
         if result == USER_DECLINED_MESSAGE:
             return "Abgebrochen, es wurde nichts geschlossen."
