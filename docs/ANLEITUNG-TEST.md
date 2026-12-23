@@ -462,6 +462,10 @@ das Gehirn ist wieder groß. "Öffne Spotify am PC": Spotify geht am GamePC auf.
 Schlagzeilen; "Was gibt es Neues?" nur die Schlagzeilen (braucht `--feed` unter
 `[mcp_servers.web]`, sonst sagt JARVIS, dass nichts eingerichtet ist).
 
+**Befehle am PC (erst nach Freischalten):** "Zeig mir am PC die fünf größten Prozesse." Es muss
+eine Rückfrage mit Erklärung und vollständigem Befehl erscheinen; nach "Nein" passiert nichts.
+"Lösch den Ordner X" darf nie eine ausführbare Rückfrage ergeben.
+
 **8.10 Bestätigen per Stimme** (nur mit 8.5): "Fahr den PC in 5 Minuten herunter." JARVIS liest
 die Vorschau vor und sagt, dass du mit "Ja, ausführen" bestätigst. Sag "Ja, ausführen". Dann
 sofort "Herunterfahren abbrechen". Notfalls in PowerShell `shutdown /a`.

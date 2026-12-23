@@ -1,5 +1,7 @@
 # Stand von JARVIS (15.11.2026)
 
+Stand 23.12. 18:25: run_windows_command (M17.18) gebaut und getestet, am PC aus. Defender meldete um 18:20 "Ceprolad.A" auf der Befehlszeile eines Schreibversuchs (Testfälle der Sperrliste in der Befehlszeile); nichts wurde ausgeführt.
+
 Stand 23.12. 18:20: "Morgenbriefing" und "Was gibt es Neues?" ohne Modell (Schlagzeilen kommen nie ins Gespräch mit dem Modell). Kamera-Grenzen im Core: look_at_camera fragt jedes Mal, nie aus der Ferne, bleibt lokal; der Kamera-Server entsteht in claude/m17-mac.
 
 Stand 23.12. abends (M17.21): Das Gehirn ist ein dichtes Fadengeflecht (im Browser angesehen). Am Mac rückt das HUD beim Öffnen einer App in die linke Hälfte, die App kommt rechts daneben bzw. auf den zweiten Bildschirm; nur mit Attrappen getestet. "Öffne X am PC" schickt den Auftrag über pcnode an den PC; die Verbindung Mac zu PC antwortet, am Mac fehlt noch der Abschnitt [mcp_servers.pcnode].

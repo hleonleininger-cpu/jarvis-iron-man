@@ -511,10 +511,10 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 #   "--app", "Disziplin=https://app-nils-disziplin.vercel.app",
 #   "--app", "Schach-Coach=https://schach-coach-henna.vercel.app",
 #   "--gesperrt", "Steam"]
-# previews = { close_app = "preview_close_app", kill_app = "preview_kill_app", sleep_pc = "preview_sleep_pc", shutdown_pc = "preview_shutdown_pc", set_wake = "preview_set_wake", run_mac_command = "preview_run_mac_command", open_page = "preview_open_page", run_shortcut = "preview_run_shortcut", set_autostart = "preview_set_autostart", clean_temp = "preview_clean_temp" }
+# previews = { close_app = "preview_close_app", kill_app = "preview_kill_app", sleep_pc = "preview_sleep_pc", shutdown_pc = "preview_shutdown_pc", set_wake = "preview_set_wake", run_mac_command = "preview_run_mac_command", run_windows_command = "preview_run_windows_command", open_page = "preview_open_page", run_shortcut = "preview_run_shortcut", set_autostart = "preview_set_autostart", clean_temp = "preview_clean_temp" }
 ## Per Stimme bestätigen (ADR-025, nur mit Sprecherprüfung): Herunterfahren mit "Ja, ausführen",
 ## Schließen und Energiesparen mit "Ja, bestätigt". Hart beenden nur am Bildschirm.
-# voice_confirm = { shutdown_pc = true, sleep_pc = true, close_app = true, kill_app = false, set_wake = true, run_mac_command = false, open_page = false, run_shortcut = false, set_autostart = false, clean_temp = false }
+# voice_confirm = { shutdown_pc = true, sleep_pc = true, close_app = true, kill_app = false, set_wake = true, run_mac_command = false, run_windows_command = false, open_page = false, run_shortcut = false, set_autostart = false, clean_temp = false }
 #
 # [mcp_servers.pc.tools]
 # list_apps = "READ"
@@ -523,6 +523,8 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 # kill_app = "IRREVERSIBLE"
 ## Freie Befehle am Mac (ADR-029): nur Rückfrage am Bildschirm, Sperrfilter im Server.
 # run_mac_command = "IRREVERSIBLE"
+## Freie PowerShell-Befehle am Windows-PC (M17.18): ebenso nur mit Rückfrage am Bildschirm.
+# run_windows_command = "IRREVERSIBLE"
 ## Nur am Mac (M15.4): Seite in Safari (mit Rückfrage), Kurzbefehle, Mitteilungen.
 # open_page = "WRITE_REVERSIBLE"
 # list_shortcuts = "READ"

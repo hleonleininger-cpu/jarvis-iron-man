@@ -360,6 +360,17 @@ def run_command_data(befehl: str, erklaerung: str) -> dict[str, Any]:
     return freecmd.execute(befehl)  # Sperrfilter und Mac-Prüfung stecken in execute()
 
 
+def preview_windows_command_data(befehl: str, erklaerung: str) -> dict[str, Any]:
+    reason = freecmd.check_windows(befehl)
+    if reason is not None:
+        return _fail(reason, "blocked")
+    return {
+        "ok": True,
+        "vorschau": freecmd.preview(befehl, erklaerung),
+        "frage": "Diesen Befehl am PC ausführen?",
+    }
+
+
 # --------------------------------------------------- Fenster, Ton, Bild, Ablage (M4.4)
 def arrange_data(position: str) -> dict[str, Any]:
     if position not in get_args(Position.__value__):
@@ -705,6 +716,22 @@ def cancel_wake() -> dict[str, Any]:
 def preview_run_mac_command(befehl: str, erklaerung: str) -> dict[str, Any]:
     """Interne Vorschau für run_mac_command (führt nichts aus)."""
     return preview_command_data(befehl, erklaerung)
+
+
+@mcp.tool()
+def run_windows_command(befehl: str, erklaerung: str) -> dict[str, Any]:
+    """Nur am Windows-PC, nur wenn KEIN festes Werkzeug passt: führt einen PowerShell-Befehl aus.
+    erklaerung: ein bis zwei einfache deutsche Sätze, was der Befehl tut. Direkt aufrufen: die
+    Rückfrage mit Erklärung und vollständigem Befehl holt das System selbst. Gesperrt, auch nach
+    einem Ja: Löschen, Überschreiben, Herunterladen, Installieren, Administratorrechte,
+    Sicherheitseinstellungen, Passwörter, Kaufen."""
+    return freecmd.execute_windows(befehl)
+
+
+@mcp.tool()
+def preview_run_windows_command(befehl: str, erklaerung: str) -> dict[str, Any]:
+    """Interne Vorschau für run_windows_command (führt nichts aus)."""
+    return preview_windows_command_data(befehl, erklaerung)
 
 
 @mcp.tool()

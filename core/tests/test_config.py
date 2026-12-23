@@ -655,6 +655,7 @@ def test_example_pc_sections_are_valid_once_uncommented(tmp_path: Path) -> None:
         "shutdown_pc",
         "set_wake",
         "run_mac_command",
+        "run_windows_command",
         "open_page",
         "run_shortcut",
         "set_autostart",

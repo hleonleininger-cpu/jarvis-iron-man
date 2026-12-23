@@ -31,3 +31,10 @@ Der Sperrfilter (`mcp_servers/pc/freecmd.py`) fängt zusätzlich Skripte mit Cod
 Programmpfaden (`/bin/r?`). Bekannte Grenze bleibt: wer ein Skript aus einer Datei startet oder
 einen Befehl aus Teilen zusammensetzt, umgeht ihn. Gegen Schaden schützt vor allem die Rückfrage
 mit dem vollständigen Befehl, nicht der Filter.
+
+## Nachtrag 23.12.2026 (Windows, M17.18)
+Dasselbe Muster gilt für PowerShell am PC (`run_windows_command`, Klasse IRREVERSIBLE, Rückfrage
+nur am Bildschirm, nie per Stimme, nie über Telegram oder aus der Ferne, Ausgabe bleibt lokal).
+Gesperrt sind auch Aufrufzeichen, Methodenaufrufe und Typzugriffe, jedes Schreiben, Löschen,
+Herunterladen und Starten anderer Programme. Auch dieser Filter ist keine Sandbox. Ausgaben
+können Text aus fremden Dateien enthalten; er ist nie ein Befehl.

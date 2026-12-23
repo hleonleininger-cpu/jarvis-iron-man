@@ -124,3 +124,121 @@ def execute(command: str, runner: Runner = _run) -> dict[str, object]:
         "exitcode": code,
         **({} if code == 0 else {"fehler": "Der Befehl meldete einen Fehler.", "grund": "failed"}),
     }
+
+
+# ------------------------------------------------------------ Windows (M17.18, ADR-029)
+# Strenger als am Mac: PowerShell lässt sich leicht verschleiern, deshalb sind auch Aufrufzeichen,
+# Methodenaufrufe und Typzugriffe gesperrt. Der Filter ist keine Sandbox; die Rückfrage mit dem
+# vollständigen Befehl bleibt die eigentliche Sicherung.
+POWERSHELL = "powershell.exe"
+_UTF8 = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; "
+_NO_WINDOW = 0x08000000  # CREATE_NO_WINDOW
+
+_WINDOWS_RULES: tuple[tuple[str, str], ...] = (
+    (
+        r"`|&|\$\(|::|\.\w+\s*\(|\binvoke\b|invoke-|\biex\b|\bicm\b|encodedcommand|\s-e(nc|c)?\s"
+        r"|frombase64|scriptblock|add-type|\[char|\breflection\b|^\s*\.\s|[;|]\s*\.\s",
+        "Verschleierte oder zusammengesetzte Aufrufe sind gesperrt.",
+    ),
+    (
+        r"\bremove-|\bclear-|\b(rm|del|erase|rmdir|rd|ri|rp|clc|cli|clp|clv)\b"
+        r"|(?<!-)\bformat\b(?!-(table|list|wide))|\bdiskpart\b|\bcipher\b|\bsdelete\b"
+        r"|-delete\b|\brobocopy\b.*/(mir|purge)",
+        "Löschen und Formatieren macht JARVIS nicht.",
+    ),
+    (
+        r">|\bset-(content|item|itemproperty)|\badd-content|\bout-file|\btee\b|tee-object|\bsc\b"
+        r"|\b(new|rename|move|copy)-item\b|\b(move|copy|ren|mv|cp|mi|cpi|rni|ni)\s|-force\b"
+        r"|export-",
+        "Dateien schreiben, verschieben oder überschreiben geht nicht über freie Befehle.",
+    ),
+    (
+        r"runas|\bsudo\b|\bgsudo\b|executionpolicy|mppreference|defender|advfirewall|firewall"
+        r"|bcdedit|\breg(\.exe)?\s|hklm|hkcu|\bregistry\b|\bnet\s+(user|localgroup)|localuser"
+        r"|localgroup|\btakeown\b|\bicacls\b|set-acl",
+        "Rechte, Sicherheit und Registry ändert JARVIS nicht.",
+    ),
+    (
+        r"schtasks|scheduledtask|new-service|set-service|start-service|stop-service|startup"
+        r"|\bwmic\b|win32_process|\bmshta\b|rundll32|regsvr32|wscript|cscript|\bcmd\b|\bbash\b"
+        r"|\bwsl\b|powershell|\bpwsh\b|start-job|start-process|\bsaps\b|\bstart\s",
+        "Dauerhafte Aufgaben, Dienste und das Starten weiterer Programme sind gesperrt.",
+    ),
+    (
+        r"invoke-webrequest|invoke-restmethod|\b(iwr|irm|curl|wget|ftp|tftp|scp|ssh)\b"
+        r"|bitsadmin|certutil|bitstransfer|webclient|-outfile|-computername|pssession"
+        r"|\bwinget\s+(install|uninstall|upgrade)|\bpip\s+install|\bnpm\s+(i|install)\b",
+        "Herunterladen, installieren und auf andere Rechner zugreifen geht nicht.",
+    ),
+    (
+        r"paypal|stripe|klarna|bezahl|kaufen|purchase|checkout|bestell|amazon",
+        "Kaufen und Bezahlen macht Master selbst.",
+    ),
+    (
+        r"cmdkey|vaultcmd|credential|password|passwort|passwd|token|secret|api[_-]?key|id_rsa"
+        r"|id_ed25519|\.ssh|\.aws|\.gnupg|\.netrc|\.env\b|jarvis\.toml|\benv:|\$env:|securestring"
+        r"|protecteddata|get-clipboard|\bgcb\b",
+        "Passwörter, Schlüssel, Tokens und die Zwischenablage fasst JARVIS nie an.",
+    ),
+    (
+        r"stop-computer|restart-computer|\bshutdown\b|\blogoff\b|stop-process|\bkill\b|\bspps\b"
+        r"|taskkill|\btskill\b",
+        "Herunterfahren und Programme beenden gehen mit eigenen Werkzeugen und Rückfrage.",
+    ),
+)
+_WINDOWS_COMPILED = tuple((re.compile(pattern), reason) for pattern, reason in _WINDOWS_RULES)
+
+
+def check_windows(command: str) -> str | None:
+    """Grund, warum der PowerShell-Befehl nie läuft, oder None."""
+    if not command.strip():
+        return "Der Befehl ist leer."
+    if len(command) > MAX_COMMAND_CHARS:
+        return f"Der Befehl ist zu lang (höchstens {MAX_COMMAND_CHARS} Zeichen)."
+    if "\x00" in command:
+        return "Der Befehl enthält ungültige Zeichen."
+    low = command.casefold()
+    for text in (low, low.replace('"', "").replace("'", "")):
+        for pattern, reason in _WINDOWS_COMPILED:
+            if pattern.search(text):
+                return reason
+    return None
+
+
+def _run_windows(args: list[str]) -> tuple[int, str]:
+    try:
+        done = subprocess.run(  # noqa: S603
+            args,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=TIMEOUT_SECONDS,
+            check=False,
+            creationflags=_NO_WINDOW if sys.platform == "win32" else 0,
+        )
+    except subprocess.TimeoutExpired:
+        return 124, f"Abgebrochen nach {TIMEOUT_SECONDS} Sekunden."
+    except OSError:
+        return 127, "PowerShell ließ sich nicht starten."
+    return done.returncode, (done.stdout + done.stderr)
+
+
+def execute_windows(command: str, runner: Runner = _run_windows) -> dict[str, object]:
+    """Führt den Befehl aus, wenn der Sperrfilter ihn zulässt. Nur unter Windows."""
+    reason = check_windows(command)
+    if reason is not None:
+        return {"ok": False, "fehler": reason, "grund": "blocked"}
+    if runner is _run_windows and sys.platform != "win32":
+        return {"ok": False, "fehler": "Das geht nur am Windows-PC.", "grund": "not_supported"}
+    code, output = runner(
+        [POWERSHELL, "-NoProfile", "-NonInteractive", "-Command", _UTF8 + command]
+    )
+    text = output.strip()
+    return {
+        "ok": code == 0,
+        "ausgabe": text[:MAX_OUTPUT_CHARS],
+        "gekuerzt": len(text) > MAX_OUTPUT_CHARS,
+        "exitcode": code,
+        "privat": True,  # Ausgaben können Persönliches enthalten: nie an ein Cloud-Modell
+        **({} if code == 0 else {"fehler": "Der Befehl meldete einen Fehler.", "grund": "failed"}),
+    }
