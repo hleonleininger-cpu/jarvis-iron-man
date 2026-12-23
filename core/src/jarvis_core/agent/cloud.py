@@ -38,7 +38,8 @@ FALLBACK_MESSAGE = "Das Cloud-Modell ist nicht erreichbar, ich antworte lokal."
 # Dazu Fragen nach Bildschirm, Zwischenablage und Fenstern: dort kann eine Mail stehen.
 _PRIVATE = re.compile(
     r"mail|postfach|posteingang|\bmir\b[\w ]*\bgeschrieben\b"
-    r"|bildschirm|zwischenablage|\bfenster\b|\bsteht (?:da|hier|dort)\b",
+    r"|bildschirm|zwischenablage|\bfenster\b|\bsteht (?:da|hier|dort)\b"
+    r"|apple[- ]?notiz|notiz(?:en)?[- ]?app",
     re.IGNORECASE,
 )
 

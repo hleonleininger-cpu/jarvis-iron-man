@@ -137,7 +137,9 @@ class RequestGuard:
 
 
 # Was auf dem Bildschirm, in der Ablage oder im Fenstertitel steht, kann eine Mail sein.
-_SCREEN_CONTENT = frozenset({"read_screen", "read_clipboard", "list_windows"})
+_SCREEN_CONTENT = frozenset(
+    {"read_screen", "read_clipboard", "list_windows", "search_apple_notes", "read_apple_note"}
+)
 
 
 def _is_private(result: object) -> bool:
