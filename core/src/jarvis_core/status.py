@@ -37,6 +37,7 @@ FIELDS: Final[dict[str, frozenset[str]]] = {
     "app_window": frozenset({"on"}),  # App geöffnet oder geschlossen: Platz daneben (M17.21)
     "show": frozenset(),  # HUD-Fenster nach vorn holen (Mac fragt beim Start, 22.12.)
     "view": frozenset({"name"}),  # Ansicht per Sprache: system, termine, missionen, alles, ruhe
+    "agent": frozenset({"name", "farbe"}),  # wer aus dem Team gerade spricht (M14.5)
     "model": frozenset({"name"}),  # welches Modell zuletzt geantwortet hat (ADR-035)
 }
 # Arten, deren letzter Stand im Snapshot steht.

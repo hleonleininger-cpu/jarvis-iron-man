@@ -757,6 +757,8 @@ class ChatService:
             while (item := await queue.get()) is not None:
                 if isinstance(item, BaseException):
                     raise item
+                if role and isinstance(item, TextDelta):  # "Astra: ..." zeigt, wer antwortet
+                    item, role = TextDelta(f"{role}: {item.text}"), ""
                 yield item
             status = "aborted" if task in self._stopped else "ok"
         except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt):
@@ -1397,12 +1399,16 @@ class ChatService:
         wanted = ("list_events", "list_notes", "list_timers", "list_habits", "get_weather")
         if art == "morgen":
             wanted += ("list_mails", "news_briefing")
+        if art == "meeting":
+            wanted += ("disziplin_heute", "journal_read")
         only = self.hub.servers_for(wanted)
         token = current_channel.set("system")
         try:
             async with self.idle_turn(only) as free:
                 if not free:
                     return None
+                if art == "meeting":
+                    return await self._meeting()
                 kind = befehle.Befehl.SUIT_UP if art == "morgen" else befehle.Befehl.NOW
                 data = await self._befehl_data(befehle.Request(kind))
                 extras = [await self._unread(), await self._headlines()] if art == "morgen" else []
@@ -1685,6 +1691,19 @@ class ChatService:
             return None
         return str(data.get("erledigt") or data.get("fehler") or "") or None
 
+    def agent_color(self, name: str) -> str:
+        return rollen.profile(name, self._team).farbe if name else ""
+
+    async def _meeting(self) -> str:
+        """Morgenmeeting (M14.4): jeder Agent meldet sich mit ein bis zwei Sätzen, ohne Modell.
+        Der Text kommt auch ins Journal."""
+        data = await self._befehl_data(befehle.Request(befehle.Befehl.NOW))
+        school = await self.hub.read_tool("disziplin_heute", {})
+        text = befehle.meeting_text(data, school, self.address)
+        self.status.publish("view", name="meeting")
+        await self.hub.call_internal_args("journal_add", {"text": f"Morgenmeeting\n{text}"})
+        return text
+
     async def _board(self, command: befehle.Request) -> str | None:
         """Das Board vorlesen oder eine Aufgabe abhaken (M14.3), ohne Modell."""
         found = await self.hub.read_tool("list_notes", {})
@@ -1722,6 +1741,8 @@ class ChatService:
         if command.befehl is befehle.Befehl.SHOPPING_LIST:
             found = await self.hub.read_tool("list_notes", {})
             return None if found is None else befehle.shopping_text(found)
+        if command.befehl is befehle.Befehl.MEETING:
+            return await self._meeting()
         if command.befehl in (befehle.Befehl.BOARD, befehle.Befehl.BOARD_DONE):
             return await self._board(command)
         if command.befehl is befehle.Befehl.TIMER_STOP:

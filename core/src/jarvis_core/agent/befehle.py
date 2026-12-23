@@ -52,6 +52,7 @@ class Befehl(StrEnum):
     YOUTUBE_SEARCH = "youtube_suche"
     YOUTUBE_LATEST = "youtube_neuestes"
     MESSAGE = "nachricht_vorbereiten"
+    MEETING = "teammeeting"
     BOARD = "board"
     BOARD_ADD = "board_aufgabe"
     BOARD_DONE = "board_erledigt"
@@ -1643,7 +1644,16 @@ _BOARD_DONE = re.compile(
 )
 
 
+_MEETING = re.compile(
+    _APP_LEAD + r"(?:(?:starte?|mach|öffne|beginne?)(?: mal)?(?: bitte)? )?(?:das |ein |unser )?"
+    r"(?:team|morgen|agenten)[- ]?(?:meeting|besprechung)[?.! ]*$",
+    re.IGNORECASE,
+)
+
+
 def board_entry(message: str) -> Request | None:
+    if _MEETING.match(message):
+        return Request(Befehl.MEETING)
     for kind, pattern in (
         (Befehl.BOARD, _BOARD),
         (Befehl.BOARD_ADD, _BOARD_ADD),
@@ -1690,7 +1700,7 @@ def board_text(result: object, agent: str) -> str:
         return f"{agent} hat offen: {found}." if found else f"{agent} hat nichts offen."
     if not lines:
         return "Das Board ist leer."
-    return " ".join(f"{name}: {tasks}." for name, tasks in lines.items())
+    return " ".join(f"{name} hat offen: {tasks}." for name, tasks in lines.items())
 
 
 _PREVIEW = re.compile(
@@ -2246,6 +2256,7 @@ CALENDAR_COMMANDS = (
     Befehl.TIMER_STOP,
     Befehl.SHOPPING_LIST,
     Befehl.MESSAGE,
+    Befehl.MEETING,
     Befehl.BOARD,
     Befehl.BOARD_ADD,
     Befehl.BOARD_DONE,
@@ -2631,6 +2642,50 @@ def headlines_text(result: object, limit: int = 4) -> str:
             if title and line not in said:
                 said.append(line)
     return "Schlagzeilen: " + " ".join(said) if said else ""
+
+
+MEETING_LISTED = 3
+
+
+def _few(items: list[str]) -> str:
+    more = len(items) - MEETING_LISTED
+    return "; ".join(items[:MEETING_LISTED]) + (f" und {more} weitere" if more > 0 else "")
+
+
+def meeting_text(data: Data, homework: object, address: str) -> str:
+    """Morgenmeeting (M14.4) ohne Modell: je Agent eine Zeile "Name: ...", nur aus echten Daten.
+    Am Namen erkennt der Sprachclient, in welcher Tonlage er die Zeile spricht."""
+    board = board_tasks(data.tasks)
+
+    def open_tasks(name: str, nothing: str) -> str:
+        tasks = [str(entry.get("text", "")) for entry in board[name]]
+        return f"Offen habe ich: {_few(tasks)}." if tasks else nothing
+
+    today = [
+        f"{_event_when(entry, data.now)} {entry['titel']}"
+        for entry in data.events or []
+        if datetime.fromisoformat(str(entry["start"])).date() == data.now.date()
+    ]
+    calendar = "Heute hast du keine Termine."
+    if data.events is None:
+        calendar = "Den Kalender konnte ich nicht lesen."
+    elif today:
+        calendar = f"Heute steht an: {_few(today)}."
+    greeting = "Guten Morgen" if data.now.hour < 11 else "Hallo"
+    school = open_homework(homework)
+    lessons = [f"{e.get('subject', '')} {e.get('title', '')}".strip() for e in school or []]
+    learning = f"Hausaufgaben: {_few(lessons)}." if lessons else ""
+    if school == []:
+        learning = "Hausaufgaben sind keine offen."
+    lines = [
+        ("Jarvis", f"{greeting}, {address}. {calendar} {open_tasks('Jarvis', '')}"),
+        ("Astra", f"Hier ist Astra. {open_tasks('Astra', 'Für den Clip-Kanal liegt nichts an.')}"),
+        ("Neon", f"Hier ist Neon. {open_tasks('Neon', 'Bei den Kunden liegt nichts an.')}"),
+        ("Qwen", f"Hier ist Qwen. {learning} {open_tasks('Qwen', '')}"),
+    ]
+    if school is None and not board["Qwen"]:
+        lines[-1] = ("Qwen", "Hier ist Qwen. Für die Schule liegt nichts an.")
+    return "\n".join(f"{name}: {' '.join(text.split())}" for name, text in lines)
 
 
 def suit_up_text(data: Data) -> str:

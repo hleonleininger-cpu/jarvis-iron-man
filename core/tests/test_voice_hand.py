@@ -254,7 +254,7 @@ async def test_interrupting_an_announcement_also_drops_its_remaining_sentences()
         metallic = False
 
         async def synthesize(
-            self, text: str, language: str, whisper: bool
+            self, text: str, language: str, whisper: bool, pitch: float = 1.0
         ) -> AsyncIterator[tuple[bytes, int]]:
             for _ in range(3):
                 yield b"\0\0" * 1600, 16_000

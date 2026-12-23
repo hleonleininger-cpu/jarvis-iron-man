@@ -24,7 +24,7 @@ async def _model(messages: list[ModelMessage], info: AgentInfo) -> AsyncIterator
     yield "MODELL"
 
 
-def _service(tmp_path: Path, **extra: Any) -> ChatService:
+def team_service(tmp_path: Path, **extra: Any) -> ChatService:
     SEEN.clear()
     notes = McpServerConfig(
         command=sys.executable,
@@ -42,7 +42,7 @@ def _service(tmp_path: Path, **extra: Any) -> ChatService:
     )
 
 
-async def _say(service: ChatService, said: str) -> str:
+async def say(service: ChatService, said: str) -> str:
     text = ""
     async for event in service.stream(said, channel="cli", session_id="s", local=True):
         if isinstance(event, TextDelta):
@@ -69,9 +69,10 @@ def test_who_is_addressed(said: str, role: str, rest: str) -> None:
 
 @pytest.mark.anyio
 async def test_a_role_answers_with_its_own_job_and_fewer_tools(tmp_path: Path) -> None:
-    service = _service(tmp_path)
-    await _say(service, "Astra, welche Farbe passt zu einem Titelbild?")
-    await _say(service, "Welche Farbe passt zu einem Titelbild?")
+    service = team_service(tmp_path)
+    answer = await say(service, "Astra, welche Farbe passt zu einem Titelbild?")
+    assert answer == "Astra: MODELL"  # daran erkennt man, wer antwortet
+    await say(service, "Welche Farbe passt zu einem Titelbild?")
     (as_astra, few), (as_jarvis, all_tools) = SEEN
     assert "Astra" in as_astra and "GTA-6" in as_astra and "Astra" not in as_jarvis
     assert "set_timer" in all_tools and "set_timer" not in few
@@ -114,25 +115,25 @@ def test_astra_with_something_is_not_finished() -> None:
 
 @pytest.mark.anyio
 async def test_the_board_from_task_to_done(tmp_path: Path) -> None:
-    service = _service(tmp_path)
-    assert await _say(service, "Astra soll den Clip schneiden") == (
+    service = team_service(tmp_path)
+    assert await say(service, "Astra soll den Clip schneiden") == (
         "Auf dem Board für Astra: den Clip schneiden."
     )
-    await _say(service, "Aufgabe für Neon: Laden anrufen")
-    assert await _say(service, "Was hat Astra offen?") == "Astra hat offen: den Clip schneiden."
-    assert await _say(service, "Astra, was hast du offen?") == (
+    await say(service, "Aufgabe für Neon: Laden anrufen")
+    assert await say(service, "Was hat Astra offen?") == "Astra hat offen: den Clip schneiden."
+    assert await say(service, "Astra, was hast du offen?") == (
         "Astra hat offen: den Clip schneiden."
     )
-    board = await _say(service, "Zeig mir das Board")
-    assert board == "Astra: den Clip schneiden. Neon: Laden anrufen."
-    assert await _say(service, "Astra ist fertig mit dem Laden") == (
+    board = await say(service, "Zeig mir das Board")
+    assert board == "Astra hat offen: den Clip schneiden. Neon hat offen: Laden anrufen."
+    assert await say(service, "Astra ist fertig mit dem Laden") == (
         "Astra hat keine offene Aufgabe, die so heißt."
     )
-    assert await _say(service, "Astra ist fertig mit dem Clip") == (
+    assert await say(service, "Astra ist fertig mit dem Clip") == (
         "Erledigt für Astra: den Clip schneiden."
     )
-    assert await _say(service, "Was hat Astra offen?") == "Astra hat nichts offen."
-    assert await _say(service, "Was hat Neon offen?") == "Neon hat offen: Laden anrufen."
+    assert await say(service, "Was hat Astra offen?") == "Astra hat nichts offen."
+    assert await say(service, "Was hat Neon offen?") == "Neon hat offen: Laden anrufen."
     assert SEEN == []  # alles ohne Modell
 
 
@@ -153,7 +154,7 @@ def test_the_tile_names_the_agent_and_keeps_private_notes_out() -> None:
 async def test_a_message_draft_reaches_its_tool(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    service = _service(tmp_path)
+    service = team_service(tmp_path)
     calls: list[tuple[str, dict[str, Any]]] = []
 
     async def call(tool: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -161,7 +162,7 @@ async def test_a_message_draft_reaches_its_tool(
         return {"ok": True, "erledigt": "WhatsApp ist mit deinem Text offen."}
 
     monkeypatch.setattr(service.hub, "call_internal_args", call)
-    said = await _say(service, "Schreib Mama auf WhatsApp, dass ich später komme")
+    said = await say(service, "Schreib Mama auf WhatsApp, dass ich später komme")
     assert said == "WhatsApp ist mit deinem Text offen."
     assert calls == [
         ("prepare_message", {"app": "whatsapp", "text": "Ich komme später", "an": "Mama"})

@@ -102,10 +102,12 @@ class PiperTts:
     def warm_up(self, language: str = "de") -> None:
         self._voice(language)
 
-    def _chunks(self, text: str, language: str, whisper: bool) -> Iterator[tuple[bytes, int]]:
+    def _chunks(
+        self, text: str, language: str, whisper: bool, factor: float = 1.0
+    ) -> Iterator[tuple[bytes, int]]:
         voice = self._voice(language)
         metal = self.metallic
-        pitch = min(self._pitch, METAL_PITCH) if metal else self._pitch
+        pitch = (min(self._pitch, METAL_PITCH) if metal else self._pitch) * factor
         config = None
         if whisper:
             config = self._module.SynthesisConfig(
@@ -123,9 +125,9 @@ class PiperTts:
             yield pcm, chunk.sample_rate
 
     async def synthesize(
-        self, text: str, language: str, whisper: bool
+        self, text: str, language: str, whisper: bool, pitch: float = 1.0
     ) -> AsyncIterator[tuple[bytes, int]]:
-        iterator = self._chunks(text, language, whisper)
+        iterator = self._chunks(text, language, whisper, pitch)
         sentinel = (b"", 0)
         while (item := await asyncio.to_thread(next, iterator, sentinel)) is not sentinel:
             yield item

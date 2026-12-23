@@ -28,7 +28,7 @@ from jarvis_core.status import FIELDS, StatusBus, StatusError, Value
 
 log = structlog.get_logger("jarvis.spiegel")
 SECRET: Final = "mac_spiegel"
-MIRRORED: Final = frozenset({"state", "mic", "level", "thinking", "heartbeat", "view"})
+MIRRORED: Final = frozenset({"state", "mic", "level", "thinking", "heartbeat", "view", "agent"})
 RETRY_MIN_SECONDS: Final = 2.0
 RETRY_MAX_SECONDS: Final = 30.0
 CONFIG_RETRY_SECONDS: Final = 60.0
