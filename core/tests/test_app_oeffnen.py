@@ -38,7 +38,7 @@ def test_mac_adapter_lists_apps_with_german_names_and_hides_terminals(tmp_path: 
     for name in ("Calculator", "Spotify", "Terminal"):
         (tmp_path / f"{name}.app").mkdir()
     names = {e.name for e in MacAdapter([tmp_path]).start_menu()}
-    assert names == {"Calculator", "Rechner", "Spotify"}
+    assert names == {"Calculator", "Rechner", "Taschenrechner", "Spotify"}
 
 
 def test_app_suffix_is_ignored_and_app_is_launched(monkeypatch: pytest.MonkeyPatch) -> None:
