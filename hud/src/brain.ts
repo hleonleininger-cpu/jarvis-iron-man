@@ -75,6 +75,10 @@ export function brainWeb(seed = 7): Float32Array {
   return Float32Array.from(data);
 }
 
+let shared: Float32Array | null = null;
+/** Einmal gebaut für alle Gehirne (im Meeting sind es vier). */
+const sharedWeb = () => (shared ??= brainWeb());
+
 export interface Motion {
   /** Drehung in Radiant je Sekunde */
   spin: number;
@@ -177,7 +181,7 @@ export class Brain {
   ) {}
 
   /** null ohne WebGL2: dann zeigt das HUD den flachen Ring. */
-  static create(canvas: HTMLCanvasElement, data = brainWeb()): Brain | null {
+  static create(canvas: HTMLCanvasElement, data = sharedWeb()): Brain | null {
     const gl = canvas.getContext("webgl2", { premultipliedAlpha: true, alpha: true, antialias: true });
     if (!gl) return null;
     const program = gl.createProgram();

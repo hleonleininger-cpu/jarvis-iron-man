@@ -99,12 +99,14 @@ class FakeStt:
 class FakeTts:
     def __init__(self) -> None:
         self.said: list[tuple[str, str, bool]] = []
+        self.pitches: list[float] = []
         self.metallic = False
 
     async def synthesize(
-        self, text: str, language: str, whisper: bool
+        self, text: str, language: str, whisper: bool, pitch: float = 1.0
     ) -> AsyncIterator[tuple[bytes, int]]:
         self.said.append((text, language, whisper))
+        self.pitches.append(pitch)
         yield tone(300, 0.3, level=0.3), 16_000
 
 
@@ -1055,7 +1057,7 @@ async def test_speaker_level_follows_the_whole_sentence() -> None:
 
     class LongTts(FakeTts):
         async def synthesize(
-            self, text: str, language: str, whisper: bool
+            self, text: str, language: str, whisper: bool, pitch: float = 1.0
         ) -> AsyncIterator[tuple[bytes, int]]:
             self.said.append((text, language, whisper))
             yield tone(300, 0.6, level=0.3), 16_000

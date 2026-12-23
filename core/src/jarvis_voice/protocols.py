@@ -114,7 +114,7 @@ class TextToSpeech(Protocol):
     metallic: bool  # Stimme wie Ultron (M17.12)
 
     def synthesize(
-        self, text: str, language: str, whisper: bool
+        self, text: str, language: str, whisper: bool, pitch: float = 1.0
     ) -> AsyncIterator[tuple[bytes, int]]: ...  # (PCM, Abtastrate)
 
 

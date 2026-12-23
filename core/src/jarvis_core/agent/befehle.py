@@ -16,6 +16,7 @@ from enum import StrEnum
 from typing import Any, cast
 from zoneinfo import ZoneInfo
 
+from jarvis_core.agent import rollen
 from jarvis_core.agent.diagnose import NAME_LEADS, Check, normalized
 
 FOCUS_LABEL = "Fokus"  # Name des Timers; daran findet "Fokus beenden" ihn wieder
@@ -50,6 +51,13 @@ class Befehl(StrEnum):
     IMAGES = "bilder"
     YOUTUBE_SEARCH = "youtube_suche"
     YOUTUBE_LATEST = "youtube_neuestes"
+    MESSAGE = "nachricht_vorbereiten"
+    MEETING = "teammeeting"
+    VINTED = "vinted"
+    SCAN = "blatt_scannen"
+    BOARD = "board"
+    BOARD_ADD = "board_aufgabe"
+    BOARD_DONE = "board_erledigt"
     IMPROVE = "projekt_verbessern"
     SELF_EXTEND = "selbst_erweitern"
     SITE_ASK = "webseite_fragen"
@@ -407,6 +415,17 @@ _CAMERA = re.compile(
     r"|was (?:siehst du|zeige ich dir)(?: hier| gerade| da)? "
     r"(?:in|durch) die (?:kamera|webcam)[?.! ]*)$",
     re.IGNORECASE,
+)
+# "Scann das Blatt und fass es zusammen" (M11.4)
+_SCAN = re.compile(
+    r"^\s*(?:(?:hey |ok |okay )?(?:jarvis|ultron),? )?(?:bitte )?"
+    r"(?:scann?e?|lies|lese)(?: mir)?(?: mal)?(?: bitte)?(?: hier)? (?:das|dieses|den|diesen|ein) "
+    r"(?P<what>blatt|arbeitsblatt|papier|dokument|zettel|brief)(?: ein| vor)?(?P<rest>\b.*)$",
+    re.IGNORECASE,
+)
+_SCAN_SHORT = re.compile(r"zusammen(?:fass|\b)", re.IGNORECASE)
+_SCAN_KEEP = re.compile(
+    r"\b(?:behalte?|speicher\w*) (?:auch )?das bild\b|\bals pdf\b", re.IGNORECASE
 )
 _WAKE = r"(?:(?:hey |ok |okay )?(?:jarvis|ultron),? )?"
 _PC_WORD = r"(?:pc|p\.c\.?|computer|gaming ?pc|game ?pc)"
@@ -896,6 +915,10 @@ def daily_reply(request: "Request", result: object, today: date) -> str:
         return f"Gemerkt: {request.text}."
     if request.befehl is Befehl.NOTE:
         return f"Notiert: {request.text}."
+    if request.befehl is Befehl.BOARD_ADD:
+        return f"Auf dem Board für {request.to}: {request.text}."
+    if request.befehl is Befehl.MESSAGE:
+        return str(cast("dict[str, Any]", result).get("erledigt", ""))
     if request.befehl is Befehl.RESUME:
         return "Weiter."
     if request.befehl is Befehl.LOCK:
@@ -932,6 +955,10 @@ def daily_call(request: "Request") -> tuple[str, dict[str, Any]]:
         return "lock_pc", {}
     if request.befehl is Befehl.BRIGHTNESS:
         return "set_brightness", {"prozent": int(request.text)}
+    if request.befehl is Befehl.BOARD_ADD:
+        return "add_note", {"text": request.text, "kategorie": request.to}
+    if request.befehl is Befehl.MESSAGE:
+        return "prepare_message", {"app": request.app, "text": request.text, "an": request.to}
     if request.text.isdigit():
         return "set_volume", {"prozent": int(request.text)}
     return "set_volume", {"aktion": request.text}
@@ -945,6 +972,8 @@ DAILY_COMMANDS = (
     Befehl.REMEMBER,
     Befehl.NOTE,
     Befehl.RESUME,
+    Befehl.MESSAGE,
+    Befehl.BOARD_ADD,
 )
 
 _NOTE = re.compile(
@@ -1294,6 +1323,9 @@ class Request:
     answers: str = ""  # nur bei der Webseite: Masters Antworten auf die Fragerunde
     start: str = ""  # neuer Termin und Verschieben: JJJJ-MM-TTTHH:MM; Löschen: Tag JJJJ-MM-TT
     old_day: str = ""  # nur beim Verschieben: bisheriger Tag JJJJ-MM-TT
+    app: str = ""  # nur bei einer Nachricht: "whatsapp" oder "sms"
+    to: str = ""  # Empfänger einer Nachricht (wie gesagt) oder Agent auf dem Board
+    sender: str = ""  # nur bei einer Übergabe im Team: wer die Aufgabe weitergibt
 
 
 # "Wie viel Speicher ist am Mac frei?" am PC-Core: die Werte des anderen Rechners liegen hier nicht
@@ -1556,6 +1588,210 @@ _YOUTUBE_LATEST = re.compile(
     + r"(?: ab| an| auf)?(?: bei youtube| auf youtube)?[.!?]?\s*$",
     re.IGNORECASE,
 )
+# WhatsApp und SMS vorbereiten (M17.15); das Senden bleibt bei Master.
+_MESSAGE_VERB = r"(?:schreib|schreibe|schick|schicke|send|sende)(?: mal)?(?: bitte)?"
+_MESSAGE_APP = r"(?P<app>whats?[- ]?app|sms)"
+_ONE = r"(?:(?:mein\w*|der|dem|die|den) )?[\w-]+"  # ohne Satzzeichen dahinter: nur ein Name
+_SOME = r"(?:[\w-]+ ){0,2}[\w-]+"
+_MESSAGE = tuple(
+    re.compile(_APP_LEAD + _MESSAGE_VERB + part + r"(?P<text>[^\n]{2,1000}?)\s*$", re.IGNORECASE)
+    for part in (
+        # "Schreib Mama auf WhatsApp ...", "Schreib auf WhatsApp: ..."
+        rf"(?: (?:an )?(?P<to>(?!an\b){_SOME}?))?(?: eine nachricht)? (?:auf|per|über|bei) "
+        rf"{_MESSAGE_APP}\b\s*[:,]?\s+",
+        # "Schick eine WhatsApp an Mama, ..."
+        rf"(?: eine)? {_MESSAGE_APP}(?:[- ]?nachricht)? an "
+        rf"(?P<to>{_SOME}(?=[:,])|{_ONE})\s*[:,]?\s+",
+        # "Schick Mama eine SMS: ..."
+        rf"(?: (?P<to>{_SOME}?))? eine {_MESSAGE_APP}(?:[- ]?nachricht)?\s*[:,]?\s+",
+    )
+)
+_LAST_VERB = re.compile(
+    r"bin|ist|sind|war|waren|hab|hab(?:e|t|en)|hat(?:te|ten)?|komm(?:e|t|en)|kann|können|muss|müssen"
+    r"|will|wollen|werden?|wird|soll(?:en)?|darf|brauchen?|geh(?:e|t|en)",
+    re.IGNORECASE,
+)
+
+
+def _as_said(text: str) -> str | None:
+    """ "dass ich später komme" -> "Ich komme später". None: der Satzbau ist nicht eindeutig."""
+    text = text.strip()
+    if re.match(r"(?:ob|wann|wie|wo|warum|was|wer)\b(?!.*\?)", text, re.IGNORECASE):
+        return None  # "ob sie Zeit hat": umformulieren kann das nur das Modell
+    if re.match(r"dass\b", text, re.IGNORECASE):
+        words = text.rstrip(" .!").split()[1:]
+        if len(words) < 3 or "," in text or not _LAST_VERB.fullmatch(words[-1]):
+            return None
+        text = " ".join([words[0], words[-1], *words[1:-1]])
+    return text[:1].upper() + text[1:]
+
+
+def message_entry(message: str) -> Request | None:
+    found = next((hit for hit in (p.match(message) for p in _MESSAGE) if hit is not None), None)
+    text = None if found is None else _as_said(found["text"])
+    if found is None or text is None:
+        return None
+    app = "sms" if found["app"].casefold() == "sms" else "whatsapp"
+    to = found["to"] or ""
+    return Request(Befehl.MESSAGE, text=text, app=app, to="" if to.casefold() == "mir" else to)
+
+
+# Das Board des Agenten-Teams (M14.3): Aufgaben mit dem Namen des Agenten als Kategorie.
+_AGENT = rf"(?P<to>{rollen.NAME})"
+_BOARD = re.compile(
+    _APP_LEAD + rf"(?:was hat {_AGENT} (?:noch |gerade )?(?:offen|zu tun|auf dem (?:board|zettel))"
+    rf"|welche aufgaben hat {_AGENT.replace('to', 'of')}(?: noch)?(?: offen)?"
+    rf"|(?:zeig(?: mir)? )?(?:die )?aufgaben (?:von|für) {_AGENT.replace('to', 'by')}"
+    r"|(?:zeig|öffne)(?: mir)? das board|was steht auf dem board|board)[?.! ]*$",
+    re.IGNORECASE,
+)
+_BOARD_ADD = re.compile(
+    _APP_LEAD + rf"(?:gib {_AGENT} (?:die|eine|noch eine|folgende) aufgabe"
+    rf"|(?:neue )?aufgabe für {_AGENT.replace('to', 'of')}"
+    rf"|{_AGENT.replace('to', 'by')} soll)\s*[:,]?\s+(?P<text>\S[^\n]{{1,300}}?)\s*[.!]?\s*$",
+    re.IGNORECASE,
+)
+# "Neon bittet Astra um ein Video": eine Übergabe läuft immer über das Board (M14.6)
+_HANDOVER = re.compile(
+    _APP_LEAD + rf"{_AGENT} (?:bittet|fragt) {_AGENT.replace('to', 'of')}(?: um| nach)?\s*[:,]?\s+"
+    r"(?P<text>\S[^\n]{1,300}?)\s*[.!]?\s*$",
+    re.IGNORECASE,
+)
+_BOARD_DONE = re.compile(
+    _APP_LEAD + rf"{_AGENT} ist (?P<now>fertig )?mit (?:der aufgabe |dem |der |den )?"
+    r"(?P<text>\S[^\n]{1,200}?)(?(now)| fertig)\s*[.!]?\s*$",
+    re.IGNORECASE,
+)
+
+
+_MEETING = re.compile(
+    _APP_LEAD + r"(?:(?:starte?|mach|öffne|beginne?)(?: mal)?(?: bitte)? )?(?:das |ein |unser )?"
+    r"(?:team|morgen|agenten)[- ]?(?:meeting|besprechung)[?.! ]*$",
+    re.IGNORECASE,
+)
+
+
+def board_entry(message: str) -> Request | None:
+    if _MEETING.match(message):
+        return Request(Befehl.MEETING)
+    passed = _HANDOVER.match(message)
+    if passed is not None:
+        sender, to = rollen.agent_name(passed["to"]), rollen.agent_name(passed["of"])
+        if sender != to:
+            text = f"{passed['text']} (von {sender})"
+            return Request(Befehl.BOARD_ADD, text=text, to=to, sender=sender)
+    for kind, pattern in (
+        (Befehl.BOARD, _BOARD),
+        (Befehl.BOARD_ADD, _BOARD_ADD),
+        (Befehl.BOARD_DONE, _BOARD_DONE),
+    ):
+        found = pattern.match(message)
+        if found is not None:
+            groups = found.groupdict()
+            named = groups.get("to") or groups.get("of") or groups.get("by") or ""
+            return Request(kind, text=groups.get("text") or "", to=rollen.agent_name(named))
+    return None
+
+
+def addressed(message: str) -> tuple[str, str]:
+    """Wer aus dem Team gemeint ist. "Astra, was hast du offen?" fragt das Board."""
+    role, rest = rollen.addressed(message)
+    own = role and re.fullmatch(
+        r"was (?:hast du|steht bei dir)(?: noch| gerade)? (?:offen|zu tun|an)[?.! ]*", rest, re.I
+    )
+    return ("", f"Was hat {role} offen?") if own else (role, rest)
+
+
+# Vinted-Verkauf (M14.8), feste Sätze: Aufgaben, Bestand, verkauft, neuer Artikel
+_EURO = r"(?P<euro>\d{1,4}(?:[.,]\d{1,2})?) ?(?:euro|€)"
+_VINTED = (
+    ("vinted_aufgaben", re.compile(
+        r"^(?:was (?:ist|steht|gibt es) (?:bei|auf|für) vinted (?:zu tun|an|offen)|vinted aufgaben)"
+        r"[?.! ]*$", re.IGNORECASE)),
+    ("vinted_list", re.compile(
+        r"^(?:(?:zeig(?: mir)? )?(?:den |mein(?:en)? )?vinted[- ]?bestand"
+        r"|was habe ich (?:bei|auf|für) vinted)[?.! ]*$", re.IGNORECASE)),
+    ("vinted_update", re.compile(
+        r"^(?:der |die |das )?(?P<what>.{2,60}?) ist (?:bei|auf) vinted (?P<state>verkauft|online)"
+        rf"(?: für {_EURO})?[.! ]*$", re.IGNORECASE)),
+    ("vinted_add", re.compile(
+        r"^(?:neu )?(?:für |bei |auf )?vinted\s*[:,]\s*(?P<what>[^,]{2,80}?)"
+        r"(?:,? größe (?P<size>[\w/]{1,8}))?(?:, (?P<state>[a-zß ]{3,20}))?,? "
+        rf"(?:für )?{_EURO}[.! ]*$", re.IGNORECASE)),
+)  # fmt: skip
+
+
+def vinted_entry(message: str) -> Request | None:
+    if "vinted" not in message.casefold():
+        return None
+    text = re.sub(rf"^\s*{_WAKE}(?:bitte )?", "", message, flags=re.IGNORECASE).strip()
+    for tool, pattern in _VINTED:
+        if pattern.match(text):
+            return Request(Befehl.VINTED, text=text, app=tool)
+    return None
+
+
+def vinted_call(request: Request) -> tuple[str, dict[str, Any]]:
+    found = dict(_VINTED)[request.app].match(request.text)
+    fields = {} if found is None else found.groupdict()
+    price = float((fields.get("euro") or "0").replace(",", ".")) or None
+    if request.app == "vinted_update":
+        state = str(fields["state"]).casefold()
+        return request.app, {"artikel": fields["what"], "stand": state, "preis": price}
+    if request.app == "vinted_add":
+        size, state = fields.get("size") or "", (fields.get("state") or "").strip()
+        return request.app, {
+            "titel": fields["what"], "preis": price, "groesse": size, "zustand": state,
+        }  # fmt: skip
+    return request.app, {}
+
+
+def vinted_text(tool: str, result: object) -> str:
+    if not succeeded(result):
+        return failure_text(result) or "Der Vinted-Bestand ließ sich nicht lesen."
+    data = cast("dict[str, Any]", result)
+    if tool == "vinted_list":
+        items = [
+            f"{e.get('titel')}, {e.get('preis')}, {e.get('stand')}"
+            for e in _list(data.get("artikel"))
+            if e.get("stand") != "verkauft"
+        ]
+        return f"Vinted-Bestand: {'; '.join(items)}." if items else "Der Bestand ist leer."
+    if tool == "vinted_aufgaben":
+        todo = [str(task) for task in cast("list[object]", data.get("aufgaben") or [])]
+        note = str(data.get("hinweis") or "")
+        text = f"Bei Vinted steht an: {'; '.join(todo)}." if todo else "Bei Vinted steht nichts an."
+        return f"{text} {note}".strip()
+    return str(data.get("erledigt") or "")
+
+
+def board_tasks(result: object) -> dict[str, list[dict[str, Any]]]:
+    """Offene Aufgaben je Agent, in der Reihenfolge des Teams."""
+    entries = _list(cast("dict[str, Any]", result).get("eintraege")) if succeeded(result) else []
+    board: dict[str, list[dict[str, Any]]] = {name: [] for name in rollen.AGENTS}
+    for entry in entries:
+        name = rollen.agent_name(str(entry.get("kategorie", "")))
+        if name:
+            board[name].append(entry)
+    return board
+
+
+def board_text(result: object, agent: str) -> str:
+    if not succeeded(result):
+        return "Das Board ließ sich nicht lesen."
+    lines = {
+        name: "; ".join(str(entry.get("text", "")) for entry in entries)
+        for name, entries in board_tasks(result).items()
+        if entries
+    }
+    if agent:
+        found = lines.get(agent)
+        return f"{agent} hat offen: {found}." if found else f"{agent} hat nichts offen."
+    if not lines:
+        return "Das Board ist leer."
+    return " ".join(f"{name} hat offen: {tasks}." for name, tasks in lines.items())
+
+
 _PREVIEW = re.compile(
     _APP_LEAD
     + r"(?:zeig|zeige|öffne|oeffne)(?: mir)?(?: mal)?(?: bitte)?(?: die| den| das)?"
@@ -1761,7 +1997,9 @@ def pc_default(message: str) -> str | None:
     if _ON_PC.search(message) or _ON_MAC.search(message) or _MAC_PREFIX.match(message):
         return None
     command = parse_befehl(message)
-    return message if command is not None and command.befehl in _DEVICE_COMMANDS else None
+    if command is None or command.app == "sms":  # SMS gehen nur am Mac
+        return None
+    return message if command.befehl in _DEVICE_COMMANDS else None
 
 
 def pc_order(message: str) -> str | None:
@@ -1814,6 +2052,10 @@ def pc_opening(tool: str, args: Mapping[str, object]) -> str | None:
         "open_images": (Befehl.IMAGES, query, f"Zeig mir Bilder von {query}"),
         "youtube_open": youtube,
     }
+    if tool == "prepare_message" and args.get("app") == "whatsapp" and not args.get("nummer"):
+        said, to = str(args.get("text", "")).strip(), str(args.get("an", "")).strip()
+        order = f"Schreib {to} auf WhatsApp: {said}" if to else f"Schreib auf WhatsApp: {said}"
+        orders[tool] = (Befehl.MESSAGE, said, order)
     if tool not in orders:
         return None
     wanted, text, order = orders[tool]
@@ -1855,7 +2097,8 @@ def parse_befehl(message: str) -> Request | None:
     if searched is not None:
         return Request(Befehl.YOUTUBE_SEARCH, text=searched.group(1).strip())
     now = datetime.now(ZoneInfo("Europe/Berlin"))
-    entry = calendar_entry(message, now) or calendar_removal(message, now)
+    entry = board_entry(message) or vinted_entry(message) or message_entry(message)
+    entry = entry or calendar_entry(message, now) or calendar_removal(message, now)
     entry = entry or calendar_move(message, now) or calendar_list(message)
     entry = entry or reminder_entry(message, now)
     entry = entry or volume_command(message) or remember_command(message)
@@ -1890,6 +2133,9 @@ def parse_befehl(message: str) -> Request | None:
         when = _USAGE_SPAN.search(message)
         span = when.group(0).casefold() if when else "heute"
         return Request(Befehl.APP_USAGE, text="woche" if "woche" in span else span)
+    sheet = _SCAN.match(message)
+    if sheet is not None:
+        return Request(Befehl.SCAN, text=sheet["rest"].strip())
     if _CAMERA.match(message):
         return Request(Befehl.CAMERA, text=message.strip())
     remote = _ON_PC.search(message)
@@ -1962,6 +2208,14 @@ def timer_list(result: object) -> list[dict[str, Any]]:
     """Die laufenden Timer aus der Antwort von list_timers (leer, wenn sie nicht lesbar ist)."""
     mapping: dict[str, Any] = result if isinstance(result, dict) else {}  # pyright: ignore[reportUnknownVariableType]
     return _list(mapping.get("timer"))
+
+
+def scan_args(wishes: str) -> dict[str, Any]:
+    """Was beim Scannen dazu gewünscht ist. Das Bild bleibt nur auf ausdrücklichen Wunsch."""
+    return {
+        "zusammenfassen": _SCAN_SHORT.search(wishes) is not None,
+        "bild_behalten": _SCAN_KEEP.search(wishes) is not None,
+    }
 
 
 def open_homework(result: object) -> list[dict[str, Any]] | None:
@@ -2101,6 +2355,13 @@ CALENDAR_COMMANDS = (
     Befehl.RESUME,
     Befehl.TIMER_STOP,
     Befehl.SHOPPING_LIST,
+    Befehl.MESSAGE,
+    Befehl.MEETING,
+    Befehl.VINTED,
+    Befehl.SCAN,
+    Befehl.BOARD,
+    Befehl.BOARD_ADD,
+    Befehl.BOARD_DONE,
     Befehl.CLOSE_APP,
     Befehl.OPEN_ON_PC,
     Befehl.APP_USAGE,
@@ -2132,6 +2393,7 @@ _DEVICE_COMMANDS = (
     Befehl.GITHUB,
     *YOUTUBE_COMMANDS,
     Befehl.IMAGES,
+    Befehl.MESSAGE,
 )
 
 # Feste Befehle mit eigenem Ablauf (Dienst: _daily)
@@ -2482,6 +2744,53 @@ def headlines_text(result: object, limit: int = 4) -> str:
             if title and line not in said:
                 said.append(line)
     return "Schlagzeilen: " + " ".join(said) if said else ""
+
+
+MEETING_LISTED = 3
+
+
+def _few(items: list[str]) -> str:
+    more = len(items) - MEETING_LISTED
+    return "; ".join(items[:MEETING_LISTED]) + (f" und {more} weitere" if more > 0 else "")
+
+
+def meeting_text(data: Data, homework: object, address: str, vinted: object = None) -> str:
+    """Morgenmeeting (M14.4) ohne Modell: je Agent eine Zeile "Name: ...", nur aus echten Daten.
+    Am Namen erkennt der Sprachclient, in welcher Tonlage er die Zeile spricht."""
+    board = board_tasks(data.tasks)
+
+    def open_tasks(name: str, nothing: str) -> str:
+        tasks = [str(entry.get("text", "")) for entry in board[name]]
+        if name == "Neon" and succeeded(vinted):
+            found = cast("list[object]", cast("dict[str, Any]", vinted).get("aufgaben") or [])
+            tasks += [f"Vinted: {task}" for task in found]
+        return f"Offen habe ich: {_few(tasks)}." if tasks else nothing
+
+    today = [
+        f"{_event_when(entry, data.now)} {entry['titel']}"
+        for entry in data.events or []
+        if datetime.fromisoformat(str(entry["start"])).date() == data.now.date()
+    ]
+    calendar = "Heute hast du keine Termine."
+    if data.events is None:
+        calendar = "Den Kalender konnte ich nicht lesen."
+    elif today:
+        calendar = f"Heute steht an: {_few(today)}."
+    greeting = "Guten Morgen" if data.now.hour < 11 else "Hallo"
+    school = open_homework(homework)
+    lessons = [f"{e.get('subject', '')} {e.get('title', '')}".strip() for e in school or []]
+    learning = f"Hausaufgaben: {_few(lessons)}." if lessons else ""
+    if school == []:
+        learning = "Hausaufgaben sind keine offen."
+    lines = [
+        ("Jarvis", f"{greeting}, {address}. {calendar} {open_tasks('Jarvis', '')}"),
+        ("Astra", f"Hier ist Astra. {open_tasks('Astra', 'Für den Clip-Kanal liegt nichts an.')}"),
+        ("Neon", f"Hier ist Neon. {open_tasks('Neon', 'Bei den Kunden liegt nichts an.')}"),
+        ("Qwen", f"Hier ist Qwen. {learning} {open_tasks('Qwen', '')}"),
+    ]
+    if school is None and not board["Qwen"]:
+        lines[-1] = ("Qwen", "Hier ist Qwen. Für die Schule liegt nichts an.")
+    return "\n".join(f"{name}: {' '.join(text.split())}" for name, text in lines)
 
 
 def suit_up_text(data: Data) -> str:

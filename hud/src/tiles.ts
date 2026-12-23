@@ -25,6 +25,8 @@ export interface TaskEntry {
   text: string;
   faellig: string | null;
   ueberfaellig: boolean;
+  /** Wer aus dem Team sie hat (Board, M14.3); null = Master. */
+  agent: string | null;
 }
 
 export interface Tiles {
@@ -88,9 +90,17 @@ export function parseTiles(raw: unknown): Tiles {
               text: text(e.text),
               faellig: text(e.faellig) || null,
               ueberfaellig: e.ueberfaellig === true,
+              agent: text(e.agent) || null,
             })),
           }
         : reason(missionen),
     fokus: reason(obj(data.fokus)),
   };
+}
+
+/** Aufgaben nach Agent, Masters eigene zuerst: die Spalten des Boards. */
+export function byAgent(tasks: TaskEntry[]): [string | null, TaskEntry[]][] {
+  const columns = new Map<string | null, TaskEntry[]>([[null, []]]);
+  for (const task of tasks) columns.set(task.agent, [...(columns.get(task.agent) ?? []), task]);
+  return [...columns].filter(([, entries]) => entries.length > 0);
 }

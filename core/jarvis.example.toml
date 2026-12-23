@@ -123,8 +123,12 @@ web_search = "READ"
 command = "python"
 args = ["-m", "mcp_servers.seiten", "--vorschau-ordner", "~/.jarvis/claude-auftraege"]
 netz = true
+# prepare_message öffnet WhatsApp (App oder web.whatsapp.com) oder am Mac die Nachrichten-App mit
+# deinem Text. Gesendet wird nie, das machst du. Nach gelesenen Mails gesperrt (ADR-035).
+sperre_nach_mail = ["prepare_message"]
 
 [mcp_servers.seiten.tools]
+prepare_message = "READ"
 open_site = "READ"
 open_tabs = "READ"
 open_images = "READ"
@@ -167,7 +171,7 @@ delete_event = "IRREVERSIBLE"
 # previews = { move_mail = "preview_move_mail", create_mail_draft = "preview_create_mail_draft", send_mail = "preview_send_mail" }
 # fremdinhalt = true
 # netz = true
-# mailinhalt = ["list_mails", "read_mail"]
+# mailinhalt = ["list_mails", "read_mail", "search_mails", "read_attachment"]
 # sperre_nach_mail = ["send_mail"]
 # voice_confirm = { send_mail = false, move_mail = false, create_mail_draft = false }
 #
@@ -176,6 +180,8 @@ delete_event = "IRREVERSIBLE"
 # list_mails = "READ"
 # list_mail_drafts = "READ"
 # read_mail = "READ"
+# search_mails = "READ"
+# read_attachment = "READ"
 # move_mail = "WRITE_REVERSIBLE"
 # create_mail_draft = "WRITE_REVERSIBLE"
 # send_mail = "EXTERNAL_COMMUNICATION"
@@ -259,6 +265,20 @@ add_prospect = "WRITE_LOCAL"
 list_prospects = "READ"
 update_prospect = "WRITE_LOCAL"
 prospect_auftrag = "READ"
+
+# Vinted-Verkauf (M14.8, Agent Neon): Bestand, Inserat als Textdatei, Antwortvorlagen. Lokal, kein
+# Netz und kein Bot; hochladen, antworten und verkaufen machst du selbst.
+[mcp_servers.vinted]
+command = "python"
+args = ["-m", "mcp_servers.vinted"]
+
+[mcp_servers.vinted.tools]
+vinted_add = "WRITE_LOCAL"
+vinted_list = "READ"
+vinted_update = "WRITE_LOCAL"
+vinted_aufgaben = "READ"
+vinted_inserat = "WRITE_LOCAL"
+vinted_antwort = "READ"
 
 # Disziplin-App (M6.12): liest Tageslog, Serie und Hausaufgaben aus Masters App, nur lesend.
 # Einrichten: jarvis secrets set disziplin (Adresse der Funktion jarvis-heute und ihr Geheimnis).
@@ -492,6 +512,7 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 # cpu_prozent = 90
 # cpu_messungen = 3        # so oft hintereinander über der Schwelle
 # prozess_ram_gb = 4.0
+# heimnetz = true          # neue Geräte im eigenen Netz melden (M12.4); lernt erst drei Tage still
 
 
 # Geplante Routinen (M7): Morgenbriefing, Abendrückblick, Wochen-/Monats-/Jahresrückblick. Die
@@ -708,3 +729,17 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 # # Anlegen braucht in Notion die Integrationsberechtigung "Inhalte einfügen". Wer nur lesen will,
 # # lässt die Zeile weg: dann bekommt das Modell das Werkzeug nie.
 # notion_add_entry = "WRITE_REVERSIBLE"
+
+## Agenten-Team (M14.2): Astra, Neon, Qwen und Jarvis haben Vorbelegungen; hier nur, was anders
+## sein soll. werkzeuge schränkt nur ein und erweitert nie Rechte. tonhoehe: 1.0 = wie JARVIS.
+# [team.astra]
+# auftrag = "Du kümmerst dich um meinen Clip-Kanal."
+# farbe = "violett"
+# tonhoehe = 1.14
+#
+## Morgenmeeting (M14.4): jeder Agent meldet sich mit ein bis zwei Sätzen, auch auf "Teammeeting".
+# [[routinen]]
+# name = "Morgenmeeting"
+# art = "meeting"
+# zeit = "07:15"
+# tage = ["mo", "di", "mi", "do", "fr"]

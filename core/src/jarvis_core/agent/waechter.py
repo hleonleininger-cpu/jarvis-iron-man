@@ -75,8 +75,10 @@ class PcWatchdog:
         listening: Callable[[], bool],
         quiet: Callable[[], bool] = lambda: False,
         now: Callable[[], datetime] = lambda: datetime.now(TZ),
+        network: Callable[[datetime], list[Finding]] | None = None,
     ) -> None:
         self._config = config
+        self._network = network  # Heimnetz (M12.4); None = aus
         self._state = state
         self._sample = sample
         self._audit_ok = audit_ok
@@ -111,6 +113,8 @@ class PcWatchdog:
             return 0
         sample = await asyncio.to_thread(self._sample)
         findings = self._cpu_findings(sample, now) + self._ram_findings(sample, now)
+        if self._network is not None:
+            findings += await asyncio.to_thread(self._network, now)
         today = f"{now:%Y-%m-%d}"
         if self._chain_day != today:  # die Kette zu prüfen kostet Zeit: einmal am Tag
             self._chain_day = today

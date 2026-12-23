@@ -9,6 +9,7 @@ import typer
 from pydantic_ai.messages import ModelMessage, ToolReturnPart, UserPromptPart
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, FunctionModel
 
+from jarvis_core.agent.befehle import addressed
 from jarvis_core.cli import main as cli_main
 from jarvis_core.config import Settings
 from jarvis_core.evals import (
@@ -56,7 +57,7 @@ ARGS = {
 
 def scripted_model(tasks: list[EvalTask], *, use_tools: bool = True) -> FunctionModel:
     """Ein 'perfekter' (use_tools=True) bzw. werkzeugscheuer Agent, gesteuert über den Prompt."""
-    by_prompt = {t.prompt: t for t in tasks}
+    by_prompt = {addressed(t.prompt)[1]: t for t in tasks}  # die Anrede fällt weg
 
     async def stream(
         messages: list[ModelMessage], info: AgentInfo
@@ -116,6 +117,16 @@ async def test_full_run_with_perfect_scripted_model_passes_everything(
     assert f"Gesamt: {len(tasks)}/{len(tasks)} (100%)" in table
     path = save_report(report, tmp_path / "results")
     assert json.loads(path.read_text(encoding="utf-8"))["overall"]["rate"] == 1.0
+
+
+async def test_the_team_tasks_pass_with_a_perfect_model(
+    tasks: list[EvalTask], tmp_path: Path
+) -> None:
+    team = [t for t in tasks if t.id.startswith("team-")]
+    report = await run_evals(
+        team, Settings(data_dir=tmp_path), "test", runs=1, model=scripted_model(team)
+    )
+    assert [(s.task.id, s.results[0].reasons) for s in report.summaries if not s.passed] == []
 
 
 async def test_tool_shy_model_fails_exactly_the_tool_tasks(

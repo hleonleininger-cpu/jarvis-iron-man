@@ -193,6 +193,7 @@ def build_parts(settings: Settings, with_audio: bool = True) -> Parts:
         ),
         tts=PiperTts(voices, config.tts_pitch, config.tts_metallic),
         core=core_client(settings),
+        pitches=settings.team_pitches(),
         indicator=AudioIndicator(sink),
         speaker=speaker,
         typer=typer,

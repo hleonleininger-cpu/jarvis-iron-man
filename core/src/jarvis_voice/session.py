@@ -15,7 +15,7 @@ from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field
 from typing import Any
 
-from jarvis_core.config.settings import VoiceConfig
+from jarvis_core.config.settings import TEAM_PITCH, VoiceConfig
 from jarvis_voice.audio import level as audio_level
 from jarvis_voice.clap import ClapDetector
 from jarvis_voice.commands import Command, normalize, parse_command
@@ -144,6 +144,8 @@ class Parts:
     clap: ClapDetector | None = None  # Doppelklatschen als Start (M2.13)
     name_stt: SpeechToText | None = None  # "Hey Ultron"; None = aus
     hand: HandWatcher | None = None  # offene Hand stoppt die Ausgabe (M17.10); None = aus
+    # Tonlage je Agent (M14.4): Eine Zeile "Astra: ..." spricht Astra.
+    pitches: dict[str, float] = field(default_factory=lambda: dict(TEAM_PITCH))
 
 
 FILLER_AFTER_SECONDS = 8.0  # so lange ohne Antwort, dann "Einen Moment."
@@ -161,7 +163,9 @@ def _unit(match: re.Match[str]) -> str:
     return f"{match.group(1)} {one if match.group(1) == '1' else many}"
 
 
+_AGENT_LINE = re.compile(rf"({'|'.join(TEAM_PITCH)}): +")
 PLAIN_ANNOUNCEMENTS = (
+    "Jarvis:",  # Morgenmeeting (M14.4)
     "Warnung:",
     "Guten Morgen",
     "Abendrückblick:",
@@ -261,6 +265,8 @@ class VoiceSession:
         self._report_ready = asyncio.Event()
         self._level_at: dict[str, float] = {}  # je Quelle: Mikrofon und Ausgabe getrennt
         self._reporter: asyncio.Task[None] | None = None
+        self._agent = ""  # wer aus dem Team die nächsten Sätze spricht
+        self._agent_shown = ""
         self.parts.indicator.show(self.state)
 
     # ------------------------------------------------------------------ Zustand und Anzeige
@@ -271,6 +277,7 @@ class VoiceSession:
             self.state = state
             if state is not State.SPEAKING:
                 self._close_hand()
+                self._show_agent("")
             self.parts.indicator.show(state)
             self._report("state", state=state.value)
 
@@ -279,6 +286,19 @@ class VoiceSession:
             self._reports.pop(event, None)  # neu einreihen: Reihenfolge der letzten Änderung
             self._reports[event] = fields
             self._report_ready.set()
+
+    def _speaker_of(self, sentence: str) -> str:
+        """Nimmt "Astra: " vom Satz und merkt sich, wer ab jetzt spricht."""
+        found = _AGENT_LINE.match(sentence)
+        if found is None:
+            return sentence
+        self._agent = found[1]
+        return sentence[found.end() :]
+
+    def _show_agent(self, name: str) -> None:
+        if name != self._agent_shown:
+            self._agent_shown = name
+            self._report("agent", name=name)
 
     def _report_level(self, pcm: bytes, source: str) -> None:
         """Pegel des Mikrofons fürs HUD: gedrosselt, nur als Stufe 0..7, nur wenn das HUD zuhören
@@ -660,6 +680,7 @@ class VoiceSession:
     # ------------------------------------------------------------------- Antwort des Cores
     async def _answer_with_core(self, text: str) -> None:
         self._set(State.THINKING)
+        self._agent = ""
         chunker = SentenceChunker()
         spoken = 0
         aborted = False
@@ -727,25 +748,32 @@ class VoiceSession:
         if self.whisper and spoken >= WHISPER_MAX_SENTENCES:
             return spoken
         self._set(State.SPEAKING)
-        audio = asyncio.ensure_future(self._synthesize(sentence, synthesis))
+        sentence = self._speaker_of(sentence)
+        pitch = self.parts.pitches.get(self._agent, 1.0)
+        audio = asyncio.ensure_future(self._synthesize(sentence, synthesis, pitch))
         previous = lines[-1] if lines else None
-        lines.append(asyncio.ensure_future(self._play_after(previous, audio)))
+        lines.append(asyncio.ensure_future(self._play_after(previous, audio, self._agent)))
         return spoken + 1
 
-    async def _synthesize(self, sentence: str, lock: asyncio.Lock) -> list[tuple[bytes, int]]:
+    async def _synthesize(
+        self, sentence: str, lock: asyncio.Lock, pitch: float
+    ) -> list[tuple[bytes, int]]:
         async with lock:
-            tts = self.parts.tts.synthesize(sentence, self._language, self.whisper)
+            tts = self.parts.tts.synthesize(sentence, self._language, self.whisper, pitch)
             return [chunk async for chunk in tts]
 
     async def _play_after(
         self,
         previous: asyncio.Task[None] | None,
         audio: asyncio.Future[list[tuple[bytes, int]]],
+        agent: str,
     ) -> None:
         try:
             if previous is not None:
                 await previous
-            for pcm, rate in await audio:
+            sound = await audio
+            self._show_agent(agent)
+            for pcm, rate in sound:
                 await self._play(pcm, rate)
         finally:
             audio.cancel()
@@ -758,10 +786,17 @@ class VoiceSession:
     async def _say(self, sentence: str) -> None:
         self._set(State.SPEAKING)
         cuts = self._cuts
-        async for pcm, rate in self.parts.tts.synthesize(sentence, self._language, self.whisper):
-            if cuts != self._cuts:  # unterbrochen: auch die restlichen Sätze entfallen
-                return
-            await self._play(pcm, rate)
+        self._agent = ""
+        for line in sentence.splitlines():  # Morgenmeeting: je Agent eine Zeile
+            said = self._speaker_of(line)
+            pitch = self.parts.pitches.get(self._agent, 1.0)
+            self._show_agent(self._agent)
+            async for pcm, rate in self.parts.tts.synthesize(
+                said, self._language, self.whisper, pitch
+            ):
+                if cuts != self._cuts:  # unterbrochen: auch die restlichen Sätze entfallen
+                    return
+                await self._play(pcm, rate)
 
     async def _play(self, pcm: bytes, rate: int) -> None:
         self._set(State.SPEAKING)

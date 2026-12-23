@@ -76,9 +76,12 @@ describe("Oberfläche wie Ultron (M17.11)", () => {
     await act(async () => render());
     expect(container.querySelector(".hud.full .clock")).not.toBeNull();
     expect(container.querySelector(".chat form input")).not.toBeNull();
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 100)); // Gesicht nachladen
-    });
+    // Das Gesicht lädt nach und scheitert ohne WebGL; unter Last dauert das länger
+    for (let tries = 0; tries < 50 && container.querySelector(".hud.face"); tries++) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      });
+    }
     expect(container.querySelector(".head canvas")).toBeNull();
     expect(container.querySelector(".ring svg")).not.toBeNull();
     expect(container.querySelector(".hud.face")).toBeNull();

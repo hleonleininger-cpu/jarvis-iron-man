@@ -489,6 +489,26 @@ auf GitHub am PC?", "Bildschirmzeit am PC", "Was läuft gerade auf dem PC?" gehe
 hörst "Am PC: ...". Was am PC eine Rückfrage braucht (Schließen, PowerShell), wird nicht
 ausgeführt. Aus Telegram oder vom Handy wird nichts weitergereicht.
 
+**Kamera am Mac** (nach dem Einschalten): "Scann das Blatt und fass es zusammen" fragt, zeigt 5
+Sekunden das Kamerabild und liest das Blatt vor; Blatt quer halten. Der Text liegt danach in
+~/.jarvis/scans. Handstopp: offene Hand kurz in die Kamera halten, während JARVIS spricht.
+
+**Vinted** (nach dem Einschalten): "Vinted: Nike Hoodie, Größe M, wie neu, 25 Euro" nimmt den Artikel
+auf. "Was ist bei Vinted zu tun?" sagt, was hochzuladen ist und wo nach 14 Tagen der Preis runter
+sollte. "Der Hoodie ist auf Vinted verkauft für 22 Euro" bucht ihn aus.
+
+**Agenten-Team und Board** (Mac): "Astra soll den Clip schneiden" -> steht auf dem Board. "Was hat
+Astra offen?" und "Zeig mir das Board" lesen vor, das HUD zeigt eine Spalte je Agent. "Astra ist
+fertig mit dem Clip" hakt ab. "Astra, was ist gerade im Trend?" beantwortet das Modell als Astra.
+"Teammeeting" lässt alle vier nacheinander berichten, jeder in eigener Tonlage, das HUD zeigt vier
+Gehirne. "Neon bittet Astra um ein Video" legt Astra die Aufgabe aufs Board.
+Namen: Astra (Clips), Neon (Kunden, Vinted), Qwen (Schule).
+
+**WhatsApp und SMS vorbereiten** (nach dem Einschalten von `prepare_message`): "Schreib Mama auf
+WhatsApp, dass ich später komme" öffnet am PC WhatsApp mit "Ich komme später" (ohne App im Browser,
+dort einmal mit dem Handy anmelden). Du wählst den Kontakt und drückst selbst auf Senden. "Schick
+Papa eine SMS: Ruf mich an" öffnet die Nachrichten-App am Mac.
+
 **Am Mac ist der PC der Standard:** Alles, was du öffnest ("Öffne Spotify", "Kannst du YouTube
 öffnen?", "Zeig mir Bilder von Hunden"), dazu "Bildschirmzeit", Lautstärke und YouTube, geht an den
 PC, auch wenn erst das Modell die App öffnen will. Nur mit "am Mac" bleibt es auf dem Mac. Am PC

@@ -23,7 +23,7 @@ log = structlog.get_logger("jarvis.routinen")
 TZ = ZoneInfo("Europe/Berlin")
 POLL_SECONDS = 30.0
 DAY_NAMES = ("mo", "di", "mi", "do", "fr", "sa", "so")
-ARTS = ("morgen", "abend", "woche", "monat", "jahr")
+ARTS = ("morgen", "abend", "woche", "monat", "jahr", "meeting")
 # Wann ein verpasster Lauf noch nachgeholt wird.
 CATCH_UP = {
     "morgen": timedelta(hours=12),
@@ -31,6 +31,7 @@ CATCH_UP = {
     "woche": timedelta(hours=48),
     "monat": timedelta(hours=48),
     "jahr": timedelta(hours=48),
+    "meeting": timedelta(hours=4),
 }
 DEFAULT_DAYS = {"woche": ("so",)}
 WAKE_KEY = "_wecken"  # im Zustand: die zuletzt gesetzte Weckzeit

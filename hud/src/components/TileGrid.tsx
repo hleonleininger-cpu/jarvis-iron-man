@@ -1,5 +1,5 @@
 import type { Focus } from "../situation";
-import type { Missing, Tiles } from "../tiles";
+import { byAgent, type Missing, type Tiles } from "../tiles";
 
 function Empty({ tile }: { tile: Missing }) {
   return <p className="empty">{tile.grund}</p>;
@@ -45,7 +45,7 @@ export function TileGrid({
   focus: Focus;
   problem: string | null;
   /** Im Overlay nur eine Kachel (M3.7: nur das Gebrauchte). */
-  only?: "termine" | null;
+  only?: "termine" | "missionen" | null;
   /** Ansicht per Sprache: die genannte Kachel (oder alle bei "alles") wird hervorgehoben. */
   view?: string | null;
 }) {
@@ -81,7 +81,7 @@ export function TileGrid({
           <Empty tile={system} />
         )}
       </article>}
-      <article className={`panel tile${focus === "termin" || lit("termine") ? " tile-focus" : ""}`}>
+      {only === "missionen" ? null : <article className={`panel tile${focus === "termin" || lit("termine") ? " tile-focus" : ""}`}>
         <h2>Termine</h2>
         {termine.ok ? (
           termine.eintraege.length === 0 ? (
@@ -99,24 +99,31 @@ export function TileGrid({
         ) : (
           <Empty tile={termine} />
         )}
-      </article>
-      {only ? null : <article className={`panel tile${lit("missionen") ? " tile-focus" : ""}`}>
+      </article>}
+      {only === "termine" ? null : <article className={`panel tile${lit("missionen") ? " tile-focus" : ""}`}>
         <h2>Missionen</h2>
         {missionen.ok ? (
           missionen.eintraege.length === 0 ? (
             <p className="empty">Keine offenen Aufgaben.</p>
           ) : (
-            <ul>
-              {missionen.eintraege.map((t, index) => (
-                <li key={index} className={t.ueberfaellig ? "overdue" : undefined}>
-                  {t.text}
-                  {t.faellig ? <span className="tile-note"> · fällig {dueDate(t.faellig)}</span> : null}
-                </li>
+            <div className="board">
+              {byAgent(missionen.eintraege).map(([agent, tasks]) => (
+                <section key={agent ?? ""} aria-label={agent ? `Aufgaben von ${agent}` : "Eigene Aufgaben"}>
+                  {agent ? <h3>{agent}</h3> : null}
+                  <ul>
+                    {tasks.map((t, index) => (
+                      <li key={index} className={t.ueberfaellig ? "overdue" : undefined}>
+                        {t.text}
+                        {t.faellig ? <span className="tile-note"> · fällig {dueDate(t.faellig)}</span> : null}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               ))}
               {missionen.anzahl > missionen.eintraege.length ? (
-                <li className="tile-note">und {missionen.anzahl - missionen.eintraege.length} weitere</li>
+                <p className="tile-note">und {missionen.anzahl - missionen.eintraege.length} weitere</p>
               ) : null}
-            </ul>
+            </div>
           )
         ) : (
           <Empty tile={missionen} />

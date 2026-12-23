@@ -933,6 +933,62 @@ html.overlay[data-scheme="rot"] body {
   background: transparent;
 }
 
+/* Board (M14.3): eine Spalte je Agent, auf schmalen Kacheln untereinander. */
+.board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 12px;
+}
+
+.board h3 {
+  margin: 0 0 6px;
+  font-size: 0.85rem;
+  color: var(--cyan);
+}
+
+/* Morgenmeeting (M14.5): vier Gehirne nebeneinander, das sprechende größer und hell. */
+.team {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2vw;
+  width: min(94vw, 1500px);
+}
+
+.team figure {
+  margin: 0;
+  text-align: center;
+  opacity: 0.55;
+  transition:
+    opacity 0.4s,
+    transform 0.4s;
+}
+
+.team figure.speaks {
+  opacity: 1;
+  transform: scale(1.12);
+}
+
+.team-brain {
+  position: relative;
+  aspect-ratio: 1;
+}
+
+.team .team-brain .orb {
+  inset: 0;
+}
+
+.team figcaption {
+  margin-top: 8px;
+  font-size: 1.2rem;
+  color: var(--text);
+}
+
+@media (max-width: 900px) {
+  .team {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
 /* ------------------------------------------------------------- Gehirn-Ansicht (M3.11, M3.13) */
 /* Nur die Kugel. Kopfzeile schrumpft auf Verbindungspunkt, Hinweise, Einstellungen und Not-Aus;
    Arbeit, Termin und Rückfrage erscheinen nur, wenn sie gebraucht werden (situation.ts). */

@@ -71,13 +71,31 @@ class ModeConfig(BaseModel):
     erinnerungen: Literal["alle", "stumm"] = "alle"
 
 
+# Das Team und seine Tonlagen (M14.4): dieselbe Stimme, höher oder tiefer gesprochen.
+TEAM_PITCH = {"Jarvis": 1.0, "Astra": 1.14, "Neon": 0.9, "Qwen": 1.24}
+TEAM = tuple(name.casefold() for name in TEAM_PITCH)
+
+
+class RoleConfig(BaseModel):
+    """Rolle im Agenten-Team (M14.2, [team.astra] usw. in jarvis.toml). Ändert nie Rechte."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    auftrag: str = Field(default="", max_length=600)
+    # Werkzeuge, die die Rolle bekommt; nur Einschränkung, nie Erweiterung. None = alle.
+    werkzeuge: list[str] | None = None
+    farbe: str = Field(default="", max_length=20)  # Farbschema des HUD, z. B. "violett"
+    # Tonlage der Stimme: 1.0 = JARVIS, mehr = höher. None = Vorbelegung.
+    tonhoehe: float | None = Field(default=None, ge=0.75, le=1.35)
+
+
 class RoutineConfig(BaseModel):
     """Geplante Routine (M7, [[routinen]] in jarvis.toml)."""
 
     model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=1, max_length=40)
-    art: Literal["morgen", "abend", "woche", "monat", "jahr"]
+    art: Literal["morgen", "abend", "woche", "monat", "jahr", "meeting"]
     zeit: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")  # HH:MM, Europe/Berlin
     # Wochentage ("mo" bis "so"); leer = Vorgabe der Art (täglich, Woche: Sonntag). Monat und
     # Jahr laufen am Ersten bzw. am 1. Januar.
@@ -204,7 +222,9 @@ class McpServerConfig(BaseModel):
         for tool in self.voice_confirm:
             if tool not in self.tools:
                 raise ValueError(f"voice_confirm: '{tool}' ist nicht in tools deklariert")
-        if bool(self.mailinhalt) != bool(self.sperre_nach_mail):
+        # Ein Netz-Server (seiten) liest selbst keine Mail, darf sich danach aber auch sperren.
+        lock_alone = self.netz and not self.mailinhalt
+        if bool(self.mailinhalt) != bool(self.sperre_nach_mail) and not lock_alone:
             raise ValueError(
                 "mailinhalt und sperre_nach_mail gehören zusammen: ohne beides gäbe es keine Sperre"
             )
@@ -439,6 +459,8 @@ class Settings(BaseSettings):
     countdown_stichworte: list[str] = ["klausur", "prüfung", "abgabe", "spiel", "match", "turnier"]
     # Modi (M6.8): Einstellungen je Modus; fehlende Modi behalten ihre Vorbelegung.
     modi: dict[str, ModeConfig] = {}
+    # Agenten-Team (M14.2): fehlende Rollen und Felder behalten ihre Vorbelegung.
+    team: dict[str, RoleConfig] = {}
     # Cloud-Stufe (M1.6, ADR-021): ein abgeschaltetes Gerüst, standardmäßig aus und ohne Anbieter.
     cloud: CloudConfig = CloudConfig()
     # Sprachclient (M2, ADR-023): standardmäßig aus.
@@ -504,6 +526,18 @@ class Settings(BaseSettings):
             raise ValueError(
                 f"Unbekannter Modus {unknown}; erlaubt: match, gym, school, focus, erklaeren."
             )
+        return value
+
+    def team_pitches(self) -> dict[str, float]:
+        own = {name: role.tonhoehe for name, role in self.team.items()}
+        return {name: own.get(name.casefold()) or pitch for name, pitch in TEAM_PITCH.items()}
+
+    @field_validator("team")
+    @classmethod
+    def _known_agents(cls, value: dict[str, RoleConfig]) -> dict[str, RoleConfig]:
+        unknown = sorted(set(value) - set(TEAM))
+        if unknown:
+            raise ValueError(f"Unbekannter Agent {unknown}; erlaubt: {', '.join(TEAM)}.")
         return value
 
     @field_validator("log_level")

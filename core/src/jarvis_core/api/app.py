@@ -37,6 +37,7 @@ from jarvis_core.agent import (
 from jarvis_core.agent.backup_job import BackupJob
 from jarvis_core.agent.confirmation import ConfirmDone, ConfirmRequest
 from jarvis_core.agent.heartbeat import Finding, Heartbeat, HeartbeatState
+from jarvis_core.agent.heimnetz import HomeNetwork
 from jarvis_core.agent.muster import WINDOW_DAYS, find_patterns, suggestion
 from jarvis_core.agent.nachtschicht import NightShift
 from jarvis_core.agent.push import Pusher
@@ -147,6 +148,7 @@ _VOICE_FIELDS: dict[str, frozenset[str]] = {
     "mic": frozenset({"on"}),
     "level": frozenset({"level", "source"}),
     "heartbeat": frozenset(),
+    "agent": frozenset({"name"}),
 }
 
 
@@ -154,15 +156,18 @@ class VoiceEvent(BaseModel):
     """Ereignis des Sprachclients: nie Inhalte. Diktat, Zustand und Mikrofon gehen ins Audit
     (nur die Art); Pegel und Lebenszeichen nur ans HUD, sonst flutete das Audit."""
 
-    event: Literal["dictation_start", "dictation_end", "state", "mic", "level", "heartbeat"]
+    event: Literal[
+        "dictation_start", "dictation_end", "state", "mic", "level", "heartbeat", "agent"
+    ]
     state: VoiceState | None = None
     on: bool | None = None
     level: int | None = Field(default=None, ge=0, le=7)
     source: Literal["mic", "speaker"] | None = None
+    name: Literal["Jarvis", "Astra", "Neon", "Qwen", ""] | None = None  # leer = niemand mehr
 
     @model_validator(mode="after")
     def _fields_match_event(self) -> "VoiceEvent":
-        names = ("state", "on", "level", "source")
+        names = ("state", "on", "level", "source", "name")
         given = frozenset(name for name in names if getattr(self, name) is not None)
         if given != _VOICE_FIELDS[self.event]:
             raise ValueError(f"Für '{self.event}' passen diese Angaben nicht: {sorted(given)}")
@@ -372,6 +377,11 @@ def create_app(
         watcher.announce,
         lambda: watcher.listening,
         quiet=service.reminders_quiet,
+        network=(
+            HomeNetwork(settings.data_dir / "heimnetz.json").check
+            if settings.waechter.heimnetz
+            else None
+        ),
     )
 
     mirror = PeerMirror(settings.spiegel, service.status)
@@ -671,6 +681,9 @@ def create_app(
                 service.status.publish("level", level=item.level, source=item.source)
             case "heartbeat":
                 service.status.publish("heartbeat")
+            case "agent":
+                color = service.agent_color(item.name or "")
+                service.status.publish("agent", name=item.name, farbe=color)
         return {"status": "ok"}
 
     @app.get("/v1/tiles", dependencies=guarded)
