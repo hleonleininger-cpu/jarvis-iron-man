@@ -60,6 +60,12 @@ html:not(.overlay) body {
   animation-duration: 6s;
 }
 
+/* Der Schein der Kugel läuft rund aus, ohne die Ecken der Zeichenfläche. */
+.orb canvas {
+  -webkit-mask-image: radial-gradient(closest-side, #000 78%, transparent 100%);
+  mask-image: radial-gradient(closest-side, #000 78%, transparent 100%);
+}
+
 /* ------------------------------------------------------------- Zustandswort unter dem Kern */
 .hud .ring-3d .ring-label {
   display: flex;
