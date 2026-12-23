@@ -18,7 +18,6 @@ def store(monkeypatch: pytest.MonkeyPatch) -> Iterator[Store]:
     client, box = make_double_client()
     monkeypatch.setattr(server, "make_client", lambda: client)
     server._previewed.clear()  # pyright: ignore[reportPrivateUsage]
-    server._attempted.clear()  # pyright: ignore[reportPrivateUsage]
     yield box
 
 
@@ -167,7 +166,6 @@ def test_only_plain_ascii_addresses_are_accepted(store: Store, address: str) -> 
 
 def test_unclear_send_blocks_a_second_send_but_a_clean_failure_does_not(store: Store) -> None:
     draft_id = _put_draft(store)
-    server._attempted.clear()  # pyright: ignore[reportPrivateUsage]
     server.preview_send_data(draft_id)
     store.fail_smtp_before_data = True
     assert server.send_mail_data(draft_id)["grund"] == "send_failed"
@@ -178,6 +176,23 @@ def test_unclear_send_blocks_a_second_send_but_a_clean_failure_does_not(store: S
     again = server.preview_send_data(draft_id)
     assert again["grund"] == "already_attempted" and "Gesendet" in again["fehler"]
     assert store.smtp_sent == []
+
+
+def test_the_block_survives_a_restart_of_the_server(store: Store) -> None:
+    """Der Hub startet den Server für jede Anfrage neu: was nur im Prozess steht, ist dann weg."""
+    draft_id = _put_draft(store)
+    server.preview_send_data(draft_id)
+    store.fail_smtp = True
+    assert server.send_mail_data(draft_id)["grund"] == "send_unclear"
+    store.fail_smtp = False
+    assert server.preview_send_data(draft_id)["grund"] == "already_attempted"
+
+
+def test_nothing_is_sent_when_the_attempt_cannot_be_marked(store: Store) -> None:
+    draft_id = _put_draft(store)
+    server.preview_send_data(draft_id)
+    store.read_only = True
+    assert server.send_mail_data(draft_id)["ok"] is False and store.smtp_sent == []
 
 
 def test_refused_recipients_are_reported(store: Store) -> None:

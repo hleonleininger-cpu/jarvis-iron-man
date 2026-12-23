@@ -56,6 +56,9 @@ _UID = re.compile(r"^\d{1,10}$")
 _LIST_LINE = re.compile(rb'^\((?P<flags>[^)]*)\) (?:"[^"]*"|NIL) (?P<name>.+)$')
 _APPEND_UID = re.compile(rb"APPENDUID \d+ (\d+)")
 _UID_IN = re.compile(rb"UID (\d+)")
+# Merker am Entwurf vor dem Senden. Ein Standardmerker, den jeder Server kennt und der bei
+# Entwürfen sonst nichts bedeutet; er übersteht den Neustart des Servers je Anfrage.
+SEND_TRIED = "\\Answered"
 _FLAGS_IN = re.compile(rb"FLAGS \(([^)]*)\)")
 
 _TEXTS = {
@@ -126,6 +129,7 @@ class Draft:
     antwort_an: tuple[str, ...]
     betreff: str
     text: str
+    versucht: bool = False  # Senden wurde schon einmal begonnen (Merker auf dem Mailserver)
 
     @property
     def recipients(self) -> tuple[str, ...]:
@@ -473,6 +477,11 @@ class MailClient:
             if folder != self._special(folders, "\\drafts", "Drafts"):
                 raise MailError("not_a_draft")
             msg = self._fetch(conn, folder, uid)
+            typ, rows = conn.uid("FETCH", uid, "(FLAGS)")
+            if typ != "OK":
+                raise MailError("connection")
+            found: list[Any] = list(rows or [])
+            tried = any(SEND_TRIED.lower().encode() in _bytes(row).lower() for row in found)
         return Draft(
             id=draft_id,
             absender=_addresses(msg, "From")[0] if _addresses(msg, "From") else "",
@@ -482,7 +491,17 @@ class MailClient:
             antwort_an=tuple(_addresses(msg, "Reply-To")),
             betreff=one_line(str(msg.get("Subject", "")), 200),
             text=_body_text(msg),
+            versucht=tried,
         )
+
+    def _mark_tried(self, draft_id: str, on: bool) -> None:
+        folder, uid = split_id(draft_id)
+        with self._imap() as conn:
+            if conn.select(_quote(folder))[0] != "OK":
+                raise MailError("connection")
+            change = "+FLAGS.SILENT" if on else "-FLAGS.SILENT"
+            if conn.uid("STORE", uid, change, f"({SEND_TRIED})")[0] != "OK":
+                raise MailError("connection")
 
     def send(self, draft: Draft) -> tuple[int, str | None]:
         """Verschickt genau diesen (zuvor geladenen und geprüften) Entwurf. Gibt die Zahl der
@@ -505,6 +524,7 @@ class MailClient:
         msg["Date"] = formatdate(localtime=True)
         msg["Message-ID"] = make_msgid(domain="jarvis.local")
         msg.set_content(draft.text)
+        self._mark_tried(draft.id, True)  # geht das nicht, wird auch nichts gesendet
         started = False  # ab dem Übertragen der Nachricht ist der Ausgang bei einem Abbruch unklar
         try:
             smtp = self._smtp_factory()
@@ -517,8 +537,13 @@ class MailClient:
                 with suppress(Exception):
                     smtp.quit()
         except smtplib.SMTPAuthenticationError:
+            with suppress(MailError):
+                self._mark_tried(draft.id, False)
             raise MailError("login_failed") from None
         except (smtplib.SMTPException, OSError):
+            if not started:  # sicher nicht gesendet: ein neuer Versuch ist erlaubt
+                with suppress(MailError):
+                    self._mark_tried(draft.id, False)
             raise MailError("send_unclear" if started else "send_failed") from None
         rejected = len(cast("dict[str, Any]", refused)) if isinstance(refused, dict) else 0
         accepted = len(draft.recipients) - rejected

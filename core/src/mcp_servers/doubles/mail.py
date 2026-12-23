@@ -61,6 +61,7 @@ class Store:
     appenduid: bool = True  # meldet der Server die neue UID selbst (UIDPLUS)?
     no_special_use: bool = False  # Server ohne Sonderordner-Flags
     fail_sent_copy: bool = False
+    read_only: bool = False  # Server nimmt keine Merker an
 
     def __post_init__(self) -> None:
         for name in self.folders:
@@ -132,12 +133,14 @@ class FakeImap:
             self.store.add(target, self._box()[uid][0])
             return "OK", [b"copied"]
         if command == "STORE":
-            uid = int(args[0])
+            if self.store.read_only:
+                return "NO", [b"read-only"]
+            uid, flag = int(args[0]), str(args[2]).strip("()")
             if uid in self._box():
                 if str(args[1]).startswith("-"):
-                    self._box()[uid][1].discard("\\Deleted")
+                    self._box()[uid][1].discard(flag)
                 else:
-                    self._box()[uid][1].add("\\Deleted")
+                    self._box()[uid][1].add(flag)
             return "OK", [b"stored"]
         if command == "EXPUNGE":  # UID EXPUNGE: nur diese Nachricht, nie andere markierte
             uid = int(args[0])
@@ -167,6 +170,8 @@ class FakeImap:
                 fields = "BODY[HEADER.FIELDS (FROM SUBJECT DATE)]"
                 meta = f"1 (UID {uid} FLAGS ({flag_text}) {fields} {{{len(head)}}}"
                 rows += [(meta.encode(), head), b")"]
+            elif what == "(FLAGS)":
+                rows.append(f"1 (UID {uid} FLAGS ({flag_text}))".encode())
             else:
                 body = raw[: int(what.rpartition(".")[2].rstrip(">)"))]
                 meta = f"1 (UID {uid} BODY[]<0> {{{len(body)}}}"
