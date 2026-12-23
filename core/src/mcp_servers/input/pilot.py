@@ -26,17 +26,30 @@ _ASK = re.compile(
     r"|deinstall|install|veröffentlich|posten|\bpost\b|publish|submit|erlauben|zulassen"
     r"|akzeptier|zustimm|\ballow\b|\bagree\b|accept|abmelden|sign ?out|log ?out|herunterfahren"
     r"|neu starten|zurücksetzen|\breset\b|leeren|teilen|\bshare\b|nicht speichern|verwerfen"
-    r"|discard|überschreiben|ersetzen",
+    r"|discard|überschreiben|ersetzen|papierkorb|trash|nicht sichern|neustart",
     re.IGNORECASE,
 )
+
+
+def _combo(keys: str) -> frozenset[str]:
+    """Reihenfolge und Schreibweise ("Shift"/"Umschalt") sind egal."""
+    return frozenset(keys.casefold().replace("shift", "umschalt").split("+"))
+
+
 _ASK_KEYS = frozenset(
-    {"alt+f4", "strg+w", "strg+shift+w", "entf", "shift+entf", "strg+enter", "strg+shift+entf"}
-)
+    _combo(keys)
+    for keys in (
+        "alt+f4", "strg+w", "strg+shift+w", "entf", "shift+entf", "strg+enter", "strg+shift+entf",
+        # Mac: beenden, schließen, senden, in den Papierkorb, Papierkorb leeren
+        "cmd+q", "cmd+w", "cmd+shift+w", "cmd+enter", "cmd+shift+enter", "cmd+shift+d",
+        "cmd+rück", "cmd+shift+rück", "cmd+alt+rück", "cmd+alt+shift+rück", "cmd+entf",
+    )
+)  # fmt: skip
 # Enter in solchen Feldern sucht oder navigiert, es verschickt nichts.
 _SEARCH_FIELD = re.compile(r"such|search|adress|address|filter|url", re.IGNORECASE)
 _ADDRESS = re.compile(r"://|\?.*=|\.[a-z]{2,}/", re.IGNORECASE)
 _CARD = re.compile(r"(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)")
-_PRIVATE_EXES = ("outlook", "olk", "hxoutlook", "thunderbird")
+_PRIVATE_EXES = ("outlook", "olk", "hxoutlook", "thunderbird", "mail", "messages")
 _PRIVATE_TITLE = re.compile(r"mail|posteingang|postfach|outlook|@", re.IGNORECASE)
 
 ESC_PAUSE = 1.0  # zwei Drücke innerhalb so vieler Sekunden stoppen
@@ -71,11 +84,13 @@ def judge_text(text: str, field: Control | None) -> str | None:
     return None
 
 
-def judge_keys(combo: str, focused: Control | None) -> str | None:
+def judge_keys(combo: str, focused: Control | None, mac: bool = False) -> str | None:
     """combo in der Schreibweise "Strg+S" (Namen aus der Vorschau)."""
     keys = combo.casefold()
-    if keys in _ASK_KEYS:
+    if _combo(keys) in _ASK_KEYS:
         return "frage"
+    if mac and keys in ("rück", "entf") and (focused is None or focused.kind != "Feld"):
+        return "frage"  # in Listen (Mail, Notizen) löscht die Rücktaste den Eintrag
     if keys in ("enter", "leertaste") and focused is not None:
         verdict = judge_click(focused)  # ein fokussierter Knopf wird damit gedrückt
         if verdict:

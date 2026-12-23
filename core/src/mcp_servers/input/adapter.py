@@ -1,6 +1,7 @@
 """Schnittstelle zu Maus und Tastatur (M4.7). Der Server `input` kennt nur diese Schnittstelle;
-die Windows-Umsetzung steht in `windows.py` (SendInput), Tests nutzen eine Attrappe. Auf anderen
-Systemen antwortet `Unsupported` ehrlich "nur unter Windows".
+die Windows-Umsetzung steht in `windows.py` (SendInput), die Mac-Umsetzung in `mac.py`
+(Bedienungshilfen, M17.7), Tests nutzen eine Attrappe. Auf anderen Systemen antwortet
+`Unsupported` ehrlich.
 """
 
 from dataclasses import dataclass
@@ -85,7 +86,7 @@ class InputAdapter(Protocol):
 
 class Unsupported:
     def _no(self) -> InputError:
-        return InputError("Das geht nur auf dem Windows-PC.")
+        return InputError("Das geht nur auf dem Windows-PC oder am Mac.")
 
     def windows(self) -> list[Window]:
         raise self._no()
@@ -134,4 +135,8 @@ def default_adapter() -> InputAdapter:
         from mcp_servers.input.windows import WindowsInput
 
         return WindowsInput()
+    if sys.platform == "darwin":
+        from mcp_servers.input.mac import MacInput
+
+        return MacInput()
     return Unsupported()

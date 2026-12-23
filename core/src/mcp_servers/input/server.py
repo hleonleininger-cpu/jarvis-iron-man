@@ -35,6 +35,7 @@ from mcp_servers.input.adapter import (
     Window,
     default_adapter,
 )
+from mcp_servers.input.mac import CMD
 from mcp_servers.pc.server import BLOCKED_PROGRAMS
 from mcp_servers.screen.server import BLOCKED_WORDS
 
@@ -51,6 +52,18 @@ MOVED_PIXELS = 40  # so weit die Maus selbst bewegt: Stopp
 # Eigene Fenster und Fenster, in denen Tippen Befehle ausführt.
 BLOCKED_TITLES = ("jarvis", "ausführen", "registrierungs-editor", "registry editor")
 BLOCKED_EXES = BLOCKED_PROGRAMS | {"explorer", "openconsole", "windowsterminal", "taskmgr"}
+# Am Mac: wo Tippen Befehle ausführt (Konsolen, Editoren mit Konsole, Finder, Starter), wo man
+# Rechte vergibt (Einstellungen, Systemabfragen) und Passwörter.
+MAC_BLOCKED_APPS = frozenset({
+    "terminal", "iterm", "iterm2", "warp", "ghostty", "kitty", "alacritty", "wezterm", "console",
+    "visual studio code", "code", "cursor", "windsurf", "zed", "xcode", "android studio",
+    "pycharm", "pycharm ce", "intellij idea", "intellij idea ce", "webstorm", "docker", "claude",
+    "finder", "script editor", "automator", "shortcuts", "raycast", "alfred", "spotlight",
+    "system settings", "system preferences", "securityagent", "usernotificationcenter",
+    "coreservicesuiagent", "universalaccessauthwarn", "loginwindow", "coreauthd", "dock",
+    "controlcenter", "notificationcenter", "keychain access", "passwords", "1password",
+    "bitwarden", "keepassxc", "activity monitor",
+})  # fmt: skip
 
 VK: dict[str, int] = {
     "strg": 0x11, "ctrl": 0x11, "alt": 0x12, "altgr": 0xA5, "umschalt": 0x10, "shift": 0x10,
@@ -64,7 +77,12 @@ VK: dict[str, int] = {
     **{str(d): 0x30 + d for d in range(10)},
 }  # fmt: skip
 WIN_KEYS = frozenset({"win", "windows", "lwin", "rwin", "super", "meta"})
-KEY_NAMES = {0x11: "Strg", 0x12: "Alt", 0xA5: "AltGr", 0x10: "Umschalt", 0x0D: "Enter"}
+KEY_NAMES = {
+    CMD: "Cmd", 0x11: "Strg", 0x12: "Alt", 0xA5: "AltGr", 0x10: "Umschalt", 0x0D: "Enter",
+}  # fmt: skip
+# Nur am Mac: die Befehlstaste und die dortigen Namen.
+MAC_NAMES = {"cmd": CMD, "command": CMD, "befehl": CMD, "control": 0x11, "option": 0x12,
+             "wahl": 0x12}  # fmt: skip
 
 type Action = Literal["klick", "doppelklick", "rechtsklick", "scrollen", "tippen", "tasten"]
 
@@ -87,7 +105,9 @@ class Schritt(BaseModel):
     x: int | None = Field(default=None, description="klick/scrollen: Abstand vom linken Rand")
     y: int | None = Field(default=None, description="klick/scrollen: Abstand vom oberen Rand")
     text: str | None = Field(default=None, description="tippen: der Text")
-    tasten: str | None = Field(default=None, description="tasten: z. B. 'strg+s', 'enter'")
+    tasten: str | None = Field(
+        default=None, description="tasten: z. B. 'strg+s', am Mac 'cmd+s', 'enter'"
+    )
     menge: int | None = Field(default=None, description="scrollen: + nach oben, - nach unten")
 
 
@@ -115,13 +135,31 @@ def _fail(message: str, reason: str = "invalid_input") -> dict[str, Any]:
     return {"ok": False, "fehler": message, "grund": reason}
 
 
+def _mac() -> bool:
+    return bool(getattr(adapter(), "mac", False))
+
+
 def is_blocked(window: Window) -> bool:
     title = window.title.casefold()
     exe = PureWindowsPath(window.exe).stem.casefold()
+    if _mac() and window.exe.casefold() in MAC_BLOCKED_APPS:
+        return True
     return any(word in title for word in _blocked) or exe in BLOCKED_EXES
 
 
-def parse_keys(combo: str) -> list[int] | str:
+def _system_shortcut(codes: list[int]) -> bool:
+    """Mac-Kürzel, die wie die Windows-Taste aus dem Fenster hinausführen."""
+    keys = set(codes)
+    if CMD in keys and keys & {0x20, 0x09}:  # Spotlight, Programmwechsel
+        return True
+    if 0x11 in keys and keys & {0x25, 0x26, 0x27, 0x28}:  # Mission Control, Schreibtische
+        return True
+    if CMD in keys and 0x1B in keys:  # sofort beenden
+        return True
+    return CMD in keys and 0x51 in keys and bool(keys & {0x10, 0x11})  # abmelden, sperren
+
+
+def parse_keys(combo: str, mac: bool = False) -> list[int] | str:
     """'Strg + Umschalt + S' -> Tastencodes, sonst eine Fehlermeldung."""
     names = [part.strip().casefold() for part in combo.split("+")]
     if not combo.strip() or any(not name for name in names):
@@ -130,15 +168,19 @@ def parse_keys(combo: str) -> list[int] | str:
         return "Die Windows-Taste drücke ich nie."
     if len(names) > MAX_KEYS:
         return f"Höchstens {MAX_KEYS} Tasten auf einmal."
-    unknown = [name for name in names if name not in VK]
+    known = {**VK, **MAC_NAMES} if mac else VK
+    unknown = [name for name in names if name not in known]
     if unknown:
         return f"Unbekannte Taste: {unknown[0][:20]}."
-    return [VK[name] for name in names]
+    codes = [known[name] for name in names]
+    if mac and _system_shortcut(codes):
+        return "Systemtasten (Spotlight, Programmwechsel, Abmelden) drücke ich nie."
+    return codes
 
 
 def _key_words(codes: list[int]) -> str:
     named = {code: name for name, code in reversed(VK.items())}
-    return "+".join(KEY_NAMES.get(code, named[code].capitalize()) for code in codes)
+    return "+".join(KEY_NAMES.get(code) or named[code].capitalize() for code in codes)
 
 
 def check_steps(schritte: list[Schritt]) -> list[str] | dict[str, Any]:
@@ -173,7 +215,7 @@ def check_steps(schritte: list[Schritt]) -> list[str] | dict[str, Any]:
             total += len(text)
             words.append(f"Text tippen ({len(text)} Zeichen)")
         else:
-            codes = parse_keys(step.tasten or "")
+            codes = parse_keys(step.tasten or "", _mac())
             if isinstance(codes, str):
                 return _fail(where + codes)
             words.append(f"Tasten {_key_words(codes)}")
@@ -264,9 +306,10 @@ def _judge(window: Window, schritte: list[Schritt]) -> tuple[str, str] | None:
             verdict = pilot.judge_text(step.text or "", into)
             field, fresh = into, False
         elif step.aktion == "tasten":
-            codes = parse_keys(step.tasten or "")
+            codes = parse_keys(step.tasten or "", _mac())
             combo = _key_words(codes) if isinstance(codes, list) else ""
-            verdict = pilot.judge_keys(combo, field or (adapter().focused() if fresh else None))
+            focus = field or (adapter().focused() if fresh else None)
+            verdict = pilot.judge_keys(combo, focus, _mac())
             field, fresh = None, False  # Tab und Co. verschieben den Fokus
         else:
             verdict = None
@@ -407,7 +450,7 @@ def _do(step: Schritt, rect: tuple[int, int, int, int], handle: int) -> str | No
         adapter().type_text(step.text or "")
         return None
     if step.aktion == "tasten":
-        codes = parse_keys(step.tasten or "")
+        codes = parse_keys(step.tasten or "", _mac())
         if codes == [VK["esc"]]:
             _esc.quiet_until = time.monotonic() + 0.5
         adapter().press(codes if isinstance(codes, list) else [])
@@ -587,7 +630,7 @@ def run_steps(fenster: str, schritte: list[Schritt]) -> dict[str, Any]:
     "needs_confirmation"). Harmloses Klicken und Tippen immer mit pilot_steps.
     Bedient Maus und Tastatur in einem Fenster: fenster ist ein Teil des Titels (z. B.
     'Editor'), schritte höchstens 10: klick/doppelklick/rechtsklick (x, y relativ zum Fenster),
-    scrollen (menge), tippen (text), tasten (z. B. 'strg+s', 'enter'). Direkt aufrufen: die
+    scrollen (menge), tippen (text), tasten (z. B. 'strg+s', am Mac 'cmd+s'). Direkt aufrufen: die
     Bestätigung holt das System selbst."""
     return run_steps_data(fenster, schritte)
 
