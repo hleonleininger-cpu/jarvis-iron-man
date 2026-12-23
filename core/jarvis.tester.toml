@@ -1,0 +1,41 @@
+# Konfiguration für den Test-Core (scripts/tester-core.ps1 bzw. .sh). Alles lokal, nur Port 8799
+# auf 127.0.0.1, kein Zugangstoken nötig. Nur harmlose Werkzeuge: keine Konten, keine Mail, kein
+# Kalender, keine Dateien, kein Browser, keine Bau-Aufträge. Das Wetter geht ins Netz.
+host = "127.0.0.1"
+port = 8799
+ollama_base_url = "http://127.0.0.1:11434/v1"
+data_dir = "data"
+anrede = "Tester"
+home_location = "Berlin"
+log_level = "INFO"
+
+[mcp_servers.weather]
+command = "python"
+args = ["-m", "mcp_servers.weather"]
+netz = true
+
+[mcp_servers.weather.tools]
+get_weather = "READ"
+
+[mcp_servers.system]
+command = "python"
+args = ["-m", "mcp_servers.system"]
+
+[mcp_servers.system.tools]
+system_status = "READ"
+convert_units = "READ"
+
+[mcp_servers.notes]
+command = "python"
+args = ["-m", "mcp_servers.notes"]
+previews = { add_note = "preview_add_note", complete_note = "preview_complete_note", update_note = "preview_update_note" }
+reminders = "take_due_reminders"
+
+[mcp_servers.notes.tools]
+add_note = "WRITE_LOCAL"
+list_notes = "READ"
+complete_note = "WRITE_LOCAL"
+update_note = "WRITE_LOCAL"
+set_timer = "WRITE_LOCAL"
+list_timers = "READ"
+cancel_timer = "WRITE_LOCAL"

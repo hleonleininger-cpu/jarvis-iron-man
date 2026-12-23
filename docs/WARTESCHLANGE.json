@@ -1,0 +1,363 @@
+{
+  "version": 1,
+  "stand": "2026-12-22",
+  "branch": "claude/m14-team",
+  "statuswerte": [
+    "QUEUED",
+    "RUNNING",
+    "BLOCKED",
+    "TESTING",
+    "COMPLETE"
+  ],
+  "regeln": [
+    "Nimm die Aufgabe mit der höchsten Priorität, deren Status QUEUED ist, deren Abhängigkeiten COMPLETE sind und deren Feld 'braucht' du erfüllst (cloud = ohne PC und Mac; pc = Master-PC an; mac = Mac wach).",
+    "Niemals auf eine Antwort im Chat warten. Braucht eine Aufgabe Masters Freigabe, setze BLOCKED mit Grund und nimm die nächste.",
+    "Nach jeder Aufgabe checkpoint, tests und naechster_schritt eintragen; bei Sitzungsende den nächsten Schritt eindeutig notieren.",
+    "Vor dem Start RUNNING mit worker und gestartet setzen. Eine RUNNING-Aufgabe eines anderen Workers nicht anfassen. Ohne Checkpoint seit 24 Stunden gilt sie wieder als QUEUED.",
+    "COMPLETE nur nach Tests UND Live-Prüfung. Cloud-Worker setzen höchstens TESTING.",
+    "Jeder Lauf nennt seine echte Laufzeit. Ein kurzer Lauf trotz ausführbarer Aufgaben wird begründet.",
+    "Commit, Push, Branches, Pull Requests und Merges sind dauerhaft freigegeben, wenn die Checks grün sind (CLAUDE.md, Git-Regeln). Die Ausnahmen dort (Kosten, Datenschutz, Sicherheit, wichtige Löschungen, Produktiv-Deployments) brauchen Masters Ja."
+  ],
+  "aufgaben": [
+    {
+      "id": "J-001",
+      "prio": "P0",
+      "titel": "Kalender stabilisieren",
+      "beschreibung": "Fester Befehl ohne Modell zum Anlegen (Ziel unter 8 s), Verschieben live, per Stimme.",
+      "braucht": [
+        "cloud",
+        "pc"
+      ],
+      "abhaengig_von": [],
+      "worker": "pc-sitzung",
+      "status": "TESTING",
+      "gestartet": "2026-12-22T15:15",
+      "checkpoint": "22.12.: anlegen, verschieben, löschen und abfragen ohne Modell, live gegen iCloud (je 8 bis 14 s)",
+      "tests": "Unit-Tests und live per Text",
+      "naechster_schritt": "Per Stimme prüfen",
+      "freigabe_master": null
+    },
+    {
+      "id": "J-002",
+      "prio": "P0",
+      "titel": "Gedächtnis nach Neustart",
+      "beschreibung": "Neustart-Probe, Testeinträge aufräumen.",
+      "braucht": [
+        "pc"
+      ],
+      "abhaengig_von": [],
+      "worker": null,
+      "status": "QUEUED",
+      "gestartet": null,
+      "checkpoint": "22.12.: Fakten nach Core-Neustart richtig, auch 'Was weißt du über Zitronenbaum?'",
+      "tests": "live per Text",
+      "naechster_schritt": "Probe nach PC-Neustart; Testeinträge entfernen",
+      "freigabe_master": "Löschen der Testeinträge"
+    },
+    {
+      "id": "J-003",
+      "prio": "P0",
+      "titel": "PC-Neustart, Autostart, HUD",
+      "beschreibung": "Nach Neustart laufen Core, Ollama, HUD im Fenster 14:00 bis 22:30.",
+      "braucht": [
+        "pc"
+      ],
+      "abhaengig_von": [],
+      "worker": null,
+      "status": "QUEUED",
+      "gestartet": null,
+      "checkpoint": "Neustart 20.12. ausgelöst",
+      "tests": null,
+      "naechster_schritt": "Nach dem nächsten PC-Start /health und HUD ansehen",
+      "freigabe_master": null
+    },
+    {
+      "id": "J-004",
+      "prio": "P0",
+      "titel": "Mikrofon und Sprachclient live",
+      "beschreibung": "Wake Word, Antwort, 'Einen Moment.', HUD zusammen.",
+      "braucht": [
+        "pc",
+        "mac"
+      ],
+      "abhaengig_von": [],
+      "worker": null,
+      "status": "BLOCKED",
+      "gestartet": null,
+      "checkpoint": "nur automatische Tests",
+      "tests": null,
+      "naechster_schritt": "Master spricht eine Proberunde",
+      "freigabe_master": "Master am Mikrofon"
+    },
+    {
+      "id": "J-005",
+      "prio": "P0",
+      "titel": "Mac-Spiegel und Wiederverbindung",
+      "beschreibung": "PC-HUD zeigt Mac-Core, Verbindung kommt nach Ausfall zurück.",
+      "braucht": [
+        "pc",
+        "mac"
+      ],
+      "abhaengig_von": [],
+      "worker": null,
+      "status": "BLOCKED",
+      "gestartet": null,
+      "checkpoint": "gebaut, teilweise gesehen",
+      "tests": null,
+      "naechster_schritt": "Mit wachem Mac prüfen",
+      "freigabe_master": "Mac aufwecken"
+    },
+    {
+      "id": "J-006",
+      "prio": "P1",
+      "titel": "Stimme thorsten und Antwortzeiten",
+      "beschreibung": "thorsten auf PC und Mac, Vergleich am Mikrofon, Zeiten messen.",
+      "braucht": [
+        "pc",
+        "mac"
+      ],
+      "abhaengig_von": [],
+      "worker": null,
+      "status": "BLOCKED",
+      "gestartet": null,
+      "checkpoint": "PC eingestellt (21.12.)",
+      "tests": null,
+      "naechster_schritt": "Mac: tts_voice_de eintragen, 'uv run jarvis voice setup'",
+      "freigabe_master": "Zeile am Mac eintragen"
+    },
+    {
+      "id": "J-007",
+      "prio": "P1",
+      "titel": "Kürzere, natürliche Antworten",
+      "beschreibung": "Keine IDs, keine Uhrzeit-Bereiche wie 'Di 22.12. 23:00-Mi 23.12. 00:00' vorlesen.",
+      "braucht": [
+        "cloud"
+      ],
+      "abhaengig_von": [],
+      "worker": "pc-sitzung",
+      "status": "TESTING",
+      "gestartet": null,
+      "checkpoint": "22.12.: Anlegen und Verschieben antworten in gesprochener Form ('morgen um 22 Uhr')",
+      "tests": "Unit-Tests",
+      "naechster_schritt": "Am Mikrofon anhören; Löschantwort und Rückfragetexte kürzen",
+      "freigabe_master": null
+    },
+    {
+      "id": "J-008",
+      "prio": "P2",
+      "titel": "YouTube suchen und neuestes Video",
+      "beschreibung": "Feste Befehle und Werkzeug youtube_open.",
+      "braucht": [
+        "cloud",
+        "pc"
+      ],
+      "abhaengig_von": [],
+      "worker": "pc-sitzung",
+      "status": "TESTING",
+      "gestartet": "2026-12-22T13:00",
+      "checkpoint": "live am PC: Suche und Videoseite offen (22.12.)",
+      "tests": "Unit-Tests und live per Text",
+      "naechster_schritt": "Per Stimme prüfen, Wiedergabe prüfen, Kanalwahl verbessern",
+      "freigabe_master": null
+    },
+    {
+      "id": "J-009",
+      "prio": "P2",
+      "titel": "YouTube stoppen und fortsetzen",
+      "beschreibung": "Medientaste über den Server pc oder gleichwertig.",
+      "braucht": [
+        "cloud",
+        "pc"
+      ],
+      "abhaengig_von": [
+        "J-008"
+      ],
+      "worker": "pc-sitzung",
+      "status": "TESTING",
+      "gestartet": null,
+      "checkpoint": "22.12.: 'Stoppe das Video'/'Video weiter' nur auf den Browser; ohne Video ehrliche Antwort, Spotify bleibt unberührt",
+      "tests": "Unit-Tests; live nur der Fall ohne Video",
+      "naechster_schritt": "Video von Hand starten, dann stoppen und fortsetzen prüfen; klären, wie das Video selbst startet",
+      "freigabe_master": null
+    },
+    {
+      "id": "J-010",
+      "prio": "P2",
+      "titel": "E-Mail am PC",
+      "beschreibung": "Lesen, zusammenfassen, Entwurf, Senden nur nach Ja.",
+      "braucht": [
+        "pc"
+      ],
+      "abhaengig_von": [],
+      "worker": null,
+      "status": "BLOCKED",
+      "gestartet": null,
+      "checkpoint": "nur Attrappen",
+      "tests": null,
+      "naechster_schritt": "Zugang einrichten, live lesen",
+      "freigabe_master": "App-Passwort selbst eintragen"
+    },
+    {
+      "id": "J-011",
+      "prio": "P2",
+      "titel": "Disziplin-Integration",
+      "beschreibung": "Wasser eintragen, nächster Punkt, Aufgaben.",
+      "braucht": [
+        "pc"
+      ],
+      "abhaengig_von": [],
+      "worker": null,
+      "status": "BLOCKED",
+      "gestartet": null,
+      "checkpoint": "Lesen und Schreiben nur mit Attrappen; Nachtzweig claude/nacht-2026-12-21 in der App",
+      "tests": null,
+      "naechster_schritt": "Zugang eintragen, Deploy jarvis-api, Live-Test",
+      "freigabe_master": "Secret und Deploy"
+    },
+    {
+      "id": "J-012",
+      "prio": "P2",
+      "titel": "Restaurant ohne Webseite bis Vorschau",
+      "beschreibung": "5 Betriebe, Webseiten prüfen, einen wählen, nur belegte Angaben, Vorschau, nichts veröffentlichen.",
+      "braucht": [
+        "cloud",
+        "pc"
+      ],
+      "abhaengig_von": [],
+      "worker": null,
+      "status": "QUEUED",
+      "gestartet": null,
+      "checkpoint": "Webseite bauen vorhanden",
+      "tests": null,
+      "naechster_schritt": "Ablauf als Plan und Tests mit Attrappen, dann ein echter Durchlauf",
+      "freigabe_master": "Veröffentlichung"
+    },
+    {
+      "id": "J-013",
+      "prio": "P2",
+      "titel": "Börsendaten lesen",
+      "beschreibung": "Kurs mit Quelle und Zeitpunkt, Kennzahlen erklärt, keine Empfehlung.",
+      "braucht": [
+        "cloud",
+        "pc"
+      ],
+      "abhaengig_von": [],
+      "worker": null,
+      "status": "QUEUED",
+      "gestartet": null,
+      "checkpoint": null,
+      "tests": null,
+      "naechster_schritt": "Kostenlose Quelle ohne Konto prüfen (Nutzungsbedingungen)",
+      "freigabe_master": null
+    },
+    {
+      "id": "J-014",
+      "prio": "P2",
+      "titel": "Euro Wellness verbessern",
+      "beschreibung": "Analysieren, verbessern in eigenem Zweig, Vorschau.",
+      "braucht": [
+        "pc"
+      ],
+      "abhaengig_von": [],
+      "worker": null,
+      "status": "QUEUED",
+      "gestartet": null,
+      "checkpoint": "forge vorhanden",
+      "tests": null,
+      "naechster_schritt": "Analyse als Bericht",
+      "freigabe_master": "Hochladen"
+    },
+    {
+      "id": "J-015",
+      "prio": "P2",
+      "titel": "Modellsteuerung",
+      "beschreibung": "Feste Tools zuerst, lokal als Standard; Sonnet/Opus nur mit Freigabe (heute aus).",
+      "braucht": [
+        "cloud"
+      ],
+      "abhaengig_von": [],
+      "worker": null,
+      "status": "QUEUED",
+      "gestartet": null,
+      "checkpoint": "router.py und cloud.py (Gerüst, aus) vorhanden",
+      "tests": null,
+      "naechster_schritt": "Plan mit Regeln und Messpunkten, keine API-Aufrufe",
+      "freigabe_master": "Cloud-Modelle und Kosten"
+    },
+    {
+      "id": "J-016",
+      "prio": "P0",
+      "titel": "Ehrliches Fehlerverhalten",
+      "beschreibung": "Ollama, Kalender, Core oder Netz weg: klare Meldung, keine doppelten Aktionen.",
+      "braucht": [
+        "cloud"
+      ],
+      "abhaengig_von": [],
+      "worker": null,
+      "status": "QUEUED",
+      "gestartet": null,
+      "checkpoint": null,
+      "tests": null,
+      "naechster_schritt": "Ausfallfälle mit Tests abdecken",
+      "freigabe_master": null
+    },
+    {
+      "id": "J-017",
+      "prio": "P0",
+      "titel": "Abnahme Alltag 1.0",
+      "beschreibung": "Alle 10 Dinge aus ALLTAG-PRODUKT.md frisch am Gerät.",
+      "braucht": [
+        "pc",
+        "mac"
+      ],
+      "abhaengig_von": [
+        "J-001",
+        "J-002",
+        "J-003"
+      ],
+      "worker": null,
+      "status": "QUEUED",
+      "gestartet": null,
+      "checkpoint": null,
+      "tests": null,
+      "naechster_schritt": "30.12. und 31.12.",
+      "freigabe_master": null
+    },
+    {
+      "id": "J-018",
+      "prio": "P0",
+      "titel": "Öffne X ehrlich beantworten",
+      "beschreibung": "Unbekannte App (Paint, Editor) geht ans Modell; das behauptete einmal 'Editor ist bereits geöffnet'. App-Liste ergänzen oder klar ablehnen.",
+      "braucht": [
+        "cloud",
+        "pc"
+      ],
+      "abhaengig_von": [],
+      "worker": null,
+      "status": "TESTING",
+      "gestartet": null,
+      "checkpoint": "22.12.: Server pc eingeschaltet, Paint und Editor live geöffnet; zwei Ursachen behoben (nicht eingetragen, Explorer-Übergabe)",
+      "tests": "Unit-Tests und live per Text",
+      "naechster_schritt": "Per Stimme prüfen",
+      "freigabe_master": null
+    },
+    {
+      "id": "J-019",
+      "prio": "P0",
+      "titel": "Alltagssätze ohne Modell",
+      "beschreibung": "Was noch 25 bis 40 s im Modell hängt, als festen Befehl oder kürzeren Weg.",
+      "braucht": [
+        "cloud",
+        "pc"
+      ],
+      "abhaengig_von": [],
+      "worker": "pc-sitzung",
+      "status": "TESTING",
+      "gestartet": "2026-12-22T16:00",
+      "checkpoint": "Erinnerung, Lautstärke, 'Merk dir' fest (4 bis 5 s statt 24 bis 35 s)",
+      "tests": "Unit-Tests und live per Text",
+      "naechster_schritt": "Notizen, Akku/Systemfragen, weitere Formulierungen messen",
+      "freigabe_master": null
+    }
+  ]
+}
