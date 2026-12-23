@@ -326,6 +326,8 @@ async def test_a_failed_read_keeps_the_last_good_tile(tmp_path: Path) -> None:
     service = build_service(settings, AuditLog(settings.audit_db_path), TestModel(), "t")
     clock = [0.0]
     tiles = TileService(service, clock=lambda: clock[0], now=lambda: NOW)
+    await tiles.tiles()
+    await asyncio.wait_for(tiles.settle(), 60)  # unter Last dauert das erste Laden länger
     good = await tiles.tiles()
     clock[0] += TOOL_SECONDS + 1
 

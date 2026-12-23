@@ -182,9 +182,14 @@ def test_cli_dialog_prints_due_reminders(
     NoteStore(notes_file).add("Tee aufgießen", None,
                               remind_at=datetime.now(UTC) - timedelta(seconds=1))  # fmt: skip
     lines = iter(["/ende"])
+    printed: list[str] = []
 
     def slow_input(prompt: str = "") -> str:
-        time.sleep(4)  # Zeit für den Wächter, die Erinnerung zu bringen
+        # Warten, bis der Wächter die Erinnerung gebracht hat (unter Last dauert der Start länger).
+        deadline = time.monotonic() + 60
+        while "Tee aufgießen" not in "".join(printed) and time.monotonic() < deadline:
+            time.sleep(0.2)
+            printed.append(capfd.readouterr().out)
         return next(lines)
 
     def fake_build(s: Settings, audit: AuditLog) -> ChatService:
@@ -195,5 +200,5 @@ def test_cli_dialog_prints_due_reminders(
     monkeypatch.setattr(cli_main, "build_service", fake_build)
     monkeypatch.setattr("builtins.input", slow_input)
     cli_main.chat(None)
-    out = capfd.readouterr().out
+    out = "".join(printed) + capfd.readouterr().out
     assert "⏰ Erinnerung" in out and "Tee aufgießen" in out
