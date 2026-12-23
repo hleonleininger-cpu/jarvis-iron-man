@@ -11,6 +11,7 @@ Ins Audit gehört nur der Werkzeugname; Befehl und Ausgabe stehen dort nie."""
 import re
 import subprocess
 import sys
+import unicodedata
 from collections.abc import Callable
 
 MAX_COMMAND_CHARS = 1000
@@ -18,6 +19,8 @@ MAX_EXPLANATION_CHARS = 300
 MAX_OUTPUT_CHARS = 1500
 TIMEOUT_SECONDS = 60
 SHELL = "/bin/zsh"
+# > verweigert vorhandene Dateien, >> darf weiter neue anlegen
+NO_OVERWRITE = ("-o", "noclobber", "-o", "appendcreate")
 
 type Runner = Callable[[list[str]], tuple[int, str]]
 
@@ -68,19 +71,72 @@ _RULES: tuple[tuple[str, str], ...] = (
         r"|\bsource\s+/dev|<\(\s*(curl|wget)",
         "Dauerhafte Dienste und verschleierte Befehle sind gesperrt.",
     ),
+    # Dasselbe über Umwege: eine zweite Shell, ein Interpreter hinter |, ein Befehlsname, der erst
+    # beim Ausführen entsteht ($a$b, r$@m, $(...), `...`), Startdateien der Shell.
+    (
+        r"\|\s*(exec\s+|command\s+|nohup\s+|env\s+)?(\S*/)?((ba|z|k|da|c|tc)?sh|python[\d.]*|perl|ruby"
+        r"|node|php|osascript|xargs\s+(-\S+\s+)*(\S*/)?(ba|z|k|da)?sh)\b"
+        r"|\b(ba|z|k|da|c|tc)?sh\s+(-\w*[cs]\b|<)|(^|[;|&({\n])\s*[\"']?[\w./~-]*[$`]"
+        r"|\.(zshrc|zprofile|zshenv|zlogin|profile|bash\w*|gitconfig)\b|launch(agents|daemons)",
+        "Dauerhafte Dienste und verschleierte Befehle sind gesperrt.",
+    ),
+    # Leeren und Überschreiben ist auch Löschen. Ein einfaches > verweigert die Shell selbst
+    # (noclobber), wenn es die Datei schon gibt.
+    (
+        r"\btruncate\b|>\s*[|!]|clobber|\bset\s+\+|\bcp\b[^|;&\n]*\s/dev/|\btee\b(?!\s+-a\b)"
+        r"|\bgit\b[^|;&\n]*\s(clean\b|reset\b.*--hard|push\b.*(--force|\s-f\b))",
+        "Dateien leeren oder überschreiben macht JARVIS nicht.",
+    ),
+    (
+        r"\bosascript\b[\s\S]*(\bdelete\b|\bsend\b|keystroke|key code|shut\s*down|\brestart\b"
+        r"|log\s*out|\s-l\b)",
+        "Löschen, Senden, Tippen und Ausschalten gehen nicht über AppleScript.",
+    ),
+    (
+        r"\b(scp|sftp|ftp|ssh|nc|ncat|netcat|telnet|socat)\b|\brsync\b[^|;&\n]*\s\S+:|--post-(file|data)"
+        r"|--(upload-file|form|data|json|url-query)",
+        "Dateien an andere Rechner schicken geht nicht über freie Befehle.",
+    ),
+    (
+        r"\b(shutdown|reboot|halt|killall|pkill|kill)\b",
+        "Herunterfahren und Programme beenden gehen mit eigenen Werkzeugen und Rückfrage.",
+    ),
+    (
+        r"\.jarvis\b|library/([^\s/]*[*?\[]|messages|mail\b|safari|cookies|calendars"
+        r"|group containers|containers|accounts)|/(chrome|firefox|brave\S*|edge)/"
+        r"|_history\b|\bhistory\b|\bpbpaste\b"
+        r"|(^|[;|&\n])\s*(set|export|typeset|declare)\s*($|[;|&\n])",
+        "Mails, Nachrichten, Browserdaten, die Zwischenablage und JARVIS' eigene Daten lesen freie "
+        "Befehle nie.",
+    ),
+    (r"\bxattr\b", "Sicherheits- und Datenschutzeinstellungen ändert JARVIS nicht."),
 )
+# curl unterscheidet -f (Fehler melden) von -F (Datei schicken): im Original geprüft.
+_UPLOAD = re.compile(r"\bcurl\b[^|;&\n]*\s-[a-zA-Z]*[TFd]")
 _COMPILED = tuple((re.compile(pattern), reason) for pattern, reason in _RULES)
 _QUOTES = re.compile(r"[\\'\"`]")
 
 
-def check(command: str) -> str | None:
-    """Grund, warum der Befehl nie läuft, oder None."""
+def _unreadable(command: str) -> str | None:
     if not command.strip():
         return "Der Befehl ist leer."
     if len(command) > MAX_COMMAND_CHARS:
         return f"Der Befehl ist zu lang (höchstens {MAX_COMMAND_CHARS} Zeichen)."
-    if "\x00" in command:
-        return "Der Befehl enthält ungültige Zeichen."
+    # Unsichtbares und Steuerzeichen (auch umgekehrte Schreibrichtung): sonst zeigt die Rückfrage
+    # etwas anderes, als läuft.
+    for char in command.replace("\r\n", "\n"):
+        if char not in "\n\t" and unicodedata.category(char) in {"Cc", "Cf", "Cs", "Zl", "Zp"}:
+            return "Der Befehl enthält ungültige Zeichen."
+    return None
+
+
+def check(command: str) -> str | None:
+    """Grund, warum der Befehl nie läuft, oder None."""
+    reason = _unreadable(command)
+    if reason is not None:
+        return reason
+    if _UPLOAD.search(_QUOTES.sub("", command)):
+        return "Dateien an andere Rechner schicken geht nicht über freie Befehle."
     low = command.casefold()
     for text in (low, _QUOTES.sub("", low)):
         for pattern, reason in _COMPILED:
@@ -114,7 +170,7 @@ def execute(command: str, runner: Runner = _run) -> dict[str, object]:
         return {"ok": False, "fehler": reason, "grund": "blocked"}
     if runner is _run and sys.platform != "darwin":
         return {"ok": False, "fehler": "Freie Befehle gehen nur am Mac.", "grund": "not_supported"}
-    code, output = runner([SHELL, "-c", command])
+    code, output = runner([SHELL, *NO_OVERWRITE, "-c", command])
     text = output.strip()
     clipped = len(text) > MAX_OUTPUT_CHARS
     return {
@@ -122,6 +178,7 @@ def execute(command: str, runner: Runner = _run) -> dict[str, object]:
         "ausgabe": text[:MAX_OUTPUT_CHARS],
         "gekuerzt": clipped,
         "exitcode": code,
+        "privat": True,  # wie unter Windows: nie an ein Cloud-Modell
         **({} if code == 0 else {"fehler": "Der Befehl meldete einen Fehler.", "grund": "failed"}),
     }
 
@@ -137,7 +194,9 @@ _NO_WINDOW = 0x08000000  # CREATE_NO_WINDOW
 _WINDOWS_RULES: tuple[tuple[str, str], ...] = (
     (
         r"`|&|\$\(|::|\.\w+\s*\(|\binvoke\b|invoke-|\biex\b|\bicm\b|encodedcommand|\s-e(nc|c)?\s"
-        r"|frombase64|scriptblock|add-type|\[char|\breflection\b|^\s*\.\s|[;|]\s*\.\s",
+        r"|frombase64|scriptblock|add-type|\[char|\breflection\b|^\s*\.\s|[;|]\s*\.\s"
+        # "gci | % Delete" ruft die Methode auch ohne Klammern auf; "$_.X = ..." ändert die Datei
+        r"|(?:%|\bforeach(?:-object)?)\s+[^\s{(]|\$_[\w.]*\s*[-+*/%]?=",
         "Verschleierte oder zusammengesetzte Aufrufe sind gesperrt.",
     ),
     (
@@ -165,7 +224,7 @@ _WINDOWS_RULES: tuple[tuple[str, str], ...] = (
         "Dauerhafte Aufgaben, Dienste und das Starten weiterer Programme sind gesperrt.",
     ),
     (
-        r"invoke-webrequest|invoke-restmethod|\b(iwr|irm|curl|wget|ftp|tftp|scp|ssh)\b"
+        r"\\\\|(?:^|[\s\"'(=,])//|invoke-webrequest|invoke-restmethod|\b(iwr|irm|curl|wget|ftp|tftp|scp|ssh)\b"
         r"|bitsadmin|certutil|bitstransfer|webclient|-outfile|-computername|pssession"
         r"|\bwinget\s+(install|uninstall|upgrade)|\bpip\s+install|\bnpm\s+(i|install)\b",
         "Herunterladen, installieren und auf andere Rechner zugreifen geht nicht.",
@@ -217,12 +276,9 @@ def _only_reading(text: str) -> str | None:
 
 def check_windows(command: str) -> str | None:
     """Grund, warum der PowerShell-Befehl nie läuft, oder None."""
-    if not command.strip():
-        return "Der Befehl ist leer."
-    if len(command) > MAX_COMMAND_CHARS:
-        return f"Der Befehl ist zu lang (höchstens {MAX_COMMAND_CHARS} Zeichen)."
-    if "\x00" in command:
-        return "Der Befehl enthält ungültige Zeichen."
+    reason = _unreadable(command)
+    if reason is not None:
+        return reason
     low = command.casefold()
     for text in (low, low.replace('"', "").replace("'", "")):
         for pattern, reason in _WINDOWS_COMPILED:

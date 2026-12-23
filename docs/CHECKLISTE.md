@@ -156,8 +156,8 @@ Markierungen:
 - [~] M10.11 "Öffne <Seite>" im normalen Chrome: eigene Liste in jarvis.toml (Schach-App = chess.com, Netflix = netflix.com), feste Befehle ohne Modell, der Browser öffnet mit Masters Profil, kein Klicken und keine Anmeldung durch JARVIS (Wunsch Master 18.12.2026) (gebaut und laut docs/MISSION-12H.md am 18.12. am PC geprüft, Commit 6c33bf9; Beleg: core/tests/test_seiten_server.py)
 - [~] M10.12 Fragen mit Bildern und mehreren Tabs: Antwort aus der Websuche, "zeig Bilder" öffnet die Bildersuche, "Such 5 Autos für 5.000 €" öffnet 5 Tabs mit je einem Inserat; Seiten nur öffnen, nichts kaufen, nichts senden (Wunsch Master 18.12.2026) (gebaut und laut docs/MISSION-12H.md am 18.12. am PC geprüft, Commit 6c33bf9; Beleg: core/tests/test_seiten_server.py)
 ## M11 – Sehen
-- [ ] M11.1 Webcam: Anwesenheit erkennen
-- [ ] M11.2 Gestensteuerung
+- [ ] M11.1 Webcam: Anwesenheit erkennen (24.12. bewusst nicht auf Vorrat gebaut: braucht eine dauernd laufende Kamera, das entscheidet Master; ohne Kamera gäbe es nichts, was die Logik aufruft)
+- [~] M11.2 Gestensteuerung (eine Geste gebaut: Handstopp, siehe M17.10; weitere erst, wenn der mit echter Kamera läuft)
 - [ ] M11.3 Masters Gesicht als Entsperrung (nur lokal, nur das eigene)
 - [~] M11.4 Dokumente über die Kamera scannen (gebaut am Mac: "Scann das Blatt und fass es zusammen", mit Rückfrage, nur lokal, Ablage ~/.jarvis/scans; Beleg: core/tests/test_camera_scan.py und test_kamera.py; mit echter Kamera nie gelaufen, nicht eingeschaltet)
 
