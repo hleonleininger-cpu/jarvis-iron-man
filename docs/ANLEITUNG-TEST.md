@@ -475,6 +475,10 @@ Block `[mcp_servers.mail]` mit `"--anbieter", "gmail"` eintragen, neu starten. "
 Mails" zeigt das Postfach; "Schick die Mail" darf nie gehen; "Morgenbriefing" nennt nur die Anzahl
 ungelesener Mails.
 
+**GitHub-Meldungen (standardmäßig aus):** Block `[mcp_servers.github]` aus jarvis.example.toml
+übernehmen (nutzt die Anmeldung der GitHub-CLI), neu starten. "Was gibt es auf GitHub?" liest die
+ungelesenen Meldungen vor, ohne Modell; nichts wird als gelesen markiert.
+
 **Bildschirmzeit:** "Bildschirmzeit" oder "Wie lange war ich gestern am PC?" nennt die drei
 meistbenutzten Programme, sofort und ohne Modell.
 
