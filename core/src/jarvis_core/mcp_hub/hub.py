@@ -784,7 +784,7 @@ class McpHub:
     def _announce_window(self, tool: str, result: Any, args: dict[str, Any] | None = None) -> None:
         """Das HUD macht Platz, wenn eine App oder Seite aufgeht, und nimmt ihn sich wieder
         (M17.21)."""
-        opened = ("open_app", "open_site", "youtube_open")
+        opened = ("open_app", "open_site", "youtube_open", "prepare_message")
         if tool not in (*opened, "close_app") or _is_failure(result):
             return
         name = str((args or {}).get("name", "")).casefold()

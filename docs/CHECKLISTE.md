@@ -224,7 +224,7 @@ mit Gedächtnis, Audit und Geheimnissen; der PC-Zugang ist `pcnode` aus M2.14.
 - [~] M17.2 Vergleich mit Ultron: docs/ULTRON-VERGLEICH.md
 - [~] M17.3 Sofortbefehle wie Ultron (Helligkeit, Apps, Lautstärke ohne Modell) und "Was ist auf meinem Bildschirm?" mit lokalem Bildmodell (Stand 23.12.: Helligkeit, Sperren, "Lautstärke 30" ohne Modell; Bildschirm- und Ablagefragen bleiben beim lokalen Modell; Apps schließen ohne Modell gebaut (am PC freigeschaltet, mit Rückfrage; Explorer und JARVIS selbst sind gesperrt). Bildmodell: read_screen beschreibt mit --bildmodell über Ollama auf 127.0.0.1, fester Befehl ohne Sprachmodell, am Mac gebaut und mit Testbild geprüft, 30 s; in jarvis.toml noch nirgends eingeschaltet)
 - [~] M17.4 PC-Pflege: App-Nutzungszeit, Autostart-Programme zeigen und abschalten, alte Temp-Dateien löschen, alles Ändernde mit Rückfrage
-- [ ] M17.5 Mac zu PC über Tailscale am echten Gerät prüfen (M16)
+- [~] M17.5 Mac zu PC über Tailscale am echten Gerät prüfen (M16) (Master 23.12.: Öffnen und Bildschirmzeit vom Mac am PC gehen; Bestätigungen gehen bewusst nur am PC)
 - [~] M17.6 Pilot Windows: selbstständig klicken, scrollen, tippen, Knopfnamen lesen, Stopp mit 2x Esc oder Mausbewegung, Rückfrage vor Senden, Kaufen, Löschen; bei Mail nur das lokale Modell
 - [~] M17.7 Pilot Mac (gebaut über die Bedienungshilfen, ohne neue Abhängigkeit; an einem eigenen TextEdit-Fenster echt getestet: Elemente lesen, Klick ins Feld, Tippen mit Umlauten, Cmd+S, Rückfrage bei Cmd+W; noch nicht eingeschaltet, Stopp mit 2x Esc, Browserseiten und Systemabfragen nicht echt getestet; minimierte Fenster und Menüleiste sieht er nicht)
 - [~] M17.8 Gmail (lesen und Entwürfe, nie senden), Google-Kalender, Morgen-Briefing, Erinnerungen (gebaut: Briefing mit Anzahl ungelesener Mails, Nachrichten ohne Modell, Gmail über den Mail-Server (lesen, Entwürfe, nie senden); offen: Gmail am echten Konto, Google-Kalender (braucht eine Google-Anmeldung, nicht gebaut))
@@ -234,13 +234,13 @@ mit Gedächtnis, Audit und Geheimnissen; der PC-Zugang ist `pcnode` aus M2.14.
 - [~] M17.12 Tiefere Stimme, Stimmerkennung einschalten, weitere Sprachen
 - [~] M17.13 Name Ultron (Master 23.12., erst wenn alles andere fertig ist): hört auf "Hey Ultron" und weiter auf "Hey Jarvis", nennt und zeigt sich als Ultron. Ultron erkennt seinen Namen über die Spracherkennung, ein eigenes Weckwort-Modell braucht es dafür nicht Der Name wird auch im Zuhörfenster abgeschnitten (hey/hi/ei Ultron). Rechenlast bei Gespräch im Raum auf dem M1: etwa 1,3 Kerne statt 0,03, je Prüfung rund 1 s.
 - [~] M17.14 Weitere Quellen: Drive, Kontakte, Aufgaben, Apple-Notizen, Nachrichten-Feeds, GitHub-Meldungen, Outlook, Dropbox, Obsidian, Strava, Oura (Master 23.12.: alles, was Ultron kann) (gebaut: Apple-Notizen, -Erinnerungen und -Kontakte nur lesend, Nachrichten-Feeds, GitHub-Meldungen nur lesend über die GitHub-CLI, am PC eingeschaltet und echt geprüft)
-- [ ] M17.15 Weitere Kanäle: WhatsApp, Discord, Signal, SMS; Senden nur mit Rückfrage
+- [~] M17.15 Weitere Kanäle: WhatsApp, Discord, Signal, SMS; Senden nur mit Rückfrage (gebaut: "Schreib Mama auf WhatsApp, ..." und SMS am Mac öffnen das Fenster mit fertigem Text, Senden drückt immer Master; Beleg: core/tests/test_nachricht_vorbereiten.py, am Gerät noch nicht geprüft und noch nicht eingeschaltet. Offen: Discord braucht einen Bot von Master, Signal hat keinen Weg für vorbereiteten Text)
 - [~] M17.16 Suche über eigene Dateien und Anhänge (Stand 23.12.: find_files sucht auch im Inhalt von Text, PDF und Word in freigegebenen Ordnern; Mail-Anhänge offen; am PC ist der Datei-Server nicht eingerichtet)
 - [~] M17.17 Eigenen Code auf Zuruf erweitern (über Forge, eigener Zweig, mit Rückfrage) ("Bring dir bei ..."; braucht "--repo jarvis=..." beim Forge-Server, das ist noch nicht eingetragen)
 - [~] M17.18 Befehle und Code am Windows-PC ausführen, nur mit Rückfrage am Bildschirm (run_windows_command mit Sperrfilter, ADR-029; am PC noch nicht freigeschaltet)
 - [ ] M17.19 Handy-App und Kopplung (später)
 - [ ] M17.20 Bug-Bounty-Werkzeuge, nur für ein Programm, das Master das Testen erlaubt
-- [~] M17.21 Gehirn links, geöffnete App rechts (Master 23.12., Vorlage-Bild): am Mac daneben oder auf dem zweiten Bildschirm, "Öffne X am PC" vom Mac, Gehirn als dichtes Fadengeflecht. Am Gerät noch nicht geprüft; am Mac fehlen die Bedienungshilfen-Freigabe und der Abschnitt [mcp_servers.pcnode]
+- [~] M17.21 Gehirn links, geöffnete App rechts (Master 23.12., Vorlage-Bild): am Mac daneben oder auf dem zweiten Bildschirm, "Öffne X am PC" vom Mac, Gehirn als dichtes Fadengeflecht. Von Master am 23.12. an Mac und PC geprüft: Öffnen am PC, daneben am Mac, Vollbild zurück nach dem Schließen, Gehirn nach seiner Videovorlage
 
 ## Offene Entscheidungen von Master
 - [x] Dauerläufer-Gerät: nein (Master 12.12.: der Mac ist die Zentrale; für PC-Zugriff läuft der PC bei Bedarf mit, kein Zusatzgerät)

@@ -204,7 +204,9 @@ class McpServerConfig(BaseModel):
         for tool in self.voice_confirm:
             if tool not in self.tools:
                 raise ValueError(f"voice_confirm: '{tool}' ist nicht in tools deklariert")
-        if bool(self.mailinhalt) != bool(self.sperre_nach_mail):
+        # Ein Netz-Server (seiten) liest selbst keine Mail, darf sich danach aber auch sperren.
+        lock_alone = self.netz and not self.mailinhalt
+        if bool(self.mailinhalt) != bool(self.sperre_nach_mail) and not lock_alone:
             raise ValueError(
                 "mailinhalt und sperre_nach_mail gehören zusammen: ohne beides gäbe es keine Sperre"
             )

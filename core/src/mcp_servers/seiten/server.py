@@ -1,10 +1,11 @@
 """MCP-Server `seiten`: öffnet Webseiten im normalen Browser (Chrome mit Masters Profil).
 
-Vier Werkzeuge: `open_site` (eine benannte Seite wie "Netflix" oder "Schach-App"), `open_tabs`
-(mehrere Adressen, je ein Tab), `open_images` (Bildersuche) und `open_preview` (die fertige Seite
-eines Bau-Auftrags aus dem Auftragsordner, nur `index.html`). Der Server öffnet nur Seiten:
-kein Klicken, keine Anmeldung, kein Absenden. Adressen müssen http/https sein, ohne Zugangsdaten und
-nicht auf den eigenen Rechner oder das Heimnetz zeigen.
+Werkzeuge: `open_site` (eine benannte Seite wie "Netflix" oder "Schach-App"), `open_tabs`
+(mehrere Adressen, je ein Tab), `open_images` (Bildersuche), `youtube_open`, `open_preview` (die
+fertige Seite eines Bau-Auftrags aus dem Auftragsordner, nur `index.html`) und `prepare_message`
+(WhatsApp oder SMS mit fertigem Text, Senden drückt Master). Der Server öffnet nur: kein Klicken,
+keine Anmeldung, kein Absenden. Adressen müssen http/https sein, ohne Zugangsdaten und nicht auf
+den eigenen Rechner oder das Heimnetz zeigen.
 
 Läuft als eigener Prozess (stdio) und importiert nichts aus jarvis_core.
 """
@@ -17,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -33,6 +35,8 @@ JOB_ID = re.compile(r"[0-9a-f]{8}")  # Auftragsnummer des Servers `forge`
 _preview_base: Path | None = None
 MAX_URL_LENGTH = 800
 MAX_QUERY_LENGTH = 200
+MAX_MESSAGE_LENGTH = 1000
+LINK_SECONDS = 30  # so lange bleibt die Verknüpfungsdatei mit einem Nachrichtentext liegen
 TAB_DELAY_SECONDS = 0.35  # Chrome nimmt schnell aufeinanderfolgende Tabs sonst manchmal nicht an
 IMAGES_URL = "https://www.google.com/search?tbm=isch&q="
 YOUTUBE_SEARCH_URL = "https://www.youtube.com/results?search_query="
@@ -124,7 +128,7 @@ def _chrome() -> str | None:
     return shutil.which("google-chrome") or shutil.which("chromium")
 
 
-def open_in_browser(url: str) -> bool:
+def open_in_browser(url: str, keep: bool = True) -> bool:
     """Öffnet die Adresse in Chrome (Masters normales Profil), unter Windows im Standardbrowser."""
     if _opener is not None:
         return _opener(url)
@@ -135,7 +139,7 @@ def open_in_browser(url: str) -> bool:
             # Kein Chrome installiert: Standardbrowser des Macs
             return subprocess.run(["open", url], check=False).returncode == 0  # noqa: S603, S607
         if sys.platform == "win32":
-            return _open_via_shell(url)
+            return _open_via_shell(url, keep)
         chrome = _chrome()
         if chrome:
             subprocess.Popen([chrome, url])  # noqa: S603
@@ -145,21 +149,24 @@ def open_in_browser(url: str) -> bool:
     return webbrowser.open(url)
 
 
-def _open_via_shell(url: str) -> bool:
+def _open_via_shell(url: str, keep: bool = True) -> bool:
     """Windows: über eine Verknüpfungsdatei und `explorer.exe`. Der Server läuft in einem Job, der
     beim Schließen alle Kindprozesse beendet; ein direkt gestarteter Browser verschwände sofort
     nach der Antwort (22.12. live gesehen). Über den Explorer startet ihn die Windows-Oberfläche.
-    `explorer.exe <Adresse mit ?>` öffnet dagegen nur den Dokumente-Ordner."""
+    `explorer.exe <Adresse mit ?>` öffnet dagegen nur den Dokumente-Ordner. `keep=False`: in der
+    Adresse steht eine Nachricht, die Datei verschwindet gleich wieder."""
     global _links
     folder = Path(tempfile.gettempdir()) / "jarvis-links"
     folder.mkdir(exist_ok=True)
-    link = folder / f"link{_links % MAX_TABS}.url"
+    link = folder / (f"link{_links % MAX_TABS}.url" if keep else "nachricht.url")
     _links += 1
     safe = urllib.parse.quote(url, safe=":/?#[]@!$&'()*+,;=%-._~")  # ASCII, ohne Zeilenumbruch
     link.write_text(f"[InternetShortcut]\nURL={safe}\n", encoding="ascii")
     opener = subprocess.Popen(["explorer.exe", str(link)])  # noqa: S603, S607
     with contextlib.suppress(subprocess.TimeoutExpired):
         opener.wait(timeout=10)  # erst dann ist der Start übergeben; vorher stürbe er mit
+    if not keep:
+        threading.Timer(LINK_SECONDS, link.unlink, kwargs={"missing_ok": True}).start()
     return True
 
 
@@ -382,6 +389,75 @@ def open_preview(auftrag_id: str) -> dict[str, Any]:
     """Öffnet die fertige Seite eines Bau-Auftrags (Nummer aus claude_status) im Browser, damit
     Master sie vor dem Hochladen ansehen kann. Nur lokale Auftragsordner, nur index.html."""
     return open_preview_data(auftrag_id)
+
+
+def _open_app_link(url: str) -> bool:
+    """`whatsapp:` und `sms:` gehen an die App. Falsch, wenn es sie hier nicht gibt."""
+    if _opener is not None:
+        return _opener(url)
+    if sys.platform == "darwin":
+        done = subprocess.run(["open", url], check=False, capture_output=True)  # noqa: S603, S607
+        return done.returncode == 0
+    if sys.platform == "win32":
+        import winreg
+
+        try:
+            winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, urllib.parse.urlsplit(url)[0]))
+        except OSError:
+            return False
+        return _open_via_shell(url, keep=False)
+    return False
+
+
+def _international(number: str) -> str | None:
+    """'0171 234-5678' -> '491712345678' (ohne Plus). None: keine Telefonnummer."""
+    digits = re.sub(r"[\s()/-]", "", number)
+    if not re.fullmatch(r"\+?\d{6,15}", digits):
+        return None
+    if digits.startswith("+"):
+        return digits[1:]
+    return digits[2:] if digits.startswith("00") else re.sub(r"^0", "49", digits)
+
+
+def prepare_message_data(app: str, text: str, an: str = "", nummer: str = "") -> dict[str, Any]:
+    kind = re.sub(r"[^a-z]", "", app.casefold())
+    text = text.strip()
+    if kind not in ("whatsapp", "sms"):
+        return _fail("Vorbereiten kann ich nur WhatsApp und SMS.")
+    if not text or len(text) > MAX_MESSAGE_LENGTH:
+        return _fail("Der Text fehlt oder ist zu lang.")
+    phone = _international(nummer) if nummer.strip() else ""
+    if phone is None:
+        return _fail("Das ist keine Telefonnummer.")
+    if kind == "sms":
+        if sys.platform != "darwin":
+            return _fail("SMS gehen nur über die Nachrichten-App am Mac.", "not_available")
+        number = f"+{phone}" if phone else ""
+        done = _open_app_link(f"sms:{number}&body={urllib.parse.quote(text, safe='')}")
+    else:
+        fields = {"phone": phone, "text": text} if phone else {"text": text}
+        query = urllib.parse.urlencode(fields, quote_via=urllib.parse.quote)
+        done = _open_app_link(f"whatsapp://send?{query}") or open_in_browser(
+            f"https://web.whatsapp.com/send?{query}", keep=False
+        )
+    if not done:
+        return _fail("Das Fenster ließ sich nicht öffnen.", "failed")
+    name = "WhatsApp" if kind == "whatsapp" else "SMS"
+    who = "" if phone else f"Wähl {an.strip()[:60] or 'den Kontakt'} aus und "
+    return {
+        "ok": True,
+        "erledigt": f"{name} ist mit deinem Text offen. "
+        + (f"{who}drück selbst auf Senden." if who else "Drück selbst auf Senden."),
+    }
+
+
+@mcp.tool()
+def prepare_message(app: str, text: str, an: str = "", nummer: str = "") -> dict[str, Any]:
+    """Bereitet eine WhatsApp (app="whatsapp") oder SMS (app="sms") vor: öffnet das Fenster mit dem
+    fertigen Text. Gesendet wird NICHT, das macht Master selbst. text in Ich-Form ausschreiben
+    ("dass ich später komme" -> "Ich komme später"), an = Name des Empfängers, nummer nur, wenn
+    Master eine genannt hat."""
+    return prepare_message_data(app, text, an, nummer)
 
 
 def set_preview_base(folder: str | None) -> None:

@@ -489,6 +489,11 @@ auf GitHub am PC?", "Bildschirmzeit am PC", "Was läuft gerade auf dem PC?" gehe
 hörst "Am PC: ...". Was am PC eine Rückfrage braucht (Schließen, PowerShell), wird nicht
 ausgeführt. Aus Telegram oder vom Handy wird nichts weitergereicht.
 
+**WhatsApp und SMS vorbereiten** (nach dem Einschalten von `prepare_message`): "Schreib Mama auf
+WhatsApp, dass ich später komme" öffnet am PC WhatsApp mit "Ich komme später" (ohne App im Browser,
+dort einmal mit dem Handy anmelden). Du wählst den Kontakt und drückst selbst auf Senden. "Schick
+Papa eine SMS: Ruf mich an" öffnet die Nachrichten-App am Mac.
+
 **Am Mac ist der PC der Standard:** Alles, was du öffnest ("Öffne Spotify", "Kannst du YouTube
 öffnen?", "Zeig mir Bilder von Hunden"), dazu "Bildschirmzeit", Lautstärke und YouTube, geht an den
 PC, auch wenn erst das Modell die App öffnen will. Nur mit "am Mac" bleibt es auf dem Mac. Am PC

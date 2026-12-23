@@ -50,6 +50,7 @@ class Befehl(StrEnum):
     IMAGES = "bilder"
     YOUTUBE_SEARCH = "youtube_suche"
     YOUTUBE_LATEST = "youtube_neuestes"
+    MESSAGE = "nachricht_vorbereiten"
     IMPROVE = "projekt_verbessern"
     SELF_EXTEND = "selbst_erweitern"
     SITE_ASK = "webseite_fragen"
@@ -932,6 +933,8 @@ def daily_call(request: "Request") -> tuple[str, dict[str, Any]]:
         return "lock_pc", {}
     if request.befehl is Befehl.BRIGHTNESS:
         return "set_brightness", {"prozent": int(request.text)}
+    if request.befehl is Befehl.MESSAGE:
+        return "prepare_message", {"app": request.app, "text": request.text, "an": request.to}
     if request.text.isdigit():
         return "set_volume", {"prozent": int(request.text)}
     return "set_volume", {"aktion": request.text}
@@ -945,6 +948,7 @@ DAILY_COMMANDS = (
     Befehl.REMEMBER,
     Befehl.NOTE,
     Befehl.RESUME,
+    Befehl.MESSAGE,
 )
 
 _NOTE = re.compile(
@@ -1294,6 +1298,8 @@ class Request:
     answers: str = ""  # nur bei der Webseite: Masters Antworten auf die Fragerunde
     start: str = ""  # neuer Termin und Verschieben: JJJJ-MM-TTTHH:MM; Löschen: Tag JJJJ-MM-TT
     old_day: str = ""  # nur beim Verschieben: bisheriger Tag JJJJ-MM-TT
+    app: str = ""  # nur bei einer Nachricht: "whatsapp" oder "sms"
+    to: str = ""  # nur dort: Name des Empfängers, wie gesagt
 
 
 # "Wie viel Speicher ist am Mac frei?" am PC-Core: die Werte des anderen Rechners liegen hier nicht
@@ -1556,6 +1562,54 @@ _YOUTUBE_LATEST = re.compile(
     + r"(?: ab| an| auf)?(?: bei youtube| auf youtube)?[.!?]?\s*$",
     re.IGNORECASE,
 )
+# WhatsApp und SMS vorbereiten (M17.15); das Senden bleibt bei Master.
+_MESSAGE_VERB = r"(?:schreib|schreibe|schick|schicke|send|sende)(?: mal)?(?: bitte)?"
+_MESSAGE_APP = r"(?P<app>whats?[- ]?app|sms)"
+_ONE = r"(?:(?:mein\w*|der|dem|die|den) )?[\w-]+"  # ohne Satzzeichen dahinter: nur ein Name
+_SOME = r"(?:[\w-]+ ){0,2}[\w-]+"
+_MESSAGE = tuple(
+    re.compile(_APP_LEAD + _MESSAGE_VERB + part + r"(?P<text>[^\n]{2,1000}?)\s*$", re.IGNORECASE)
+    for part in (
+        # "Schreib Mama auf WhatsApp ...", "Schreib auf WhatsApp: ..."
+        rf"(?: (?:an )?(?P<to>(?!an\b){_SOME}?))?(?: eine nachricht)? (?:auf|per|über|bei) "
+        rf"{_MESSAGE_APP}\b\s*[:,]?\s+",
+        # "Schick eine WhatsApp an Mama, ..."
+        rf"(?: eine)? {_MESSAGE_APP}(?:[- ]?nachricht)? an "
+        rf"(?P<to>{_SOME}(?=[:,])|{_ONE})\s*[:,]?\s+",
+        # "Schick Mama eine SMS: ..."
+        rf"(?: (?P<to>{_SOME}?))? eine {_MESSAGE_APP}(?:[- ]?nachricht)?\s*[:,]?\s+",
+    )
+)
+_LAST_VERB = re.compile(
+    r"bin|ist|sind|war|waren|hab|hab(?:e|t|en)|hat(?:te|ten)?|komm(?:e|t|en)|kann|können|muss|müssen"
+    r"|will|wollen|werden?|wird|soll(?:en)?|darf|brauchen?|geh(?:e|t|en)",
+    re.IGNORECASE,
+)
+
+
+def _as_said(text: str) -> str | None:
+    """ "dass ich später komme" -> "Ich komme später". None: der Satzbau ist nicht eindeutig."""
+    text = text.strip()
+    if re.match(r"(?:ob|wann|wie|wo|warum|was|wer)\b(?!.*\?)", text, re.IGNORECASE):
+        return None  # "ob sie Zeit hat": umformulieren kann das nur das Modell
+    if re.match(r"dass\b", text, re.IGNORECASE):
+        words = text.rstrip(" .!").split()[1:]
+        if len(words) < 3 or "," in text or not _LAST_VERB.fullmatch(words[-1]):
+            return None
+        text = " ".join([words[0], words[-1], *words[1:-1]])
+    return text[:1].upper() + text[1:]
+
+
+def message_entry(message: str) -> Request | None:
+    found = next((hit for hit in (p.match(message) for p in _MESSAGE) if hit is not None), None)
+    text = None if found is None else _as_said(found["text"])
+    if found is None or text is None:
+        return None
+    app = "sms" if found["app"].casefold() == "sms" else "whatsapp"
+    to = found["to"] or ""
+    return Request(Befehl.MESSAGE, text=text, app=app, to="" if to.casefold() == "mir" else to)
+
+
 _PREVIEW = re.compile(
     _APP_LEAD
     + r"(?:zeig|zeige|öffne|oeffne)(?: mir)?(?: mal)?(?: bitte)?(?: die| den| das)?"
@@ -1761,7 +1815,9 @@ def pc_default(message: str) -> str | None:
     if _ON_PC.search(message) or _ON_MAC.search(message) or _MAC_PREFIX.match(message):
         return None
     command = parse_befehl(message)
-    return message if command is not None and command.befehl in _DEVICE_COMMANDS else None
+    if command is None or command.app == "sms":  # SMS gehen nur am Mac
+        return None
+    return message if command.befehl in _DEVICE_COMMANDS else None
 
 
 def pc_order(message: str) -> str | None:
@@ -1814,6 +1870,10 @@ def pc_opening(tool: str, args: Mapping[str, object]) -> str | None:
         "open_images": (Befehl.IMAGES, query, f"Zeig mir Bilder von {query}"),
         "youtube_open": youtube,
     }
+    if tool == "prepare_message" and args.get("app") == "whatsapp" and not args.get("nummer"):
+        said, to = str(args.get("text", "")).strip(), str(args.get("an", "")).strip()
+        order = f"Schreib {to} auf WhatsApp: {said}" if to else f"Schreib auf WhatsApp: {said}"
+        orders[tool] = (Befehl.MESSAGE, said, order)
     if tool not in orders:
         return None
     wanted, text, order = orders[tool]
@@ -1855,7 +1915,8 @@ def parse_befehl(message: str) -> Request | None:
     if searched is not None:
         return Request(Befehl.YOUTUBE_SEARCH, text=searched.group(1).strip())
     now = datetime.now(ZoneInfo("Europe/Berlin"))
-    entry = calendar_entry(message, now) or calendar_removal(message, now)
+    entry = message_entry(message)
+    entry = entry or calendar_entry(message, now) or calendar_removal(message, now)
     entry = entry or calendar_move(message, now) or calendar_list(message)
     entry = entry or reminder_entry(message, now)
     entry = entry or volume_command(message) or remember_command(message)
@@ -2132,6 +2193,7 @@ _DEVICE_COMMANDS = (
     Befehl.GITHUB,
     *YOUTUBE_COMMANDS,
     Befehl.IMAGES,
+    Befehl.MESSAGE,
 )
 
 # Feste Befehle mit eigenem Ablauf (Dienst: _daily)

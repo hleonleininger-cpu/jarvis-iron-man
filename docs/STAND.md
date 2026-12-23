@@ -1,5 +1,7 @@
 # Stand von JARVIS (15.11.2026)
 
+Stand 23.12. abends, Masters Gerätetest von b8f8e2d (Mac und PC), alle fünf ja: "Öffne YouTube" geht am PC auf, Bildschirmzeit vom PC per Sprache am Mac, "Öffne Spotify am Mac" legt die App rechts neben das Gehirn, nach dem roten Knopf geht JARVIS wieder ins Vollbild, Gehirn wie in der Videovorlage und ruhig bis er spricht.
+
 Stand 23.12. 21:50 (Masters Test: "Öffne Spotify" ging; "Öffne YouTube" und "Bildschirmzeit" liefen am Mac am PC vorbei): Öffnen geht jetzt auch dann an den PC, wenn das Mac-Modell es selbst tun will; mehr Sprechweisen werden erkannt. Gehirn neu nach Masters Videovorlage (src/brain.ts, Ultron-Kugel entfernt), ruhig, bewegt sich beim Sprechen. Mac: Vollbild zurück, wenn die App daneben geschlossen wird. Am Gerät noch nicht geprüft.
 
 Stand 23.12. 20:50 (Masters Test am Mac: Morgenbriefing, Farbe, "Öffne Spotify" und "... am PC" gingen; "Bildschirmzeit am PC" nicht): Am Mac ist jetzt der PC der Standard, "am Mac" bleibt lokal; das HUD am PC tritt nach dem Öffnen zurück; in der Gehirn-Ansicht keine Ringe und kein Raster mehr, Gehirn größer. Am Gerät noch nicht geprüft.

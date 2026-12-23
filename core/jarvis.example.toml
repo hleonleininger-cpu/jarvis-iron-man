@@ -121,8 +121,12 @@ web_search = "READ"
 command = "python"
 args = ["-m", "mcp_servers.seiten", "--vorschau-ordner", "~/.jarvis/claude-auftraege"]
 netz = true
+# prepare_message öffnet WhatsApp (App oder web.whatsapp.com) oder am Mac die Nachrichten-App mit
+# deinem Text. Gesendet wird nie, das machst du. Nach gelesenen Mails gesperrt (ADR-035).
+sperre_nach_mail = ["prepare_message"]
 
 [mcp_servers.seiten.tools]
+prepare_message = "READ"
 open_site = "READ"
 open_tabs = "READ"
 open_images = "READ"
