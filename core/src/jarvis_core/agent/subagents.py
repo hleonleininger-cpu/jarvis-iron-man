@@ -2,10 +2,12 @@
 Sub-Agent bearbeitet eine mit eigenem Kontext und eigenem Werkzeug-Teilset und gibt einen
 Kurzbericht zurück; am Ende fasst der Orchestrator zusammen.
 
-Ausgelöst nur ausdrücklich mit "/team <Auftrag>". Mit einem lokalen Modell laufen die Sub-Agenten
-nacheinander (`subagent_parallel = 1`); die Ausführung nimmt aber schon eine Parallelität
-entgegen, für den Fall, dass mehrere Modelle zugleich antworten können. Policy, Rückfragen, Audit,
-Not-Aus und das Anfrage-Limit gelten für jeden Sub-Agenten wie für den Hauptagenten.
+Ausgelöst nur ausdrücklich mit "/team <Auftrag>" oder "Frag das Team, ...". Trägt eine Teilaufgabe
+den Namen eines Agenten (M14.2), gelten sein Auftrag und nur seine Werkzeuge (M10.3). Mit einem
+lokalen Modell laufen die Sub-Agenten nacheinander (`subagent_parallel = 1`); die Ausführung nimmt
+aber schon eine Parallelität entgegen, für den Fall, dass mehrere Modelle zugleich antworten
+können. Policy, Rückfragen, Audit, Not-Aus und das Anfrage-Limit gelten für jeden Sub-Agenten wie
+für den Hauptagenten.
 """
 
 import asyncio
@@ -14,6 +16,12 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 TEAM_PREFIX = "/team"
+_ASK_TEAM = re.compile(
+    r"^\s*(?:(?:hey|hallo|ok|okay)[\s,]+)?(?:(?:jarvis|ultron)[\s,.!]+)?"
+    r"(?:frage?(?: mal)?(?: bitte)? das (?:ganze )?team|gib dem (?:ganzen )?team den auftrag)"
+    r"\b\s*[,:]?\s+(?P<task>\S.*)$",
+    re.IGNORECASE | re.DOTALL,
+)
 MAX_SUBAGENTS = 4
 # Ein Sub-Agent gibt nur einen Kurzbericht zurück, das schont das kleine Kontextfenster.
 MAX_REPORT_CHARS = 600
@@ -23,6 +31,9 @@ SPLIT_INSTRUCTIONS = (
     "jemand ohne Kenntnis der anderen bearbeiten kann. Antworte NUR mit einer nummerierten Liste "
     "(1. Titel: Aufgabe), eine Teilaufgabe je Zeile, ohne Einleitung und Schlusswort. Ist der "
     "Auftrag nicht teilbar, gib genau eine Teilaufgabe an."
+)
+TEAM_HINT = (
+    "Im Team sind:\n{roster}\nPasst eine Teilaufgabe zu einem davon, ist ihr Titel genau sein Name."
 )
 SUB_INSTRUCTIONS = (
     "Du bist ein Sub-Agent und bearbeitest genau eine Teilaufgabe. Nutze die passenden Werkzeuge "
@@ -43,12 +54,13 @@ class SubTask:
 
 
 def parse_team_request(message: str) -> str | None:
-    """Der Auftrag hinter "/team" (leer, wenn er fehlt), sonst None (normale Anfrage)."""
+    """Der Auftrag hinter "/team" (leer, wenn er fehlt) oder "Frag das Team", sonst None."""
     text = message.strip()
     low = text.casefold()
     if low == TEAM_PREFIX or low.startswith(TEAM_PREFIX + " "):
         return text[len(TEAM_PREFIX) :].strip()
-    return None
+    asked = _ASK_TEAM.match(text)
+    return asked["task"] if asked else None
 
 
 def parse_subtasks(answer: str) -> list[SubTask]:

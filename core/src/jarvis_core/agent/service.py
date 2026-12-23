@@ -712,12 +712,17 @@ class ChatService:
         if session_id:
             guard.on_mail_read = lambda: self.sessions.mark_mail_read(session_id)
 
+        one_question = (
+            asyncio.Lock()
+        )  # mehrere Agenten zugleich: trotzdem eine Frage nach der anderen
+
         async def confirmer(tool: str, preview: str, question: str) -> bool:
             risk = "EXTERNAL_COMMUNICATION" if tool == cloud.CLOUD_TOOL else self.hub.risk_of(tool)
             voice = self.hub.voice_allowed(tool)
-            answer, guard.via = await self.broker.ask_with_via(
-                tool, preview, question, emit, risk, voice
-            )
+            async with one_question:
+                answer, guard.via = await self.broker.ask_with_via(
+                    tool, preview, question, emit, risk, voice
+                )
             # Feste Meldung, unabhängig davon, was das Modell danach sagt.
             if answer is None:
                 queue.put_nowait(
@@ -933,6 +938,10 @@ class ChatService:
         queue.put_nowait(Progress("route", f"{tier}: {name}"))
         return model
 
+    def _own_tools(self, role: str) -> list[str] | None:
+        """Werkzeuge der Rolle; None = keine Rolle oder keine eigene Auswahl (alle)."""
+        return rollen.profile(role, self._team).werkzeuge if role else None
+
     async def _select_tools(
         self, message: str, session_id: str | None, read_only: bool = False
     ) -> Selection | None:
@@ -940,8 +949,8 @@ class ChatService:
         bewertet, sonst fände sie das Werkzeug der ersten Frage nicht mehr. `read_only`
         (Simulationen): nur unter den lesenden Werkzeugen wählen."""
         infos = self.hub.read_only_infos() if read_only else self.hub.list_tools()
-        role = rollen.current_role.get()
-        if role and (own := rollen.profile(role, self._team).werkzeuge) is not None:
+        own = self._own_tools(rollen.current_role.get())
+        if own is not None:
             infos = [info for info in infos if info.name in own]
             read_only = True  # auch ohne Bewertung nie mehr als die eigenen Werkzeuge
         selection = None
@@ -1007,7 +1016,14 @@ class ChatService:
             usage[0] = total or None
 
         limits = UsageLimits(request_limit=MAX_MODEL_REQUESTS)
-        splitter: Agent[None, str] = Agent(self._model, instructions=subagents.SPLIT_INSTRUCTIONS)
+        roster = "\n".join(
+            f"- {name}: {rollen.profile(name, self._team).auftrag}" for name in rollen.AGENTS
+        )
+        splitter: Agent[None, str] = Agent(
+            self._model,
+            instructions=f"{subagents.SPLIT_INSTRUCTIONS}\n"
+            + subagents.TEAM_HINT.format(roster=roster),
+        )
         split = await splitter.run(task, usage_limits=limits)
         count(split)
         subtasks = subagents.parse_subtasks(split.output) or [subagents.SubTask(task[:40], task)]
@@ -1018,20 +1034,26 @@ class ChatService:
         # Hub nur Werkzeuge ausführt, die irgendein Sub-Agent haben darf.
         subsets: list[frozenset[str] | None] = []
         infos = self.hub.list_tools()
-        for sub in subtasks:
-            selection = await self._selector.choose(infos, sub.task) if self._selector else None
-            subsets.append(selection.names if selection else None)
+        roles = [rollen.agent_name(sub.title) for sub in subtasks]
+        for role, sub in zip(roles, subtasks, strict=True):
+            own = self._own_tools(role)
+            offered = infos if own is None else [info for info in infos if info.name in own]
+            selection = await self._selector.choose(offered, sub.task) if self._selector else None
+            if selection is not None:
+                subsets.append(selection.names)
+            else:
+                subsets.append(None if own is None else frozenset(i.name for i in offered))
         union: frozenset[str] | None = frozenset()
         for names in subsets:
             union = None if names is None or union is None else union | names
         self.hub.select_tools(union)
-        base = self._prompt()
 
         async def run_one(index: int, sub: subagents.SubTask) -> str:
             queue.put_nowait(Progress("agent", f"{index + 1}/{len(subtasks)} startet: {sub.title}"))
+            rollen.current_role.set(roles[index])  # gilt nur hier: jeder Sub-Agent ist ein Task
             agent: Agent[None, str] = Agent(
                 self._model,
-                instructions=f"{base}\n{subagents.SUB_INSTRUCTIONS}",
+                instructions=f"{self._prompt()}\n{subagents.SUB_INSTRUCTIONS}",
                 toolsets=self.hub.toolsets_for(subsets[index]),
             )
             result = await agent.run(

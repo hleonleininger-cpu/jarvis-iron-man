@@ -28,3 +28,12 @@ Zusammenhang ab; manche Aufträge bestehen aber aus unabhängigen Teilen.
 ## Folgen
 - Mit einem lokalen Modell bringt `/team` vor allem saubere, kleine Kontexte, keine Zeitersparnis.
 - Wie gut kleine Modelle in unabhängige Teile zerlegen, ist nur mit dem echten Modell prüfbar.
+
+## Nachtrag 24.12.2026 (M10.3): das Team arbeitet mit
+- Auslöser ist auch "Frag das Team, ..." und "Gib dem Team den Auftrag, ...". Andere Sätze mit
+  "Team" lösen nichts aus.
+- Der Orchestrator kennt Jarvis, Astra, Neon und Qwen mit ihren Aufgaben. Heißt eine Teilaufgabe wie
+  ein Agent, arbeitet sie mit dessen Auftrag und höchstens dessen Werkzeugen (ADR-020 wählt nur noch
+  darunter aus). Eine Rolle erweitert auch hier nie Rechte.
+- Fragen mehrere Agenten zugleich nach, kommt eine Rückfrage nach der anderen. Die Wartezeit läuft
+  erst, wenn die Frage gestellt ist.
