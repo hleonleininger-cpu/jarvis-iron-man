@@ -1,6 +1,9 @@
 # Gemeinsamer Assistent: JARVIS mit den Stärken von Ultron
 
-Stand: 2026-12-23. Status: Entwurf, wartet auf Freigabe.
+Stand: 2026-12-23. **Status: überholt, nicht umsetzen.** Der Entwurf ging von `main` (M1d) aus.
+Der Branch `claude/m14-team` ist viel weiter (Stimme, Wake-Word, HUD, PC-Steuerung, Mac). Ein neuer
+Plan muss dort ansetzen (`docs/STAND.md`, `docs/CHECKLISTE.md`). Gültig bleibt nur die Entscheidung
+des Nutzers vom 2026-12-23: Cloud-Modelle sind erlaubt.
 
 ## Ziel und Grund
 Ein Assistent, mit dem der Nutzer auf seinem Windows-PC spricht und der dort Dinge erledigt.
