@@ -657,7 +657,11 @@ def test_example_pc_sections_are_valid_once_uncommented(tmp_path: Path) -> None:
         "run_mac_command",
         "open_page",
         "run_shortcut",
+        "set_autostart",
+        "clean_temp",
     }
+    assert servers["pc"].tools["clean_temp"] == "IRREVERSIBLE"
+    assert servers["pc"].voice_confirm["clean_temp"] is False
     assert servers["pc"].tools["run_mac_command"] == "IRREVERSIBLE"
     assert servers["pc"].voice_confirm["run_mac_command"] is False
     assert servers["pc"].voice_confirm["set_wake"] is True

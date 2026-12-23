@@ -23,7 +23,7 @@ from typing import Any, get_args
 
 from mcp.server.mcpserver import MCPServer
 
-from mcp_servers.pc import freecmd, macextras
+from mcp_servers.pc import freecmd, macextras, pflege
 from mcp_servers.pc.adapter import (
     Media,
     OsAdapter,
@@ -658,6 +658,38 @@ def preview_close_app(name: str) -> dict[str, Any]:
 def preview_kill_app(name: str) -> dict[str, Any]:
     """Interne Vorschau für kill_app (tut nichts)."""
     return preview_kill_data(name)
+
+
+@mcp.tool()
+def list_autostart() -> dict[str, Any]:
+    """Programme, die beim Anmelden an DIESEM Rechner mitstarten, mit aktiv ja/nein."""
+    return pflege.list_autostart_data()
+
+
+@mcp.tool()
+def preview_set_autostart(name: str, ein: bool) -> dict[str, Any]:
+    """Interne Vorschau für set_autostart (tut nichts)."""
+    return pflege.preview_set_autostart_data(name, ein)
+
+
+@mcp.tool()
+def set_autostart(name: str, ein: bool) -> dict[str, Any]:
+    """Schaltet den Autostart eines Programms ein (ein=true) oder aus. name wie in
+    list_autostart. Direkt aufrufen: die Rückfrage holt das System selbst ein."""
+    return pflege.set_autostart_data(name, ein)
+
+
+@mcp.tool()
+def preview_clean_temp() -> dict[str, Any]:
+    """Interne Vorschau für clean_temp (tut nichts)."""
+    return pflege.preview_clean_temp_data()
+
+
+@mcp.tool()
+def clean_temp() -> dict[str, Any]:
+    """Löscht temporäre Dateien, die seit einem Tag unverändert sind. Direkt aufrufen: die
+    Rückfrage mit Anzahl und Größe holt das System selbst ein."""
+    return pflege.clean_temp_data()
 
 
 @mcp.tool()

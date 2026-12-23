@@ -1,6 +1,8 @@
 # Stand von JARVIS (15.11.2026)
 
-Stand 23.12. (Etappe 3, erster Teil): Ohne Modell gehen jetzt auch "Helligkeit auf 40 Prozent", "Lautstärke 30" und "Sperr den PC". Bildschirm, Zwischenablage und Fenstertitel sind für das Cloud-Modell gesperrt, weil dort eine Mail stehen kann; solche Fragen beantwortet das lokale Modell. Nur mit Attrappen getestet. Offen: Bildschirmfrage mit Bildmodell, Apps schließen als Sofortbefehl, PC-Pflege (begonnen, noch ungeprüft und nicht committet).
+Stand 23.12. (Etappe 3, erster Teil): Ohne Modell gehen jetzt auch "Helligkeit auf 40 Prozent", "Lautstärke 30" und "Sperr den PC". Bildschirm, Zwischenablage und Fenstertitel sind für das Cloud-Modell gesperrt, weil dort eine Mail stehen kann; solche Fragen beantwortet das lokale Modell. Nur mit Attrappen getestet. Offen: Bildschirmfrage mit Bildmodell, Apps schließen als Sofortbefehl.
+
+Stand 23.12. (PC-Pflege, M17.4): Neu sind `app_usage` (Minuten je App: heute, gestern, Woche), `list_autostart`, `set_autostart` (nur eigene Einträge, nie Schutzprogramme, mit Rückfrage, nur Windows) und `clean_temp` (nur Dateien im Temp-Ordner, seit einem Tag unverändert, Rückfrage mit Anzahl und Größe). Nur mit Attrappen und in Testordnern geprüft, an den echten Einstellungen nichts geschaltet oder gelöscht. Damit JARVIS sie nutzt, müssen sie in der `jarvis.toml` stehen (Vorlage in `jarvis.example.toml`); das ändere ich nicht ohne dein Ja.
 
 Stand 23.12. (Disziplin-Eingaben): Neues Werkzeug `disziplin_eintragen` (Schritte, Schlafdauer, Abhaken, Essen, Gewohnheit) über `jarvis-api`; die Rückfrage zeigt den Trockenlauf der App. Nur mit Attrappen getestet, nicht live (das Geheimnis ist hier nicht eingerichtet). Damit JARVIS es nutzt, müssen `disziplin_eintragen` und seine Vorschau in der `jarvis.toml` stehen (Vorlage in `jarvis.example.toml`); das ändere ich nicht ohne dein Ja.
 

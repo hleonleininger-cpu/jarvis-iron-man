@@ -246,6 +246,8 @@ reminders = "take_warnings"
 [mcp_servers.system.tools]
 system_status = "READ"
 convert_units = "READ"
+# Nutzungszeit je App (M17.4): nur Programmnamen und Minuten, lokal in ~/.jarvis/nutzung.json.
+app_usage = "READ"
 
 # Langzeitgedächtnis und Tagesjournal, lokal (ADR-019): JARVIS merkt sich, was du ausdrücklich
 # sagst ("Merk dir ..."), findet es wieder und vergisst es auf Wunsch (nach Rückfrage). Gespeichert
@@ -498,10 +500,10 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 #   "--app", "Disziplin=https://app-nils-disziplin.vercel.app",
 #   "--app", "Schach-Coach=https://schach-coach-henna.vercel.app",
 #   "--gesperrt", "Steam"]
-# previews = { close_app = "preview_close_app", kill_app = "preview_kill_app", sleep_pc = "preview_sleep_pc", shutdown_pc = "preview_shutdown_pc", set_wake = "preview_set_wake", run_mac_command = "preview_run_mac_command", open_page = "preview_open_page", run_shortcut = "preview_run_shortcut" }
+# previews = { close_app = "preview_close_app", kill_app = "preview_kill_app", sleep_pc = "preview_sleep_pc", shutdown_pc = "preview_shutdown_pc", set_wake = "preview_set_wake", run_mac_command = "preview_run_mac_command", open_page = "preview_open_page", run_shortcut = "preview_run_shortcut", set_autostart = "preview_set_autostart", clean_temp = "preview_clean_temp" }
 ## Per Stimme bestätigen (ADR-025, nur mit Sprecherprüfung): Herunterfahren mit "Ja, ausführen",
 ## Schließen und Energiesparen mit "Ja, bestätigt". Hart beenden nur am Bildschirm.
-# voice_confirm = { shutdown_pc = true, sleep_pc = true, close_app = true, kill_app = false, set_wake = true, run_mac_command = false, open_page = false, run_shortcut = false }
+# voice_confirm = { shutdown_pc = true, sleep_pc = true, close_app = true, kill_app = false, set_wake = true, run_mac_command = false, open_page = false, run_shortcut = false, set_autostart = false, clean_temp = false }
 #
 # [mcp_servers.pc.tools]
 # list_apps = "READ"
@@ -530,6 +532,11 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 ## müssen "Zeitgeber zur Aktivierung" erlaubt sein.
 # set_wake = "WRITE_REVERSIBLE"
 # cancel_wake = "WRITE_LOCAL"
+## PC-Pflege (M17.4): Autostart zeigen und schalten, alte Temp-Dateien löschen (nur mit Rückfrage am
+## Bildschirm).
+# list_autostart = "READ"
+# set_autostart = "WRITE_REVERSIBLE"
+# clean_temp = "IRREVERSIBLE"
 
 ## Dateien (M4.3): NUR in den hier genannten Ordnern ("--ordner" wiederholen). Suchen frei, Öffnen
 ## nur Dokumente/Bilder/Medien (keine Programme), Verschieben und Sortieren mit Vorschau und
