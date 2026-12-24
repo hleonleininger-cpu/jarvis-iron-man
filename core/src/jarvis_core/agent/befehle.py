@@ -40,6 +40,7 @@ class Befehl(StrEnum):
     SHOPPING = "einkauf"
     NOTE = "notiz"
     WHO = "name"  # "Wie heißt du?"
+    GREETING = "gruss"
     DIRECT = "direkt"  # Antwort steht schon fest (Gruß, Kopfrechnen)
     MACHINE = "rechner"  # Speicher und Akku dieses Rechners
     RESUME = "weiter-hoeren"
@@ -1354,7 +1355,7 @@ def quick_answer(message: str, now: datetime) -> "Request | None":
     if text in _GREETINGS:
         hour = now.hour
         part = "Morgen" if 4 <= hour < 11 else "Tag" if 11 <= hour < 18 else "Abend"
-        return Request(Befehl.DIRECT, text=f"Guten {part}, Master.")
+        return Request(Befehl.GREETING, text=f"Guten {part}")
     if text in ("was kannst du", "was kannst du alles", "was kannst du so"):
         return Request(Befehl.DIRECT, text=CAPABILITIES)
     if text == "gute nacht":
@@ -1408,10 +1409,12 @@ def machine_text(asked: str, status: Mapping[str, Any]) -> str:
     return f"Der Arbeitsspeicher ist zu {ram['belegt_prozent']} Prozent belegt.{free}"
 
 
-def local_text(request: "Request", name: str = "JARVIS") -> str:
+def local_text(request: "Request", name: str = "JARVIS", address: str = "Master") -> str:
     """Antworten ohne jedes Werkzeug."""
     if request.befehl is Befehl.WHO:
         return f"Ich bin {name}, dein Assistent."
+    if request.befehl is Befehl.GREETING:
+        return f"{request.text}, {address}."
     if request.befehl in (Befehl.TIME, Befehl.DATE):
         return clock_text(request.befehl, datetime.now(ZoneInfo("Europe/Berlin")))
     if request.befehl is Befehl.OTHER_DEVICE:
@@ -1425,6 +1428,7 @@ def local_text(request: "Request", name: str = "JARVIS") -> str:
 
 LOCAL_COMMANDS = (
     Befehl.WHO,
+    Befehl.GREETING,
     Befehl.TIME,
     Befehl.DATE,
     Befehl.OTHER_DEVICE,

@@ -59,3 +59,13 @@ async def test_the_phone_message_uses_the_name(monkeypatch: pytest.MonkeyPatch) 
     assert await Pusher(Settings().push, lambda: "thema", "Ultron").notify()
     assert seen[0].headers["Title"] == "Ultron"
     assert seen[0].content.decode() == "Ultron hat etwas für dich."
+
+
+@pytest.mark.anyio
+async def test_the_greeting_uses_the_chosen_address(tmp_path: Path) -> None:
+    settings = Settings(data_dir=tmp_path, anrede="Chef")
+    model = TestModel(call_tools=[], custom_output_text="Modell")
+    service = build_service(settings, AuditLog(settings.audit_db_path), model, "test")
+    events = [e async for e in service.stream("Guten Morgen, Jarvis", channel="cli")]
+    said = "".join(str(getattr(e, "text", "")) for e in events)
+    assert said.startswith("Guten ") and said.endswith(", Chef.")

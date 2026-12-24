@@ -1840,7 +1840,7 @@ class ChatService:
             built = await self.hub.read_tool("build_status", {"projekt": request.text})
             text = befehle.project_text(request.text, built)
         elif kind in befehle.LOCAL_COMMANDS:  # Uhrzeit, Gruß, Speicher: ohne Werkzeug
-            text = await asyncio.to_thread(befehle.local_text, request, self.name)
+            text = await asyncio.to_thread(befehle.local_text, request, self.name, self.address)
         elif kind in befehle.TASK_VIEWS:
             view = befehle.TASK_VIEWS[kind][0]
             listed = (
