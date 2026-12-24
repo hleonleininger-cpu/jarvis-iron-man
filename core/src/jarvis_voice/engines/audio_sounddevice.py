@@ -24,17 +24,21 @@ def find_device(sd: Any, name: str | None, kind: str) -> int | None:
     name, _, driver = (part.strip() for part in name.partition("|"))
     key = f"max_{kind}_channels"
     devices: list[dict[str, Any]] = list(sd.query_devices())
-    matches = [
+    named = [
         index
         for index, device in enumerate(devices)
-        if device[key] > 0
-        and name.casefold() in str(device["name"]).casefold()
-        and (not driver or driver.casefold() in _hostapi_name(sd, device).casefold())
+        if device[key] > 0 and name.casefold() in str(device["name"]).casefold()
     ]
+    matches = [i for i in named if driver.casefold() in _hostapi_name(sd, devices[i]).casefold()]
     if matches:
         # Unter Windows gibt es dasselbe Gerät mehrfach (MME, WASAPI, ...). MME rechnet Abtastraten
         # selbst um; WASAPI und WDM-KS verlangen die Rate des Geräts. Deshalb MME zuerst.
         return next((i for i in matches if _is_mme(sd, devices[i])), matches[0])
+    if named:  # Windows führt getrennte Bluetooth-Geräte bei einem anderen Treiber weiter
+        raise ValueError(
+            f"'{name}' ist bekannt, aber nicht verbunden (nicht über {driver} erreichbar). "
+            "In den Bluetooth-Einstellungen verbinden, dann noch einmal starten."
+        )
     names = ", ".join(str(d["name"]) for d in devices if d[key] > 0)
     raise ValueError(f"Kein {kind}-Gerät mit '{name}'. Vorhanden: {names or 'keines'}.")
 
