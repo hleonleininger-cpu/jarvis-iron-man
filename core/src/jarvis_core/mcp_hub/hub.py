@@ -38,6 +38,8 @@ mail_to_self: ContextVar[bool] = ContextVar("jarvis_mail_to_self", default=False
 _call_outcomes: ContextVar[list[str] | None] = ContextVar("jarvis_call_outcomes", default=None)
 
 INIT_TIMEOUT_SECONDS = 20.0
+# So lange darf das Beenden aller Server dauern; danach geht es ohne sie weiter.
+STOP_TIMEOUT_SECONDS = 20.0
 # Obergrenze je Werkzeugaufruf: ein hängender Server darf die Anfrage (und alle, die dahinter
 # warten) nicht ewig blockieren.
 TOOL_TIMEOUT_SECONDS = 90.0
@@ -456,12 +458,24 @@ class McpHub:
             return
         self._stop.set()
         # Auch bei Abbruch (Strg+C, Client weg) zu Ende warten, damit keine Prozesse übrig bleiben.
-        stopping = asyncio.gather(*running, return_exceptions=True)
-        try:
-            await asyncio.shield(stopping)
-        except asyncio.CancelledError:
-            await stopping
-            raise
+        # Ist der Client weg, kommt der Abbruch in jeder Runde der Event-Loop neu: `wait` gibt ihn
+        # nicht an die Server-Tasks weiter.
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + STOP_TIMEOUT_SECONDS
+        cancelled = False
+        while open_tasks := [task for task in running if not task.done()]:
+            left = deadline - loop.time()
+            if left <= 0:
+                log.warning("mcp_servers_stop_timeout", count=len(open_tasks))
+                for task in open_tasks:
+                    task.cancel()
+                break
+            try:
+                await asyncio.wait(open_tasks, timeout=left)
+            except asyncio.CancelledError:
+                cancelled = True
+        if cancelled:
+            raise asyncio.CancelledError
 
     def _build_toolset(
         self, server: str, cfg: McpServerConfig, log_file: TextIO | None = None

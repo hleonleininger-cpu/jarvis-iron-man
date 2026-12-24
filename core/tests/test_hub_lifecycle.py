@@ -1,11 +1,13 @@
 """Lebenszyklus des MCP-Hubs: wiederholte und gleichzeitige Anfragen, Server-Grenzen, Aufräumen."""
 
 import asyncio
+import os
 import sqlite3
 import sys
 from collections.abc import AsyncIterator
 from pathlib import Path
 
+import anyio
 import pytest
 from pydantic import ValidationError
 from pydantic_ai.messages import ModelMessage, ModelRequest, ToolReturnPart, UserPromptPart
@@ -34,10 +36,44 @@ def _broken() -> McpServerConfig:
     return McpServerConfig(command="gibt-es-nicht-xyz", tools={"nie_da": RiskClass.READ})
 
 
-def _children() -> set[int]:
-    """PIDs der Kindprozesse dieses Prozesses (nur Linux; sonst leer)."""
-    import os
+def _windows_children() -> set[int]:
+    if sys.platform != "win32":
+        return set()
+    import ctypes
+    from ctypes import wintypes
 
+    class Entry(ctypes.Structure):
+        _fields_ = (
+            ("size", wintypes.DWORD),
+            ("usage", wintypes.DWORD),
+            ("pid", wintypes.DWORD),
+            ("heap", ctypes.c_size_t),
+            ("module", wintypes.DWORD),
+            ("threads", wintypes.DWORD),
+            ("parent", wintypes.DWORD),
+            ("priority", wintypes.LONG),
+            ("flags", wintypes.DWORD),
+            ("name", wintypes.WCHAR * 260),
+        )
+
+    kernel = ctypes.WinDLL("kernel32")
+    kernel.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    snapshot = wintypes.HANDLE(kernel.CreateToolhelp32Snapshot(2, 0))
+    entry = Entry(size=ctypes.sizeof(Entry))
+    found: set[int] = set()
+    more = kernel.Process32FirstW(snapshot, ctypes.byref(entry))
+    while more:
+        if entry.parent == os.getpid() and entry.name.casefold().startswith("python"):
+            found.add(entry.pid)
+        more = kernel.Process32NextW(snapshot, ctypes.byref(entry))
+    kernel.CloseHandle(snapshot)
+    return found
+
+
+def _children() -> set[int]:
+    """PIDs der Kindprozesse dieses Prozesses (Linux und Windows; am Mac leer)."""
+    if sys.platform == "win32":
+        return _windows_children()
     found: set[int] = set()
     entries: list[Path] = list(Path("/proc").iterdir()) if sys.platform == "linux" else []
     for entry in entries:
@@ -50,6 +86,15 @@ def _children() -> set[int]:
         if int(fields[1]) == os.getpid() and fields[0] != "Z":
             found.add(int(entry.name))
     return found
+
+
+async def _wait_until_gone(before: set[int]) -> None:
+    """Ein Server darf zum Beenden kurz brauchen (unter Last länger), aber nicht liegen bleiben."""
+    for _ in range(150):
+        if _children() <= before:
+            return
+        await asyncio.sleep(0.1)
+    assert _children() <= before
 
 
 async def test_start_failures_are_not_repeated_on_later_requests(tmp_path: Path) -> None:
@@ -102,8 +147,7 @@ async def test_overlapping_requests_do_not_break_each_other(tmp_path: Path) -> N
     with sqlite3.connect(settings.audit_db_path) as conn:
         rows = conn.execute("SELECT tool, decision FROM audit WHERE tool IS NOT NULL").fetchall()
     assert rows == [("get_weather", "ALLOW")] * 2
-    await asyncio.sleep(0.3)
-    assert _children() <= before
+    await _wait_until_gone(before)
 
 
 async def test_hub_refuses_to_be_entered_twice(tmp_path: Path) -> None:
@@ -135,13 +179,75 @@ async def test_tool_of_one_server_is_not_offered_by_another(tmp_path: Path) -> N
     assert not (tmp_path / "writes.log").exists()
 
 
-@pytest.mark.skipif(sys.platform != "linux", reason="Prozessliste über /proc")
+@pytest.mark.skipif(sys.platform == "darwin", reason="keine Prozessliste im Test")
 async def test_server_process_ends_with_the_request(tmp_path: Path) -> None:
     before = _children()
     async with McpHub({"a": _weather()}, AuditLog(tmp_path / "audit.sqlite3"), "test"):
         assert len(_children() - before) == 1
-    await asyncio.sleep(0.3)
-    assert _children() <= before
+    await _wait_until_gone(before)
+
+
+@pytest.mark.skipif(sys.platform == "darwin", reason="keine Prozessliste im Test")
+async def test_a_lost_client_leaves_no_server_process(tmp_path: Path) -> None:
+    """Ist der Client weg, bricht der Webserver die Anfrage in jeder Runde der Event-Loop neu ab.
+    Am 24.12. blieben am PC dadurch je Abbruch alle Werkzeug-Server liegen."""
+    settings = Settings(data_dir=tmp_path / "data", mcp_servers={"weather": _weather()})
+    thinking = asyncio.Event()
+
+    async def stream_fn(messages: list[ModelMessage], info: AgentInfo) -> AsyncIterator[str]:
+        thinking.set()
+        await asyncio.sleep(60)
+        yield "nie"
+
+    model = FunctionModel(stream_function=stream_fn)
+    service = build_service(settings, AuditLog(settings.audit_db_path), model, "test")
+
+    async def ask() -> None:
+        async for _ in service.stream("Was meinst du dazu?", channel="voice"):
+            pass
+
+    before = _children()
+    async with anyio.create_task_group() as client:
+        client.start_soon(ask)
+        await thinking.wait()
+        assert len(_children() - before) == 1
+        client.cancel_scope.cancel()
+    await _wait_until_gone(before)
+
+
+@pytest.mark.skipif(sys.platform == "darwin", reason="keine Prozessliste im Test")
+async def test_a_second_cancel_while_stopping_leaves_no_server_process(tmp_path: Path) -> None:
+    """Not-Aus und gleich danach ist auch der Client weg: zwei Abbrüche kurz nacheinander."""
+    before = _children()
+    ready = asyncio.Event()
+
+    async def hold() -> None:
+        async with McpHub({"a": _weather()}, AuditLog(tmp_path / "audit.sqlite3"), "test"):
+            ready.set()
+            await asyncio.sleep(60)
+
+    task = asyncio.create_task(hold())
+    await ready.wait()
+    for _ in range(3):
+        task.cancel()
+        await asyncio.sleep(0)
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    await _wait_until_gone(before)
+
+
+async def test_a_server_that_never_stops_does_not_block_the_next_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("jarvis_core.mcp_hub.hub.STOP_TIMEOUT_SECONDS", 0.05)
+    hub = McpHub({}, AuditLog(tmp_path / "audit.sqlite3"), "test")
+    async with hub:
+        stuck = asyncio.create_task(asyncio.sleep(60))
+        hub._running = [stuck]  # pyright: ignore[reportPrivateUsage, reportAttributeAccessIssue]
+    await asyncio.sleep(0)
+    assert stuck.cancelled()
+    async with hub:
+        pass
 
 
 async def test_gate_uses_the_risk_declared_for_that_server(tmp_path: Path) -> None:
@@ -180,7 +286,7 @@ async def test_missing_declared_tool_is_reported(tmp_path: Path) -> None:
         assert any("tippfehler" in failure for failure in hub.failures)
 
 
-@pytest.mark.skipif(sys.platform != "linux", reason="Prozessliste über /proc")
+@pytest.mark.skipif(sys.platform == "darwin", reason="keine Prozessliste im Test")
 async def test_cancel_during_startup_leaves_no_server_process(tmp_path: Path) -> None:
     before = _children()
     hub = McpHub({"a": _weather()}, AuditLog(tmp_path / "audit.sqlite3"), "test")
@@ -193,8 +299,7 @@ async def test_cancel_during_startup_leaves_no_server_process(tmp_path: Path) ->
     with pytest.raises(RuntimeError):
         await hub.__aenter__()
     hub._fetch_tool_infos = original  # pyright: ignore[reportPrivateUsage]
-    await asyncio.sleep(0.5)
-    assert _children() <= before
+    await _wait_until_gone(before)
 
 
 async def test_request_waiting_for_another_gets_a_notice(tmp_path: Path) -> None:

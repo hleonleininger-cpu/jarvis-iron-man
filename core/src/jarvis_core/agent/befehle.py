@@ -97,6 +97,7 @@ class Befehl(StrEnum):
     GITHUB = "github"
     WEATHER = "wetter"
     RATE = "wechselkurs"  # J-013
+    PROSPECTS = "betriebe_ohne_webseite"  # J-012
     TIMER = "timer"
     TIMER_LIST = "timer_liste"
     HOMEWORK = "hausaufgaben"
@@ -2196,6 +2197,7 @@ def self_extend_task(wish: str) -> str:
 
 
 BUILD_COMMANDS = (Befehl.IMPROVE, Befehl.SELF_EXTEND)
+SITE_COMMANDS = (Befehl.PROSPECTS, Befehl.SITE_ASK, Befehl.SITE_BUILD)
 
 _SITE_ASK = re.compile(
     _APP_LEAD
@@ -2239,7 +2241,122 @@ def site_pending_topic(last_reply: str) -> str | None:
 
 
 def site_query(topic: str, answers: str) -> str:
-    return f"{topic} Webseite Inhalte Beispiele {answers}"[:200]
+    about = topic.split(" | ", 1)[0]  # bei einem Betrieb ohne Adresse und Telefon
+    return f"{about} Webseite Inhalte Beispiele {answers}"[:200]
+
+
+# J-012: "Such 5 Restaurants ohne Webseite in Dortmund", danach "Bau eine Seite für Nummer 2".
+_COUNTS = {"zwei": 2, "drei": 3, "vier": 4, "fünf": 5}
+_NO_SITE = r"(?: eigene| richtige)? (?:web ?seite|website|homepage|internetseite)"
+_PROSPECTS = tuple(
+    re.compile(_APP_LEAD + part + r"[.!?]?\s*$", re.IGNORECASE)
+    for part in (
+        r"(?:such|find|zeig|nenn)e?(?: mir)?(?: mal)?(?: bitte)?"
+        rf"(?: (?P<count>[2-5]|{'|'.join(_COUNTS)}|ein paar|die|alle))? (?P<trade>[\w-]+)"
+        r"(?: in (?P<place>[\w .-]{2,40}?))?,? (?:ohne|die keine)"
+        + _NO_SITE
+        + r"(?: haben)?(?: in (?P<place2>[\w .-]{2,40}?))?",
+        r"welche (?P<trade>[\w-]+) (?:in (?P<place>[\w .-]{2,40}?) )?haben"
+        r"(?: in (?P<place2>[\w .-]{2,40}?))? keine" + _NO_SITE,
+    )
+)
+PROSPECT_MARK = ", zu denen ich keine eigene Webseite finde:"
+PROSPECTS_OFF = (
+    "Betriebe ohne Webseite kann ich noch nicht suchen, der Server kunden ist nicht eingeschaltet."
+)
+PROSPECTS_WAIT = "Ich suche, das kann eine Minute dauern.\n\n"
+NO_PICK = (
+    "Diese Nummer steht nicht in der letzten Liste. Eine Liste bekommst du zum Beispiel mit: "
+    "Such 5 Restaurants ohne Webseite in Dortmund."
+)
+NO_PROSPECTS_TEXT = "Die Suche nach Betrieben hat gerade nicht geklappt."
+_UNCHECKED = "im Web nicht gegengeprüft"
+_PICK = re.compile(
+    _APP_LEAD
+    + r"(?:bau|erstell|mach)e?(?: mir)?(?: mal)?(?: bitte)?(?: eine| die)?(?: web| internet)? ?"
+    + r"(?:seite|website|homepage) für (?:die )?(?P<named>nummer |nr\.? )?"
+    + rf"(?P<number>\d|eins|{'|'.join(_COUNTS)})[.!?]?\s*$",
+    re.IGNORECASE,
+)
+
+
+def _prospects(message: str) -> Request | None:
+    match = next((m for pattern in _PROSPECTS if (m := pattern.match(message))), None)
+    if match is None:
+        return None
+    parts = match.groupdict()
+    said = (parts.get("count") or "").casefold()
+    count = int(said) if said.isdigit() else _COUNTS.get(said, 5)
+    place = parts.get("place") or parts.get("place2") or ""
+    return Request(Befehl.PROSPECTS, text=parts["trade"], to=place.strip(), count=count)
+
+
+def prospects_text(result: object) -> str:
+    """Die Liste aus find_prospects. Sie steht im Verlauf und ist damit der Zustand für
+    `prospect_pick`; hier rät niemand etwas dazu."""
+    found: dict[str, Any] = cast("dict[str, Any]", result) if isinstance(result, dict) else {}
+    if found.get("ok") is not True:
+        return str(found.get("fehler") or NO_PROSPECTS_TEXT)
+    what = f"{found['branche']} in {found['ort']}"
+    if not found["betriebe"]:
+        return f"Ich habe keine {what} ohne eigene Webseite gefunden."
+    lines = [f"{what}{PROSPECT_MARK}"]
+    for number, entry in enumerate(cast("list[dict[str, Any]]", found["betriebe"]), 1):
+        facts = [
+            f"{label}{entry[key]}"
+            for key, label in (
+                ("adresse", ""),
+                ("telefon", "Tel. "),
+                ("oeffnungszeiten", "geöffnet "),
+                ("kueche", "Küche: "),
+            )
+            if entry.get(key)
+        ]
+        if not entry.get("geprueft"):
+            facts.append(_UNCHECKED)
+        lines.append(" | ".join((f"{number}. {entry['name']}", *facts)))
+    day = ".".join(reversed(str(found["stand"]).split("-")))
+    lines.append(
+        f"Quelle: {found['quelle']}, Stand {day}. Es kann trotzdem eine Seite geben, sieh vorher "
+        "nach. Sag zum Beispiel: Bau eine Seite für Nummer 1."
+    )
+    return "\n".join(lines)
+
+
+def _listed(reply: str) -> tuple[str, list[str]]:
+    """("Restaurants in Dortmund", Zeilen der Betriebe), leer bei jeder anderen Antwort."""
+    first, *rest = reply.split("\n")
+    if not first.endswith(PROSPECT_MARK):
+        return "", []
+    return first.removesuffix(PROSPECT_MARK), [line for line in rest if re.match(r"\d\. ", line)]
+
+
+def prospects_spoken(text: str) -> str:
+    """Zum Vorlesen nur die Namen, ohne Telefonnummern und Öffnungszeiten."""
+    what, lines = _listed(text)
+    if not lines:
+        return text
+    names = "; ".join(line.split(" | ", 1)[0].replace(". ", ": ", 1) for line in lines)
+    return f"{what} ohne eigene Webseite: {names}. Sag zum Beispiel: Bau eine Seite für Nummer 1."
+
+
+def prospect_pick(message: str, last_reply: str) -> str | None:
+    """Das Thema für die Webseite, wenn Master einen Betrieb aus der letzten Liste nennt; leer,
+    wenn es die Nummer oder die Liste nicht gibt."""
+    match = _PICK.match(message)
+    what, lines = _listed(last_reply)
+    if match is None:
+        return None
+    if not lines:
+        return "" if match["named"] else None
+    said = match["number"].casefold()
+    number = int(said) if said.isdigit() else _COUNTS.get(said, 1)
+    if not 1 <= number <= len(lines):
+        return ""
+    name, *facts = lines[number - 1].split(". ", 1)[1].split(" | ")
+    facts = [fact for fact in facts if fact != _UNCHECKED]
+    source = "Angaben aus OpenStreetMap, vor dem Zeigen prüfen"
+    return " | ".join((f"{name} ({what})", *facts, source))
 
 
 def _plain(text: str) -> str:
@@ -2831,6 +2948,9 @@ def parse_befehl(message: str) -> Request | None:
     better = _IMPROVE.match(message)
     if better is not None and _IMPROVE_END.search(message.strip()):
         return Request(Befehl.IMPROVE, text=improve_project(better.group(1)))
+    wanted = _prospects(message)
+    if wanted is not None:
+        return wanted
     site = _SITE_ASK.match(message)
     if site is not None:
         return Request(Befehl.SITE_ASK, text=site.group(1).strip())

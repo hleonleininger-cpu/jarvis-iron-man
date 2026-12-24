@@ -1,48 +1,69 @@
-# Ultron und JARVIS im Vergleich (Stand 23.12.2026)
+# Ultron und JARVIS im Vergleich (Stand 24.12.2026)
 
-Grundlage: OpenUltron, Commit `0c8f905` (Apache 2.0), README und Code gelesen, nichts ausgeführt.
-Die Handy-App von Ultron bleibt außen vor (Masters Auftrag: später). "Haben" heißt: gebaut und
-getestet, oft nur mit Attrappen; was am echten Gerät fehlt, steht in `STAND.md`.
+Grundlage: OpenUltron, Commit `0c8f905` (gelesen am 23.12.) und die 17 Commits danach bis `3371dcd`
+(24.12.). Nur auf GitHub gelesen, nichts heruntergeladen oder ausgeführt. Die Handy-App von Ultron
+bleibt außen vor (Masters Auftrag: später). "Gebaut" heißt: mit automatischen Tests geprüft; was am
+echten Gerät noch fehlt, steht in `ABNAHME-V1.0.md`.
 
-## Was wir schon haben
+## Prüfung nach Auftrag V1.0, Abschnitt 3
+
+| Frage | Ergebnis |
+|---|---|
+| Quelle | `github.com/codeWithNitish01/OpenUltron`, angelegt am 28.11.2026, 3689 Sterne, 596 Forks |
+| Lizenz | Apache 2.0, Nutzung mit Herkunftsangabe erlaubt. Baut auf OpenJarvis (Stanford, Apache 2.0) auf. Der 3D-Kopf (CC BY 3.0) und das Stimmmodell WeSpeaker (CC BY 4.0) müssten einzeln genannt werden; beides nutzen wir nicht |
+| Wartung | aktiv, letzter Stand vom 24.12.2026, 89 offene Meldungen. 77 Commits stammen von einer Person, das ist ein Risiko |
+| Abhängigkeiten | über 20 Python-Pakete im Kern, dazu Rust und React. Das Projekt meldet selbst zwei auffällige Pakete (setuptools, diskcache) |
+| Cloud | Vorgabe ist ein Cloud-Modell (OmniRoute). Angebunden sind unter anderem OpenRouter, OpenAI, Google, Anthropic, Groq, DeepSeek und NVIDIA |
+| Datenübertragung | Pilot und Kamera schicken Bilder an ein Cloud-Bildmodell, Mailtexte gehen an das gewählte Modell. Beides verbietet unsere ADR-035 für Mails, und Bildschirmbilder bleiben bei uns lokal |
+| Telemetrie | PostHog ist eingebaut, aber abgeschaltet: Die Prüffunktion gibt immer "nein" zurück, im HUD sind die Aufrufe leer (im Code nachgesehen) |
+| Berechtigungen | der Server hört nur auf 127.0.0.1; Mikrofon, Kamera, Maus und Tastatur wie bei uns |
+| Windows und macOS | Hauptziele sind Windows und Android; macOS und Linux gehen mit eigener Einrichtung |
+| Auffällig | Das Paket enthält ein Modul zum Schürfen von Kryptowährung ("Pearl"). Es startet nur auf Befehl. Es wird nie übernommen |
+
+**Entscheidung:** Kein Paket, kein Skript und kein Programm aus Ultron kommt in den Hauptzweig.
+Funktionen bauen wir im vorhandenen Core nach. Übernommen ist bisher nur die Aufteilung des HUD
+(`hud/src/theme/ultron.css`), Herkunft und Lizenz stehen in `hud/NOTICE` und `hud/licenses/`.
+
+**Neu bei Ultron seit dem 23.12. und was wir damit machen:**
+
+| Neu | Bei uns |
+|---|---|
+| Klicken in Fenstern ohne lesbare Knöpfe, über Texterkennung | fehlt. Sinnvoll, aber erst nach Version 1.0, mit unserer eigenen Texterkennung |
+| Tagessumme der Bildschirmzeit | Der dort behobene Fehler kommt bei uns nicht vor |
+| Klarere Gründe, wenn etwas scheitert | vorhanden (J-016), heute um erfundenes Nachsehen ergänzt |
+| Prüfung von Mikrofon und Cloud in `doctor` | `jarvis voice doctor` gibt es; die Cloud ist ohne Schlüssel nicht prüfbar |
+| Ansicht für Barrierefreiheit und ADHS | fehlt, nicht für Version 1.0 geplant |
+| Sicherheitsupdates von Paketen | betrifft uns nicht, wir nutzen den Code nicht |
+
+## Was wir haben
 
 | Funktion | Stand bei JARVIS |
 |---|---|
 | Sprechen und tippen, Wake Word ohne Hände | "Hey Jarvis", Whisper lokal, Piper |
-| Nur auf die eigene Stimme hören | Stimmerkennung (TitaNet), auf dem PC gerade aus |
+| Nur auf die eigene Stimme hören | Stimmerkennung (TitaNet), am PC aus und nicht angelernt |
 | Cloud-Modell mit lokalem Rückfall | NVIDIA nach ADR-035, noch ohne Schlüssel |
 | Wetter, Websuche, Erinnerungen, Timer, Gedächtnis | vorhanden |
-| Kalender | iCloud (nicht Google) |
-| Mail lesen und Entwürfe, Senden nur mit Rückfrage | iCloud (nicht Gmail) |
-| Musik, Lautstärke, Helligkeit, Apps öffnen und schließen, Sperren | PC und Mac |
+| Kalender | iCloud; Google nur lesend gebaut, ohne Zugang |
+| Mail lesen und Entwürfe | iCloud und Gmail gebaut, am PC ohne Zugang; Gmail sendet nie |
+| Morgen-Briefing | Wetter, Termine, Nachrichten, Anzahl ungelesener Mails; auch zur festen Zeit |
+| Musik, Lautstärke, Helligkeit, Apps öffnen und schließen, Sperren | PC und Mac, meist ohne Modell |
 | Dateien, Zwischenablage, Webseiten öffnen und lesen | vorhanden |
+| "Was ist auf meinem Bildschirm?" | lokales Bildmodell, am PC eingetragen, noch nicht abgenommen |
+| PC-Pflege | Nutzungszeit läuft; Autostart und Temp-Dateien mit Rückfrage gebaut |
+| Telegram | Text und Sprachnachrichten gebaut, wartet auf Masters Bot |
+| Kamera-Fragen, offene Hand stoppt | am Mac gebaut, nie mit echter Kamera gelaufen |
+| Aussehen des HUD | nach Ultron und Masters Videovorlage neu gebaut, schwebende Kugel verschiebbar |
 | Offline nutzbar | Ollama lokal |
 | Farben | 19 Farben per Sprache (Ultron: 7) |
 | Rückfrage vor Senden, Kaufen, Löschen | vorhanden, Zahlungen gesperrt |
 
 ## Was schwächer ist
 
-| Funktion | Ultron | JARVIS heute | Etappe |
-|---|---|---|---|
-| Pilot (selbst klicken, scrollen, tippen) | plant selbst über bis zu 8 Ansichten, liest Namen der Knöpfe (UI Automation), eigener Zeiger, Stopp mit 2× Esc oder Mausbewegung | höchstens 10 Schritte, liest Namen der Knöpfe; seit 24.12. eigener Zeiger, Stopp mit 2× Esc, Mausbewegung, Not-Aus oder Ecke; arbeitet über mehrere Ansichten weiter (nennt nach den Schritten selbst, was neu im Fenster ist, höchstens 8 Modellrunden je Auftrag); am PC noch nicht geprüft | 4, 5 |
-| Sofortbefehle | etwa 0,1 s ohne Modell, auch Helligkeit und Apps | viele feste Befehle, aber weniger Fälle; Rest dauert lokal 30 bis 50 s | 3 |
-| "Was ist auf meinem Bildschirm?" | lokales Bildmodell erklärt das Bild | nur Texterkennung | 3 |
-| Morgen-Briefing | Wetter, ungelesene Mails, Termine, Erinnerungen, Nachrichten, zur festen Zeit | "Was steht heute an" und Routinen, ohne Mails und Nachrichten | 6 |
-| Aussehen des HUD | Kugel, Gesicht, Vollbild | Master findet unseres lahm (23.12.): soll genau wie Ultron aussehen | 9 |
-| Schwebende Kugel | eigenes kleines Fenster immer oben | Overlay des HUD (Strg+Alt+O) | 9 |
-| Stimme | tief, metallisch | Piper Thorsten | 10 |
-
-## Was fehlt
-
-| Funktion | Etappe |
-|---|---|
-| PC-Pflege: App-Nutzungszeit, Autostart-Programme zeigen und abschalten, alte Temp-Dateien löschen (mit Rückfrage) | 3 |
-| Gmail (lesen, Entwürfe, nie senden) und Google-Kalender | 6 |
-| Telegram mit Text und Sprachnachrichten | 7 |
-| Kamera: Fragen zu dem, was man zeigt | 8 |
-| Offene Hand stoppt die Ausgabe | 8 |
-| Gesicht (humanoider Look) und Vollbild-Ansicht | 9 |
-| Weitere Sprachen | 10 |
+| Funktion | Ultron | JARVIS heute |
+|---|---|---|
+| Pilot (selbst klicken, scrollen, tippen) | bis zu 8 Ansichten, klickt neuerdings auch per Texterkennung | mehrere Ansichten, eigener Zeiger, Stopp mit 2× Esc, Mausbewegung, Not-Aus oder Ecke; höchstens 10 Schritte je Aufruf und 8 Modellrunden je Auftrag; nur Fenster mit lesbaren Knöpfen; am PC noch nicht geprüft |
+| Tempo ohne festen Befehl | Cloud-Modell | das lokale Modell braucht deutlich länger; Zeiten misst Master am 25.12. |
+| Stimme | tief, metallisch | Piper Thorsten |
 
 ## Was wir anders machen oder nicht übernehmen
 
@@ -59,11 +80,11 @@ Ultron aufbaut). Es kommt nach den Etappen oben dran:
 
 | Funktion | Bei uns | Braucht | Punkt |
 |---|---|---|---|
-| Quellen: Drive, Kontakte, Aufgaben, Apple-Notizen, Nachrichten-Feeds, GitHub-Meldungen, Outlook, Dropbox, Obsidian, Strava, Oura | Notion, Kalender, Mail, Spotify, Wetter | Konten von Master | M17.14 |
-| Kanäle: WhatsApp, Discord, Signal, SMS und weitere | iPhone, Kommandozeile, HUD, Sprache | Konten, teils Kosten | M17.15 |
-| Suche über eigene Dateien und Anhänge | Dateien lesen, Gedächtnis | nichts Neues | M17.16 |
-| Eigenen Code auf Zuruf erweitern | Forge (für andere Projekte) | Rückfrage, eigener Zweig | M17.17 |
-| Befehle und Code am Windows-PC ausführen | am Mac mit Rückfrage | Rückfrage am Bildschirm | M17.18 |
+| Quellen: Drive, Kontakte, Aufgaben, Apple-Notizen, Nachrichten-Feeds, GitHub-Meldungen, Outlook, Dropbox, Obsidian, Strava, Oura | Notion, Kalender, Mail, Spotify, Wetter, Apple-Notizen, Nachrichten, GitHub, Obsidian; der Rest fehlt | Konten von Master | M17.14 |
+| Kanäle: WhatsApp, Discord, Signal, SMS und weitere | Telegram, Discord, WhatsApp und SMS vorbereiten gebaut; Signal fehlt | Bots und Freischaltung | M17.15 |
+| Suche über eigene Dateien und Anhänge | gebaut | Ordner und Mailkonto | M17.16 |
+| Eigenen Code auf Zuruf erweitern | gebaut über Forge, nie mit Ja gelaufen | Rückfrage, eigener Zweig | M17.17 |
+| Befehle und Code am Windows-PC ausführen | gebaut, am PC eingeschaltet, bisher nur mit Nein geprüft | Rückfrage am Bildschirm | M17.18 |
 | Handy-App mit Kopplung | iPhone-Seite | Master: später | M17.19 |
 | Bug-Bounty-Werkzeuge | nein | ein Programm, das Master das Testen erlaubt (meist ab 18) | M17.20 |
 

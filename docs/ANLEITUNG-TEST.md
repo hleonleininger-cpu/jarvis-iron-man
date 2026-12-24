@@ -1260,9 +1260,19 @@ Das lokale Bildmodell mit Fotos in Kameragröße: 10 bis 17 Sekunden. Der Zeiger
 unsichtbaren echten Fenster: Klicks gehen durch ihn hindurch. **Noch nie mit echten Geräten gelaufen:** Foto, Scan,
 Handstopp und "Schreib in TextEdit" im Ganzen.
 
-## T24 Testtag mit Master (geplant für den 25.12., zusammen etwa 70 Minuten)
+## T24 Testtag mit Master (geplant für den 25.12., zusammen etwa 95 Minuten)
 
 Reihenfolge so, dass das Wichtigste zuerst kommt. Nach jedem Block kann Schluss sein.
+
+**Vorher brauche ich von dir:**
+- Dein Ja zum Einspielen am PC. JARVIS startet dabei einmal neu, das HUD auch.
+- Die AirPods mit dem PC verbunden: Sie sind dort als Mikrofon eingestellt.
+- Fürs iPhone: Telegram installiert und angemeldet (nur für Block 4).
+- Optional: dein Ja zu den Wechselkursen (Block 6) und zur Suche nach Betrieben ohne Webseite (Block 7),
+  sonst fallen die Blöcke weg. Beides ist kostenlos und braucht kein Konto.
+
+Nicht nötig für morgen: NVIDIA-Schlüssel, Mail-Passwort, Zugang zur Disziplin-App, Notion-Token. Was
+davon fehlt, bleibt in `ABNAHME-V1.0.md` als BLOCKED stehen.
 
 | Nr. | Was | Wo | Dauer |
 |---|---|---|---|
@@ -1272,6 +1282,13 @@ Reihenfolge so, dass das Wichtigste zuerst kommt. Nach jedem Block kann Schluss 
 | 3 | "Bildschirm lesen an", dann "Was ist auf meinem Bildschirm?" | PC | 5 Min. |
 | 4 | Telegram einrichten (unten) | PC | 10 Min. |
 | 5 | T23: Stimme, Alltag, Kamera, Pilot, Mac und PC | Mac | 35 Min. |
+| 6 | "Wie viel sind 100 Dollar in Euro?" Erwartet: Betrag, Kurs und Datum der EZB | PC | 1 Min. |
+| 7 | "Such 5 Restaurants ohne Webseite in Dortmund", dann "Bau eine Seite für Nummer 1". Erwartet: Liste nach etwa einer Minute, danach die Fragerunde. Sagt er "überlastet", ein paar Minuten später noch einmal. Mit "Abbrechen" beenden | PC | 3 Min. |
+| 8 | Unterbrechen, Folgefrage, Schlafmodus, Diktat (unten) | PC | 5 Min. |
+
+**Zu 1.** Am PC zwei Sätze weglassen, dort fehlt der Zugang: "Trag ein Glas Wasser ein"
+(Disziplin-App) und "Habe ich Post?" (Mail). "Frag das Team" und das Verschieben einer Aufgabe laufen
+über das lokale Modell und dauern länger.
 
 **Zu 2, Pilot.** Einen leeren Editor öffnen, sonst nichts Wichtiges offen lassen.
 1. "Schreib in den Editor: Hallo, das ist ein Test." Erwartet: ein großer blauer Pfeil fährt zum
@@ -1302,6 +1319,16 @@ Notiere: Stört der Pfeil, ist er zu schnell oder zu langsam?
 
 Was du dem Bot schreibst und was er antwortet, läuft über die Server von Telegram. Der Bot antwortet
 nur, solange der Befehl aus Schritt 4 läuft; ein Autostart ist noch nicht gebaut.
+
+**Zu 8, Stimme.** Diese Punkte stehen in der Checkliste als fertig, liefen aber nur mit Attrappen.
+1. "Hey Jarvis, wie spät ist es?" Nach der Antwort ohne "Hey Jarvis": "Stell einen Timer auf eine
+   Minute." Erwartet: Der Timer läuft (M2.6).
+2. "Hey Jarvis, erzähl mir was über schwarze Löcher." Mitten in der Antwort Strg+Alt+X drücken.
+   Erwartet: Er ist sofort still (M2.5; per Zuruf ist das Unterbrechen am PC ausgeschaltet).
+3. "Hey Jarvis, geh schlafen", dann "Hey Jarvis, wie spät ist es?" Erwartet: keine Antwort. Danach
+   Strg+Alt+J, und er hört wieder zu (M2.11).
+4. Editor öffnen, hineinklicken, Strg+Alt+D, einen Satz sprechen, dann "Diktat Ende". Erwartet: Der
+   Satz steht im Editor (M2.12).
 
 ## Wenn etwas hängt
 

@@ -34,6 +34,7 @@ EXTENDED = frozenset({0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E
 SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN = 76, 77, 78, 79
 SW_RESTORE = 9
 SW_SHOWNOACTIVATE = 4
+DESKTOP_READOBJECTS, UOI_NAME = 0x0001, 2
 GWL_STYLE, GWL_EXSTYLE = -16, -20
 WS_POPUP = 0x80000000
 WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_EX_TOOLWINDOW = 0x0008, 0x0020, 0x0080
@@ -169,6 +170,13 @@ def _setup() -> None:
     _user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
     _user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
     _user32.GetWindowLongW.restype = wintypes.LONG
+    _user32.OpenInputDesktop.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    _user32.OpenInputDesktop.restype = wintypes.HANDLE
+    _user32.CloseDesktop.argtypes = [wintypes.HANDLE]
+    _user32.GetUserObjectInformationW.argtypes = [
+        wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+    ]  # fmt: skip
     _setup_pointer()
     with contextlib.suppress(AttributeError):  # älteres Windows: dann eben skaliert
         _user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(DPI_AWARE_PER_MONITOR_V2))
@@ -221,6 +229,22 @@ def _exe(hwnd: int) -> str:
         return psutil.Process(pid.value).name()
     except psutil.Error:
         return ""
+
+
+def _input_desktop() -> str:
+    """Welche Oberfläche gerade Maus und Tastatur bekommt: "Default" ist die von Master. Beim
+    Sperrbildschirm und bei der Admin-Abfrage ist es eine andere, meist schon ohne Zugriff ("")."""
+    desktop = _user32.OpenInputDesktop(0, False, DESKTOP_READOBJECTS)
+    if not desktop:
+        return ""
+    name = ctypes.create_unicode_buffer(64)
+    try:
+        known = _user32.GetUserObjectInformationW(
+            desktop, UOI_NAME, name, ctypes.sizeof(name), None
+        )
+        return name.value if known else ""
+    finally:
+        _user32.CloseDesktop(desktop)
 
 
 def _send(*inputs: _Input) -> None:
@@ -369,6 +393,8 @@ class WindowsInput:
         return int(_user32.GetForegroundWindow() or 0)
 
     def activate(self, window: int) -> None:
+        if _input_desktop().casefold() != "default":
+            raise InputError("Der Bildschirm ist gesperrt, ich habe nichts getan.")
         if _user32.IsIconic(window):
             _user32.ShowWindow(window, SW_RESTORE)
         # Windows lässt Prozesse im Hintergrund kein Fenster nach vorne holen; ein kurzer

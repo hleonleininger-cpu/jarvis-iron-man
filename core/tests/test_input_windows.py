@@ -39,3 +39,29 @@ def test_a_nameless_password_field_is_still_recognised(windows: Any) -> None:
     plain = windows._control(_node("EditControl"))
     assert plain is not None and plain.password is False
     assert windows._control(_node("ButtonControl")) is None
+
+
+@pytest.mark.parametrize("desktop", ["Winlogon", "", "Screen-saver"])
+def test_a_locked_pc_gets_no_input_at_all(
+    windows: Any, monkeypatch: pytest.MonkeyPatch, desktop: str
+) -> None:
+    """Auch nicht den Alt-Druck, mit dem der Pilot sonst ein Fenster nach vorne holt."""
+    sent: list[object] = []
+
+    def send(*inputs: object) -> None:
+        sent.append(inputs)
+
+    monkeypatch.setattr(windows, "_send", send)
+    monkeypatch.setattr(windows, "_input_desktop", lambda: desktop)
+    with pytest.raises(windows.InputError, match="gesperrt"):
+        windows.WindowsInput().activate(0)
+    assert sent == []
+
+
+def test_an_unreadable_desktop_counts_as_locked(
+    windows: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user32 = MagicMock()
+    user32.OpenInputDesktop.return_value = 0
+    monkeypatch.setattr(windows, "_user32", user32)
+    assert windows._input_desktop() == ""

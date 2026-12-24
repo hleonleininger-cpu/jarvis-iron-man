@@ -276,6 +276,7 @@ NIGHT_COMMANDS = frozenset(
 EMERGENCY_STOP_TOOL = "emergency_stop"  # Name des Audit-Eintrags (kein Werkzeug des Modells)
 RECORDING_TOOL = "recording"  # Audit-Eintrag der Aufnahme (M4.14), ohne Inhalt
 SCREEN_SECONDS = 180.0  # so lange darf das lokale Bildmodell brauchen
+PROSPECT_SECONDS = 120.0  # Kartendienst (oft überlastet) und Gegenprobe im Web
 SCREEN_SWITCH_TOOL = "screen_switch"  # Audit-Eintrag des Bildschirm-Schalters (M4.8)
 SCREEN_OFF_REPLY = (
     "Bildschirm lesen ist aus. Ich sehe den Bildschirm nicht mehr, bis du "
@@ -816,8 +817,10 @@ class ChatService:
         finally:
             if not task.done():
                 task.cancel()
-            with suppress(asyncio.CancelledError, Exception):
-                await task
+            # `wait` statt `await task`: Ist der Client weg, kommt der Abbruch in jeder Runde der
+            # Event-Loop neu. Weitergereicht stört er das Aufräumen, und die Server bleiben liegen.
+            with suppress(asyncio.CancelledError):
+                await asyncio.wait({task})
             self._active_runs.discard(run)
             if session_id and spoken:
                 self.sessions.keep_said(session_id, "".join(spoken))
@@ -1292,6 +1295,49 @@ class ChatService:
         async with self._turn(queue), self.hub:
             found = await self.hub.read_tool("exchange_rate", wish)
         return befehle.rate_text(found, amount=bool(command.limit)) or befehle.NO_RATE_TEXT
+
+    async def _prospects_answer(
+        self,
+        command: befehle.Request,
+        queue: asyncio.Queue[StreamEvent | BaseException | None],
+    ) -> str:
+        """J-012. Hier antwortet nie das Modell: Es würde Betriebe erfinden."""
+        place = command.to or self.home or ""
+        if not self.hub.has_read_tool("find_prospects"):
+            return befehle.PROSPECTS_OFF
+        if not place:
+            return befehle.NO_PLACE_TEXT
+        queue.put_nowait(TextDelta(befehle.PROSPECTS_WAIT))
+        wish = {"ort": place, "branche": command.text, "anzahl": command.count}
+        async with self._turn(queue), self.hub:
+            found = await self.hub.read_tool("find_prospects", wish, PROSPECT_SECONDS)
+        return befehle.prospects_text(found)
+
+    async def _site_answer(
+        self,
+        command: befehle.Request,
+        queue: asyncio.Queue[StreamEvent | BaseException | None],
+    ) -> str:
+        """Webseite bauen: Betriebe suchen (J-012), Fragerunde, dann der Bau-Auftrag mit Ja."""
+        if command.befehl is befehle.Befehl.PROSPECTS:
+            return await self._prospects_answer(command, queue)
+        if command.befehl is befehle.Befehl.SITE_ASK:
+            return befehle.site_questions_text(command.text) if command.text else befehle.NO_PICK
+        if command.answers.strip(" .!").casefold() in befehle.SITE_CANCEL:
+            return "Gut, ich baue keine Webseite."
+        async with self._turn(queue), self.hub:
+            research = ""
+            if self.hub.has_read_tool("web_search"):
+                query = befehle.site_query(command.text, command.answers)
+                found = await self.hub.read_tool("web_search", {"suchbegriff": query})
+                research = befehle.site_research(found)
+            task = befehle.site_task(command.text, command.answers, research)
+            started = await self.hub.call_confirmed(
+                "claude_task", {"projekt": befehle.SITE_PROJECT, "auftrag": task}
+            )
+        if started is None:
+            return "Dafür ist kein Bau-Auftrag eingerichtet."
+        return befehle.improve_reply(started, USER_DECLINED_MESSAGE)
 
     async def _look_at_screen(
         self, queue: asyncio.Queue[StreamEvent | BaseException | None]
@@ -2150,11 +2196,11 @@ class ChatService:
                     queue.put_nowait(None)
                     return
             command = befehle.parse_befehl(message)
-            pending_site = (
-                befehle.site_pending_topic(self.sessions.last_reply_text(session_id))
-                if session_id
-                else None
-            )
+            last_reply = self.sessions.last_reply_text(session_id) if session_id else ""
+            picked = befehle.prospect_pick(message, last_reply)
+            if picked is not None:
+                command = befehle.Request(befehle.Befehl.SITE_ASK, text=picked)
+            pending_site = befehle.site_pending_topic(last_reply)
             if command is None and pending_site is not None:
                 command = befehle.Request(
                     befehle.Befehl.SITE_BUILD, text=pending_site, answers=message
@@ -2284,47 +2330,13 @@ class ChatService:
                 queue.put_nowait(TextDelta(befehle.MAIL_UNAVAILABLE))
                 queue.put_nowait(None)
                 return
-            if command is not None and command.befehl is befehle.Befehl.SITE_ASK:
-                reply = befehle.site_questions_text(command.text)
-                if session_id:
+            if command is not None and command.befehl in befehle.SITE_COMMANDS:
+                reply = await self._site_answer(command, queue)
+                # Der Verlauf ist der Zustand: Liste, dann Fragen, dann Auftrag.
+                if session_id and reply != befehle.NO_PICK:
                     self.sessions.append_exchange(session_id, message, reply)
-                queue.put_nowait(TextDelta(reply))
-                queue.put_nowait(None)
-                return
-            if command is not None and command.befehl is befehle.Befehl.SITE_BUILD:
-                reply = ""
-                if command.answers.strip(" .!").casefold() in befehle.SITE_CANCEL:
-                    reply = "Gut, ich baue keine Webseite."
-                else:
-                    async with self._turn(queue), self.hub:
-                        research = ""
-                        if self.hub.has_read_tool("web_search"):
-                            research = befehle.site_research(
-                                await self.hub.read_tool(
-                                    "web_search",
-                                    {
-                                        "suchbegriff": befehle.site_query(
-                                            command.text, command.answers
-                                        )
-                                    },
-                                )
-                            )
-                        started = await self.hub.call_confirmed(
-                            "claude_task",
-                            {
-                                "projekt": befehle.SITE_PROJECT,
-                                "auftrag": befehle.site_task(
-                                    command.text, command.answers, research
-                                ),
-                            },
-                        )
-                    reply = (
-                        befehle.improve_reply(started, USER_DECLINED_MESSAGE)
-                        if started is not None
-                        else "Dafür ist kein Bau-Auftrag eingerichtet."
-                    )
-                if session_id:
-                    self.sessions.append_exchange(session_id, message, reply)
+                if current_channel.get() in ("api", "voice"):
+                    reply = befehle.prospects_spoken(reply)
                 queue.put_nowait(TextDelta(reply))
                 queue.put_nowait(None)
                 return

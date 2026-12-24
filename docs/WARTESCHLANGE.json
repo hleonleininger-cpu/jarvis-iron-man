@@ -224,13 +224,13 @@
         "pc"
       ],
       "abhaengig_von": [],
-      "worker": null,
-      "status": "QUEUED",
-      "gestartet": null,
-      "checkpoint": "Webseite bauen vorhanden",
-      "tests": null,
-      "naechster_schritt": "Ablauf als Plan und Tests mit Attrappen, dann ein echter Durchlauf",
-      "freigabe_master": "Veröffentlichung"
+      "worker": "pc",
+      "status": "TESTING",
+      "gestartet": "2026-12-24",
+      "checkpoint": "Suche, Auswahl und Fragerunde gebaut, in keiner jarvis.toml eingeschaltet",
+      "tests": "core/tests/test_betriebe_suche.py, core/tests/test_befehl_betriebe.py, dazu eine echte Suche in Dortmund (42 s, 5 Betriebe)",
+      "naechster_schritt": "Nach Masters Ja den Server kunden am PC einschalten, dann ein Durchlauf bis zur Vorschau mit Claude Code",
+      "freigabe_master": "Server kunden einschalten; Veröffentlichung"
     },
     {
       "id": "J-013",
@@ -242,13 +242,13 @@
         "pc"
       ],
       "abhaengig_von": [],
-      "worker": null,
-      "status": "QUEUED",
-      "gestartet": null,
-      "checkpoint": null,
-      "tests": null,
-      "naechster_schritt": "Kostenlose Quelle ohne Konto prüfen (Nutzungsbedingungen)",
-      "freigabe_master": null
+      "worker": "pc",
+      "status": "TESTING",
+      "gestartet": "2026-12-24",
+      "checkpoint": "Wechselkurse der EZB gebaut (027337d), in keiner jarvis.toml eingeschaltet",
+      "tests": "core/tests/test_kurse.py (45), dazu ein echter Abruf bei der EZB",
+      "naechster_schritt": "Einschalten nach Masters Ja. Aktien und DAX: keine freie Quelle ohne Konto gefunden, Master entscheidet über die Quelle",
+      "freigabe_master": "Server kurse einschalten; Quelle für Aktien und DAX"
     },
     {
       "id": "J-014",
@@ -276,12 +276,12 @@
         "cloud"
       ],
       "abhaengig_von": [],
-      "worker": null,
-      "status": "QUEUED",
-      "gestartet": null,
-      "checkpoint": "router.py und cloud.py (Gerüst, aus) vorhanden",
+      "worker": "pc",
+      "status": "TESTING",
+      "gestartet": "2026-12-24",
+      "checkpoint": "Plan in docs/PLAN-MODELLSTEUERUNG.md",
       "tests": null,
-      "naechster_schritt": "Plan mit Regeln und Messpunkten, keine API-Aufrufe",
+      "naechster_schritt": "Am 25.12. notieren, welche Sätze beim Modell landen und wie lange sie dauern",
       "freigabe_master": "Cloud-Modelle und Kosten"
     },
     {
