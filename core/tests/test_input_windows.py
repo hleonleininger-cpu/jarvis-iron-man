@@ -87,3 +87,50 @@ def test_an_unreadable_desktop_counts_as_locked(
     user32.OpenInputDesktop.return_value = 0
     monkeypatch.setattr(windows, "_user32", user32)
     assert windows._input_desktop() == ""
+
+
+def test_keys_go_only_to_the_window_that_was_brought_forward(
+    windows: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Zwischen der Prüfung und dem Tippen kann ein anderes Fenster nach vorne kommen."""
+    front = [7]
+    sent: list[int] = []
+    leaves_after = [99]
+
+    def send(*inputs: Any) -> None:
+        sent.append(len(inputs))
+        if len(sent) == leaves_after[0]:
+            front[0] = 8
+
+    api = MagicMock()
+    api.GetForegroundWindow.side_effect = lambda: front[0]
+    api.IsIconic.return_value = False
+    monkeypatch.setattr(windows, "_user32", api)
+    monkeypatch.setattr(windows, "_send", send)
+    monkeypatch.setattr(windows, "_input_desktop", lambda: "Default")
+    device = windows.WindowsInput()
+    with pytest.raises(
+        windows.InputError, match="nichts getippt"
+    ):  # noch kein Fenster nach vorne geholt
+        device.type_text("a")
+    device.activate(7)
+    sent.clear()
+    device.type_text("ab\n")
+    device.press([0x11, 0x53])
+    assert len(sent) == 4
+    for other in (8, 0):
+        front[0] = other
+        sent.clear()
+        with pytest.raises(windows.InputError, match="nichts getippt"):
+            device.type_text("a")
+        with pytest.raises(windows.InputError, match="nichts getippt"):
+            device.press([0x11, 0x53])
+        assert sent == []
+    front[0], leaves_after[0] = 7, 2
+    with pytest.raises(windows.InputError, match="nur der Anfang"):  # nach zwei Zeichen: Schluss
+        device.type_text("abcd")
+    assert len(sent) == 2
+    front[0] = 7
+    sent.clear()
+    leaves_after[0] = 1
+    device.press([0x12, 0x73])  # Alt+F4 darf das Fenster wechseln

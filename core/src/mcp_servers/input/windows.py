@@ -387,6 +387,7 @@ class PointerWindow:
 class WindowsInput:
     def __init__(self) -> None:
         self.pointer = Pointer(PointerWindow, self.cursor)
+        self._target = 0  # das Fenster, das zuletzt nach vorne geholt wurde
 
     def windows(self) -> list[Window]:
         found: list[Window] = []
@@ -413,6 +414,18 @@ class WindowsInput:
         # Alt-Druck gilt als Eingabe und hebt die Sperre auf (übliches Verfahren).
         _send(_key(VK_MENU), _key(VK_MENU, up=True))
         _user32.SetForegroundWindow(window)
+        self._target = window
+
+    def _keys_to_target(self, typed: bool = False) -> None:
+        """Tasten gehen an das Fenster, das gerade vorne ist: nie an ein anderes als das gemeinte.
+        `typed`: ein Teil des Textes ist schon angekommen."""
+        if self._target and self.foreground() == self._target:
+            return
+        raise InputError(
+            "Ein anderes Fenster kam nach vorne: nur der Anfang des Textes ist getippt."
+            if typed
+            else "Das Fenster ist nicht mehr vorne: nichts getippt."
+        )
 
     def rect(self, window: int) -> tuple[int, int, int, int]:
         rect = wintypes.RECT()
@@ -442,7 +455,8 @@ class WindowsInput:
         _send(_mouse(MOUSEEVENTF_WHEEL, data=notches * WHEEL_DELTA))
 
     def type_text(self, text: str) -> None:
-        for char in text.replace("\r\n", "\n"):
+        for number, char in enumerate(text.replace("\r\n", "\n")):
+            self._keys_to_target(typed=number > 0)
             if char == "\n":
                 _send(_key(0x0D), _key(0x0D, up=True))
                 continue
@@ -451,6 +465,7 @@ class WindowsInput:
             _send(*[_key(0, char=u) for u in units], *[_key(0, up=True, char=u) for u in units])
 
     def press(self, keys: list[int]) -> None:
+        self._keys_to_target()
         _send(*[_key(vk) for vk in keys], *[_key(vk, up=True) for vk in reversed(keys)])
 
     def controls(self, window: int) -> list[Control]:
