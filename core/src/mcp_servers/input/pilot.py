@@ -161,6 +161,9 @@ class EscWatch:
     def stopped_recently(self) -> bool:
         return self._stopped is not None and self._clock() - self._stopped < STOP_SECONDS
 
+    def end(self) -> None:
+        self._busy = float("-inf")
+
     def start(self) -> None:
         self._busy = self._clock()
         if self._thread is not None and self._thread.is_alive():

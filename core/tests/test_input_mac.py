@@ -3,6 +3,7 @@ Mac-Adapter. Die Systemschnittstelle ist eine Attrappe; es bewegt sich keine Mau
 
 import subprocess
 import sys
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -124,6 +125,29 @@ def test_backspace_deletes_entries_outside_a_text_field(fake: MacFake) -> None:
     assert server.pilot_steps_data("TextEdit", keys("rück"))["grund"] == "needs_confirmation"
     fake.focus = Control("Eingabefeld", "Feld", 300, 300)
     assert server.pilot_steps_data("TextEdit", keys("rück"))["ok"] is True
+
+
+def test_an_old_esc_watch_ends_and_never_fetches_the_real_devices(
+    fake: MacFake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Am 24.12. am PC gesehen: Der Wächter eines früheren Tests holte sich die echte Steuerung, und
+    der nächste Test hatte Masters Maus und Tastatur statt der Attrappe."""
+    fetched: list[bool] = []
+
+    def real() -> MacFake:
+        fetched.append(True)
+        return MacFake()
+
+    monkeypatch.setattr(server, "default_adapter", real)
+    fake.focus = Control("Eingabefeld", "Feld", 300, 300)
+    assert server.pilot_steps_data("TextEdit", keys("rück"))["ok"] is True
+    watching = [t for t in threading.enumerate() if t.name == "pilot-esc"]
+    assert watching
+    server.configure()
+    monkeypatch.setattr(server, "_adapter", None)
+    for thread in watching:
+        thread.join(2)
+    assert fetched == [] and not any(t.is_alive() for t in watching)
 
 
 @pytest.mark.parametrize("combo", ["Strg+Umschalt+W", "Umschalt+Entf", "W+Strg", "Strg+Shift+W"])

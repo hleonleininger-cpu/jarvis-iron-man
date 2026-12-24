@@ -14,7 +14,7 @@ Der 26.12. ist für Nachtests frei, der 27.12. für Korrekturen. Ablauf: T24 in 
 |---|---|---|
 | PC, Core und HUD | a6352de | läuft seit 24.12. 17:55, nach Masters Ja; `kurse` und `kunden` eingeschaltet |
 | Mac, Core und HUD | 5b4ed57 | seit 24.12. 17:59, nach Masters Ja im Mac-Chat (Angabe des Mac-Arbeiters) |
-| Gemeinsamer Zweig `claude/m14-team` | 33a0bec (Mac-Stand), Korrekturen vom Abend (unten) und dieser Bericht | neuer als PC und Mac. Am PC kommt es erst nach dem Testtag drauf |
+| Gemeinsamer Zweig `claude/m14-team` | cd3379a (Mac-Stand), Korrekturen vom Abend (unten) und dieser Bericht | neuer als PC und Mac. Am PC kommt es erst nach dem Testtag drauf |
 | `main` | 81bea19 (09.11.) | 451 Commits hinter `claude/m14-team` |
 
 ### Wie die Stände zusammenhängen
@@ -25,7 +25,7 @@ f4d2d72 (PC) ist in 82c1786 enthalten, ebenso b8f8e2d (Masters Gerätetest vom 2
 | Zweig | Commit | Inhalt | Nächster Schritt |
 |---|---|---|---|
 | `claude/pc-pilot-ansichten` | siehe `STAND.md` | Pilot über mehrere Ansichten, Wechselkurse, Betriebe ohne Webseite, Hinweis bei erfundenem Nachsehen, dieser Bericht | in `claude/m14-team` enthalten |
-| `claude/m17-mac` | 33a0bec (am Mac läuft 5b4ed57) | Zeiger am Mac, "Schreib in TextEdit: ...", Handstopp endet nach 5 Minuten, vorderste App sicher erkannt | vom Mac-Arbeiter geprüft (3744 bestanden, 20 übersprungen), im PC-Zweig enthalten |
+| `claude/m17-mac` | cd3379a (am Mac läuft 5b4ed57) | Zeiger am Mac, "Schreib in TextEdit: ...", Handstopp endet nach 5 Minuten, vorderste App sicher erkannt | vom Mac-Arbeiter geprüft (3745 bestanden, 20 übersprungen), im PC-Zweig enthalten |
 | `claude/m14-team-i1gguy` | 8b384ce | Auftrag für Version 1.0 | im PC-Zweig enthalten |
 
 Auf dem PC gibt es außerdem den Arbeitsordner `wip/team` (1539777) und einen Git-Stash ("PC:
@@ -42,6 +42,15 @@ nach dem Testtag auf die Rechner:
 - Der PC merkt nach 45 s, wenn der Mac verstummt, und verbindet neu (0f6a3c5).
 - Stürzt am Mac der Core oder die Sprachsteuerung ab, startet das Startskript sie neu (8bbe46d). Am PC
   gibt es das nicht (J-023).
+- Ist der PC aus oder schläft er, sagt der Mac das nach 5 statt bis zu 80 s (cd3379a).
+- Die Handy-Seite merkt nach 45 s, wenn die Verbindung verstummt, und verbindet neu (J-022). Mit
+  nachgestellter Verbindung geprüft, nicht am iPhone.
+
+**Ein Test konnte die echte Maus und Tastatur bekommen.** Im Volltest um 19:26 Uhr wurde ein
+Pilot-Test einmal rot. Der Esc-Wächter eines früheren Tests lief im Hintergrund weiter und holte sich
+die echte Windows-Steuerung, der nächste Test arbeitete damit statt mit der Attrappe. Er suchte ein
+Fenster "TextEdit", fand keins und brach ab. Im Betrieb kommt das nicht vor. Behoben: Der Wächter holt
+sich nie selbst eine Steuerung und endet mit seinem Test.
 
 **CI war rot.** Seit dem Zeiger (b11fbc4) scheiterte auf GitHub der Linux-Teil an zwei Typangaben in
 `tests/test_input_pointer.py`; die Linux-Tests liefen deshalb nicht mehr. Der Windows-Teil und das

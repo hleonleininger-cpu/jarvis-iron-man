@@ -406,11 +406,11 @@
       ],
       "abhaengig_von": [],
       "worker": null,
-      "status": "QUEUED",
+      "status": "TESTING",
       "gestartet": null,
-      "checkpoint": "Am 24.12. vom Mac-Arbeiter im Code gefunden, am PC bestätigt. Am iPhone nicht gesehen",
-      "tests": null,
-      "naechster_schritt": "Nach 45 s ohne Daten abbrechen, die vorhandene Schleife verbindet dann neu",
+      "checkpoint": "Am 24.12. behoben, auf dem Zweig, noch nicht eingespielt: nach 45 s ohne Daten bricht die Seite ab und verbindet neu",
+      "tests": "test_web_and_token.py mit nachgestellter Verbindung in Node, vorher rot",
+      "naechster_schritt": "Nach dem Einspielen am iPhone: Seite öffnen, WLAN aus und wieder an, nach etwa einer Minute eine Erinnerung auslösen",
       "freigabe_master": null
     },
     {

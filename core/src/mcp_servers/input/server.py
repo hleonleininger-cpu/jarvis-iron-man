@@ -100,7 +100,14 @@ _flow_dir = flows.DEFAULT_FOLDER
 _adapter: InputAdapter | None = None
 # Nummern je Fenster, wie das Modell sie kennt; None: das Element ist weg.
 _shown: dict[int, list[Control | None]] = {}
-_esc = pilot.EscWatch(lambda: adapter().escape_down())
+
+
+def _escape_down() -> bool:
+    """Für den Wächter im Hintergrund: holt sich die Geräte nie selbst."""
+    return _adapter is not None and _adapter.escape_down()
+
+
+_esc = pilot.EscWatch(_escape_down)
 
 
 class Schritt(BaseModel):
@@ -131,7 +138,8 @@ def configure(
 ) -> None:
     global _marker, _flow_dir, _esc
     _shown.clear()
-    _esc = pilot.EscWatch(lambda: adapter().escape_down())
+    _esc.end()
+    _esc = pilot.EscWatch(_escape_down)
     extra = [w.strip().casefold() for w in blocked or [] if w.strip()]
     _blocked[:] = [*BLOCKED_WORDS, *BLOCKED_TITLES, *extra]
     _marker = marker or DEFAULT_MARKER
