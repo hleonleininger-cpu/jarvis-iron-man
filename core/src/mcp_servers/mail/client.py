@@ -6,6 +6,7 @@ Senden verschickt ausschließlich einen vorhandenen Entwurf aus dem Entwurfsordn
 enthalten nie Zugangsdaten oder Mailinhalte.
 """
 
+import base64
 import imaplib
 import re
 import smtplib
@@ -190,7 +191,31 @@ def split_id(mail_id: str) -> tuple[str, str]:
     return folder, uid
 
 
+def _decode_folder(name: str) -> str:
+    """Ordnername vom Server: "Gel&APY-scht" -> "Gelöscht" (modifiziertes UTF-7, RFC 3501)."""
+
+    def plain(match: re.Match[str]) -> str:
+        code = match[1].replace(",", "/")
+        if not code:
+            return "&"
+        try:
+            return base64.b64decode(code + "=" * (-len(code) % 4)).decode("utf-16-be")
+        except ValueError:  # kein gültiges UTF-7: unverändert lassen
+            return match[0]
+
+    return re.sub(r"&([A-Za-z0-9+,]*)-", plain, name)
+
+
+def _encode_folder(name: str) -> str:
+    def coded(match: re.Match[str]) -> str:
+        raw = base64.b64encode(match[0].encode("utf-16-be")).decode("ascii")
+        return "&" + raw.rstrip("=").replace("/", ",") + "-"
+
+    return re.sub(r"[^\x20-\x7e]+", coded, name.replace("&", "&-"))
+
+
 def _quote(folder: str) -> str:
+    folder = _encode_folder(folder)
     return '"' + folder.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
@@ -252,7 +277,7 @@ class MailClient:
                 name = name[1:-1].replace('\\"', '"').replace("\\\\", "\\")
             flags = {f.lower() for f in match["flags"].decode("ascii", "replace").split()}
             if "\\noselect" not in flags:
-                folders[name] = flags
+                folders[_decode_folder(name)] = flags
         return folders
 
     @staticmethod

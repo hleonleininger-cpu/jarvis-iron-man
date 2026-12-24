@@ -324,3 +324,29 @@ def test_draft_to_me_goes_to_the_own_address(store: Store) -> None:
 def test_draft_to_me_without_text_uses_the_subject(store: Store) -> None:
     assert server.create_draft_data("mich", "Einkauf", "")["ok"]
     assert server.create_draft_data("lena@beispiel.example", "Einkauf", "")["ok"] is False
+
+
+def test_folders_with_umlauts_are_spoken_names(store: Store) -> None:
+    """IMAP überträgt "Büro & Co" als "B&APw-ro &- Co" (RFC 3501, 5.1.3)."""
+    store.folders["B&APw-ro &- Co"] = set()
+    store.boxes["B&APw-ro &- Co"] = {}
+    assert "Büro & Co" in server.list_folders_data()["ordner"]
+    assert server.move_mail_data("INBOX:100", "Büro & Co")["ok"]
+    listed = server.list_mails_data("Büro & Co", False, 5)["mails"]
+    assert [m["id"].rpartition(":")[0] for m in listed] == ["Büro & Co"]
+    assert "kommst du am Freitag" in server.read_mail_data(listed[0]["id"])["text"]
+
+
+def test_a_german_trash_folder_is_no_target_without_flags(store: Store) -> None:
+    store.no_special_use = True
+    store.folders["Gel&APY-schte Elemente"] = set()
+    store.boxes["Gel&APY-schte Elemente"] = {}
+    for name in ("Gelöschte Elemente", "Gel&APY-schte Elemente"):
+        assert server.move_mail_data("INBOX:100", name)["ok"] is False
+    assert 100 in store.boxes["INBOX"]
+
+
+def test_html_without_closing_head_is_still_readable() -> None:
+    """`</head>` darf in HTML fehlen; der Text dahinter ging sonst verloren."""
+    assert html_to_text("<html><head><meta charset=utf-8><body><p>Hallo Nils</p>") == "Hallo Nils"
+    assert html_to_text("<head><title>Titel</title><style>a{}</style><p>Hallo</p>") == "Hallo"
