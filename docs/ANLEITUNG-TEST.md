@@ -1243,7 +1243,7 @@ Sekunden bis zur Antwort und was das Protokoll des Core zeigt (nur Namen der Wer
 | **4** | **Bildschirm und Pilot (8 Min.)** | | | |
 | 4.1 | Erst nach 4.3, solange TextEdit neben dem HUD steht (liegt das HUD als Vollbild vorne, beschreibt er sonst nur sich selbst): "Bildschirm lesen an", dann "Was ist auf meinem Bildschirm?" | er beschreibt TextEdit und den Text darin, in 15 bis 30 Sekunden | M17.3 | |
 | 4.2 | TextEdit vorher nicht selbst öffnen. "Öffne TextEdit am Mac", dann gleich "Neues Dokument" anklicken | TextEdit geht am Mac auf, nicht am PC | M17.21 | |
-| 4.3 | "Schreib in TextEdit: Hallo, das ist ein Test" (kurze Pause nach TextEdit) | ein blauer Pfeil fährt ins Dokument, dann steht der Satz da, "Steht in TextEdit." | M17.7 | |
+| 4.3 | "Schreib in TextEdit: Hallo, das ist ein Test" (kurze Pause nach TextEdit) | ein blauer Pfeil fährt ins Dokument, dann steht der Satz da, "Steht in TextEdit." Fragt er stattdessen am Bildschirm nach, hat er das Textfeld nicht erkannt (J-021): Ja klicken und hier eintragen. Sagt er "steht", und es steht nichts da: auch eintragen | M17.7 | |
 | 4.4 | Dasselbe mit einem langen Satz, beim Tippen zweimal schnell Esc | er hört sofort auf | M17.7 | |
 | 4.5 | Dasselbe, und die Maus kräftig bewegen, solange der Pfeil unterwegs ist | es wird nichts getippt | M17.7 | |
 | **5** | **Mac und PC (5 Min., der PC muss an sein)** | | | |

@@ -9,7 +9,9 @@ import AppKit
 guard CommandLine.arguments.count == 2, let side = Int(CommandLine.arguments[1]) else { exit(1) }
 
 let app = NSApplication.shared
-app.setActivationPolicy(.accessory)
+// Nicht .accessory: das holt macOS beim Start nach vorne, und der Pilot sieht dann weder die App noch
+// ihr Eingabefeld (gemessen 24.12.).
+app.setActivationPolicy(.prohibited)
 let window = NSPanel(
     contentRect: NSRect(x: 0, y: 0, width: side, height: side),
     styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)

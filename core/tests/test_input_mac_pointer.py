@@ -5,7 +5,7 @@ import struct
 import subprocess
 import sys
 import time
-from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -57,44 +57,43 @@ def test_the_mac_adapter_has_a_pointer() -> None:
 
 
 # ------------------------------------------------------------------ echtes Fenster
-@pytest.fixture
-def window() -> Iterator[PointerWindow]:
-    made = PointerWindow()
-    yield made
-    made.close()
-
-
 @pytest.mark.skipif(
     sys.platform != "darwin" or shutil.which("xcrun") is None, reason="nur am Mac mit Übersetzer"
 )
-def test_the_real_window_takes_no_clicks_and_no_focus(window: PointerWindow) -> None:
+def test_the_real_window_takes_no_clicks_and_no_focus() -> None:
     """Mit Deckkraft 1 von 255: Master sieht davon nichts."""
     if _locked():
-        pytest.skip("Mac gesperrt: macOS verkleinert dann alle Fenster (88 statt 96 Punkte)")
+        pytest.skip("Mac gesperrt: Fenster sind dann kleiner, und nichts kommt nach vorne")
     from mcp_servers.input.macapi import MacApi
 
     api = MacApi()
-    front, under = _front_app(), api.window_pid_at(400, 400)
+    under = api.window_pid_at(400, 400)
     place = (400 - SIZE // 2, 400 - SIZE // 2, SIZE, SIZE)
-    window.draw(400, 400, picture(), 1)
-    deadline = time.monotonic() + 5
-    shown: list[tuple[int, tuple[int, int, int, int]]] = []
-    # macOS lässt ein neues Fenster etwa 10 ms lang auf seine Größe wachsen.
-    while place not in [bounds for _, bounds in shown] and time.monotonic() < deadline:
-        time.sleep(0.05)
-        shown = _windows_of(window.process.pid)
-    assert [bounds for _, bounds in shown] == [place]
-    layer = shown[0][0]
-    assert layer > 0, "der Zeiger ist kein Fenster für den Piloten"
-    assert _front_app() == front
-    assert api.window_pid_at(400, 400) == under, "der Pilot träfe sonst den eigenen Zeiger"
+    # Wie der Pilot: das erste Bild sofort nach dem Start. Mit einer Pause davor bleibt ein Programm
+    # hinten, das macOS sonst nach vorne holt (so am 24.12. zuerst übersehen).
+    with closing(PointerWindow()) as window:
+        window.draw(400, 400, picture(), 1)
+        deadline = time.monotonic() + 5
+        shown: list[tuple[int, tuple[int, int, int, int]]] = []
+        # macOS lässt ein neues Fenster etwa 10 ms lang auf seine Größe wachsen.
+        while place not in [bounds for _, bounds in shown] and time.monotonic() < deadline:
+            time.sleep(0.05)
+            shown = _windows_of(window.process.pid)
+        assert [bounds for _, bounds in shown] == [place]
+        layer = shown[0][0]
+        assert layer > 0, "der Zeiger ist kein Fenster für den Piloten"
+        # Nach vorne holt macOS ein Programm erst kurz nach dem Start: mehrmals nachsehen.
+        assert str(window.process.pid) not in {_front_app() for _ in range(8)}
+        assert api.window_pid_at(400, 400) == under, "der Pilot träfe sonst den eigenen Zeiger"
 
 
 def _locked() -> bool:
     script = """
-ObjC.import('CoreGraphics');
+ObjC.import('CoreGraphics'); ObjC.import('AppKit');
 const now = ObjC.deepUnwrap(ObjC.castRefToObject($.CGSessionCopyCurrentDictionary()));
-String(Boolean(now && now.CGSSessionScreenIsLocked))"""
+const front = $.NSWorkspace.sharedWorkspace.frontmostApplication;
+const login = front.isNil() || ObjC.unwrap(front.bundleIdentifier) === 'com.apple.loginwindow';
+String(login || Boolean(now && now.CGSSessionScreenIsLocked))"""
     return _osascript(script).strip() == "true"
 
 
