@@ -300,6 +300,68 @@ def test_watch_rules(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     assert server.list_watches_data()["anzahl"] == 0  # kaputte Datei: leer statt Absturz
 
 
+def _lock_file(monkeypatch: pytest.MonkeyPatch, path: Path) -> None:
+    """Die Datei ist da, lässt sich aber gerade nicht öffnen (Virenscanner, Backup)."""
+    real = Path.read_text
+
+    def read_text(self: Path, *args: Any, **kwargs: Any) -> str:
+        if self == path:
+            raise PermissionError(13, "gesperrt")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read_text)
+
+
+def test_locked_state_file_never_loses_the_watches(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _configure_news(tmp_path)
+    use_web(monkeypatch, {SHOP: _shop("1")})
+    morning = datetime(2026, 12, 1, 7, 5, tzinfo=TZ)
+    assert server.watch_site_data("GPU", SHOP, morning)["ok"]
+    path = tmp_path / "waechter.json"
+    before = path.read_bytes()
+    with monkeypatch.context() as locked:
+        _lock_file(locked, path)
+        assert server.watch_site_data("Neu", SHOP)["grund"] == "os_error"
+        assert server.unwatch_site_data("GPU")["grund"] == "os_error"
+        assert server.list_watches_data()["grund"] == "os_error"  # nicht "0 Wächter"
+        assert server.check_watches(morning + timedelta(hours=2)) == 0
+        assert not server.check_briefing(morning)
+    assert path.read_bytes() == before
+    assert server.list_watches_data()["anzahl"] == 1
+    assert server.check_briefing(morning + timedelta(minutes=1))  # wird nachgeholt
+    assert server.list_watches_data()["anzahl"] == 1
+
+
+def test_file_locked_while_the_page_loads(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    start = datetime(2026, 12, 1, 8, 0, tzinfo=TZ)
+    use_web(monkeypatch, {SHOP: _shop("1")})
+    assert server.watch_site_data("GPU", SHOP, start)["ok"]
+    path = tmp_path / "waechter.json"
+    before = path.read_bytes()
+    fetch = server.fetcher
+    with monkeypatch.context() as locked:
+
+        def slow(url: str) -> Page:
+            page = fetch(url)
+            _lock_file(locked, path)
+            return page
+
+        locked.setattr(server, "fetcher", slow)
+        assert server.check_watches(start + timedelta(hours=1)) == 0
+    assert path.read_bytes() == before
+
+
+def test_broken_state_file_is_kept_aside(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    use_web(monkeypatch, {SHOP: _shop("1")})
+    for broken in ("kaputt", "[]", '{"seiten": 5}'):
+        (tmp_path / "waechter.json").write_text(broken, encoding="utf-8")
+        assert server.watch_site_data("GPU", SHOP)["ok"]
+        assert server.list_watches_data()["anzahl"] == 1
+        assert (tmp_path / "waechter.kaputt.json").read_text(encoding="utf-8") == broken
+
+
 def test_minimum_interval_is_ten_minutes(tmp_path: Path) -> None:
     server.configure(state=tmp_path / "w.json", minutes=1)
     assert server.list_watches_data()["intervall_minuten"] == server.MIN_MINUTES
