@@ -11,6 +11,7 @@ from pydantic_ai.models.function import AgentInfo, DeltaToolCall, FunctionModel
 from pydantic_ai.models.test import TestModel
 
 from jarvis_core.agent import ChatService, Notice, StreamEvent, TextDelta, ToolUsed, build_service
+from jarvis_core.agent.befehle import parse_befehl
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings
 from jarvis_core.config.settings import McpServerConfig
@@ -30,9 +31,15 @@ def _settings(tmp_path: Path, command: str = "python", args: list[str] | None = 
     return Settings(data_dir=tmp_path / "data", mcp_servers={"weather": cfg})
 
 
-async def _collect(
-    service: ChatService, text: str = "Brauche ich in Dortmund einen Regenschirm?"
-) -> list[StreamEvent]:
+# Kein fester Befehl: hier zählt der Weg über das Modell und sein Werkzeug.
+QUESTION = "Soll ich bei dem Wetter in Dortmund einen Schirm mitnehmen?"
+
+
+def test_the_question_really_goes_to_the_model() -> None:
+    assert parse_befehl(QUESTION) is None
+
+
+async def _collect(service: ChatService, text: str = QUESTION) -> list[StreamEvent]:
     return [event async for event in service.stream(text, channel="cli")]
 
 
@@ -137,12 +144,7 @@ async def test_text_before_a_tool_call_does_not_end_the_answer(tmp_path: Path) -
     service = build_service(
         settings, AuditLog(settings.audit_db_path), FunctionModel(stream_function=stream_fn), "test"
     )
-    events = [
-        e
-        async for e in service.stream(
-            "Brauche ich in Dortmund einen Regenschirm?", channel="cli", session_id="s"
-        )
-    ]
+    events = [e async for e in service.stream(QUESTION, channel="cli", session_id="s")]
     text = [e.text for e in events if isinstance(e, TextDelta)]
     assert text == ["Ich schaue kurz nach. ", "In Dortmund sind es ", "12.5 Grad."]
     assert events.index(ToolUsed("get_weather")) == 1  # zwischen Vorrede und Antwort

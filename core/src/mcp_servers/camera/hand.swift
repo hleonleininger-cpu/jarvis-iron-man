@@ -1,12 +1,14 @@
 // M17.10 Handstopp: sucht mit Apples Vision nach Händen, solange JARVIS spricht. Auf die
 // Standardausgabe geht je Blick eine Zeile mit den Punkten der Hände, nie ein Bild; jedes Bild
-// wird nach dem Blick verworfen. Ende, sobald die Standardeingabe schließt.
+// wird nach dem Blick verworfen. Ende, sobald die Standardeingabe schließt, spätestens nach fünf
+// Minuten (Ende 4): die Kamera läuft nie dauerhaft, auch nicht, wenn JARVIS hängt.
 // Ende 3: kein Kamerazugriff erlaubt. Ende 1: keine Kamera.
 
 import AVFoundation
 import Vision
 
 let looksPerSecond = 8.0
+let longestSeconds = 300.0
 // Reihenfolge wie in jarvis_voice/hand.py
 let joints: [VNHumanHandPoseObservation.JointName] = [
     .wrist, .thumbTip,
@@ -86,6 +88,7 @@ session.addOutput(output)
 let eye = Eye()
 output.setSampleBufferDelegate(eye, queue: DispatchQueue(label: "hand"))
 session.startRunning()
+DispatchQueue.global().asyncAfter(deadline: .now() + longestSeconds) { exit(4) }
 _ = FileHandle.standardInput.readDataToEndOfFile()
 session.stopRunning()
 exit(0)

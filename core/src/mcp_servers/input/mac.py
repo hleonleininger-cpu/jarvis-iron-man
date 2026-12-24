@@ -11,6 +11,8 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from mcp_servers.input.adapter import Button, Control, InputError, Window
+from mcp_servers.input.mac_pointer import PointerWindow
+from mcp_servers.input.pointer import Pointer
 
 PERMISSION = (
     "Dafür braucht JARVIS die Freigabe „Bedienungshilfen“ (Systemeinstellungen → Datenschutz & "
@@ -114,6 +116,7 @@ class MacInput:
         self._api = api
         self._windows: dict[int, tuple[int, Any, tuple[int, int, int, int]]] = {}
         self._target: int | None = None  # Prozess des zuletzt nach vorne geholten Fensters
+        self.pointer = Pointer(PointerWindow, self.cursor)
 
     def _check(self) -> None:
         if not self._api.trusted():

@@ -66,6 +66,7 @@ class Befehl(StrEnum):
     MEETING = "teammeeting"
     VINTED = "vinted"
     SCAN = "blatt_scannen"
+    TYPE = "tippen"  # "Schreib in TextEdit: ..."
     BOARD = "board"
     BOARD_ADD = "board_aufgabe"
     BOARD_DONE = "board_erledigt"
@@ -540,6 +541,15 @@ _PC_LEAD = re.compile(
 _ON_PC = re.compile(
     r"\s+(?:am|auf dem|auf meinem) (?:pc|p\.c\.?|computer|gaming ?pc|game ?pc)(?!\w)",
     re.IGNORECASE,
+)
+# "Schreib in TextEdit: Hallo": nur die schlichten Editoren und nur mit Pause vor dem Text (die
+# Spracherkennung macht daraus Punkt oder Komma). "Schreib in TextEdit einen Brief" ist ein Auftrag
+# ans Modell. Der Text zählt, wie er gesagt wurde, auch wenn ein Befehl oder "am PC" darin steht.
+_TYPE = re.compile(
+    r"^\s*" + _CALL + r"(?:bitte )?(?:schreib|tipp)[et]?(?: mir)?(?: bitte)?(?: mal)?"
+    r" (?:in|im|ins) (?:den |meinen )?(?P<app>text[- ]?edit|(?:text[- ]?)?editor|notepad)"
+    rf"(?:(?P<pc>{_ON_PC.pattern})|{_ON_MAC.pattern})?\s*[:.,]+\s*(?!dass\b)(?P<text>\S.*?)\s*$",
+    re.IGNORECASE | re.DOTALL,
 )
 # "Schließ Spotify", "Mach Discord zu": mit der Rückfrage aus der Policy. Fenster, Ansichten, Tabs,
 # Fokus und Diktat sind keine Apps; kennt der Server `pc` den Namen nicht, fragt das Modell weiter.
@@ -1989,7 +1999,8 @@ class Request:
     answers: str = ""
     start: str = ""  # neuer Termin und Verschieben: JJJJ-MM-TTTHH:MM; Löschen: Tag JJJJ-MM-TT
     old_day: str = ""  # nur beim Verschieben: bisheriger Tag JJJJ-MM-TT
-    app: str = ""  # Nachricht: "whatsapp" oder "sms"; Ausschalten: "mac", "pc" oder leer
+    # Nachricht: "whatsapp" oder "sms"; Ausschalten: "mac", "pc" oder leer; Tippen: das Programm
+    app: str = ""
     to: str = ""  # Empfänger einer Nachricht (wie gesagt), Agent auf dem Board oder Zielwährung
     sender: str = ""  # nur bei einer Übergabe im Team: wer die Aufgabe weitergibt
 
@@ -2779,6 +2790,17 @@ _HEARD: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"^\s*(spiel) (?:der|den) von das radio\b", r"\1 davon das Radio"),
         (r"(\byoutube) noch ", r"\1 nach "),
         (r"^\s*videopause\b", "Video Pause"),
+        # Vom 24.12. (künstliche Stimmen): Sätze der Testliste, die sonst beim Modell landeten
+        (r"\bfo[ck]us[- ]modus\b", "Fokusmodus"),
+        (r"^\s*(starte|beende)t\b(?= den\b[^?]*$)", r"\1"),
+        (r"^\s*beendet? in (?=fokusmodus\b)", "Beende den "),
+        (r"^\s*streich(?=(?!en? )\w{3,} von (?:der|meiner) einkaufsliste\b)", "Streich "),
+        (r"^\s*(?:skin|stern)(?= (?:das|den) (?:blatt|zettel|brief)\b)", "Scann"),
+        (r"\bund fass ist zusammen\b", "und fass es zusammen"),
+        (
+            r"^(\s*(?:öffne|starte|schließe?)\b.*) (?:a[nm] mark|am mack|amick)(?=\W*$)",
+            r"\1 am Mac",
+        ),
     )
 )
 
@@ -2799,21 +2821,23 @@ def heard_as_said(message: str) -> str:
 
 def without_mac(message: str) -> str:
     """ "Öffne X am Mac": der Zusatz fällt weg, wenn dahinter ein Befehl für ein Gerät steht."""
-    prefix = _MAC_PREFIX.match(message)
+    heard = heard_as_said(message)
+    prefix = _MAC_PREFIX.match(heard)
     if prefix is not None:
-        rest = prefix.group(1) + message[prefix.end() :]
+        rest = prefix.group(1) + heard[prefix.end() :]
     else:
-        found = _ON_MAC.search(message)
+        found = _ON_MAC.search(heard)
         if found is None:
             return message
-        rest = message[: found.start()] + message[found.end() :]
+        rest = heard[: found.start()] + heard[found.end() :]
     there = parse_befehl(rest)
     return rest if there is not None and there.befehl in _DEVICE_COMMANDS else message
 
 
 def pc_default(message: str) -> str | None:
     """Am Mac: ein Befehl für ein Gerät ohne Ortsangabe meint den PC (Master 23.12.)."""
-    if _ON_PC.search(message) or _ON_MAC.search(message) or _MAC_PREFIX.match(message):
+    heard = heard_as_said(message)
+    if _ON_PC.search(heard) or _ON_MAC.search(heard) or _MAC_PREFIX.match(heard):
         return None
     command = parse_befehl(message)
     if command is None or command.app == "sms":  # SMS gehen nur am Mac
@@ -2827,6 +2851,11 @@ def pc_default(message: str) -> str | None:
 def pc_order(message: str) -> str | None:
     """Was von diesem Satz an den PC geht (M17.21). None: nichts, er bleibt auf diesem Rechner.
     "Öffne X am PC" hat seinen eigenen festen Weg (OPEN_ON_PC)."""
+    said = _WAKE_LEAD.sub("", message)
+    typed = _TYPE.match(said)
+    if typed is not None:  # nur der Ort vor dem Text zählt
+        start, end = typed.span("pc")
+        return said[:start] + said[end:] if typed["pc"] else None
     prefix = _PC_PREFIX.match(message)
     if prefix is not None:
         rest = prefix.group(1) + message[prefix.end() :]
@@ -2890,6 +2919,11 @@ def pc_opening(tool: str, args: Mapping[str, object]) -> str | None:
 def parse_befehl(message: str) -> Request | None:
     """Der Befehl, wenn die GANZE Nachricht einer ist. "Wie ist der Status der Bahn?" ist keiner.
     Mit "/" darf ein Zusatz folgen ("/focus 45")."""
+    typed = _TYPE.match(_WAKE_LEAD.sub("", message))
+    if typed is not None:
+        named = re.sub(r"[- ]", "", typed["app"]).casefold()
+        app = {"textedit": "TextEdit", "notepad": "Notepad"}.get(named, "Editor")
+        return Request(Befehl.TYPE, text=typed["text"], app=app)
     message = _WAKE_LEAD.sub("", heard_as_said(message))
     job = _NIGHT_ADD.match(message)
     if job is not None:
@@ -3040,6 +3074,34 @@ def timer_list(result: object) -> list[dict[str, Any]]:
     """Die laufenden Timer aus der Antwort von list_timers (leer, wenn sie nicht lesbar ist)."""
     mapping: dict[str, Any] = result if isinstance(result, dict) else {}  # pyright: ignore[reportUnknownVariableType]
     return _list(mapping.get("timer"))
+
+
+def typing_window(app: str, mac: bool) -> str:
+    """Der schlichte Editor dieses Rechners: "Editor" meint am Mac TextEdit und umgekehrt."""
+    if mac:
+        return "TextEdit"
+    return "Editor" if app == "TextEdit" else app
+
+
+def wants_a_yes(result: object) -> bool:
+    """Der Pilot hat aufgehört, weil der Schritt Masters Ja braucht."""
+    data = cast("dict[str, Any]", result) if isinstance(result, dict) else {}
+    return data.get("grund") == "needs_confirmation"
+
+
+def typing_reply(result: object, declined: str, window: str, mac: bool) -> str | None:
+    """None: hier gibt es keinen Piloten, das Modell übernimmt."""
+    if isinstance(result, str):
+        return "Gut, ich schreibe nichts." if result == declined else result
+    if not isinstance(result, dict):
+        return None
+    data = cast("dict[str, Any]", result)
+    if data.get("ok") is True:
+        return f"Steht in {window}."
+    if data.get("grund") == "not_found":
+        here = " am Mac" if mac else ""
+        return f"{window} ist nicht offen. Sag zuerst: Öffne {window}{here}."
+    return str(data.get("fehler") or "Das Schreiben hat nicht geklappt.")
 
 
 def scan_args(wishes: str) -> dict[str, Any]:
@@ -3250,6 +3312,7 @@ CALENDAR_COMMANDS = (
     Befehl.MEETING,
     Befehl.VINTED,
     Befehl.SCAN,
+    Befehl.TYPE,
     Befehl.BOARD,
     Befehl.BOARD_ADD,
     Befehl.BOARD_DONE,

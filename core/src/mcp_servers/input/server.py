@@ -587,8 +587,12 @@ def _do(step: Schritt, rect: tuple[int, int, int, int], target: Control | None) 
 def _show_pointer(step: Schritt, rect: tuple[int, int, int, int], target: Control | None) -> bool:
     """Fährt den eigenen Zeiger dorthin, wo gleich etwas passiert. False: nichts zu zeigen."""
     device: Pointer | None = getattr(adapter(), "pointer", None)
-    if device is None or step.aktion == "tasten" or (step.aktion == "tippen" and target is None):
+    if device is None or step.aktion == "tasten":
         return False
+    if step.aktion == "tippen" and target is None:  # getippt wird dort, wo die Schreibmarke steht
+        target = adapter().focused()
+        if target is None:
+            return False
     point = (target.x, target.y) if target else _inside(step, rect)
     if point is None:
         return False

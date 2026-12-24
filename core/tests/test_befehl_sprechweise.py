@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from jarvis_core.agent import befehle
+from jarvis_core.agent import befehle, modi
 from jarvis_core.agent.befehle import Befehl, heard_as_said, parse_befehl
 
 NOW = datetime(2026, 12, 21, 10, 0, tzinfo=ZoneInfo("Europe/Berlin"))  # Montag
@@ -267,3 +267,44 @@ def test_small_sums(said: str, answer: str) -> None:
 def test_start_without_e_opens_the_app_too() -> None:
     found = parse_befehl("Start Minecraft")
     assert found is not None and (found.befehl, found.text) == (Befehl.OPEN_APP, "Minecraft")
+
+
+# ------------------------------------------------- Verhört (künstliche Stimmen, 24.12. am Mac)
+@pytest.mark.parametrize(
+    ("heard", "kind"),
+    [
+        ("Startet den Focus-Modus für 40 Minuten.", Befehl.FOCUS),
+        ("Starte den Fokus-Modus für 40 Minuten.", Befehl.FOCUS),
+        ("Streichmilch von der Einkaufsliste.", Befehl.SHOPPING_DONE),
+        ("Skin das Blatt und Fass ist zusammen.", Befehl.SCAN),
+        ("Scan das Blatt und fasse es zusammen.", Befehl.SCAN),
+        ("Team-Meeting.", Befehl.MEETING),
+    ],
+)
+def test_misheard_commands_still_work(heard: str, kind: Befehl) -> None:
+    found = parse_befehl(heard)
+    assert found is not None and found.befehl is kind
+
+
+@pytest.mark.parametrize("heard", ["Beendet den Fokusmodus.", "Beende den Focus-Modus.",
+                                   "Beendet in Fokusmodus."])  # fmt: skip
+def test_misheard_end_of_the_focus_mode(heard: str) -> None:
+    mode = modi.parse_mode(heard)
+    assert mode is not None and mode.name == "normal"
+
+
+@pytest.mark.parametrize(
+    "heard", ["Öffne TextEdit an Mark.", "Öffne Text-Edit amick.", "Öffne TextEdit am Mack."]
+)
+def test_misheard_mac_stays_on_the_mac(heard: str) -> None:
+    assert befehle.pc_default(heard) is None
+    found = parse_befehl(befehle.without_mac(heard))
+    assert found is not None and found.befehl is Befehl.OPEN_APP and "ar" not in found.text
+
+
+@pytest.mark.parametrize(
+    "said",
+    ["Startet der Zug pünktlich?", "Schick das Bild an Mark", "Streichen wir das von der Liste"],
+)
+def test_the_corrections_leave_normal_sentences_alone(said: str) -> None:
+    assert heard_as_said(said) == said

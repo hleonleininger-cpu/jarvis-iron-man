@@ -27,6 +27,7 @@ MAX_TILT = 35.0  # Grad: quer gehalten stützt sie eher den Kopf
 MIN_SPREAD = 12.0  # Grad zwischen Zeige- und kleinem Finger: flach an der Wange zählt nicht
 MAX_DRIFT = 0.35  # in Handflächen: wer winkt, bewegt sich weiter
 HOLD_SECONDS = 0.6
+TIME_LIMIT_CODE = 4  # hand.swift endet nach fünf Minuten von selbst
 
 
 def parse_hands(line: str) -> list[Hand]:
@@ -150,6 +151,9 @@ class CameraHands:
                 self._give_up(process.returncode)
 
     def _give_up(self, code: int | None) -> None:
-        self.failed, self.process = True, None
+        self.process = None
+        if code == TIME_LIMIT_CODE:  # so lange sprach er am Stück; beim nächsten Mal wieder an
+            return
+        self.failed = True
         reason = "macOS erlaubt die Kamera nicht" if code == 3 else "die Kamera liefert nichts"
         print(f"Hinweis: Handstopp ist aus ({reason}).", file=sys.stderr)

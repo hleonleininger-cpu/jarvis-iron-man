@@ -50,3 +50,33 @@ async def test_a_failing_or_silent_model_is_said_honestly(status: int, content: 
         await vision.describe(
             b"PNG", "", "http://localhost:11434", "m", transport=_transport([], status, content)
         )
+
+
+@pytest.mark.parametrize(("crashes", "asked"), [(1, 2), (5, 2)])
+async def test_a_crashed_model_gets_one_second_chance(crashes: int, asked: int) -> None:
+    """Am M1 beobachtet: das Modellprogramm stürzt ab (500) und ist beim nächsten Aufruf neu da."""
+    seen: list[httpx2.Request] = []
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        status = 500 if len(seen) <= crashes else 200
+        return httpx2.Response(status, json={"message": {"content": "Ein Editor."}})
+
+    call = vision.describe(
+        b"PNG", "", "http://127.0.0.1:11434", "m", transport=httpx2.MockTransport(handle)
+    )
+    if crashes == 1:
+        assert await call == "Ein Editor."
+    else:
+        with pytest.raises(ScreenError, match="Bildmodell"):
+            await call
+    assert len(seen) == asked
+
+
+async def test_a_wrong_request_is_not_repeated() -> None:
+    seen: list[httpx2.Request] = []
+    with pytest.raises(ScreenError):
+        await vision.describe(
+            b"PNG", "", "http://127.0.0.1:11434", "m", transport=_transport(seen, 404)
+        )
+    assert len(seen) == 1

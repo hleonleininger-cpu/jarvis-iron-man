@@ -209,3 +209,8 @@ def test_helper_is_built_once_from_the_source(
     assert command[:2] == ["/usr/bin/xcrun", "swiftc"]
     assert str(mac.SOURCE) in command
     assert mac.SOURCE.is_file()
+
+
+def test_the_instructions_suggest_nothing_that_is_not_in_the_picture() -> None:
+    """Mit "Kamera eines Laptops" sagte das kleine Modell: "Sie halten einen Laptop"."""
+    assert "Laptop" not in server.INSTRUCTIONS and " du " in server.INSTRUCTIONS
