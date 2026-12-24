@@ -1168,6 +1168,30 @@ Modellwahl. Hier misst du nur, wie schnell die Modelle auf beiden Geräten sind.
 
 Melde Fehler mit der Nummer (T21).
 
+## T22 Nachtarbeit vom 24.12. (ca. 15 Minuten, am PC und am Mac, nach dem Einspielen)
+
+Vorher den neuen Stand auf beiden Rechnern einspielen und JARVIS neu starten. Alles wird gesprochen.
+
+1. Ohne Modell, die Antwort kommt nach wenigen Sekunden:
+   - "Hey Jarvis, was ist mein nächster Termin?" Erwartet: "Als Nächstes: ..., morgen um 15 Uhr."
+   - "Setz Milch auf die Einkaufsliste", danach "Streich Milch von der Einkaufsliste".
+   - "Trag ein Glas Wasser ein." Erwartet: Rückfrage mit 250 ml, nach dem Ja steht es in der App.
+   - "Was muss ich noch machen?", "Starte den Fokusmodus für 40 Minuten", "Wirf eine Münze".
+   - "Wie heißt du?" Erwartet: "Ich bin JARVIS, dein Assistent."
+2. "Frag das Team, wie ich am besten für Mathe lerne." Astra, Neon und Qwen bekommen je eine
+   Teilaufgabe, am Ende kommt eine gemeinsame Antwort. Das dauert mit dem lokalen Modell.
+3. Pilot am PC: den Editor öffnen und sagen "Schreib in den Editor: Hallo, das ist ein Test".
+   Während er tippt, zweimal Esc drücken. Erwartet: er hört sofort auf. Die Sperre für
+   Bezahlknöpfe bitte nicht auf einer echten Bestellseite ausprobieren; sie ist mit
+   automatischen Tests abgedeckt.
+4. Einen Termin löschen: "Lösch den Termin Test morgen". Erwartet nach dem Ja: "Termin gelöscht:
+   Test, morgen um 15 Uhr."
+5. Nur wenn du den Namen willst: in `jarvis.toml` ganz oben `name = "Ultron"` eintragen und neu
+   starten. "Wie heißt du?" antwortet dann mit Ultron, geweckt wird weiter mit beiden Namen.
+
+Noch einzurichten, die Zugangsdaten gibst nur du ein: Discord-Bot, Telegram-Bot und die
+Google-Privatadresse (`uv run jarvis secrets set google_kalender`).
+
 ## Wenn etwas hängt
 
 - Alles stoppen: `uv run jarvis stop` (im Ordner `core`).
