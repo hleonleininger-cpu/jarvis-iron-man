@@ -88,8 +88,8 @@ export function TileGrid({
             <p className="empty">Keine Termine in den nächsten Tagen.</p>
           ) : (
             <ul>
-              {termine.eintraege.map((e) => (
-                <li key={`${e.start}-${e.titel}`}>
+              {termine.eintraege.map((e, index) => (
+                <li key={index}>
                   <span className="tile-time">{when(e.start, e.ganztaegig)}</span> {e.titel}
                   {e.ort ? <span className="tile-note"> · {e.ort}</span> : null}
                 </li>
