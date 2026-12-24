@@ -160,6 +160,36 @@ def test_a_web_page_and_a_video_count_as_opened(tmp_path: Path) -> None:
 
     hub = McpHub.__new__(McpHub)
     hub.status = cast(StatusBus, Bus())
+    hub.opened_here = set()
     for tool in ("open_site", "youtube_open", "close_app", "list_events"):
         hub._announce_window(tool, {"ok": True})  # pyright: ignore[reportPrivateUsage]
     assert announced == [("app_window", True), ("app_window", True), ("app_window", False)]
+
+
+@pytest.mark.parametrize(
+    ("system", "expected"),
+    [("darwin", [True, True, False]), ("win32", [True, True, False, False])],
+)
+def test_the_hud_stays_beside_another_app_that_is_still_open(
+    monkeypatch: pytest.MonkeyPatch, system: str, expected: list[bool]
+) -> None:
+    """Schließt JARVIS nur eine von zwei Apps, darf das HUD am Mac die andere nicht zudecken. Am PC
+    geht es nie von selbst nach vorne, und niemand sähe dort, dass Master eine App selbst schloss."""
+    monkeypatch.setattr("jarvis_core.mcp_hub.hub.sys.platform", system)
+    announced: list[object] = []
+
+    class Bus:
+        def publish(self, kind: str, **values: object) -> None:
+            announced.append(values["on"])
+
+    hub = McpHub.__new__(McpHub)
+    hub.status = cast(StatusBus, Bus())
+    hub.opened_here = set()
+    for tool, name in (
+        ("open_app", "TextEdit"),
+        ("open_app", "Safari"),
+        ("close_app", "TextEdit"),
+        ("close_app", "Safari"),
+    ):
+        hub._announce_window(tool, {"ok": True}, {"name": name})  # pyright: ignore[reportPrivateUsage]
+    assert announced == expected
