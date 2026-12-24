@@ -1198,6 +1198,46 @@ Vorher den neuen Stand auf beiden Rechnern einspielen und JARVIS neu starten. Al
 Noch einzurichten, die Zugangsdaten gibst nur du ein: Discord-Bot, Telegram-Bot und die
 Google-Privatadresse (`uv run jarvis secrets set google_kalender`).
 
+## T24 Testtag mit Master (geplant für den 25.12., zusammen etwa 70 Minuten)
+
+Reihenfolge so, dass das Wichtigste zuerst kommt. Nach jedem Block kann Schluss sein.
+
+| Nr. | Was | Wo | Dauer |
+|---|---|---|---|
+| 0 | Neuen Stand einspielen und JARVIS neu starten (macht die PC- und die Mac-Sitzung nach deinem Ja) | PC, Mac | 10 Min. |
+| 1 | T22 Nr. 1, 2 und 4 sprechen, Zeiten werden mitgeschrieben | PC | 15 Min. |
+| 2 | Pilot mit eigenem Zeiger (unten) | PC | 10 Min. |
+| 3 | "Bildschirm lesen an", dann "Was ist auf meinem Bildschirm?" | PC | 5 Min. |
+| 4 | Telegram einrichten (unten) | PC | 10 Min. |
+| 5 | T23: Stimme, Alltag, Kamera, TextEdit | Mac | 30 Min. |
+
+**Zu 2, Pilot.** Einen leeren Editor öffnen, sonst nichts Wichtiges offen lassen.
+1. "Schreib in den Editor: Hallo, das ist ein Test." Erwartet: ein großer blauer Pfeil fährt zum
+   Textfeld, erst danach steht der Text da, dann blendet der Pfeil aus.
+2. Denselben Satz noch einmal und die Maus kräftig bewegen, solange der Pfeil unterwegs ist.
+   Erwartet: es wird nichts getippt, JARVIS sagt, dass die Maus bewegt wurde.
+3. Noch einmal, diesmal zweimal schnell Esc. Erwartet: er hört auf und macht 20 Sekunden nichts.
+4. "Drück im Editor Alt und F4." Erwartet: eine Rückfrage im HUD. Auf Nein klicken, der Editor bleibt
+   offen.
+
+Notiere: Stört der Pfeil, ist er zu schnell oder zu langsam?
+
+**Zu 4, Telegram.** Das Token gibst nur du ein, nie in einen Chat.
+1. In Telegram @BotFather öffnen, `/newbot` schreiben, einen Namen und einen Benutzernamen wählen, der
+   auf `bot` endet. BotFather zeigt das Token.
+2. Im Terminal im Ordner `core`: `uv run jarvis secrets set telegram_token`, dann das Token
+   zweimal einfügen, jeweils mit Enter (man sieht dabei nichts).
+3. `uv run jarvis telegram run` starten und dem Bot "Hallo" schreiben. Das Terminal zeigt deine
+   Chat-Nummer, der Bot antwortet noch nicht.
+4. In `jarvis.toml` `[telegram]` und darunter `chat_id = <Nummer>` eintragen, mit Strg+C beenden, neu
+   starten.
+5. "Wie wird das Wetter?" als Text und als Sprachnachricht. Erwartet: Antwort, bei Sprache mit
+   "Verstanden: ..." davor.
+6. "Lies meine Mails" und "Schließ Spotify". Erwartet: beides geht nicht.
+
+Was du dem Bot schreibst und was er antwortet, läuft über die Server von Telegram. Der Bot antwortet
+nur, solange der Befehl aus Schritt 4 läuft; ein Autostart ist noch nicht gebaut.
+
 ## Wenn etwas hängt
 
 - Alles stoppen: `uv run jarvis stop` (im Ordner `core`).

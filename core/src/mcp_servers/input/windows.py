@@ -17,8 +17,10 @@ from typing import Any
 import psutil
 
 from mcp_servers.input.adapter import Button, Control, InputError, Window
+from mcp_servers.input.pointer import SIZE, Pointer
 
 _user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
+_gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)  # type: ignore[attr-defined]
 
 INPUT_MOUSE, INPUT_KEYBOARD = 0, 1
 MOUSEEVENTF_MOVE, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_VIRTUALDESK = 0x0001, 0x8000, 0x4000
@@ -31,7 +33,12 @@ VK_MENU = 0x12
 EXTENDED = frozenset({0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0xA5})
 SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN = 76, 77, 78, 79
 SW_RESTORE = 9
-GWL_STYLE = -16
+SW_SHOWNOACTIVATE = 4
+GWL_STYLE, GWL_EXSTYLE = -16, -20
+WS_POPUP = 0x80000000
+WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_EX_TOOLWINDOW = 0x0008, 0x0020, 0x0080
+WS_EX_LAYERED, WS_EX_NOACTIVATE = 0x00080000, 0x08000000
+ULW_ALPHA, AC_SRC_ALPHA, PM_REMOVE = 2, 1, 1
 ES_PASSWORD = 0x0020
 DPI_AWARE_PER_MONITOR_V2 = -4
 MAX_TITLE = 256
@@ -116,6 +123,33 @@ class _GuiThreadInfo(ctypes.Structure):
     ]
 
 
+class _BitmapInfo(ctypes.Structure):
+    """BITMAPINFOHEADER, 32 Bit ohne Farbtabelle."""
+
+    _fields_ = [
+        ("biSize", wintypes.DWORD),
+        ("biWidth", wintypes.LONG),
+        ("biHeight", wintypes.LONG),
+        ("biPlanes", wintypes.WORD),
+        ("biBitCount", wintypes.WORD),
+        ("biCompression", wintypes.DWORD),
+        ("biSizeImage", wintypes.DWORD),
+        ("biXPelsPerMeter", wintypes.LONG),
+        ("biYPelsPerMeter", wintypes.LONG),
+        ("biClrUsed", wintypes.DWORD),
+        ("biClrImportant", wintypes.DWORD),
+    ]
+
+
+class _Blend(ctypes.Structure):
+    _fields_ = [
+        ("BlendOp", ctypes.c_ubyte),
+        ("BlendFlags", ctypes.c_ubyte),
+        ("SourceConstantAlpha", ctypes.c_ubyte),
+        ("AlphaFormat", ctypes.c_ubyte),
+    ]
+
+
 def _setup() -> None:
     """Typen festlegen (64-Bit-Zeiger) und echte Pixel statt skalierter (DPI) verlangen."""
     _user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(_Input), ctypes.c_int]
@@ -135,8 +169,40 @@ def _setup() -> None:
     _user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
     _user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
     _user32.GetWindowLongW.restype = wintypes.LONG
+    _setup_pointer()
     with contextlib.suppress(AttributeError):  # älteres Windows: dann eben skaliert
         _user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(DPI_AWARE_PER_MONITOR_V2))
+
+
+def _setup_pointer() -> None:
+    """Typen für das Fenster des eigenen Zeigers."""
+    _user32.CreateWindowExW.argtypes = [
+        wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_int,
+        ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HWND, wintypes.HMENU,
+        wintypes.HINSTANCE, wintypes.LPVOID,
+    ]  # fmt: skip
+    _user32.CreateWindowExW.restype = wintypes.HWND
+    _user32.DestroyWindow.argtypes = [wintypes.HWND]
+    _user32.UpdateLayeredWindow.argtypes = [
+        wintypes.HWND, wintypes.HDC, ctypes.POINTER(wintypes.POINT), ctypes.POINTER(wintypes.SIZE),
+        wintypes.HDC, ctypes.POINTER(wintypes.POINT), wintypes.COLORREF, ctypes.POINTER(_Blend),
+        wintypes.DWORD,
+    ]  # fmt: skip
+    _user32.PeekMessageW.argtypes = [
+        ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT, wintypes.UINT,
+    ]  # fmt: skip
+    _user32.DispatchMessageW.argtypes = [ctypes.POINTER(wintypes.MSG)]
+    _gdi32.CreateCompatibleDC.argtypes = [wintypes.HDC]
+    _gdi32.CreateCompatibleDC.restype = wintypes.HDC
+    _gdi32.CreateDIBSection.argtypes = [
+        wintypes.HDC, ctypes.POINTER(_BitmapInfo), wintypes.UINT,
+        ctypes.POINTER(ctypes.c_void_p), wintypes.HANDLE, wintypes.DWORD,
+    ]  # fmt: skip
+    _gdi32.CreateDIBSection.restype = wintypes.HBITMAP
+    _gdi32.SelectObject.argtypes = [wintypes.HDC, wintypes.HGDIOBJ]
+    _gdi32.SelectObject.restype = wintypes.HGDIOBJ
+    _gdi32.DeleteObject.argtypes = [wintypes.HGDIOBJ]
+    _gdi32.DeleteDC.argtypes = [wintypes.HDC]
 
 
 _setup()
@@ -232,7 +298,60 @@ def _walk(auto: Any, windows: list[int]) -> list[Control]:
     return found
 
 
+class PointerWindow:
+    """Das Fenster des eigenen Zeigers: über allem, durchlässig für Klicks, nie im Vordergrund
+    und ohne Titel (so taucht es in keiner Fensterliste auf)."""
+
+    def __init__(self) -> None:
+        style = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW
+        self.handle = _user32.CreateWindowExW(
+            style | WS_EX_NOACTIVATE, "Static", None, WS_POPUP, 0, 0, SIZE, SIZE,
+            None, None, None, None,
+        )  # fmt: skip
+        if not self.handle:
+            raise InputError("Der Zeiger ließ sich nicht anlegen.")
+        info = _BitmapInfo(ctypes.sizeof(_BitmapInfo), SIZE, -SIZE, 1, 32)  # Zeile 0 ist oben
+        self._bits = ctypes.c_void_p()
+        self._before: int | None = None
+        self._dc = _gdi32.CreateCompatibleDC(None)
+        self._bitmap = _gdi32.CreateDIBSection(
+            self._dc, ctypes.byref(info), 0, ctypes.byref(self._bits), None, 0
+        )
+        if not self._bitmap:
+            self.close()
+            raise InputError("Der Zeiger ließ sich nicht zeichnen.")
+        self._before = _gdi32.SelectObject(self._dc, self._bitmap)
+
+    def style(self) -> int:
+        return int(_user32.GetWindowLongW(self.handle, GWL_EXSTYLE)) & 0xFFFFFFFF
+
+    def draw(self, x: int, y: int, image: bytes, alpha: int) -> None:
+        ctypes.memmove(self._bits, image, len(image))
+        place = wintypes.POINT(x - SIZE // 2, y - SIZE // 2)
+        size, source = wintypes.SIZE(SIZE, SIZE), wintypes.POINT(0, 0)
+        blend = _Blend(0, 0, alpha, AC_SRC_ALPHA)
+        if not _user32.UpdateLayeredWindow(
+            self.handle, None, ctypes.byref(place), ctypes.byref(size), self._dc,
+            ctypes.byref(source), 0, ctypes.byref(blend), ULW_ALPHA,
+        ):  # fmt: skip
+            raise InputError("Der Zeiger ließ sich nicht zeichnen.")
+        _user32.ShowWindow(self.handle, SW_SHOWNOACTIVATE)
+        message = wintypes.MSG()  # sonst hielte Windows das Fenster für abgestürzt
+        while _user32.PeekMessageW(ctypes.byref(message), None, 0, 0, PM_REMOVE):
+            _user32.DispatchMessageW(ctypes.byref(message))
+
+    def close(self) -> None:
+        _user32.DestroyWindow(self.handle)
+        if self._bitmap:
+            _gdi32.SelectObject(self._dc, self._before)
+            _gdi32.DeleteObject(self._bitmap)
+        _gdi32.DeleteDC(self._dc)
+
+
 class WindowsInput:
+    def __init__(self) -> None:
+        self.pointer = Pointer(PointerWindow, self.cursor)
+
     def windows(self) -> list[Window]:
         found: list[Window] = []
 

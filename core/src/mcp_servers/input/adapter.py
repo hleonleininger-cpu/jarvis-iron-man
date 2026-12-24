@@ -33,6 +33,8 @@ class Control:
 
 
 class InputAdapter(Protocol):
+    """Freiwillig dazu: `mac` (True am Mac) und `pointer` (eigener Zeiger, pointer.py)."""
+
     def windows(self) -> list[Window]:
         """Sichtbare Fenster mit Titel, vorderstes zuerst (minimierte eingeschlossen)."""
         ...

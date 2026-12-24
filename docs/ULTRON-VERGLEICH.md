@@ -24,7 +24,7 @@ getestet, oft nur mit Attrappen; was am echten Gerät fehlt, steht in `STAND.md`
 
 | Funktion | Ultron | JARVIS heute | Etappe |
 |---|---|---|---|
-| Pilot (selbst klicken, scrollen, tippen) | plant selbst über bis zu 8 Ansichten, liest Namen der Knöpfe (UI Automation), eigener Zeiger, Stopp mit 2× Esc oder Mausbewegung | höchstens 10 Schritte nach Bildschirmtext, Not-Aus Strg+Alt+N oder Ecke | 4, 5 |
+| Pilot (selbst klicken, scrollen, tippen) | plant selbst über bis zu 8 Ansichten, liest Namen der Knöpfe (UI Automation), eigener Zeiger, Stopp mit 2× Esc oder Mausbewegung | höchstens 10 Schritte, liest Namen der Knöpfe; seit 24.12. eigener Zeiger, Stopp mit 2× Esc, Mausbewegung, Not-Aus oder Ecke; am PC noch nicht geprüft, plant noch nicht über mehrere Ansichten | 4, 5 |
 | Sofortbefehle | etwa 0,1 s ohne Modell, auch Helligkeit und Apps | viele feste Befehle, aber weniger Fälle; Rest dauert lokal 30 bis 50 s | 3 |
 | "Was ist auf meinem Bildschirm?" | lokales Bildmodell erklärt das Bild | nur Texterkennung | 3 |
 | Morgen-Briefing | Wetter, ungelesene Mails, Termine, Erinnerungen, Nachrichten, zur festen Zeit | "Was steht heute an" und Routinen, ohne Mails und Nachrichten | 6 |

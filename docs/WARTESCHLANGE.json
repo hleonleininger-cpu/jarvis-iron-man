@@ -351,12 +351,12 @@
         "pc"
       ],
       "abhaengig_von": [],
-      "worker": "pc-sitzung",
+      "worker": "pc-arbeiter",
       "status": "TESTING",
       "gestartet": "2026-12-22T16:00",
-      "checkpoint": "Erinnerung, Lautstärke, 'Merk dir' fest (4 bis 5 s statt 24 bis 35 s)",
+      "checkpoint": "24.12. am PC als Text gemessen: ohne Werkzeug unter 0,1 s, mit Werkzeug 4,6 bis 8,9 s",
       "tests": "Unit-Tests und live per Text",
-      "naechster_schritt": "Am 24.12. über 40 weitere Sätze ohne Modell (siehe STAND.md, Test T22). Live am PC messen",
+      "naechster_schritt": "Per Stimme prüfen (T24 Nr. 1)",
       "freigabe_master": null
     }
   ]

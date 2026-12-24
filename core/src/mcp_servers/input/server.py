@@ -36,6 +36,7 @@ from mcp_servers.input.adapter import (
     default_adapter,
 )
 from mcp_servers.input.mac import CMD
+from mcp_servers.input.pointer import Pointer
 from mcp_servers.pc.server import BLOCKED_PROGRAMS
 from mcp_servers.screen.server import BLOCKED_WORDS
 
@@ -488,6 +489,24 @@ def _do(step: Schritt, rect: tuple[int, int, int, int], target: Control | None) 
     return None
 
 
+def _show_pointer(step: Schritt, rect: tuple[int, int, int, int], target: Control | None) -> bool:
+    """Fährt den eigenen Zeiger dorthin, wo gleich etwas passiert. False: nichts zu zeigen."""
+    device: Pointer | None = getattr(adapter(), "pointer", None)
+    if device is None or step.aktion == "tasten" or (step.aktion == "tippen" and target is None):
+        return False
+    point = (target.x, target.y) if target else _inside(step, rect)
+    if point is None:
+        return False
+    device.show(*point)
+    return True
+
+
+def _hide_pointer() -> None:
+    device: Pointer | None = getattr(adapter(), "pointer", None)
+    if device is not None:
+        device.hide()
+
+
 def run_steps_data(fenster: str, schritte: list[Schritt], ohne_ja: bool = False) -> dict[str, Any]:
     """`ohne_ja`: der Pilot; er hört auf, sobald ein Schritt Masters Ja bräuchte."""
     words = check_steps(schritte)
@@ -537,7 +556,10 @@ def run_steps_data(fenster: str, schritte: list[Schritt], ohne_ja: bool = False)
                             **_refusal((verdict, f"Abgebrochen vor Schritt {number}: {message}")),
                             "erledigte_schritte": done,
                         }
-                    reason = _do(step, rect, target)
+                    if _show_pointer(step, rect, target):
+                        # Der Weg dauert einen Moment: wer jetzt stoppt, verhindert den Schritt.
+                        reason = _stop_reason(window, started, left_at)
+                    reason = reason or _do(step, rect, target)
                     last = None if step.aktion == "tasten" else target or last
             left_at = adapter().cursor()
             if reason is not None:
@@ -551,6 +573,8 @@ def run_steps_data(fenster: str, schritte: list[Schritt], ohne_ja: bool = False)
             time.sleep(STEP_PAUSE)
     except InputError as exc:
         return {**_fail(str(exc), "os_error"), "erledigte_schritte": done}
+    finally:
+        _hide_pointer()
     return {"ok": True, "erledigt": f"{total} Schritte ausgeführt.", "erledigte_schritte": done}
 
 
