@@ -570,20 +570,30 @@ _WEATHER = re.compile(
     r"(?: (.*))?$"
 )
 # Frei gesprochen: "Wie kalt ist es draußen?", "Muss ich heute ne Jacke anziehen?"
-_TALK = r"(?: (?:denn|so|heute|morgen|übermorgen|draußen|draussen|gerade|jetzt|eigentlich|noch))*"
-# "in Köln", aber nicht "in meinem Zimmer" oder "in der Truhe"
-_PLACE = r"(?!(?:mein|dein|unser|ein|de[rmns]\b|die\b|das\b))[^\W\d]+(?: [^\W\d]+)?"
-_AT_PLACE = rf"(?: in (?P<warm>{_PLACE}))?"
-_AT_PLACE_2 = rf"(?: in (?P<wet>{_PLACE}))?"
+_TALK_WORD = r"(?:denn|so|heute|morgen|übermorgen|draußen|draussen|gerade|jetzt|eigentlich|noch)"
+_TALK = rf"(?: {_TALK_WORD})*"
+_ARTICLE = r"(?:eine|ne|einen|nen|die|den)"
+# "in Köln" und "in Bad Homburg", aber nicht "in meinem Zimmer" oder "in der Truhe"; "in Köln heute"
+# und "in Köln einen Schirm" meinen nur Köln.
+_PLACE = (
+    r"(?!(?:mein|dein|unser|ein|de[rmns]\b|die\b|das\b))[^\W\d]+"
+    rf"(?: (?!(?:{_TALK_WORD}|{_ARTICLE})\b)[^\W\d]+)?"
+)
+
+
+def _at_place(group: str) -> str:
+    return rf"(?: in (?P<{group}>{_PLACE}){_TALK})?"
+
+
 _WEATHER_TALK = re.compile(
     r"^(?:(?:hey )?(?:jarvis|ultron|altron),? )?(?:ähm?,? )?(?:"
-    rf"wie (?:kalt|warm) (?:ist|wird) es{_TALK}{_AT_PLACE}"
+    rf"wie (?:kalt|warm) (?:ist|wird) es{_TALK}{_at_place('warm')}"
     rf"|wie ?viel grad (?:sind es|haben wir|wird es|werden es){_TALK}"
     rf"|wie (?:ist|wird) es{_TALK} (?:draußen|draussen){_TALK}"
-    rf"|(?:(?:regnet|schneit) es|wird es{_TALK} (?:regnen|schneien)){_TALK}{_AT_PLACE_2}"
-    rf"|(?:muss|brauche?) ich{_TALK}(?: (?:eine|ne|einen|nen|die|den))?"
+    rf"|(?:(?:regnet|schneit) es|wird es{_TALK} (?:regnen|schneien)){_TALK}{_at_place('wet')}"
+    rf"|(?:muss|brauche?) ich{_TALK}{_at_place('before')}(?: {_ARTICLE})?"
     r" (?:jacke|regenschirm|schirm)"
-    rf"{_TALK}(?: (?:anziehen|mitnehmen))?"
+    rf"{_TALK}{_at_place('after')}(?: (?:anziehen|mitnehmen))?"
     r")$"
 )
 _SUN = re.compile(
@@ -2030,7 +2040,8 @@ def _weather(text: str) -> Request | None:
     if talk is not None:
         said = text.split()
         ahead = 2 if "übermorgen" in said else 1 if "morgen" in said else 0
-        return Request(Befehl.WEATHER, text=talk["warm"] or talk["wet"] or "", day=ahead)
+        place = next((p for p in talk.group("warm", "wet", "before", "after") if p), "")
+        return Request(Befehl.WEATHER, text=place, day=ahead)
     match = _WEATHER.match(text)
     if match is None:
         return None

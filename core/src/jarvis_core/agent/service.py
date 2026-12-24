@@ -202,6 +202,27 @@ def claims_unbacked_change(
     )
 
 
+# Behauptetes Nachsehen (Live 24.12.: "Ich habe die Wetterdaten abgerufen", etwa einmal von zehn
+# ohne Werkzeug): Die Angaben danach sind erfunden.
+_UNBACKED_LOOKUP = re.compile(
+    r"\bich habe\b[^.!?\n]{0,80}?\b(?:abgerufen|abgefragt|nachgesehen|nachgeschaut|geprüft|"
+    r"überprüft|nachgeschlagen|recherchiert)\b",
+    re.IGNORECASE,
+)
+UNBACKED_LOOKUP_NOTICE = (
+    "Hinweis: Dafür wurde nicht nachgesehen, es lief kein Werkzeug. Die Angaben können falsch "
+    "sein. Bitte noch einmal fragen."
+)
+
+
+def claims_unbacked_lookup(output: str, messages: Sequence[ModelMessage]) -> bool:
+    """True, wenn die Antwort ein Nachsehen meldet, obwohl in der Runde kein Werkzeug lief."""
+    claim = _UNBACKED_LOOKUP.search(output)
+    if claim is None or _NEGATION.search(claim.group(0)):
+        return False
+    return not any(isinstance(part, ToolCallPart) for m in messages for part in m.parts)
+
+
 # Erfolgsmeldung trotz Fehler (M15.2): das Werkzeug lief, meldete aber ok=false. Dann gilt sein
 # Grund, nicht die Behauptung des Modells.
 _DONE_CLAIM = re.compile(
@@ -2396,6 +2417,8 @@ class ChatService:
                     result.output, result.new_messages(), self.hub.has_read_tool
                 ):
                     queue.put_nowait(Notice(UNBACKED_CLAIM_NOTICE))
+                elif claims_unbacked_lookup(result.output, result.new_messages()):
+                    queue.put_nowait(Notice(UNBACKED_LOOKUP_NOTICE))
                 elif (
                     why := failed_change_reason(result.output, result.new_messages())
                 ) is not None:
