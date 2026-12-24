@@ -113,6 +113,7 @@ class Bot:
         self._telegram, self._core, self._chat_id = telegram, core, chat_id
         self._clock, self._note, self._retry = clock, note, retry_seconds
         self._one_at_a_time = asyncio.Lock()
+        self._stops = 0  # "Stopp" gilt auch für Nachrichten, die noch warten
         self._tasks: set[asyncio.Task[None]] = set()
 
     async def handle(self, update: dict[str, Any]) -> None:
@@ -134,16 +135,17 @@ class Bot:
         await self._telegram.send(self._chat_id, await self._reply(message))
 
     async def _reply(self, message: dict[str, Any]) -> str:
+        stops = self._stops
         if "forward_origin" in message or "forward_date" in message:
             return "Weitergeleitete Texte führe ich nicht aus."  # fremder Text ist nie ein Befehl
         if "voice" in message:
-            return await self._voice(cast("dict[str, Any]", message["voice"] or {}))
+            return await self._voice(cast("dict[str, Any]", message["voice"] or {}), stops)
         text = str(message.get("text") or "").strip()
         if not text:
             return "Ich verstehe hier nur Text und Sprachnachrichten."
-        return await self._text(text)
+        return await self._text(text, stops)
 
-    async def _voice(self, voice: dict[str, Any]) -> str:
+    async def _voice(self, voice: dict[str, Any], stops: int) -> str:
         if self._listen is None:
             return (
                 "Sprachnachrichten verstehe ich hier noch nicht. Dafür einmal "
@@ -161,16 +163,19 @@ class Bot:
             return "Die Sprachnachricht konnte ich nicht lesen."
         if not text:
             return "Ich habe nichts verstanden."
-        reply = await self._text(text)
+        reply = await self._text(text, stops)
         return reply if reply == STOPPED else f"Verstanden: {text}\n{reply}"
 
-    async def _text(self, text: str) -> str:
+    async def _text(self, text: str, stops: int) -> str:
         if text == "/start":  # schickt Telegram beim ersten Öffnen eines Bots
             return "JARVIS ist bereit. Schreib einfach, was du brauchst. Mit „Stopp“ halte ich an."
         if text.casefold().strip(".!") in STOP_WORDS:
+            self._stops += 1
             await self._core.stop()
             return STOPPED
         async with self._one_at_a_time:
+            if self._stops != stops:
+                return STOPPED
             return await self._ask(text)
 
     async def _ask(self, text: str) -> str:

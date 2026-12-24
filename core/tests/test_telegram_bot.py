@@ -1,5 +1,6 @@
 """M17.9: der Telegram-Client, nur mit Attrappen (kein Netz)."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -304,3 +305,35 @@ def test_a_telegram_voice_file_becomes_the_audio_the_recognition_expects() -> No
             container.mux(packet)
     pcm = pcm_from(buffer.getvalue())
     assert abs(len(pcm) / 2 / 16_000 - 1.0) < 0.1
+
+
+class SlowCore(FakeCore):
+    """Die erste Anfrage läuft, bis "Stopp" sie abbricht."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.stopped = asyncio.Event()
+
+    async def ask(self, text: str, session_id: str | None) -> AsyncIterator[CoreEvent]:
+        self.asked.append(text)
+        await self.stopped.wait()
+        yield CoreDelta("Abgebrochen.")
+
+    async def stop(self) -> None:
+        await super().stop()
+        self.stopped.set()
+
+
+@pytest.mark.anyio
+async def test_stop_also_drops_what_is_still_waiting() -> None:
+    core = SlowCore()
+    bot, telegram, _ = make(core)
+    first = asyncio.create_task(bot.handle(message("Erstens")))
+    second = asyncio.create_task(bot.handle(message("Schalte das Licht aus")))
+    await asyncio.sleep(0.01)
+    await bot.handle(message("Stopp"))
+    await asyncio.gather(first, second)
+    assert core.asked == ["Erstens"]
+    assert [text for _, text in telegram.sent].count("Angehalten.") == 2
+    await bot.handle(message("Neu"))  # danach geht es normal weiter
+    assert core.asked == ["Erstens", "Neu"]
