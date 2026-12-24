@@ -463,6 +463,23 @@
       "tests": null,
       "naechster_schritt": "Erst nach Test und Fehlern. Für 2 und 3 zuerst nur den Schach-Coach an der richtigen Stelle öffnen: Er wertet im Browser aus, JARVIS kann die Auswertung nicht ohne Weiteres vorlesen. Am Schach-Coach-Repo nichts ändern. Für das Mitreden gibt am zuverlässigsten der Schach-Coach die Stellung an JARVIS, statt sie vom Bildschirm zu lesen",
       "freigabe_master": "Für 1: ob die App Schach-Coach geändert oder Stockfish am PC installiert werden darf"
+    },
+    {
+      "id": "J-027",
+      "prio": "P2",
+      "titel": "Buchsätze merken",
+      "beschreibung": "Masters Wunsch vom 24.12. (über die Zentrale). 'Hey Jarvis, Satz merken' -> JARVIS fragt nach dem Satz, Master liest ihn vor, dann fragt er nach Seite und Buchtitel. Die Sätze stehen je Buch gesammelt in den Notizen, damit Master nach dem Buch die ganze Liste ansehen kann. Vorschlag der Zentrale: erkannten Satz einmal vorlesen (Hörfehler), das zuletzt genannte Buch vorschlagen statt jedes Mal neu zu fragen.",
+      "braucht": [
+        "cloud"
+      ],
+      "abhaengig_von": [],
+      "worker": null,
+      "status": "QUEUED",
+      "gestartet": null,
+      "checkpoint": null,
+      "tests": null,
+      "naechster_schritt": "Master: 'bauen wir dann morgen oder packen wir in den Plan ein'. Also ab 25.12. nach dem Gerätetest bauen, über den vorhandenen Notizen-Server, ohne neue Abhängigkeit, mit Tests.",
+      "freigabe_master": null
     }
   ]
 }
