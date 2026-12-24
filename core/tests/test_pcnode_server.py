@@ -1,6 +1,7 @@
 """PC-Knoten (M2.14): Aufträge an den Core des PCs, nur privat, Fehler ohne Token."""
 
 import json
+import socket
 import urllib.error
 
 import pytest
@@ -71,6 +72,22 @@ def test_input_limits(monkeypatch: pytest.MonkeyPatch) -> None:
     _access(monkeypatch)
     assert server.order_data("   ")["grund"] == "invalid_input"
     assert server.order_data("x" * 2001)["grund"] == "invalid_input"
+
+
+def test_a_silent_pc_is_noticed_within_seconds(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ist JARVIS am PC aus oder schläft der PC, lehnt niemand ab, es kommt nur keine Antwort (am
+    24.12. am echten PC gemessen). Für einen Auftrag wartete der Mac darauf 80 s."""
+    _access(monkeypatch)
+    waited: list[float] = []
+
+    def silent(address: object, timeout: float, *rest: object) -> socket.socket:
+        waited.append(timeout)
+        raise TimeoutError
+
+    monkeypatch.setattr(socket, "create_connection", silent)
+    result = server.order_data("Öffne Spotify")
+    assert result["grund"] == "unreachable" and "nicht erreichbar" in result["fehler"]
+    assert sum(waited) <= 5
 
 
 def test_errors_never_contain_token_or_address(monkeypatch: pytest.MonkeyPatch) -> None:
