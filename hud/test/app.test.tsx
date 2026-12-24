@@ -177,6 +177,27 @@ describe("Schwebende Kugel (M17.11)", () => {
     expect(transport.hits.at(-1)).toMatchObject([{ width: 260, height: 260 }]);
   });
 
+  it("Rückfrage vor dem Overlay: beim Einschalten zählt der Klick auch erst nach einem Moment", async () => {
+    vi.useFakeTimers();
+    try {
+      render();
+      send("confirm", { id: "r5", tool: "create_event", preview: "x", question: "Anlegen?", risk: "WRITE_REVERSIBLE" });
+      expect(button("Ja").disabled).toBe(false);
+      for (let round = 0; round < 2; round += 1) {
+        act(() => transport.overlay(true));
+        expect(button("Ja").disabled).toBe(true);
+        await act(async () => button("Ja").click());
+        expect(transport.confirmed).toEqual([]);
+        await act(async () => vi.advanceTimersByTime(1000));
+        expect(button("Ja").disabled).toBe(false);
+        act(() => transport.overlay(false));
+        expect(button("Ja").disabled).toBe(false);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("Rückfrage im Overlay: Ja und Nein sind anklickbar, aber erst nach einem Moment", async () => {
     vi.useFakeTimers();
     let top = 40;

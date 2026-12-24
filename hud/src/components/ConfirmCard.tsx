@@ -14,15 +14,19 @@ interface Props {
 
 /** Rückfrage vor einer schreibenden Aktion (ADR-005). Text immer als Text, nie als HTML. */
 export function ConfirmCard({ item, delayed = false, onAnswer }: Props) {
-  const [armed, setArmed] = useState(!delayed);
+  const [waited, setWaited] = useState(false);
+  const armed = !delayed || waited;
   const [sending, setSending] = useState(false);
   const busy = useRef(false);
 
   useEffect(() => {
-    if (armed) return;
-    const timer = setTimeout(() => setArmed(true), ARM_MS);
-    return () => clearTimeout(timer);
-  }, [armed]);
+    if (!delayed) return;
+    const timer = setTimeout(() => setWaited(true), ARM_MS);
+    return () => {
+      clearTimeout(timer);
+      setWaited(false); // beim nächsten Einschalten des Overlays wieder warten
+    };
+  }, [delayed]);
 
   const send = (approve: boolean) => {
     if (busy.current || !armed) return;
