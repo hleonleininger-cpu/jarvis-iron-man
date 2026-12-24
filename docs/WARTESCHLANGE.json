@@ -118,12 +118,12 @@
       ],
       "abhaengig_von": [],
       "worker": null,
-      "status": "BLOCKED",
+      "status": "TESTING",
       "gestartet": null,
-      "checkpoint": "PC eingestellt (21.12.)",
+      "checkpoint": "PC eingestellt (21.12.). Am Mac ist thorsten-high eingetragen und die Stimmdatei liegt da (Angabe des Mac-Arbeiters, 24.12.)",
       "tests": null,
-      "naechster_schritt": "Mac: tts_voice_de eintragen, 'uv run jarvis voice setup'",
-      "freigabe_master": "Zeile am Mac eintragen"
+      "naechster_schritt": "Masters Hörvergleich und Zeitmessung am Mac (T23)",
+      "freigabe_master": null
     },
     {
       "id": "J-007",

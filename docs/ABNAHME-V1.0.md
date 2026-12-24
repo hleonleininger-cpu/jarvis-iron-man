@@ -14,7 +14,7 @@ Der 26.12. ist für Nachtests frei, der 27.12. für Korrekturen. Ablauf: T24 in 
 |---|---|---|
 | PC, Core und HUD | a6352de | läuft seit 24.12. 17:55, nach Masters Ja; `kurse` und `kunden` eingeschaltet |
 | Mac, Core und HUD | 5b4ed57 | seit 24.12. 17:59, nach Masters Ja im Mac-Chat (Angabe des Mac-Arbeiters) |
-| Gemeinsamer Zweig `claude/m14-team` | 5b4ed57 (Mac-Stand), d5c9c58 und dieser Bericht | neuer als der PC: gesprochenes "Abbrechen" in der Fragerunde (d5c9c58) fehlt dort noch |
+| Gemeinsamer Zweig `claude/m14-team` | 335bcad (Mac-Stand), d5c9c58, 01d886f und dieser Bericht | neuer als PC und Mac. Am PC kommt es erst nach dem Testtag drauf |
 | `main` | 81bea19 (09.11.) | 451 Commits hinter `claude/m14-team` |
 
 ### Wie die Stände zusammenhängen
@@ -25,7 +25,7 @@ f4d2d72 (PC) ist in 82c1786 enthalten, ebenso b8f8e2d (Masters Gerätetest vom 2
 | Zweig | Commit | Inhalt | Nächster Schritt |
 |---|---|---|---|
 | `claude/pc-pilot-ansichten` | siehe `STAND.md` | Pilot über mehrere Ansichten, Wechselkurse, Betriebe ohne Webseite, Hinweis bei erfundenem Nachsehen, dieser Bericht | in `claude/m14-team` enthalten |
-| `claude/m17-mac` | 5b4ed57 | Zeiger am Mac, "Schreib in TextEdit: ...", Handstopp endet nach 5 Minuten, vorderste App sicher erkannt | vom Mac-Arbeiter geprüft (3706 bestanden, 17 übersprungen), im PC-Zweig enthalten |
+| `claude/m17-mac` | 335bcad (am Mac läuft 5b4ed57) | Zeiger am Mac, "Schreib in TextEdit: ...", Handstopp endet nach 5 Minuten, vorderste App sicher erkannt | vom Mac-Arbeiter geprüft (3725 bestanden, 20 übersprungen), im PC-Zweig enthalten |
 | `claude/m14-team-i1gguy` | 8b384ce | Auftrag für Version 1.0 | im PC-Zweig enthalten |
 
 Auf dem PC gibt es außerdem den Arbeitsordner `wip/team` (1539777) und einen Git-Stash ("PC:
@@ -102,9 +102,10 @@ Smart-Home-Geräte, Websuche DuckDuckGo oder SearXNG, Cloud-Budget, welches Ger�
 ## 2. Die 68 übersprungenen Tests
 
 Gezählt am PC, 24.12. abends, am zusammengeführten Stand samt Behebung unten (67 automatische und
-1 Live-Test; am Mittag waren es 70). Letzter voller Lauf (b84ca4c, 24.12. 18:12 Uhr): 3589 Tests
-bestanden, 68 übersprungen (einer mehr als in der Tabelle, er kam mit dem Mac-Stand dazu), 0 rot. Dazu
-6 von 7 Live-Tests und 120 HUD-Tests.
+1 Live-Test; am Mittag waren es 70). Letzter voller Lauf (e63494d, 24.12. 18:37 Uhr): 3602 Tests
+bestanden, 68 übersprungen (einer mehr als in der Tabelle, er kam mit dem Mac-Stand dazu), 0 rot. Von den
+7 Live-Tests bestanden 5, einer braucht den Notion-Token, und das Wetter scheiterte einmal; die
+Wiederholung gleich danach war grün. Dazu 120 HUD-Tests.
 
 | Anzahl | Tests | Grund | Wo sie laufen |
 |---|---|---|---|
@@ -133,10 +134,13 @@ Sie suchten das Chromium, das eine frühere Sitzung am 9.12. geladen hat. Es
 liegt nur im privaten Bereich der Claude-App und startet von dort nicht. Das laufende JARVIS ist
 nicht betroffen, es benutzt Edge.
 
-**Sprache:** Mit den Paketen und Modellen des PCs liefen 112 Tests: 110 bestanden, 2 scheitern, weil
-die englische Stimme (`en_GB-northern_english_male-medium`) nicht geladen ist. Für
-Deutsch fehlt nichts; englische Antworten liest der PC bis dahin mit der deutschen Stimme vor. Nachladen
-(63 MB, kostenlos): `uv run jarvis voice setup` im Ordner `core`.
+**Sprache:** Mit den Paketen und Modellen des PCs liefen am Abend 118 Tests: 116 bestanden, 2
+scheitern, weil die englische Stimme (`en_GB-northern_english_male-medium`) nicht geladen ist. Einer
+öffnet ihre Datei direkt. Im anderen liest deshalb die deutsche Stimme einen englischen Satz vor, und die
+Erkennung schwankt (einmal grün, einmal rot). Dieser Test war außerdem rot, weil als Sprache fest
+Deutsch eingestellt ist; das ist in bfe9b8c berichtigt. Für Deutsch fehlt nichts; englische Antworten
+liest der PC bis dahin mit der deutschen Stimme vor. Nachladen (63 MB, kostenlos):
+`uv run jarvis voice setup` im Ordner `core`.
 
 ## 3. Die 52 gebauten Punkte
 
