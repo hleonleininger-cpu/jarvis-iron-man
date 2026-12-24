@@ -61,6 +61,16 @@ if [ "${1:-}" = "--pruefen" ]; then
 fi
 
 pids=()
+core=""    # diese zwei startet die Wache am Ende neu, wenn sie abstürzen
+stimme=""
+starte_core() {
+    (cd "$REPO/core" && exec uv run jarvis serve) >>"$LOG/core.log" 2>&1 &
+    core=$!
+}
+starte_stimme() {
+    (cd "$REPO/core" && exec uv run jarvis voice run) >>"$LOG/voice.log" 2>&1 &
+    stimme=$!
+}
 baum() {  # PID samt aller Kindprozesse ("uv run" reicht ein Signal nicht zuverlässig durch)
     local kind
     for kind in $(pgrep -P "$1" 2>/dev/null); do baum "$kind"; done
@@ -71,7 +81,7 @@ aufraeumen() {
     echo
     echo "JARVIS wird beendet ..."
     local pid i alle=() rest=()
-    for pid in "${pids[@]:-}"; do
+    for pid in "${pids[@]:-}" "$core" "$stimme"; do
         [ -n "$pid" ] && alle+=($(baum "$pid"))
     done
     [ "${#alle[@]}" -gt 0 ] && kill "${alle[@]}" 2>/dev/null
@@ -115,8 +125,8 @@ if curl -fs -o /dev/null "$CORE_URL/health"; then
     echo "Der Core läuft schon."
 else
     echo "Starte den Core ..."
-    (cd "$REPO/core" && exec uv run jarvis serve) >"$LOG/core.log" 2>&1 &
-    pids+=($!)
+    : >"$LOG/core.log"
+    starte_core
     warte_auf "$CORE_URL/health" 90 || { echo "Der Core startet nicht (siehe $LOG/core.log)."; exit 1; }
 fi
 
@@ -136,8 +146,8 @@ fi
 # 4. Sprache, nur wenn in jarvis.toml unter [voice] eingeschaltet
 if (cd "$REPO/core" && uv run python -c "import sys; from jarvis_core.config import load_settings; sys.exit(0 if load_settings().voice.enabled else 1)") 2>/dev/null; then
     echo "Starte die Sprachsteuerung ..."
-    (cd "$REPO/core" && exec uv run jarvis voice run) >"$LOG/voice.log" 2>&1 &
-    pids+=($!)
+    : >"$LOG/voice.log"
+    starte_stimme
 else
     echo "Sprache ist aus ([voice] enabled in jarvis.toml)."
 fi
@@ -159,4 +169,21 @@ elif [ -z "$HUD_URL" ]; then
 fi
 echo "JARVIS läuft. HUD: ${HUD_URL:-App JARVIS HUD}   Protokolle: $LOG"
 echo "Zum Beenden Strg+C drücken oder dieses Fenster schließen."
-wait
+
+# 6. Wache: Stürzt der Core oder die Sprachsteuerung ab, merkte es sonst niemand, und JARVIS bliebe
+# bis zum nächsten Start stumm. Wer sich selbst ordentlich beendet, bleibt aus.
+versuche=5
+wache() {  # Name, Prozess, Startbefehl
+    [ -n "$2" ] && ! kill -0 "$2" 2>/dev/null || return 0
+    wait "$2" && { echo "$1 ist beendet."; return 1; }
+    [ "$versuche" -gt 0 ] || { echo "$1 bleibt aus, zu viele Abstürze. Protokolle: $LOG"; return 1; }
+    versuche=$((versuche - 1))
+    echo "$(date +%H:%M) $1 war abgestürzt und startet neu."
+    "$3"
+}
+while :; do
+    sleep 5 &
+    wait $!
+    wache "Der Core" "$core" starte_core || core=""
+    wache "Die Sprachsteuerung" "$stimme" starte_stimme || stimme=""
+done
