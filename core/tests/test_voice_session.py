@@ -4,6 +4,7 @@ Unterbrechen, Schlaf- und Flüstermodus, Rückfragen per Stimme, Datenschutz."""
 import asyncio
 import contextlib
 import os
+import threading
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 
@@ -920,6 +921,14 @@ async def test_pre_roll_is_capped_cleared_after_use_and_on_sleep() -> None:
     assert len(ring) == 0  # im Schlaf bleibt nichts zurück
 
 
+async def _until_confirm(rig: Rig) -> None:
+    for _ in range(200):
+        if rig.session.state is State.CONFIRM:
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("keine Rückfrage")
+
+
 # ----------------------------------------------------------- Prüffunde Block C (Nachbesserung)
 class _SlowStt(FakeStt):
     """Erkennung, die erst nach einem Signal fertig wird (Diktat endet währenddessen)."""
@@ -945,6 +954,61 @@ async def test_dictation_utterance_never_reaches_the_core_when_dictation_ended_m
     await rig.session.wait_idle()
     assert rig.core.asked == []
     assert typer.typed == []
+
+
+@pytest.mark.parametrize("listen_again", [False, True])
+async def test_interrupt_while_recognizing_asks_nothing(listen_again: bool) -> None:
+    """Strg+Alt+X, während die Erkennung noch rechnet: die Frage geht nicht mehr an den Core."""
+    stt = _SlowStt(("Wie spät ist es", "de"))
+    rig = _rig_with(stt=stt)
+    await rig.frames(WAKE)
+    await rig.frames(*([SPEECH] * 5 + [QUIET] * 8))
+    assert rig.session.state is State.THINKING
+    await rig.session.interrupt(listen_again=listen_again)
+    after = rig.session.state
+    stt.gate.set()
+    await rig.session.wait_idle()
+    assert rig.core.asked == []
+    assert rig.session.state is after  # öffnet auch kein neues Fenster und schließt keines
+
+
+async def test_interrupt_during_the_speaker_check_asks_nothing() -> None:
+    gate = threading.Event()
+
+    class SlowSpeaker(Speaker):
+        def verify(self, pcm: bytes) -> bool:
+            gate.wait(2)
+            return super().verify(pcm)
+
+    rig = Rig(stt=FakeStt(("Wie spät ist es", "de")), speaker=SlowSpeaker())
+    await rig.frames(WAKE)
+    await rig.frames(*([SPEECH] * 5 + [QUIET] * 8))
+    await rig.session.interrupt()
+    gate.set()
+    await rig.session.wait_idle()
+    assert rig.core.asked == [] and rig.session.state is State.WAITING
+
+
+async def test_a_late_yes_after_an_interrupt_confirms_nothing() -> None:
+    """Die Rückfrage wurde abgebrochen, das "Ja" wird erst danach erkannt."""
+    stt = _SlowStt(("Trag den Termin ein", "de"), ("Ja", "de"))
+    rig = Rig(
+        stt=stt,
+        core=FakeCore(_confirm("WRITE_REVERSIBLE")),
+        speaker=Speaker(),
+        config=VoiceConfig(end_silence_seconds=0.2, confirm_by_voice=True),
+    )
+    stt.gate.set()
+    await rig.frames(WAKE)
+    await rig.frames(*([SPEECH] * 5 + [QUIET] * 8))
+    await _until_confirm(rig)
+    stt.gate.clear()
+    await rig.frames(*([SPEECH] * 5 + [QUIET] * 8))
+    await rig.session.interrupt()
+    stt.gate.set()
+    await rig.session.wait_idle()
+    assert rig.core.confirmed == [] and len(rig.core.asked) == 1
+    assert rig.session.state is State.WAITING
 
 
 async def test_sleep_cancels_a_running_reply() -> None:
@@ -1222,6 +1286,25 @@ async def test_slow_answers_start_with_a_short_notice(
     )
     await rig.say_something()
     assert [text for text, _, _ in rig.tts.said] == expected
+
+
+async def test_an_interrupted_first_question_does_not_swallow_the_next_sentence() -> None:
+    """Strg+Alt+X bei der Frage nach dem ersten Wecken: das nächste "Ja, ..." gilt nicht mehr ihr."""
+    accepted: list[bool] = []
+
+    def accept() -> str:
+        accepted.append(True)
+        return "Gemacht."
+
+    rig = Rig(stt=FakeStt(("Ja wie spät ist es", "de")), core=FakeCore(answer("Neun Uhr.")))
+    rig.session.first_wake = FirstWake("Auch am PC öffnen?", accept)
+    await rig.frames(WAKE)
+    await _until_confirm(rig)
+    await rig.session.interrupt()
+    await rig.session.wait_idle()
+    assert rig.session.state is State.WAITING
+    await rig.say_something()
+    assert accepted == [] and [text for text, _ in rig.core.asked] == ["Ja wie spät ist es"]
 
 
 async def test_first_wake_asks_once_and_then_waits() -> None:

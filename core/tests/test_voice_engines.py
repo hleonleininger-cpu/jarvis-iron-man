@@ -804,6 +804,51 @@ async def test_stop_during_write_swallows_the_portaudio_error(fake_sd: FakeSd) -
         await sink.play(pcm, 16_000)  # ein echter Fehler bleibt sichtbar
 
 
+async def test_a_broken_speaker_is_opened_again_after_a_write_error(fake_sd: FakeSd) -> None:
+    """Der Lautsprecher verschwindet und `write` meldet einen Fehler: ohne neues Einlesen der Geräte
+    bliebe JARVIS stumm, obwohl das Mikrofon "an" zeigt."""
+    sink = SoundDeviceSink()
+    source = SoundDeviceSource(None, sink)
+    await source.open()
+    await sink.play(LOUD, 22_050)
+    fake_sd.outputs[0].on_write = lambda: (_ for _ in ()).throw(OSError("Gerät weg"))
+    with pytest.raises(OSError, match="Gerät weg"):
+        await sink.play(LOUD, 22_050)
+    fake_sd.inputs[0].kwargs["callback"](QUIET, FRAME_SAMPLES, None, None)
+    with pytest.raises(MicrophoneLost):
+        await asyncio.wait_for(anext(source.frames()), 2)
+    source.close()
+    await source.open()
+    assert fake_sd.restarts == ["aus", "an"]
+    await sink.play(LOUD, 22_050)
+    assert len(fake_sd.outputs) == 2 and sink.lost is False
+
+
+async def test_a_speaker_that_cannot_start_is_lost_too_but_a_beep_or_a_stop_is_not(
+    fake_sd: FakeSd,
+) -> None:
+    sink = SoundDeviceSink()
+    await sink.play(LOUD, 16_000)
+    stream = fake_sd.outputs[0]
+
+    def stopped() -> None:
+        sink.stop()
+        raise OSError("Stream is stopped")
+
+    stream.on_write = stopped
+    await sink.play(LOUD, 16_000)
+    assert sink.lost is False  # Masters Stopp
+    stream.on_write = lambda: (_ for _ in ()).throw(OSError("weg"))
+    sink.beep("wake")
+    await asyncio.sleep(0.05)
+    assert sink.lost is False  # sonst risse der Hinweiston beim Wecken die Frage ab
+    stream.active = False
+    stream.start = lambda: (_ for _ in ()).throw(OSError("Gerät weg"))
+    with pytest.raises(OSError, match="Gerät weg"):
+        await sink.play(LOUD, 16_000)
+    assert sink.lost is True
+
+
 async def test_failed_beep_does_not_leave_an_unretrieved_task(fake_sd: FakeSd) -> None:
     sink = SoundDeviceSink()
     sink.beep("wake")

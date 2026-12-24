@@ -298,7 +298,7 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
           </span>
         ) : null}
         {cameraOn(state, current) ? (
-          <span className="eye" role="status" title="Bilder bleiben auf diesem Rechner und werden nicht gespeichert.">
+          <span className="eye" role="status" title="Bilder bleiben auf diesem Rechner. Gespeichert wird nur ein Scan, den du behalten willst.">
             ● Kamera an
           </span>
         ) : null}

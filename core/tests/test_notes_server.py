@@ -200,6 +200,20 @@ def test_completing_a_repeating_task_creates_the_next_one(store: NoteStore) -> N
     assert "naechste" not in server.complete_data(once["id"], TODAY)
 
 
+def test_completing_twice_at_once_creates_only_one_next_task(
+    store: NoteStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Beide Aufrufe haben die Aufgabe noch offen gesehen; nur einer hakt sie wirklich ab."""
+    daily = server.add_data("Zähne", "2026-11-12", wiederholung="taeglich")
+    still_open = store.get(daily["id"])
+    monkeypatch.setattr(server, "_find", lambda _id: still_open)  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
+    first = server.complete_data(daily["id"], TODAY)
+    second = server.complete_data(daily["id"], TODAY)
+    assert "naechste" in first
+    assert second["ok"] is False and second["grund"] == "already_done"
+    assert len(store.entries()) == 1
+
+
 def test_repeating_reminder_moves_with_the_due_date(store: NoteStore) -> None:
     created = server.add_data(
         "Tabletten", "2026-11-13", "2026-11-13T08:00", TODAY, wiederholung="taeglich"

@@ -36,7 +36,9 @@ _ASK = re.compile(
     r"|discard|überschreiben|ersetzen|papierkorb|trash|nicht sichern|neustart"
     r"|bestätig|\bconfirm|kündig|unsubscribe|abbestell|konto schließen|close account"
     r"|weiterleiten|anruf|\bcall\b|hochladen|upload|\btransfer|upgrad|ausführen|\brun\b"
-    r"|kostenlos testen|\btrial\b|^ja$|^yes$",
+    r"|kostenlos testen|\btrial\b"
+    # So heißt der Knopf auch unter "Wirklich löschen?"; der Name allein verrät es nicht.
+    r"|^(?:ja|yes|ok|okay)\b|fortfahren|\bproceed\b",
     re.IGNORECASE,
 )
 
