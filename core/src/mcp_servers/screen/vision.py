@@ -51,6 +51,8 @@ async def describe(
             transport=transport, trust_env=False, timeout=TIMEOUT_SECONDS
         ) as client:
             response = await client.post(f"{url.rstrip('/')}/api/chat", json=body)
+            if response.is_server_error:  # Modellprogramm abgestürzt: beim nächsten Mal neu da
+                response = await client.post(f"{url.rstrip('/')}/api/chat", json=body)
             response.raise_for_status()
             answer = str(response.json()["message"]["content"]).strip()
     except (httpx2.HTTPError, ValueError, KeyError, TypeError):
