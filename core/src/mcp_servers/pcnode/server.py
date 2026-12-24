@@ -31,6 +31,7 @@ from mcp_servers.redirect import UNCLEAR, UNCLEAR_STATUS, NoRedirect
 KEYRING_SERVICE = "jarvis"
 KEYRING_ENTRY = "pc_knoten"
 TIMEOUT_SECONDS = 80  # der Hub bricht Werkzeugaufrufe nach 90 s ab
+CONNECT_SECONDS = 5  # so lange darf der PC brauchen, bis er überhaupt da ist
 STOP_TIMEOUT_SECONDS = 8
 SHOW_TIMEOUT_SECONDS = 20  # Spotify darf am PC erst starten
 MAX_BYTES = 200_000
@@ -89,6 +90,16 @@ def http_send(
         headers={"authorization": f"Bearer {token}", "content-type": "application/json"},
         method=method,
     )
+    # Erst anklopfen: Ist JARVIS am PC aus oder schläft der PC, kommt keine Absage, sondern nichts.
+    # `urllib` wartete darauf so lange wie auf eine Antwort.
+    parts = urlparse(url)
+    port = parts.port or (443 if parts.scheme == "https" else 80)
+    try:
+        socket.create_connection(
+            (parts.hostname or "", port), min(timeout, CONNECT_SECONDS)
+        ).close()
+    except OSError as exc:
+        raise urllib.error.URLError("nicht erreichbar") from exc
     with _OPENER.open(request, timeout=timeout) as response:  # noqa: S310
         return response.read(MAX_BYTES)
 
