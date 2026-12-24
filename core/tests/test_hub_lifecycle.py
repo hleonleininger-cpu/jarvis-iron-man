@@ -3,6 +3,7 @@
 import asyncio
 import os
 import sqlite3
+import subprocess
 import sys
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -70,13 +71,26 @@ def _windows_children() -> set[int]:
     return found
 
 
+def _mac_children() -> set[int]:
+    with subprocess.Popen(
+        ["/bin/ps", "-axo", "pid=,ppid=,stat="], stdout=subprocess.PIPE, text=True
+    ) as ps:
+        rows = [line.split() for line in ps.communicate()[0].splitlines()]
+    return {
+        int(pid)
+        for pid, parent, state in rows
+        if int(parent) == os.getpid() and int(pid) != ps.pid and not state.startswith("Z")
+    }
+
+
 def _children() -> set[int]:
-    """PIDs der Kindprozesse dieses Prozesses (Linux und Windows; am Mac leer)."""
+    """PIDs der Kindprozesse dieses Prozesses."""
     if sys.platform == "win32":
         return _windows_children()
+    if sys.platform == "darwin":
+        return _mac_children()
     found: set[int] = set()
-    entries: list[Path] = list(Path("/proc").iterdir()) if sys.platform == "linux" else []
-    for entry in entries:
+    for entry in Path("/proc").iterdir():
         if not entry.name.isdigit():
             continue
         try:
@@ -179,7 +193,6 @@ async def test_tool_of_one_server_is_not_offered_by_another(tmp_path: Path) -> N
     assert not (tmp_path / "writes.log").exists()
 
 
-@pytest.mark.skipif(sys.platform == "darwin", reason="keine Prozessliste im Test")
 async def test_server_process_ends_with_the_request(tmp_path: Path) -> None:
     before = _children()
     async with McpHub({"a": _weather()}, AuditLog(tmp_path / "audit.sqlite3"), "test"):
@@ -187,7 +200,6 @@ async def test_server_process_ends_with_the_request(tmp_path: Path) -> None:
     await _wait_until_gone(before)
 
 
-@pytest.mark.skipif(sys.platform == "darwin", reason="keine Prozessliste im Test")
 async def test_a_lost_client_leaves_no_server_process(tmp_path: Path) -> None:
     """Ist der Client weg, bricht der Webserver die Anfrage in jeder Runde der Event-Loop neu ab.
     Am 24.12. blieben am PC dadurch je Abbruch alle Werkzeug-Server liegen."""
@@ -215,7 +227,6 @@ async def test_a_lost_client_leaves_no_server_process(tmp_path: Path) -> None:
     await _wait_until_gone(before)
 
 
-@pytest.mark.skipif(sys.platform == "darwin", reason="keine Prozessliste im Test")
 async def test_a_second_cancel_while_stopping_leaves_no_server_process(tmp_path: Path) -> None:
     """Not-Aus und gleich danach ist auch der Client weg: zwei Abbrüche kurz nacheinander."""
     before = _children()
@@ -286,7 +297,6 @@ async def test_missing_declared_tool_is_reported(tmp_path: Path) -> None:
         assert any("tippfehler" in failure for failure in hub.failures)
 
 
-@pytest.mark.skipif(sys.platform == "darwin", reason="keine Prozessliste im Test")
 async def test_cancel_during_startup_leaves_no_server_process(tmp_path: Path) -> None:
     before = _children()
     hub = McpHub({"a": _weather()}, AuditLog(tmp_path / "audit.sqlite3"), "test")
