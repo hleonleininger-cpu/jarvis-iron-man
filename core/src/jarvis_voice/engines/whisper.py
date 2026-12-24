@@ -136,7 +136,8 @@ class FasterWhisperStt:
 
         Ohne `transcribe`, denn das füllt jeden Fetzen auf 30 s auf und rechnet sie alle durch. Mit
         dem echten Ton allein sind es am M1 140 statt 780 ms Rechenzeit, bei gleichen Treffern
-        (gemessen 24.12., drei künstliche Stimmen, 180 Rufe)."""
+        (gemessen 24.12., drei künstliche Stimmen, 180 Rufe). Nur für diese Vorprüfung: Ganze Sätze
+        versteht das große Modell so schlechter (22 statt 28 von 28 Befehlen)."""
         np, model = self._np, self._load()
         audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
         frames = min(len(audio) // FRAME + QUIET_FRAMES, FULL_FRAMES)
