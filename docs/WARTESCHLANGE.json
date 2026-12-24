@@ -451,7 +451,7 @@
       "id": "J-026",
       "prio": "P3",
       "titel": "Schach mit dem Schach-Coach",
-      "beschreibung": "Masters Wunsch vom 24.12. (über die Zentrale). 1) Gegen den Computer: 'Jarvis, was soll ich ziehen?' nennt den nächsten Zug. Nur bei Partien gegen einen Bot; gegen Menschen lehnt JARVIS ab, ebenso, wenn er den Gegner nicht sicher als Bot erkennt. 2) Nach der Partie: verpasstes Matt und richtiger Zug, dazu die Analyse im Schach-Coach öffnen. 3) 'Besser Matt setzen': Mattbilder-Lektionen und Matt-Aufgaben in der App öffnen.",
+      "beschreibung": "Masters Wunsch vom 24.12. (über die Zentrale). 1) Gegen den Computer: 'Jarvis, was soll ich ziehen?' nennt den nächsten Zug. Nur bei Partien gegen einen Bot; gegen Menschen lehnt JARVIS ab, ebenso, wenn er den Gegner nicht sicher als Bot erkennt. 2) Nach der Partie: verpasstes Matt und richtiger Zug, dazu die Analyse im Schach-Coach öffnen. 3) 'Besser Matt setzen': Mattbilder-Lektionen und Matt-Aufgaben in der App öffnen. Ergänzung zu 1: Er soll wie ein Schachcoach live mitreden, jeden Zug bewerten und die Partie danach gemeinsam auswerten. Bei Partien gegen Menschen auch keine Zugbewertung.",
       "braucht": [
         "pc"
       ],
@@ -461,7 +461,7 @@
       "gestartet": null,
       "checkpoint": null,
       "tests": null,
-      "naechster_schritt": "Erst nach Test und Fehlern. Für 2 und 3 zuerst nur den Schach-Coach an der richtigen Stelle öffnen: Er wertet im Browser aus, JARVIS kann die Auswertung nicht ohne Weiteres vorlesen. Am Schach-Coach-Repo nichts ändern",
+      "naechster_schritt": "Erst nach Test und Fehlern. Für 2 und 3 zuerst nur den Schach-Coach an der richtigen Stelle öffnen: Er wertet im Browser aus, JARVIS kann die Auswertung nicht ohne Weiteres vorlesen. Am Schach-Coach-Repo nichts ändern. Für das Mitreden gibt am zuverlässigsten der Schach-Coach die Stellung an JARVIS, statt sie vom Bildschirm zu lesen",
       "freigabe_master": "Für 1: ob die App Schach-Coach geändert oder Stockfish am PC installiert werden darf"
     }
   ]
