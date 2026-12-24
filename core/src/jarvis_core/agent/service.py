@@ -1329,6 +1329,17 @@ class ChatService:
             return str(data.get("fehler") or "Das Foto hat nicht geklappt.")
         return str(data.get("antwort") or "Ich konnte auf dem Foto nichts erkennen.")
 
+    async def _type(self, command: befehle.Request) -> str | None:
+        """ "Schreib in TextEdit: ..." tippt an der Schreibmarke, mit den Grenzen des Piloten: was
+        dort Masters Ja braucht, wird auch hier gefragt. None: hier gibt es keinen Piloten."""
+        mac = sys.platform == "darwin"
+        window = befehle.typing_window(command.app, mac)
+        args = {"fenster": window, "schritte": [{"aktion": "tippen", "text": command.text}]}
+        result: Any = await self.hub.call_confirmed("pilot_steps", args)
+        if befehle.wants_a_yes(result):
+            result = await self.hub.call_confirmed("run_steps", args)
+        return befehle.typing_reply(result, USER_DECLINED_MESSAGE, window, mac)
+
     async def _build_order(self, command: befehle.Request, queue: asyncio.Queue[Any]) -> bool:
         """Mach <Projekt> besser und Bring dir bei ... (M17.17): Bau-Auftrag nach Rückfrage.
         False, wenn hier kein Bau-Auftrag eingerichtet ist."""
@@ -1883,6 +1894,8 @@ class ChatService:
             return befehle.water_reply(poured, USER_DECLINED_MESSAGE, ml)
         if command.befehl is befehle.Befehl.SCAN:  # Text vom Blatt kommt nie in den Verlauf
             return await self._photo("scan_document", befehle.scan_args(command.text))
+        if command.befehl is befehle.Befehl.TYPE:
+            return await self._type(command)
         if command.befehl is befehle.Befehl.MEETING:
             return await self._meeting()
         if command.befehl is befehle.Befehl.VINTED:

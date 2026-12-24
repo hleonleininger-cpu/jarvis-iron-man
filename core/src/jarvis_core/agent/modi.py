@@ -10,6 +10,7 @@ import re
 from dataclasses import dataclass
 from typing import Final
 
+from jarvis_core.agent.befehle import heard_as_said
 from jarvis_core.agent.diagnose import normalized
 from jarvis_core.config.settings import ModeConfig
 
@@ -102,7 +103,7 @@ class ModeRequest:
 def parse_mode(message: str) -> ModeRequest | None:
     """Der gewünschte Modus, wenn die GANZE Nachricht einer ist: "Match Mode", "/modus gym",
     "Modus aus". "Wie gehe ich in den Gym Mode?" ist keiner."""
-    text = normalized(message)
+    text = normalized(heard_as_said(message))
     if text == "/modus" or text == "/mode":
         parts = message.casefold().split()
         word = parts[1] if len(parts) > 1 else ""

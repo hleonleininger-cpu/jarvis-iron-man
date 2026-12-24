@@ -163,6 +163,13 @@ def test_the_pointer_is_there_before_the_click(fake: PointingFake) -> None:
     assert fake.calls[0] == ("zeiger", 200, 100) and fake.calls[2] == ("zeiger", 300, 300)
 
 
+def test_typing_at_the_cursor_points_at_the_focused_field(fake: PointingFake) -> None:
+    fake.focus = Control("Text-Editor", "Feld", 420, 310)
+    assert server.pilot_steps_data("Notiz", [Schritt(aktion="tippen", text="Hallo")])["ok"] is True
+    assert _names(fake) == ["zeiger", "type", "zeiger weg"]
+    assert fake.calls[0] == ("zeiger", 420, 310)
+
+
 def test_moving_the_mouse_while_it_travels_prevents_the_click(fake: PointingFake) -> None:
     fake.pointer.nudge = 200
     result = server.pilot_steps_data("Notiz", [Schritt(aktion="klick", element="Speichern")])
