@@ -4,15 +4,23 @@ Strom geöffnet ist: `close()` schließt ihn wirklich (Schlafmodus, harte Stumms
 
 import asyncio
 import contextlib
+import sys
 import threading
+import time
 from typing import Any
 
 from jarvis_voice.audio import tone
 from jarvis_voice.engines import need
-from jarvis_voice.protocols import FRAME_SAMPLES, SAMPLE_RATE
+from jarvis_voice.protocols import FRAME_SAMPLES, SAMPLE_RATE, MicrophoneLost
 
 BLOCK_FRAMES = 1024  # Schreibblöcke der Ausgabe: so schnell wirkt ein Stopp
 QUEUE_FRAMES = 300  # ca. 10 s Puffer; bei Überlauf fallen die ältesten Frames weg
+SILENT_SECONDS = 5.0  # so lange kein Frame: das Mikrofon ist weg (Stille liefert auch Frames)
+RELEASE_SECONDS = 1.0  # so lange darf ein Schreibvorgang beim Freigeben noch dauern
+# Am Mac kehrt `write` nie zurück, wenn ein Stopp kommt, während der Puffer voll ist: Der nächste
+# Ton wartete dann bis zur nächsten Antwort. Dort schreibt JARVIS nur, was gerade Platz hat.
+WAITS_FOR_ROOM = sys.platform == "darwin"
+ROOM_SECONDS = 0.005
 CUES = {"wake": (880.0, 0.09), "listen_done": (660.0, 0.06), "listen": (520.0, 0.05)}
 
 
@@ -72,11 +80,18 @@ class _Converting:
     def active(self) -> bool:
         return bool(self._stream.active)
 
+    @property
+    def write_available(self) -> int:
+        return int(self._stream.write_available * self._in / self._out)
+
     def start(self) -> None:
         self._stream.start()
 
     def abort(self) -> None:
         self._stream.abort()
+
+    def close(self) -> None:
+        self._stream.close()
 
     def write(self, samples: Any) -> None:
         np = self._np
@@ -95,9 +110,11 @@ def resample_pcm(np: Any, pcm: bytes, rate: int) -> bytes:
 
 
 class SoundDeviceSource:
-    def __init__(self, device: str | None = None) -> None:
+    def __init__(self, device: str | None = None, sink: "SoundDeviceSink | None" = None) -> None:
         self._sd = need("sounddevice", "Mikrofon und Lautsprecher")
         self._device = device
+        self._sink = sink
+        self._lost = False
         self._stream: Any = None
         self._queue: asyncio.Queue[bytes | None] = asyncio.Queue()
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -109,6 +126,9 @@ class SoundDeviceSource:
     async def open(self) -> None:
         if self._stream is not None:
             return
+        if self._lost and (self._sink is None or self._sink.release()):
+            self._read_devices_again()
+            self._lost = False
         self._loop = asyncio.get_running_loop()
         self._queue = asyncio.Queue()
         index = find_device(self._sd, self._device, "input")
@@ -145,6 +165,13 @@ class SoundDeviceSource:
             )  # fmt: skip
         self._stream.start()
 
+    def _read_devices_again(self) -> None:
+        """PortAudio kennt nur die Geräte von seinem Start. Absichtlich ohne eigenen Thread: So
+        öffnet niemand mittendrin einen Strom, den PortAudio dabei wegräumt."""
+        with contextlib.suppress(Exception):
+            self._sd._terminate()
+        self._sd._initialize()
+
     def _put(self, data: bytes) -> None:
         if self._queue.qsize() >= QUEUE_FRAMES:
             self._queue.get_nowait()  # lieber alte Frames verlieren als immer weiter zurückfallen
@@ -152,13 +179,28 @@ class SoundDeviceSource:
 
     def close(self) -> None:
         stream, self._stream = self._stream, None
-        if stream is not None:
+        if stream is not None and self._lost:
+            for end in (stream.abort, stream.close):  # ohne Gerät darf beides scheitern
+                with contextlib.suppress(Exception):
+                    end()
+        elif stream is not None:
             stream.stop()
             stream.close()
         self._queue.put_nowait(None)
 
     async def frames(self):  # noqa: ANN201
-        while (frame := await self._queue.get()) is not None:
+        while True:
+            try:
+                async with asyncio.timeout(SILENT_SECONDS):
+                    frame = await self._queue.get()
+            except TimeoutError:
+                if not self._queue.empty():  # der Core war nur kurz beschäftigt
+                    continue
+                self._lost = True
+                print("Hinweis: Das Mikrofon liefert keinen Ton mehr.", file=sys.stderr)
+                raise MicrophoneLost from None
+            if frame is None:
+                return
             yield frame
 
 
@@ -166,13 +208,18 @@ class SoundDeviceSink:
     def __init__(self, device: str | None = None) -> None:
         self._sd = need("sounddevice", "Mikrofon und Lautsprecher")
         self._np = need("numpy", "Signalverarbeitung")
+        self._name = device
         self._device = find_device(self._sd, device, "output")
+        self._stale = False  # Gerätenummern neu nachschlagen
         self._streams: dict[int, Any] = {}
         self._generation = 0
         self._write_lock = threading.Lock()  # PortAudio-Streams vertragen keine zwei Schreiber
         self._beeps: set[asyncio.Task[None]] = set()
 
     def _stream(self, rate: int) -> Any:
+        if self._stale:
+            self._device = find_device(self._sd, self._name, "output")
+            self._stale = False
         stream = self._streams.get(rate)
         if stream is None:
             try:
@@ -199,15 +246,22 @@ class SoundDeviceSink:
     def _write(self, stream: Any, pcm: bytes, generation: int) -> None:
         samples = self._np.frombuffer(pcm, dtype=self._np.int16).reshape(-1, 1)
         with self._write_lock:
-            for start in range(0, len(samples), BLOCK_FRAMES):
+            start = 0
+            while start < len(samples):
                 if generation != self._generation:
                     return  # inzwischen gestoppt
                 try:
-                    stream.write(samples[start : start + BLOCK_FRAMES])
+                    room = stream.write_available if WAITS_FOR_ROOM else BLOCK_FRAMES
+                    block = samples[start : start + min(room, BLOCK_FRAMES)]
+                    if len(block):
+                        stream.write(block)
                 except Exception:
                     if generation != self._generation:
                         return  # Stopp kam mitten im Schreiben: der Fehler gehört dazu
                     raise
+                start += len(block)
+                if not len(block):
+                    time.sleep(ROOM_SECONDS)
 
     async def play(self, pcm: bytes, sample_rate: int) -> None:
         generation = self._generation
@@ -221,6 +275,22 @@ class SoundDeviceSink:
             with contextlib.suppress(Exception):  # schon zu: das Ziel (Ruhe) ist erreicht
                 if stream.active:
                     stream.abort()
+
+    def release(self) -> bool:
+        """Schließt alle Ströme, damit PortAudio die Geräte neu einlesen darf; mit offenen stürzt es
+        dabei ab. False: Ein Schreibvorgang hängt noch."""
+        self.stop()
+        if not self._write_lock.acquire(timeout=RELEASE_SECONDS):
+            return False
+        try:
+            for stream in self._streams.values():
+                with contextlib.suppress(Exception):
+                    stream.close()
+            self._streams.clear()
+            self._stale = True
+        finally:
+            self._write_lock.release()
+        return True
 
     def beep(self, name: str) -> None:
         """Kurzer Hinweiston, ohne zu warten (Aufwachen, Aufnahme beendet, Folgefrage offen)."""

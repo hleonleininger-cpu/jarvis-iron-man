@@ -32,6 +32,7 @@ from jarvis_voice.protocols import (
     CoreError,
     HandWatcher,
     Indicator,
+    MicrophoneLost,
     SpeakerGate,
     SpeechToText,
     State,
@@ -47,6 +48,7 @@ from jarvis_voice.sentences import SentenceChunker
 WAKE_PHRASE_FRAMES = 40  # ca. 1,3 s: so lang ist "Hey Jarvis" samt Nachlauf höchstens
 MIN_CONTEXT_FRAMES = 6  # so viel Sprache davor gilt als Gespräch (ca. 0,2 s)
 HEARTBEAT_SECONDS = 5.0  # Lebenszeichen ans HUD, wenn sonst nichts zu melden ist
+MIC_RETRY_SECONDS = 2.0  # so oft versucht JARVIS, ein verschwundenes Mikrofon wieder zu öffnen
 LEVEL_SECONDS = 0.125  # höchstens 8 Pegelmeldungen je Sekunde ans HUD (M3.4)
 REPORT_TIMEOUT_SECONDS = 2.0  # höchstens so lange wartet eine Meldung auf den Core
 MAX_TEXT_CHARS = 500  # so viel Text tippt das Diktat je Äußerung höchstens
@@ -412,14 +414,33 @@ class VoiceSession:
                     if self._listen_after_wake:  # Tastenkürzel "zuhören" im Schlaf
                         self._listen_after_wake = False
                         self._start_listening(self.clock())
-                async for frame in self.parts.source.frames():
-                    await self.on_frame(frame)
-                    if self.state is State.SLEEP:
-                        break
-                else:
-                    return  # Quelle zu Ende (Tests, Gerät weg)
+                try:
+                    async for frame in self.parts.source.frames():
+                        await self.on_frame(frame)
+                        if self.state is State.SLEEP:
+                            break
+                    else:
+                        return  # Quelle zu Ende (Tests)
+                except MicrophoneLost:
+                    await self._regain_microphone()
         finally:
             await self.shutdown()
+
+    async def _regain_microphone(self) -> None:
+        """Das Mikrofon ist verstummt: "aus" zeigen und es öffnen, bis es wieder geht. Timer und
+        Erinnerungen spricht JARVIS so lange weiter an."""
+        if self.state in (State.LISTENING, State.CONFIRM, State.DICTATION):
+            self._timeout()  # es hört niemand mehr zu
+        while True:
+            self.parts.source.close()
+            self._report("mic", on=False)
+            await asyncio.sleep(MIC_RETRY_SECONDS)
+            if self.state is State.SLEEP:
+                return
+            self._report("mic", on=True)
+            with contextlib.suppress(Exception):  # noch nicht verbunden: nächster Versuch
+                await self.parts.source.open()
+                return
 
     async def wait_idle(self) -> None:
         """Wartet, bis alle laufenden Verarbeitungen (Erkennung, Antwort) fertig sind."""

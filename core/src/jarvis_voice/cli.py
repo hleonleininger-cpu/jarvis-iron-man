@@ -11,7 +11,7 @@ import typer
 
 from jarvis_core.config import Settings
 from jarvis_voice.cli_parts import ConsoleIndicator, NeverWake, NoSource, NullSink, core_client
-from jarvis_voice.protocols import State
+from jarvis_voice.protocols import MicrophoneLost, State
 from jarvis_voice.session import Parts, VoiceSession
 from jarvis_voice.turn import EnergyVad, SilenceTurnDetector
 
@@ -221,7 +221,11 @@ def speaker_enroll_command(settings: Settings) -> None:
             clips.append(bytes(audio))
         return clips
 
-    clips = asyncio.run(record_all())
+    try:
+        clips = asyncio.run(record_all())
+    except MicrophoneLost:
+        typer.echo("Fehler: Das Mikrofon liefert keinen Ton mehr. Ist es verbunden?", err=True)
+        raise typer.Exit(1) from None
     vectors = [embedder.embed(clip) for clip in clips]
     try:
         profile = average(vectors)

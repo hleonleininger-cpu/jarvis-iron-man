@@ -5,6 +5,7 @@ Modellen zeigt (nach `jarvis voice setup`). Mikrofon und Lautsprecher sind Attra
 import asyncio
 import os
 import sys
+import threading
 import types
 from collections import deque
 from pathlib import Path
@@ -23,7 +24,12 @@ from jarvis_voice.engines.audio_sounddevice import (  # noqa: E402
     find_device,
     list_devices,
 )
-from jarvis_voice.protocols import FRAME_SAMPLES, FRAME_SECONDS, Transcript  # noqa: E402
+from jarvis_voice.protocols import (  # noqa: E402
+    FRAME_SAMPLES,
+    FRAME_SECONDS,
+    MicrophoneLost,
+    Transcript,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -45,6 +51,7 @@ class FakeStream:
         self.closed = False
         self.aborted = 0
         self.written: list[int] = []
+        self.write_available = 100_000
         self.on_write: Any = None
 
     def start(self) -> None:
@@ -71,6 +78,14 @@ class FakeSd(types.SimpleNamespace):
         super().__init__()
         self.inputs: list[FakeStream] = []
         self.outputs: list[FakeStream] = []
+        self.restarts: list[str] = []
+
+    def _terminate(self) -> None:
+        assert all(s.closed for s in self.inputs + self.outputs)  # sonst stürzt PortAudio ab
+        self.restarts.append("aus")
+
+    def _initialize(self) -> None:
+        self.restarts.append("an")
 
     def query_devices(self) -> list[dict[str, Any]]:
         return [
@@ -132,6 +147,63 @@ async def test_source_streams_frames_and_close_really_closes(fake_sd: FakeSd) ->
         await asyncio.wait_for(anext(frames), 2)
 
 
+async def _lost(source: SoundDeviceSource, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(audio_sounddevice, "SILENT_SECONDS", 0.05)
+    await source.open()
+    with pytest.raises(MicrophoneLost):
+        await asyncio.wait_for(anext(source.frames()), 2)
+    source.close()
+
+
+async def test_a_microphone_without_sound_is_noticed(
+    fake_sd: FakeSd, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Getrennte AirPods oder ein Gerätewechsel: der Strom bleibt offen, liefert aber nichts."""
+    monkeypatch.setattr(audio_sounddevice, "SILENT_SECONDS", 0.05)
+    source = SoundDeviceSource()
+    await source.open()
+    fake_sd.inputs[0].kwargs["callback"](LOUD, FRAME_SAMPLES, None, None)
+    frames = source.frames()
+    assert await asyncio.wait_for(anext(frames), 2) == LOUD
+    with pytest.raises(MicrophoneLost):
+        await asyncio.wait_for(anext(frames), 2)
+
+
+async def test_after_a_loss_the_devices_are_read_again(
+    fake_sd: FakeSd, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sink = SoundDeviceSink("Lautsprecher")
+    await sink.play(LOUD, 22_050)
+    source = SoundDeviceSource("Mikrofon", sink)
+    await _lost(source, monkeypatch)
+    assert fake_sd.restarts == []  # PortAudio kennt bis dahin nur die Geräte vom Start
+    devices = fake_sd.query_devices()[::-1]
+    monkeypatch.setattr(fake_sd, "query_devices", lambda: devices)
+    await source.open()
+    assert fake_sd.restarts == ["aus", "an"]
+    assert fake_sd.inputs[-1].active and fake_sd.inputs[-1].kwargs["device"] == 1  # neue Nummer
+    await sink.play(LOUD, 22_050)
+    assert len(fake_sd.outputs) == 2 and fake_sd.outputs[1].kwargs["device"] == 0
+    source.close()
+    await source.open()  # Schlaf und Wecken danach: ein gewöhnliches Öffnen
+    assert fake_sd.restarts == ["aus", "an"]
+
+
+async def test_devices_are_not_read_again_while_the_speaker_is_stuck(
+    fake_sd: FakeSd, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(audio_sounddevice, "RELEASE_SECONDS", 0.05)
+    sink = SoundDeviceSink()
+    source = SoundDeviceSource(None, sink)
+    await _lost(source, monkeypatch)
+    with sink._write_lock:  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+        await source.open()
+    assert fake_sd.restarts == [] and fake_sd.inputs[-1].active
+    source.close()
+    await source.open()  # beim nächsten Versuch geht es
+    assert fake_sd.restarts == ["aus", "an"]
+
+
 async def test_source_drops_old_frames_instead_of_lagging(fake_sd: FakeSd) -> None:
     source = SoundDeviceSource()
     await source.open()
@@ -157,6 +229,45 @@ async def test_sink_plays_in_blocks_and_stop_cuts_off_immediately(fake_sd: FakeS
     stream.on_write = None
     await sink.play(pcm, 22_050)  # danach geht Ausgabe wieder
     assert len(stream.written) > 5
+
+
+class FullStream(FakeStream):
+    """Wie PortAudio am Mac: Ist der Puffer voll und der Strom angehalten, kehrt `write` nie zurück
+    (am 24.12. mit der echten Bibliothek dreimal von dreimal gesehen)."""
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.write_available = 1500 if kwargs["samplerate"] == 22_050 else 100_000
+        self.freed = threading.Event()
+
+    def write(self, samples: Any) -> None:
+        if len(samples) > self.write_available:
+            self.freed.wait(5)
+        self.write_available -= len(samples)
+        super().write(samples)
+
+
+async def test_a_stop_on_the_mac_leaves_nobody_hanging(
+    fake_sd: FakeSd, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(audio_sounddevice, "WAITS_FOR_ROOM", True)
+    monkeypatch.setattr(
+        fake_sd,
+        "OutputStream",
+        lambda **kw: fake_sd.outputs.append(FullStream(**kw)) or fake_sd.outputs[-1],
+    )
+    sink = SoundDeviceSink()
+    speech = asyncio.ensure_future(sink.play(bytes(2 * 22_050), 22_050))
+    await asyncio.sleep(0.1)
+    voice: Any = fake_sd.outputs[0]
+    try:
+        assert sum(voice.written) == 1500 and not speech.done()  # voll: er wartet auf Platz
+        sink.stop()
+        await asyncio.wait_for(speech, 1)
+        await asyncio.wait_for(sink.play(LOUD, 16_000), 1)  # der Ton beim nächsten "Hey Jarvis"
+    finally:
+        voice.freed.set()
+    assert sum(voice.written) == 1500 and sum(fake_sd.outputs[1].written) == FRAME_SAMPLES
 
 
 async def test_beep_plays_a_short_tone(fake_sd: FakeSd) -> None:

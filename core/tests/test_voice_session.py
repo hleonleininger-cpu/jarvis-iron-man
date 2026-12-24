@@ -18,6 +18,7 @@ from jarvis_voice.protocols import (
     CoreDelta,
     CoreDone,
     CoreEvent,
+    MicrophoneLost,
     State,
     Transcript,
 )
@@ -1000,6 +1001,61 @@ async def test_run_reports_state_and_microphone_to_the_hud_without_content() -> 
     assert reports[-1] == ("mic", {"on": False})  # Ende: Mikrofon zu
     assert all(kind in {"state", "mic", "heartbeat", "level"} for kind, _ in reports)
     assert "Gute Nacht" not in repr(reports)
+
+
+class LostSource(FakeSource):
+    """Verstummt nach jedem Teil des Drehbuchs und lässt sich erst nach `broken` Versuchen öffnen."""
+
+    def __init__(self, *parts: list[bytes], broken: int = 0) -> None:
+        super().__init__()
+        self.parts, self.broken = list(parts), broken
+
+    async def open(self) -> None:
+        await super().open()
+        if self.opened > 1 and self.broken:
+            self.broken -= 1
+            raise ValueError("nicht verbunden")
+
+    async def frames(self) -> AsyncIterator[bytes]:
+        for frame in self.parts.pop(0):
+            await asyncio.sleep(0)
+            yield frame
+        if self.parts:
+            raise MicrophoneLost
+
+
+async def test_a_lost_microphone_is_shown_and_comes_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    from jarvis_voice import session as session_module
+
+    monkeypatch.setattr(session_module, "MIC_RETRY_SECONDS", 0.02)
+    # Er hört gerade zu, da trennen sich die AirPods. Danach weckt "Hey Jarvis" wieder.
+    source = LostSource([WAKE, SPEECH], [QUIET, WAKE] + [SPEECH] * 5 + [QUIET] * 8, broken=2)
+    rig = Rig(stt=FakeStt(("Wie spät ist es?", "de")), source=source)
+    await asyncio.wait_for(rig.session.run(), 5)
+    await rig.session.wait_idle()
+    reports = rig.core.reports
+    off = reports.index(("mic", {"on": False}))
+    assert ("state", {"state": "WARTET"}) in reports[off - 1 :]  # nicht weiter "HÖRT ZU"
+    assert ("mic", {"on": True}) in reports[off:]
+    assert source.opened == 4 and rig.stt.calls == 1
+
+
+async def test_sleep_ends_the_search_for_the_microphone(monkeypatch: pytest.MonkeyPatch) -> None:
+    from jarvis_voice import session as session_module
+
+    monkeypatch.setattr(session_module, "MIC_RETRY_SECONDS", 0.02)
+    source = LostSource([QUIET], [QUIET], broken=10_000)
+    rig = Rig(source=source)
+    runner = asyncio.create_task(rig.session.run())
+    await _until(lambda: source.opened > 3)
+    rig.session.sleep()
+    await asyncio.sleep(0.1)
+    tries = source.opened
+    await asyncio.sleep(0.1)
+    assert source.opened == tries and rig.session.state is State.SLEEP
+    source.broken = 0
+    rig.session.wake()
+    await asyncio.wait_for(runner, 5)
 
 
 async def test_heartbeat_is_sent_when_nothing_happens(monkeypatch: pytest.MonkeyPatch) -> None:

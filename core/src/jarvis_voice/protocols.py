@@ -78,10 +78,15 @@ class CoreClient(Protocol):
     async def stop(self) -> None: ...
 
 
+class MicrophoneLost(Exception):
+    """Das Mikrofon ist offen, liefert aber keinen Ton mehr: getrennt, gewechselt oder nach dem
+    Ruhezustand stehen geblieben."""
+
+
 class AudioSource(Protocol):
     async def open(self) -> None: ...
     def close(self) -> None: ...
-    def frames(self) -> AsyncIterator[bytes]: ...
+    def frames(self) -> AsyncIterator[bytes]: ...  # MicrophoneLost, wenn der Ton ausbleibt
 
 
 class AudioSink(Protocol):

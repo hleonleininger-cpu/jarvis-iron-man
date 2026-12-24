@@ -133,8 +133,9 @@ def build_parts(settings: Settings, with_audio: bool = True) -> Parts:
     if with_audio:
         from jarvis_voice.engines.audio_sounddevice import SoundDeviceSink, SoundDeviceSource
 
-        source: AudioSource = SoundDeviceSource(config.mic_device)
-        sink: AudioSink = SoundDeviceSink(config.speaker_device)
+        output = SoundDeviceSink(config.speaker_device)
+        sink: AudioSink = output
+        source: AudioSource = SoundDeviceSource(config.mic_device, output)
     else:  # Funktionsprobe und Messung brauchen keine Audiogeräte
         source, sink = NoSource(), NullSink()
     try:
