@@ -331,6 +331,12 @@ def watch_site_data(name: str, adresse: str, now: datetime | None = None) -> dic
         title, text = page_text(page)
     except (NetError, TextError) as exc:
         return _fail(str(exc), "net_error")
+    if not text:
+        return _fail(
+            "Auf der Seite steht kein lesbarer Text (vielleicht braucht sie JavaScript). "
+            "Änderungen könnte ich dort nicht bemerken.",
+            "empty",
+        )
     with _lock:
         state = _load()
         if _find(state, label):
@@ -413,9 +419,11 @@ def check_watches(now: datetime | None = None) -> int:
     changed = 0
     for name, url in due:
         try:
-            fresh: str | None = checksum(page_text(fetcher(str(url)))[1])
+            text = page_text(fetcher(str(url)))[1]
         except (NetError, TextError):
-            fresh = None  # nicht erreichbar: beim nächsten Mal wieder versuchen
+            text = ""
+        # Nicht erreichbar oder gerade leer (Wartungsseite): beim nächsten Mal wieder versuchen.
+        fresh = checksum(text) if text else None
         with _lock:
             state = _load()
             site = _find(state, str(name))
