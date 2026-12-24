@@ -1198,35 +1198,64 @@ Vorher den neuen Stand auf beiden Rechnern einspielen und JARVIS neu starten. Al
 Noch einzurichten, die Zugangsdaten gibst nur du ein: Discord-Bot, Telegram-Bot und die
 Google-Privatadresse (`uv run jarvis secrets set google_kalender`).
 
-## T23 Am Mac, 25.12. (ca. 30 Minuten, alles gesprochen, in dieser Reihenfolge)
+## T23 Am Mac, 25.12. (ca. 35 Minuten, alles gesprochen, in dieser Reihenfolge)
 
-1. **Hören und Stimme (5 Minuten).**
-   - Aus etwa zwei Metern: "Hey Ultron, wie heißt du?", danach dasselbe mit "Hey Jarvis".
-     Erwartet: "Ich bin JARVIS, dein Assistent." Bitte mitzählen, wie oft er beim ersten Mal hört.
-   - "Was hast du gesagt?" Erwartet: derselbe Satz noch einmal.
-   - "Ultron-Stimme an", dann "Normale Stimme". Gefällt dir die Ultron-Stimme?
-   - "Teammeeting". Verstehst du Astra, Neon und Qwen gut, oder spricht jemand zu schnell?
-2. **Alltag ohne langes Warten (5 Minuten).**
-   - "Was ist mein nächster Termin?", "Setz Milch auf die Einkaufsliste", "Streich Milch von der
-     Einkaufsliste", "Stell einen Timer auf 1 Minute".
-   - "Starte den Fokusmodus für 40 Minuten", dann "Beende den Fokusmodus". Erwartet: "Fokus
-     beendet.", am PC passiert nichts.
-3. **Kamera (10 Minuten).** Beim ersten Mal fragt macOS, ob das Terminal die Kamera benutzen darf.
-   Das beantwortest nur du.
-   - Etwas in die Hand nehmen: "Was halte ich in der Hand?" Erwartet: Rückfrage, nach dem Ja ein
-     Foto im Fenster und eine Antwort. Das lokale Modell braucht dafür eine Weile. Oben im HUD
-     steht so lange "Kamera an".
-   - Ein bedrucktes Blatt quer und groß ins Bild halten: "Scann das Blatt und fass es zusammen".
-   - "Erzähl mir etwas über den Mond" und beim Vorlesen die offene Hand heben. Erwartet: er hört
-     sofort auf zu sprechen.
-   - Nur wenn du den Schalter bestätigt hast: "Hey Jarvis, mach ein Foto". Erwartet: keine
-     Rückfrage. Danach "Mach ein Foto" ins HUD tippen. Erwartet: er fragt.
-4. **Pilot in TextEdit (5 Minuten).** "Öffne TextEdit am Mac", ein leeres Dokument öffnen, dann
-   "Schreib in TextEdit: Hallo, das ist ein Test". Beim zweiten Versuch während des Tippens
-   zweimal Esc drücken. Erwartet: er hört sofort auf. Nichts abschicken, nichts kaufen.
-5. **Stimmprüfung (5 Minuten, nur wenn du willst).** Danach kann er deine Stimme von anderen
-   unterscheiden. Im Ordner `core`: `uv run jarvis voice setup --nur speaker_titanet`, dann
-   `uv run jarvis voice anlernen` und den Anweisungen folgen.
+**Vorher, macht die Mac-Sitzung nach deinem Ja:** neuen Stand einspielen, JARVIS neu starten, prüfen,
+dass Core, Stimme und HUD laufen. Mikrofon, Handstopp, Kamera und Pilot sind schon eingetragen.
+
+**Vorher, nur du:**
+- Beim ersten Foto fragt macOS, ob das Terminal die Kamera benutzen darf. Diese Frage beantwortest du.
+- Ein bedrucktes Blatt und einen Gegenstand (Stift, Tasse) bereitlegen.
+- Sonst nichts Wichtiges offen lassen. Nichts abschicken, nichts kaufen.
+
+Du sagst nach jedem Satz nur "ging" oder was falsch war. Die Mac-Sitzung trägt es ein, dazu die
+Sekunden bis zur Antwort und was das Protokoll des Core zeigt (nur Namen der Werkzeuge, nie Inhalte).
+
+| Nr. | Sag oder tu | Erwartet | Punkt | Ergebnis |
+|---|---|---|---|---|
+| **1** | **Stimme (5 Min.)** | | | |
+| 1.1 | Aus zwei Metern, je dreimal: "Hey Jarvis, wie heißt du?" und "Hey Ultron, wie heißt du?" | "Ich bin JARVIS, dein Assistent." Mitzählen, wie oft er beim ersten Mal hört | M17.13 | |
+| 1.2 | "Was hast du gesagt?" | derselbe Satz noch einmal | M17.13 | |
+| 1.3 | "Ultron-Stimme an", dann "Normale Stimme" | tiefer und metallisch, dann wieder normal. Gefällt sie dir? | M17.12 | |
+| 1.4 | "Teammeeting" | Astra, Neon und Qwen sprechen nacheinander. Spricht jemand zu schnell? | M14.4 | |
+| **2** | **Alltag (5 Min.)** | | | |
+| 2.1 | "Was ist mein nächster Termin?" | der nächste Termin, unter 5 Sekunden | M15.7 | |
+| 2.2 | "Setz Milch auf die Einkaufsliste", dann "Streich Milch von der Einkaufsliste" | beides ohne Rückfrage | M15.7 | |
+| 2.3 | "Stell einen Timer auf 1 Minute" | er meldet sich nach einer Minute | M15.7 | |
+| 2.4 | "Starte den Fokusmodus für 40 Minuten", dann "Beende den Fokusmodus" | "Fokus beendet.", am PC passiert nichts | M15.7 | |
+| **3** | **Kamera (10 Min.)** | | | |
+| 3.1 | Gegenstand hochhalten: "Hey Jarvis, was halte ich in der Hand?" | keine Rückfrage, grünes Licht nur kurz, oben im HUD "Kamera an", Foto im Fenster, Antwort nach 10 bis 30 Sekunden | M17.10 | |
+| 3.2 | "Mach ein Foto" ins HUD tippen, auf Nein klicken | er fragt, nach dem Nein kein Foto | M17.10 | |
+| 3.3 | Blatt quer und groß ins Bild: "Scann das Blatt und fass es zusammen" | er fragt, nach dem Ja liest er vor, was darauf steht | M11.4 | |
+| 3.4 | "Erzähl mir etwas über den Mond", beim Vorlesen die offene Hand eine Sekunde hochhalten | er hört auf zu sprechen, das grüne Licht geht aus | M17.10, M11.2 | |
+| 3.5 | Eine Minute nichts sagen | grünes Licht bleibt aus, im HUD steht nicht "Kamera an" | M17.10 | |
+| **4** | **Bildschirm und Pilot (8 Min.)** | | | |
+| 4.1 | "Bildschirm lesen an", dann "Was ist auf meinem Bildschirm?" | eine passende Beschreibung in 15 bis 30 Sekunden | M17.3 | |
+| 4.2 | "Öffne TextEdit am Mac", dann ein neues leeres Dokument öffnen | TextEdit geht am Mac auf, nicht am PC | M17.21 | |
+| 4.3 | "Schreib in TextEdit: Hallo, das ist ein Test" (kurze Pause nach TextEdit) | ein blauer Pfeil fährt ins Dokument, dann steht der Satz da, "Steht in TextEdit." | M17.7 | |
+| 4.4 | Dasselbe mit einem langen Satz, beim Tippen zweimal schnell Esc | er hört sofort auf | M17.7 | |
+| 4.5 | Dasselbe, und die Maus kräftig bewegen, solange der Pfeil unterwegs ist | es wird nichts getippt | M17.7 | |
+| **5** | **Mac und PC (5 Min., der PC muss an sein)** | | | |
+| 5.1 | "Öffne Spotify" | geht am PC auf | M17.5 | |
+| 5.2 | "Schreib in den Editor am PC: Hallo vom Mac" (Editor am PC offen) | steht am PC im Editor | M17.5, M17.6 | |
+| 5.3 | PC-JARVIS aus, dann "Öffne Spotify am PC" | er sagt, dass der PC nicht erreichbar ist, und hängt nicht | M17.5 | |
+
+**Nur wenn du willst, 5 Minuten:** Stimmprüfung, danach kann er deine Stimme von anderen unterscheiden.
+Dafür wird ein Modell geladen. Im Ordner `core`:
+
+```bash
+uv run jarvis voice setup --nur speaker_titanet
+```
+
+```bash
+uv run jarvis voice anlernen
+```
+
+**Was vorab schon geprüft ist (24.12., ohne Mikrofon, Kamera und Maus):** Die Sätze aus 2.2, 2.4, 3, 4.2
+und 4.3 mit zwei künstlichen Stimmen durch die echte Spracherkennung, 28 von 28 richtig. Das lokale
+Bildmodell mit Fotos in Kameragröße: 10 bis 17 Sekunden. Der Zeiger am Mac mit einem fast unsichtbaren
+echten Fenster: Klicks gehen durch ihn hindurch. **Noch nie mit echten Geräten gelaufen:** Foto, Scan,
+Handstopp und "Schreib in TextEdit" im Ganzen.
 
 ## T24 Testtag mit Master (geplant für den 25.12., zusammen etwa 70 Minuten)
 
@@ -1239,7 +1268,7 @@ Reihenfolge so, dass das Wichtigste zuerst kommt. Nach jedem Block kann Schluss 
 | 2 | Pilot mit eigenem Zeiger (unten) | PC | 10 Min. |
 | 3 | "Bildschirm lesen an", dann "Was ist auf meinem Bildschirm?" | PC | 5 Min. |
 | 4 | Telegram einrichten (unten) | PC | 10 Min. |
-| 5 | T23: Stimme, Alltag, Kamera, TextEdit | Mac | 30 Min. |
+| 5 | T23: Stimme, Alltag, Kamera, Pilot, Mac und PC | Mac | 35 Min. |
 
 **Zu 2, Pilot.** Einen leeren Editor öffnen, sonst nichts Wichtiges offen lassen.
 1. "Schreib in den Editor: Hallo, das ist ein Test." Erwartet: ein großer blauer Pfeil fährt zum
