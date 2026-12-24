@@ -1181,6 +1181,9 @@ Vorher den neuen Stand auf beiden Rechnern einspielen und JARVIS neu starten. Al
    - Danach "Was hast du gesagt?" Erwartet: derselbe Satz noch einmal.
    - "Ton aus", dann zweimal "Ton an". Erwartet: der Ton bleibt nach dem zweiten Mal an.
    - Timer und Wecker stellen, dann "Timer aus". Erwartet: der Wecker steht noch.
+   - "Habe ich Post?", "Wann geht die Sonne unter?", "Wie warm ist es in Dortmund?".
+   - Einer Aufgabe mit Erinnerung einen neuen Tag geben. Erwartet: die Rückfrage nennt auch die
+     verschobene Erinnerung.
 2. "Frag das Team, wie ich am besten für Mathe lerne." Astra, Neon und Qwen bekommen je eine
    Teilaufgabe, am Ende kommt eine gemeinsame Antwort. Das dauert mit dem lokalen Modell.
 3. Pilot am PC: den Editor öffnen und sagen "Schreib in den Editor: Hallo, das ist ein Test".
