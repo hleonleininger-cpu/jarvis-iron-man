@@ -4,7 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from jarvis_core.config import Settings
-from jarvis_core.config.settings import McpServerConfig
+from jarvis_core.config.settings import McpServerConfig, is_private_host
 from jarvis_core.policy import RiskClass
 
 
@@ -15,10 +15,28 @@ def test_defaults_bind_localhost_only() -> None:
     assert s.model is None
 
 
-@pytest.mark.parametrize("host", ["0.0.0.0", "::", "[::]", "*", ""])
+@pytest.mark.parametrize(
+    "host",
+    ["0.0.0.0", "::", "[::]", "*", "", "0", "0x0", "0:0:0:0:0:0:0:0", "0.0", "93.184.216.34"],
+)
 def test_wildcard_host_rejected(host: str) -> None:
     with pytest.raises(ValidationError, match="0.0.0.0"):
         Settings(host=host)
+
+
+@pytest.mark.parametrize("host", ["134744072", "0x08080808", "8.8.2056", "010.8.8.8"])
+def test_other_spellings_of_a_public_address_are_not_the_home_network(host: str) -> None:
+    """Betriebssysteme lesen "134744072" als 8.8.8.8: das ist kein Rechnername im Heimnetz."""
+    from mcp_servers.pcnode.server import is_private_host as node_private
+
+    assert not is_private_host(host) and not node_private(host)
+    with pytest.raises(ValidationError):
+        Settings(ollama_base_url=f"http://{host}:11434/v1")
+
+
+@pytest.mark.parametrize("host", ["gaming-pc", "127.0.0.1", "192.168.1.5", "::1", "pc.local"])
+def test_names_and_addresses_at_home_stay_allowed(host: str) -> None:
+    assert is_private_host(host)
 
 
 def test_wildcard_host_rejected_via_env(monkeypatch: pytest.MonkeyPatch) -> None:

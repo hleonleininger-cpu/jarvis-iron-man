@@ -334,6 +334,8 @@ def activate(base: Path, name: str) -> dict[str, Any]:
     target = base / APPROVED / folder.name
     try:
         if target.exists():
+            for file in target.iterdir():
+                file.chmod(stat.S_IRUSR | stat.S_IWUSR)  # Windows löscht sonst nicht
             shutil.rmtree(target)
         target.mkdir(parents=True)
         shutil.copyfile(folder / SERVER, target / SERVER)

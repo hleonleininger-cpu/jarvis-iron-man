@@ -13,7 +13,6 @@ weder Adresse noch Token.
 """
 
 import asyncio
-import ipaddress
 import json
 from collections.abc import AsyncIterator, Callable
 from typing import Final
@@ -22,7 +21,7 @@ from urllib.parse import urlparse
 import httpx2
 import structlog
 
-from jarvis_core.config.settings import MirrorConfig
+from jarvis_core.config.settings import MirrorConfig, is_private_host
 from jarvis_core.secrets.store import SecretsError, read_secret_field
 from jarvis_core.status import FIELDS, StatusBus, StatusError, Value
 
@@ -32,22 +31,9 @@ MIRRORED: Final = frozenset({"state", "mic", "level", "thinking", "heartbeat", "
 RETRY_MIN_SECONDS: Final = 2.0
 RETRY_MAX_SECONDS: Final = 30.0
 CONFIG_RETRY_SECONDS: Final = 60.0
-PRIVATE_SUFFIXES: Final = (".local", ".lan", ".home.arpa", ".internal", ".ts.net")
-TAILNET: Final = ipaddress.ip_network("100.64.0.0/10")
 
 type Lines = Callable[[str, str], AsyncIterator[str]]
 type Access = Callable[[], tuple[str, str] | None]  # (Adresse, Token oder "")
-
-
-def is_private_host(host: str) -> bool:
-    name = host.strip("[]").lower().rstrip(".")
-    if not name:
-        return False
-    try:
-        ip = ipaddress.ip_address(name)
-    except ValueError:
-        return name == "localhost" or "." not in name or name.endswith(PRIVATE_SUFFIXES)
-    return ip.is_loopback or ip.is_private or ip in TAILNET
 
 
 def load_access() -> tuple[str, str] | None:

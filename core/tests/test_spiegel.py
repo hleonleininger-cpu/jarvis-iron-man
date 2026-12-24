@@ -5,8 +5,8 @@ from collections.abc import AsyncIterator
 
 import pytest
 
-from jarvis_core.agent.spiegel import MIRRORED, PeerMirror, is_private_host, parse_block
-from jarvis_core.config.settings import MirrorConfig, Settings
+from jarvis_core.agent.spiegel import MIRRORED, PeerMirror, parse_block
+from jarvis_core.config.settings import MirrorConfig, Settings, is_private_host
 from jarvis_core.status import StatusBus
 
 pytestmark = pytest.mark.anyio

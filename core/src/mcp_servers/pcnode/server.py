@@ -15,6 +15,7 @@ kommen nie in Logs; Fehler nennen weder Token noch Adresse.
 import http.client
 import ipaddress
 import json
+import socket
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -51,12 +52,20 @@ def _fail(message: str, reason: str) -> dict[str, Any]:
     return {"ok": False, "fehler": message, "grund": reason}
 
 
+def _dotted(name: str) -> str:
+    """ "134744072" und "0x08080808" sind für Betriebssysteme 8.8.8.8, kein Rechnername."""
+    try:
+        return socket.inet_ntoa(socket.inet_aton(name))
+    except (OSError, UnicodeError):
+        return name
+
+
 def is_private_host(host: str) -> bool:
     name = host.strip("[]").lower().rstrip(".")
     if not name:
         return False
     try:
-        ip = ipaddress.ip_address(name)
+        ip = ipaddress.ip_address(_dotted(name))
     except ValueError:
         return name == "localhost" or "." not in name or name.endswith(PRIVATE_SUFFIXES)
     return ip.is_loopback or ip.is_private or ip in TAILNET

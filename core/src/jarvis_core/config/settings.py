@@ -1,7 +1,9 @@
 """Konfiguration: jarvis.toml + Umgebungsvariablen (Präfix JARVIS_)."""
 
+import contextlib
 import ipaddress
 import os
+import socket
 from pathlib import Path
 from typing import Any, Literal, Self
 from urllib.parse import urlsplit
@@ -45,13 +47,21 @@ PRIVATE_SUFFIXES = (".local", ".lan", ".home.arpa", ".internal", ".ts.net")
 TAILNET = ipaddress.ip_network("100.64.0.0/10")
 
 
+def _dotted(name: str) -> str:
+    """ "134744072" und "0x08080808" sind für Betriebssysteme 8.8.8.8, kein Rechnername."""
+    try:
+        return socket.inet_ntoa(socket.inet_aton(name))
+    except (OSError, UnicodeError):
+        return name
+
+
 def is_private_host(host: str) -> bool:
     """localhost, private/Loopback-/Tailnet-Adressen oder Rechnernamen ohne öffentliche Domain."""
     name = host.strip("[]").lower().rstrip(".")
     if not name:
         return False
     try:
-        ip = ipaddress.ip_address(name)
+        ip = ipaddress.ip_address(_dotted(name))
     except ValueError:
         return name == "localhost" or "." not in name or name.endswith(PRIVATE_SUFFIXES)
     return ip.is_loopback or ip.is_private or ip in TAILNET
@@ -515,12 +525,16 @@ class Settings(BaseSettings):
     @field_validator("host")
     @classmethod
     def _reject_wildcard_host(cls, value: str) -> str:
-        if value.strip() in FORBIDDEN_HOSTS:
+        host = value.strip()
+        everywhere = host in FORBIDDEN_HOSTS or not is_private_host(host)
+        with contextlib.suppress(ValueError):  # auch "0" und "0:0:0:0:0:0:0:0" heißen: überall
+            everywhere = everywhere or ipaddress.ip_address(_dotted(host)).is_unspecified
+        if everywhere:
             raise ValueError(
                 "Bindung an alle Netzwerkschnittstellen (0.0.0.0) ist nicht erlaubt; "
                 "erlaubt sind 127.0.0.1 oder eine konkrete Tailnet-Adresse."
             )
-        return value.strip()
+        return host
 
     @field_validator("routinen")
     @classmethod

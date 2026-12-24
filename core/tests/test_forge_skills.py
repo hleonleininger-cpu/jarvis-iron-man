@@ -194,3 +194,21 @@ def test_deleted_files_do_not_crash_listing_or_release(base: Path) -> None:
     assert skills.list_skills(base)["vorschlaege"][0]["geprueft"] is False
     assert skills.activate(base, "zahlen")["grund"] == "not_tested"
     assert skills.test_skill(base, "zahlen")["ok"] is False
+
+
+def test_a_second_release_also_works_where_read_only_files_cannot_be_deleted(
+    base: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows löscht keine schreibgeschützten Dateien: die zweite Freigabe scheiterte dort."""
+    _propose(base)
+    skills.test_skill(base, "zahlen")
+    assert skills.activate(base, "zahlen")["ok"]
+    real = skills.shutil.rmtree
+
+    def like_windows(folder: Path) -> None:
+        if any(not f.stat().st_mode & 0o200 for f in folder.iterdir()):
+            raise PermissionError
+        real(folder)
+
+    monkeypatch.setattr(skills.shutil, "rmtree", like_windows)
+    assert skills.activate(base, "zahlen")["ok"]
