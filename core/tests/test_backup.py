@@ -1,6 +1,7 @@
 """M13.3: Backups mit Wiederherstellungstest (nur Attrappen im Temp-Ordner)."""
 
 import asyncio
+import re
 import sqlite3
 import threading
 import zipfile
@@ -57,6 +58,31 @@ def test_backup_contains_only_allowed_files_and_scrubs_secrets(
     assert not any("screenshots" in n or "token" in n for n in names)
     assert "abc123" not in toml and "zzz" not in toml
     assert "require_api_token = true" in toml and 'SPOTIFY_CLIENT_ID = "id"' in toml
+
+
+def test_every_database_of_the_servers_is_backed_up() -> None:
+    """Eine neue Ablage unter ~/.jarvis, die im Backup fehlt, fällt hier auf."""
+    sources = (Path(__file__).parents[1] / "src" / "mcp_servers").rglob("*.py")
+    found = {
+        name
+        for path in sources
+        for name in re.findall(
+            r'Path\.home\(\) / "\.jarvis" / "(\w+\.sqlite3)"', path.read_text(encoding="utf-8")
+        )
+    }
+    assert {"notizen.sqlite3", "akademie.sqlite3"} <= found
+    assert found <= set(backup.ITEMS["home"])
+
+
+def test_what_master_made_himself_is_backed_up(roots: dict[str, Path], tmp_path: Path) -> None:
+    for folder in ("vinted", "ablaeufe", "scans", "faehigkeiten"):
+        (roots["home"] / folder).mkdir()
+        (roots["home"] / folder / "eins.txt").write_text("x", encoding="utf-8")
+    result = backup.create_backup(tmp_path / "out", roots, NOW)
+    with zipfile.ZipFile(result.path) as archive:
+        names = set(archive.namelist())
+    assert {f"home/{f}/eins.txt" for f in ("vinted", "ablaeufe", "scans")} <= names
+    assert "home/faehigkeiten/eins.txt" not in names  # Programmcode samt Freigabe: nie einspielen
 
 
 def test_restore_roundtrip_and_verify(roots: dict[str, Path], tmp_path: Path) -> None:
