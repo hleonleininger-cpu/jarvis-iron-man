@@ -1200,8 +1200,18 @@ Google-Privatadresse (`uv run jarvis secrets set google_kalender`).
 
 ## T23 Am Mac, 25.12. (ca. 35 Minuten, alles gesprochen, in dieser Reihenfolge)
 
-**Vorher, macht die Mac-Sitzung nach deinem Ja:** neuen Stand einspielen, JARVIS neu starten, prüfen,
-dass Core, Stimme und HUD laufen. Mikrofon, Handstopp, Kamera und Pilot sind schon eingetragen.
+**Schon erledigt (24.12., 17:59):** Am Mac läuft 5b4ed57. Mikrofon, Handstopp, Kamera und Pilot sind
+eingetragen. Vor dem Test prüft die Mac-Sitzung nur, dass Core, Stimme und HUD laufen.
+
+**Bekannt in diesem Stand, auf dem Zweig schon behoben (also nicht suchen, nur kurz bestätigen):**
+- Unterbrichst du ihn beim Sprechen (auch 3.4), fehlt beim nächsten "Hey Jarvis" der Hinweiston, bis er
+  wieder gesprochen hat. Zuhören tut er trotzdem.
+- Trennen sich Kopfhörer mit Mikrofon, hört er nichts mehr, das HUD zeigt trotzdem "Mikrofon an". Dann
+  JARVIS neu starten (macht die Mac-Sitzung nach deinem Ja).
+- Liegt TextEdit hinter dem HUD, findet der Pilot es nicht: deshalb 4.2 vor 4.3. Bildschirmfrage: siehe
+  4.1. PC aus: siehe 5.3.
+
+Wird vor dem Test doch ein neuer Stand eingespielt, gilt diese Liste nicht mehr.
 
 **Vorher, nur du:**
 - Beim ersten Foto fragt macOS, ob das Terminal die Kamera benutzen darf. Diese Frage beantwortest du.
