@@ -71,6 +71,7 @@ _declare(_ax, "AXUIElementCopyElementAtPosition", c_int32, ref, c_float, c_float
 _declare(_ax, "AXUIElementGetPid", c_int32, ref, ctypes.POINTER(c_int32))
 _declare(_ax, "AXUIElementSetMessagingTimeout", c_int32, ref, c_float)
 _declare(_ax, "CGWindowListCopyWindowInfo", ref, c_uint32, c_uint32)
+_declare(_ax, "CGSessionCopyCurrentDictionary", ref)
 _declare(_ax, "CGEventCreate", ref, ref)
 _declare(_ax, "CGEventGetLocation", _Point, ref)
 _declare(_ax, "CGEventCreateMouseEvent", ref, ref, c_uint32, _Point, c_uint32)
@@ -156,6 +157,15 @@ class MacApi:
 
     def trusted(self) -> bool:
         return bool(_ax.AXIsProcessTrusted())
+
+    def locked(self) -> bool:
+        """Steht der Sperrbildschirm davor? Der Eintrag fehlt, solange niemand gesperrt hat."""
+        session = _ax.CGSessionCopyCurrentDictionary()
+        if not session:
+            return False
+        owned = Ref(session)
+        found = _cf.CFDictionaryGetValue(owned, _string("CGSSessionScreenIsLocked"))
+        return bool(found and _value(found))
 
     def cg_windows(self) -> list[tuple[int, int, tuple[int, int, int, int], str]]:
         """Sichtbare normale Fenster, vorderstes zuerst: Nummer, Prozess, Lage, Titel."""

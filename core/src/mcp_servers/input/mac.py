@@ -121,6 +121,8 @@ class MacInput:
     def _check(self) -> None:
         if not self._api.trusted():
             raise InputError(PERMISSION)
+        if self._api.locked():
+            raise InputError("Der Bildschirm ist gesperrt.")
 
     def _frame(self, element: Any) -> tuple[int, int, int, int]:
         position = self._api.attr(element, "AXPosition") or (0, 0)
@@ -165,9 +167,19 @@ class MacInput:
             raise InputError("Das Fenster ist nicht mehr da.")
         return self._windows[window]
 
+    def _front_pid(self) -> int | None:
+        """Die App im Vordergrund. macOS beantwortet die systemweite Frage manchmal nicht (Fehler
+        -25204, gemessen 24.12.); dann zählt das vorderste Fenster, dessen App sich meldet."""
+        pid = self._api.focused_app_pid()
+        if pid is not None:
+            return pid
+        owners = dict.fromkeys(owner for _, owner, *_ in self._api.cg_windows())
+        attr = self._api.attr
+        return next((p for p in owners if attr(self._api.app(p), "AXFrontmost") is True), None)
+
     def foreground(self) -> int:
         self.windows()
-        pid = self._api.focused_app_pid()
+        pid = self._front_pid()
         if pid is None:
             return next(iter(self._windows), 0)
         focused = self._api.attr(self._api.app(pid), "AXFocusedWindow")
@@ -230,7 +242,7 @@ class MacInput:
             self._api.post_key(code, False, flags)
 
     def _focused_element(self) -> Any:
-        pid = self._api.focused_app_pid()
+        pid = self._front_pid()
         return None if pid is None else self._api.attr(self._api.app(pid), "AXFocusedUIElement")
 
     def password_focused(self) -> bool:

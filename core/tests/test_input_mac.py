@@ -1,6 +1,8 @@
 """Pilot am Mac (M17.7): dieselben Regeln wie am PC, dazu Cmd-Kürzel, Mac-Programme und der
 Mac-Adapter. Die Systemschnittstelle ist eine Attrappe; es bewegt sich keine Maus."""
 
+import subprocess
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -239,6 +241,7 @@ class ApiFake:
 
     def __init__(self) -> None:
         self.allowed = True
+        self.is_locked = False
         self.events: list[tuple[object, ...]] = []
         self.on_top = 10  # Prozess, dem das Element an der Klickstelle gehört
         self.secure = False
@@ -259,6 +262,9 @@ class ApiFake:
 
     def trusted(self) -> bool:
         return self.allowed
+
+    def locked(self) -> bool:
+        return self.is_locked
 
     def cg_windows(self) -> list[tuple[int, int, tuple[int, int, int, int], str]]:
         return [(7, 10, (100, 50, 900, 650), ""), (8, 20, (0, 0, 500, 500), "")]
@@ -328,6 +334,32 @@ def test_without_the_accessibility_permission_it_says_what_to_do() -> None:
     assert api.events == []
 
 
+def test_a_locked_mac_is_named_as_the_reason() -> None:
+    """Gesperrt meldet macOS kein Fenster: ohne diese Prüfung hieße es "TextEdit ist nicht offen"."""
+    api = ApiFake()
+    api.is_locked = True
+    device = mac.MacInput(api)
+    for attempt in (device.windows, lambda: device.type_text("Hallo"), lambda: device.press([65])):
+        with pytest.raises(InputError, match="Bildschirm ist gesperrt"):
+            attempt()
+    assert api.events == []
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="nur am Mac")
+def test_the_real_mac_says_whether_it_is_locked() -> None:
+    from mcp_servers.input.macapi import MacApi
+
+    script = """
+ObjC.import('CoreGraphics');
+const now = ObjC.deepUnwrap(ObjC.castRefToObject($.CGSessionCopyCurrentDictionary()));
+String(Boolean(now && now.CGSSessionScreenIsLocked))"""
+    seen = subprocess.run(
+        ["/usr/bin/osascript", "-l", "JavaScript", "-e", script],
+        capture_output=True, text=True, timeout=20, check=True,
+    ).stdout.strip()  # fmt: skip
+    assert MacApi().locked() is (seen == "true")
+
+
 def test_controls_of_the_window_are_read_without_their_content() -> None:
     device = mac.MacInput(ApiFake())
     device.windows()
@@ -386,6 +418,26 @@ def test_typing_and_shortcuts() -> None:
         ("key", 55, False, 0),
     ]
     assert device.escape_down() is True
+
+
+def test_the_field_is_known_even_if_macos_does_not_name_the_front_app() -> None:
+    """Gemessen am 24.12.: die systemweite Frage scheitert dauerhaft (Fehler -25204), die App
+    selbst antwortet. Ohne das Feld sähen die Regeln für Bezahl- und Mailfelder nichts."""
+
+    class Silent(ApiFake):
+        def focused_app_pid(self) -> int | None:
+            return None
+
+    api = Silent()
+    device = mac.MacInput(api)
+    assert device.focused() is None  # keine App sagt, dass sie vorne ist: nicht raten
+    field = Node("AXTextField", AXDescription="Kartennummer", AXPosition=(9, 9), AXSize=(80, 20))
+    api.apps[20].attrs.update(AXFrontmost=True, AXFocusedUIElement=field)
+    found = device.focused()
+    assert found is not None and "Kartennummer" in found.name
+    assert device.foreground() == 8  # das Fenster von Safari, nicht einfach das oberste
+    field.attrs["AXSubrole"] = "AXSecureTextField"
+    assert device.password_focused()
 
 
 def test_secure_input_counts_as_a_password_field() -> None:
