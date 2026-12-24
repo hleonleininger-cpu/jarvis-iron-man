@@ -832,7 +832,7 @@ def test_every_daily_command_runs_in_the_quick_branch() -> None:
 def test_small_talk_date_and_timer_need_no_model() -> None:
     for said, kind in (
         ("Wie geht es dir?", befehle.Befehl.DIRECT),
-        ("Wie heißt du?", befehle.Befehl.DIRECT),
+        ("Wie heißt du?", befehle.Befehl.WHO),
         ("Was ist heute für ein Tag", befehle.Befehl.DATE),
         ("Wie lange noch auf dem Timer", befehle.Befehl.TIMER_LIST),
     ):

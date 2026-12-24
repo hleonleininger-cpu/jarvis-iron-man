@@ -1327,7 +1327,7 @@ def quick_answer(message: str, now: datetime) -> "Request | None":
         return Request(Befehl.DIRECT, text=f"Guten {part}, Master.")
     if text in ("was kannst du", "was kannst du alles", "was kannst du so"):
         return Request(Befehl.DIRECT, text=CAPABILITIES)
-    if text in ("wie heisst du", "wer bist du"):
+    if text == "wie heisst du":
         return Request(Befehl.WHO)
     if text in ("wie geht es dir", "wie geht s dir", "wie gehts dir", "wie geht s", "wie gehts"):
         return Request(Befehl.DIRECT, text="Alles läuft. Was brauchst du?")

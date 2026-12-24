@@ -21,12 +21,11 @@ def test_the_prompt_names_the_assistant() -> None:
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("name", ["JARVIS", "Ultron"])
-@pytest.mark.parametrize("question", ["Wie heißt du?", "Wer bist du?"])
-async def test_it_says_its_name_without_the_model(tmp_path: Path, name: str, question: str) -> None:
+async def test_it_says_its_name_without_the_model(tmp_path: Path, name: str) -> None:
     settings = Settings(data_dir=tmp_path, name=name)  # pyright: ignore[reportArgumentType]
     model = TestModel(call_tools=[], custom_output_text="Modell")
     service = build_service(settings, AuditLog(settings.audit_db_path), model, "test")
-    events = [e async for e in service.stream(question, channel="cli")]
+    events = [e async for e in service.stream("Wie heißt du?", channel="cli")]
     said = "".join(str(getattr(e, "text", "")) for e in events)
     assert said == f"Ich bin {name}, dein Assistent."
 
