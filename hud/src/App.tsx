@@ -199,10 +199,36 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
 
   const answer = (id: string, approve: boolean) => {
     // Die Karte verschwindet erst, wenn der Core die Antwort angenommen hat.
-    void transport.confirm(id, approve).then((ok) => dispatch({ type: ok ? "confirm_answered" : "confirm_failed", id }));
+    return transport.confirm(id, approve).then((ok) => dispatch({ type: ok ? "confirm_answered" : "confirm_failed", id }));
   };
 
-  const reportBall = useCallback((rect: HitRect) => transport.overlayHit?.(rect), [transport]);
+  // Das Overlay lässt Klicks durch, außer auf der Kugel und auf offenen Rückfragen.
+  const hits = useRef<{ ball?: HitRect | undefined; cards?: HitRect | undefined }>({});
+  const reportHits = useCallback(
+    (part: { ball?: HitRect | undefined; cards?: HitRect | undefined }) => {
+      const next = { ...hits.current, ...part };
+      if (JSON.stringify(next) === JSON.stringify(hits.current)) return;
+      hits.current = next;
+      transport.overlayHit?.([next.ball, next.cards].filter((rect) => rect !== undefined));
+    },
+    [transport],
+  );
+  const reportBall = useCallback((ball: HitRect) => reportHits({ ball }), [reportHits]);
+  const cards = useRef<HTMLDivElement>(null);
+  const asking = overlay && state.confirms.length > 0;
+  useEffect(() => {
+    if (!asking) return;
+    const measure = () => {
+      const box = cards.current?.getBoundingClientRect();
+      if (box) reportHits({ cards: { x: box.x, y: box.y, width: box.width, height: box.height } });
+    };
+    measure();
+    const timer = setInterval(measure, 200); // die Karten rutschen, wenn darüber etwas erscheint
+    return () => {
+      clearInterval(timer);
+      reportHits({ cards: undefined });
+    };
+  }, [asking, reportHits]);
 
   const current = Math.max(clock, now());
   const stopped = state.stoppedAt !== null && current - state.stoppedAt < STOP_NOTICE_MS;
@@ -343,9 +369,9 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
               {caption}
             </p>
           ) : null}
-          <div className="confirms">
+          <div className="confirms" ref={cards}>
             {state.confirms.map((item) => (
-              <ConfirmCard key={item.id} item={item} onAnswer={answer} />
+              <ConfirmCard key={item.id} item={item} delayed={overlay} onAnswer={answer} />
             ))}
           </div>
         </div>

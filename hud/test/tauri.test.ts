@@ -94,8 +94,9 @@ describe("Tauri-Transport", () => {
     expect(seen.slice(-2)).toEqual(["overlay:true", "stop:false"]);
   });
 
-  it("sagt der Desktop-App, wo die schwebende Kugel Klicks braucht", async () => {
-    createTauriTransport().overlayHit?.({ x: 1, y: 2, width: 3, height: 4 });
-    await vi.waitFor(() => expect(invoked).toContainEqual(["overlay_hit", { x: 1, y: 2, width: 3, height: 4 }]));
+  it("sagt der Desktop-App, wo Kugel und Rückfragen Klicks brauchen", async () => {
+    const rects = [{ x: 1, y: 2, width: 3, height: 4 }];
+    createTauriTransport().overlayHit?.(rects);
+    await vi.waitFor(() => expect(invoked).toContainEqual(["overlay_hit", { rects }]));
   });
 });

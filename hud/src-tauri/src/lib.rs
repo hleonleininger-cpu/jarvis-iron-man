@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::async_runtime::JoinHandle;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
@@ -92,8 +92,8 @@ struct Hud {
     overlay: AtomicBool,
     /// Zählt die Umschaltungen: ein Folgen der Maus endet, sobald sich die Nummer ändert.
     overlay_run: AtomicU32,
-    /// Bereich der schwebenden Kugel, den die Oberfläche meldet (M17.11).
-    ball: Mutex<Option<HitRect>>,
+    /// Wo das Overlay die Maus annimmt: Kugel (M17.11) und offene Rückfragen, laut Oberfläche.
+    hits: Mutex<Vec<HitRect>>,
     stop_key: Mutex<Option<Shortcut>>,
     /// Anzeige des Not-Aus-Kürzels im Tray, z. B. "ctrl+alt+n".
     stop_label: Mutex<String>,
@@ -434,8 +434,8 @@ async fn emergency_stop(app: &AppHandle, hud: &Hud) -> bool {
     ok
 }
 
-/// Bereich der Oberfläche in CSS-Pixeln, in dem das Overlay die Maus annimmt (die schwebende Kugel).
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// Bereich der Oberfläche in CSS-Pixeln, in dem das Overlay die Maus annimmt.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 pub struct HitRect {
     x: f64,
     y: f64,
@@ -448,6 +448,10 @@ fn over(cursor: (f64, f64), origin: (f64, f64), scale: f64, rect: HitRect) -> bo
     let x = (cursor.0 - origin.0) / scale - rect.x;
     let y = (cursor.1 - origin.1) / scale - rect.y;
     (0.0..rect.width).contains(&x) && (0.0..rect.height).contains(&y)
+}
+
+fn over_any(cursor: (f64, f64), origin: (f64, f64), scale: f64, rects: &[HitRect]) -> bool {
+    rects.iter().any(|rect| over(cursor, origin, scale, *rect))
 }
 
 /// Nur bei einem Bildschirm rückt das HUD zur Seite; mit zweitem legt der Core die App dorthin.
@@ -619,10 +623,10 @@ async fn watch_neighbour(app: AppHandle, run: u32) {
 fn set_overlay(app: &AppHandle, hud: &Hud, on: bool) {
     hud.beside.store(false, Ordering::SeqCst);
     hud.overlay.store(on, Ordering::SeqCst);
-    *hud.ball.lock().expect("ball") = None;
+    hud.hits.lock().expect("hits").clear();
     let run = hud.overlay_run.fetch_add(1, Ordering::SeqCst) + 1;
     if let Some(window) = app.get_webview_window("main") {
-        // Overlay: immer vorn, auf jedem Schreibtisch, Klicks gehen durch (außer auf der Kugel).
+        // Overlay: immer vorn, auf jedem Schreibtisch, Klicks gehen durch (außer auf Kugel und Rückfragen).
         // Not-Aus und Verlassen über Kürzel und Tray (der rote Knopf ist dort nicht klickbar).
         let _ = window.set_always_on_top(on);
         let _ = window.set_visible_on_all_workspaces(on);
@@ -640,7 +644,7 @@ fn set_overlay(app: &AppHandle, hud: &Hud, on: bool) {
     }
 }
 
-/// Legt das Overlay über den Arbeitsbereich und nimmt die Maus nur über der Kugel an.
+/// Legt das Overlay über den Arbeitsbereich und nimmt die Maus nur über Kugel und Rückfragen an.
 async fn float(app: AppHandle, run: u32) {
     let (Some(window), Some(hud)) = (app.get_webview_window("main"), app.try_state::<Hud>()) else {
         return;
@@ -660,14 +664,14 @@ async fn float(app: AppHandle, run: u32) {
     }
     let mut catching = false;
     while current() {
-        let ball = *hud.ball.lock().expect("ball");
+        let rects = hud.hits.lock().expect("hits").clone();
         let found = (
             window.cursor_position(),
             window.inner_position(),
             window.scale_factor(),
         );
-        let hit = matches!((ball, found), (Some(rect), (Ok(cursor), Ok(origin), Ok(scale)))
-            if over((cursor.x, cursor.y), (origin.x.into(), origin.y.into()), scale, rect));
+        let hit = matches!(found, (Ok(cursor), Ok(origin), Ok(scale))
+            if over_any((cursor.x, cursor.y), (origin.x.into(), origin.y.into()), scale, &rects));
         if hit != catching {
             catching = hit;
             let _ = window.set_ignore_cursor_events(!hit);
@@ -677,13 +681,8 @@ async fn float(app: AppHandle, run: u32) {
 }
 
 #[tauri::command]
-fn overlay_hit(hud: State<'_, Hud>, x: f64, y: f64, width: f64, height: f64) {
-    *hud.ball.lock().expect("ball") = Some(HitRect {
-        x,
-        y,
-        width,
-        height,
-    });
+fn overlay_hit(hud: State<'_, Hud>, rects: Vec<HitRect>) {
+    *hud.hits.lock().expect("hits") = rects;
 }
 
 fn toggle_overlay(app: &AppHandle) {
@@ -935,7 +934,7 @@ pub fn run() {
             chats: Mutex::new(HashMap::new()),
             overlay: AtomicBool::new(false),
             overlay_run: AtomicU32::new(0),
-            ball: Mutex::new(None),
+            hits: Mutex::new(Vec::new()),
             stop_key: Mutex::new(None),
             overlay_key: Mutex::new(None),
             screen_key: Mutex::new(None),
@@ -1069,6 +1068,19 @@ mod tests {
         assert!(!over_ball(720.0, 466.0));
         assert!(!over_ball(200.0, 465.0));
         assert!(!over_ball(200.0, 986.0));
+    }
+
+    #[test]
+    fn an_open_question_takes_the_mouse_too() {
+        let rects: Vec<HitRect> = serde_json::from_value(serde_json::json!([
+            { "x": 100.0, "y": 200.0, "width": 260.0, "height": 260.0 },
+            { "x": 500.0, "y": 0.0, "width": 400.0, "height": 150.0 }
+        ]))
+        .expect("so schickt es die Oberfläche");
+        let hit = |x, y| over_any((x, y), (0.0, 0.0), 1.0, &rects);
+        assert!(hit(150.0, 250.0) && hit(600.0, 100.0));
+        assert!(!hit(450.0, 100.0));
+        assert!(!over_any((150.0, 250.0), (0.0, 0.0), 1.0, &[]));
     }
 
     #[test]

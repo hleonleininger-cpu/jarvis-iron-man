@@ -12,6 +12,7 @@ class FakeTransport implements Transport {
   connection: (up: boolean, problem?: string) => void = () => {};
   confirmed: [string, boolean][] = [];
   confirmResult = true;
+  confirmGate: Promise<void> | undefined;
   stops = 0;
   stopResult = true;
   chats: string[] = [];
@@ -28,6 +29,7 @@ class FakeTransport implements Transport {
   }
   async confirm(id: string, approve: boolean) {
     this.confirmed.push([id, approve]);
+    await this.confirmGate;
     return this.confirmResult;
   }
   async stop() {
@@ -112,6 +114,21 @@ describe("HUD", () => {
     expect(container.querySelector(".msg-error")?.textContent).toContain("nicht beim Core an");
   });
 
+  it("Rückfrage: ein zweiter Klick zählt nicht, solange die erste Antwort unterwegs ist", async () => {
+    render();
+    let release = () => {};
+    transport.confirmGate = new Promise((resolve) => (release = resolve));
+    transport.confirmResult = false;
+    send("confirm", { id: "r3", tool: "create_event", preview: "x", question: "Anlegen?", risk: "WRITE_REVERSIBLE" });
+    await act(async () => button("Ja").click());
+    expect([button("Ja").disabled, button("Nein").disabled]).toEqual([true, true]);
+    await act(async () => button("Nein").click());
+    expect(transport.confirmed).toEqual([["r3", true]]);
+    await act(async () => release());
+    await act(async () => button("Nein").click()); // nicht angekommen: jetzt geht es wieder
+    expect(transport.confirmed).toEqual([["r3", true], ["r3", false]]);
+  });
+
   it("Not-Aus per Knopf und per Strg+.; Hinweis, wenn der Core nicht antwortet", async () => {
     render();
     await act(async () => button("NOT-AUS").click());
@@ -145,10 +162,37 @@ describe("Schwebende Kugel (M17.11)", () => {
     expect(container.querySelector(".floating-ball")).toBeNull();
     act(() => transport.overlay(true));
     expect(container.querySelector(".floating-ball .ring")).not.toBeNull();
-    expect(transport.hits.at(-1)).toMatchObject({ width: 260, height: 260 });
+    expect(transport.hits.at(-1)).toMatchObject([{ width: 260, height: 260 }]);
     act(() => transport.overlay(false));
     expect(container.querySelector(".floating-ball")).toBeNull();
     expect(container.querySelector(".ball-slot .ring")).not.toBeNull();
+  });
+
+  it("Rückfrage im Overlay: Ja und Nein sind anklickbar, aber erst nach einem Moment", async () => {
+    vi.useFakeTimers();
+    let top = 40;
+    const measured = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const card = this.classList.contains("confirms");
+      return new DOMRect(card ? 30 : 0, card ? top : 0, card ? 500 : 0, card ? 200 : 0);
+    });
+    try {
+      render();
+      act(() => transport.overlay(true));
+      send("confirm", { id: "r4", tool: "create_event", preview: "x", question: "Anlegen?", risk: "WRITE_REVERSIBLE" });
+      expect(transport.hits.at(-1)).toMatchObject([{ width: 260 }, { x: 30, y: 40, width: 500, height: 200 }]);
+      // Die Karte kann unter der Maus auftauchen, während Master in einer anderen App klickt.
+      await act(async () => button("Ja").click());
+      expect(transport.confirmed).toEqual([]);
+      top = 90; // die Karte rutscht, weil darüber etwas erscheint
+      await act(async () => vi.advanceTimersByTime(1000));
+      expect(transport.hits.at(-1)).toMatchObject([{ width: 260 }, { y: 90 }]);
+      await act(async () => button("Ja").click());
+      expect(transport.confirmed).toEqual([["r4", true]]);
+      expect(transport.hits.at(-1)).toHaveLength(1); // Karte weg: Klicks gehen wieder durch
+    } finally {
+      measured.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });
 

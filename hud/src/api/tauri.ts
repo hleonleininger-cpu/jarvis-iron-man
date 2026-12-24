@@ -95,8 +95,8 @@ export function createTauriTransport(): Transport {
       }
     },
 
-    overlayHit(rect) {
-      void invoke("overlay_hit", { ...rect }).catch(() => {});
+    overlayHit(rects) {
+      void invoke("overlay_hit", { rects }).catch(() => {});
     },
 
     desktop(handlers: DesktopHandlers) {

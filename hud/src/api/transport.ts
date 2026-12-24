@@ -27,7 +27,7 @@ export interface Transport {
   /** Live-Kacheln (M3.6), rohe Antwort von GET /v1/tiles; wirft, wenn der Core nicht antwortet. */
   tiles(): Promise<unknown>;
   /** Nur in der Desktop-App: wo das sonst durchklickbare Overlay die Maus annimmt (M17.11). */
-  overlayHit?(rect: HitRect): void;
+  overlayHit?(rects: HitRect[]): void;
   /** Nur in der Desktop-App vorhanden. */
   desktop?(handlers: DesktopHandlers): () => void;
 }
