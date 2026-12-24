@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 
 import pytest
 
+from jarvis_core.agent import spiegel
 from jarvis_core.agent.spiegel import MIRRORED, PeerMirror, parse_block
 from jarvis_core.config.settings import MirrorConfig, Settings, is_private_host
 from jarvis_core.status import StatusBus
@@ -118,6 +119,36 @@ async def test_run_reconnects_and_resets_after_a_drop() -> None:
     assert attempts == 2
     assert bus.snapshot()["thinking"] == {"active": False}
     assert bus.snapshot()["state"] == {"state": "HÖRT ZU"}
+
+
+async def test_a_mac_that_falls_silent_is_noticed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Schläft der Mac ein oder startet er neu, schließt niemand die Verbindung. Ohne Grenze wartete
+    der PC für immer und zeigte weiter "DENKT"."""
+    monkeypatch.setattr(spiegel, "SILENT_SECONDS", 0.3)
+    monkeypatch.setattr(spiegel, "RETRY_MIN_SECONDS", 0.1)
+    connections = 0
+
+    async def mac(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        nonlocal connections
+        connections += 1
+        await reader.readuntil(b"\r\n\r\n")
+        writer.write(b"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\n\r\n")
+        if connections == 1:
+            writer.write("\n".join(block("thinking", '{"active": true}')).encode() + b"\n")
+        await writer.drain()
+        await asyncio.sleep(10)
+
+    server = await asyncio.start_server(mac, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    bus = StatusBus()
+    peer = PeerMirror(
+        MirrorConfig(aktiv=True), bus, access=lambda: (f"http://127.0.0.1:{port}", "")
+    )
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(peer.run(), 2)
+    server.close()
+    assert connections >= 2
+    assert bus.snapshot()["thinking"] == {"active": False}
 
 
 def test_parse_block_ignores_keepalive_and_garbage() -> None:
