@@ -14,7 +14,7 @@ Der 26.12. ist für Nachtests frei, der 27.12. für Korrekturen. Ablauf: T24 in 
 |---|---|---|
 | PC, Core und HUD | f4d2d72 | läuft seit 24.12. 14:41, Arbeitsordner sauber |
 | Mac, Core und HUD | 6ac6e93 | Angabe des Mac-Arbeiters |
-| Gemeinsamer Zweig `claude/m14-team` | 82c1786 | noch nirgends eingespielt |
+| Gemeinsamer Zweig `claude/m14-team` | 681a284 und dieser Bericht | alles zusammengeführt, noch nirgends eingespielt |
 | `main` | 81bea19 (09.11.) | 451 Commits hinter `claude/m14-team` |
 
 ### Wie die Stände zusammenhängen
@@ -24,14 +24,14 @@ f4d2d72 (PC) ist in 82c1786 enthalten, ebenso b8f8e2d (Masters Gerätetest vom 2
 
 | Zweig | Commit | Inhalt | Nächster Schritt |
 |---|---|---|---|
-| `claude/pc-pilot-ansichten` | siehe `STAND.md` | Pilot über mehrere Ansichten, Wechselkurse, Betriebe ohne Webseite, Hinweis bei erfundenem Nachsehen, dieser Bericht | nach grüner Prüfung in `claude/m14-team` |
+| `claude/pc-pilot-ansichten` | siehe `STAND.md` | Pilot über mehrere Ansichten, Wechselkurse, Betriebe ohne Webseite, Hinweis bei erfundenem Nachsehen, dieser Bericht | in `claude/m14-team` enthalten |
 | `claude/m17-mac` | 62cfff9 | Zeiger am Mac, "Schreib in TextEdit: ...", Handstopp endet nach 5 Minuten | vom Mac-Arbeiter geprüft (3656 bestanden, 20 übersprungen), im PC-Zweig enthalten |
 | `claude/m14-team-i1gguy` | 8b384ce | Auftrag für Version 1.0 | im PC-Zweig enthalten |
 
 Auf dem PC gibt es außerdem den Arbeitsordner `wip/team` (1539777) und einen Git-Stash ("PC:
 tasklist-Bytes…") aus früheren Sitzungen. Beides ist unangetastet.
 
-**Warum wartet 82c1786 auf ein Ja?** Die Zusammenführung nicht, sie ist erledigt. Offen ist nur das
+**Was wartet auf ein Ja?** Die Zusammenführung nicht, sie ist erledigt. Offen ist nur das
 Einspielen auf dem PC. Das ist ein Neustart von Masters laufendem JARVIS und braucht nach
 `CLAUDE.md` seine eigene Freigabe.
 
@@ -103,9 +103,9 @@ Smart-Home-Geräte, Websuche DuckDuckGo oder SearXNG, Cloud-Budget, welches Ger�
 ## 2. Die 68 übersprungenen Tests
 
 Gezählt am PC, 24.12. abends, am zusammengeführten Stand samt Behebung unten (67 automatische und
-1 Live-Test; am Mittag waren es 70). Derselbe Lauf: 3580 Tests bestanden, einer rot; das war ein neuer
-Test, der unter Last zu kurz wartete, er ist berichtigt und danach grün. Dazu 6 von 7 Live-Tests und
-120 HUD-Tests.
+1 Live-Test; am Mittag waren es 70). Letzter voller Lauf (6723905): 3583 Tests bestanden, einer rot. Der
+rote prüfte den Maus-Stopp des Piloten und wurde vom Esc-Wächter gestört; der Test ist berichtigt
+(681a284) und danach grün, am Piloten war nichts falsch. Dazu 6 von 7 Live-Tests und 120 HUD-Tests.
 
 | Anzahl | Tests | Grund | Wo sie laufen |
 |---|---|---|---|
