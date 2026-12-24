@@ -2,6 +2,9 @@
 
 import json
 import re
+import shutil
+import subprocess
+from pathlib import Path
 
 import keyring
 import pytest
@@ -51,6 +54,58 @@ def test_web_client_never_injects_html() -> None:
     script = (WEB_DIR / "app.js").read_text(encoding="utf-8")
     assert "innerHTML" not in script and "insertAdjacentHTML" not in script
     assert "eval(" not in script and "new Function" not in script
+
+
+SILENT_JS = """
+const code = require("fs").readFileSync(process.argv[2], "utf8");
+const part = code.slice(code.indexOf("// Liest Server-Sent Events"), code.indexOf("// Erinnerungen (ADR-013)"));
+const readEvents = new Function(part.replace("45000", "200") + "; return readEvents;")();
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+async function run(signs, thenSilent) {
+  let cancelled = false;
+  const body = new ReadableStream({
+    async start(stream) {
+      for (const sign of signs) {
+        stream.enqueue(new TextEncoder().encode(sign));
+        await pause(80);
+      }
+      if (!thenSilent) stream.close();
+    },
+    cancel() { cancelled = true; },
+  });
+  const events = [];
+  const end = await Promise.race([
+    readEvents({ body }, (name) => events.push(name)).then(() => "zu Ende", () => "aufgegeben"),
+    pause(3000).then(() => "hängt"),
+  ]);
+  return { end, events, cancelled };
+}
+(async () => {
+  const event = 'event: reminder\\ndata: {}\\n\\n', ping = ": ping\\n\\n";
+  console.log(JSON.stringify([
+    await run([event], true),
+    await run([ping, ping, ping, ping, ping, event], false),  // zusammen länger als die Grenze
+  ]));
+  process.exit(0);
+})();
+"""
+
+
+def test_the_phone_page_notices_a_silent_connection(tmp_path: Path) -> None:
+    """Netzwechsel am iPhone: Niemand schließt die Verbindung, sie verstummt nur."""
+    from jarvis_core.api.app import WEB_DIR
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("braucht Node")
+    (tmp_path / "probe.js").write_text(SILENT_JS, encoding="utf-8")
+    found = subprocess.run(  # noqa: S603
+        [node, str(tmp_path / "probe.js"), str(WEB_DIR / "app.js")],
+        capture_output=True, encoding="utf-8", timeout=30, check=True,
+    )  # fmt: skip
+    silent, alive = json.loads(found.stdout)
+    assert silent == {"end": "aufgegeben", "events": ["reminder"], "cancelled": True}
+    assert alive == {"end": "zu Ende", "events": ["reminder"], "cancelled": False}
 
 
 @pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])

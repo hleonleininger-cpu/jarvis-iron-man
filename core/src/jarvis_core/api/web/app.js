@@ -175,12 +175,26 @@ async function ask(message) {
 }
 
 // Liest Server-Sent Events aus einer fetch-Antwort und ruft onEvent(name, daten) je Ereignis.
+// Kommt 45 s lang nichts (der Core schickt alle 15 s ein Lebenszeichen), ist die Verbindung weg, auch
+// wenn sie niemand geschlossen hat, etwa nach einem Netzwechsel. Dann ein Fehler statt ewig zu warten.
 async function readEvents(response, onEvent) {
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   for (;;) {
-    const { value, done } = await reader.read();
+    let timer;
+    const silent = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error("Verbindung verstummt")), 45000);
+    });
+    let value, done;
+    try {
+      ({ value, done } = await Promise.race([reader.read(), silent]));
+    } catch (error) {
+      reader.cancel().catch(() => {});
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
     let cut;
