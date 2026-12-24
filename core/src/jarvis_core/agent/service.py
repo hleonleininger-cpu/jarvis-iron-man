@@ -2471,6 +2471,9 @@ class ChatService:
                     if session_id and not self._hidden_from_afar(session_id)
                     else None
                 )
+                guard = current_guard.get()
+                if history and session_id and guard is not None and self.sessions.seen(session_id):
+                    guard.gesehen = True  # auch die Antwort auf eine Folgefrage bleibt am Gerät
                 # `run` statt `run_stream`: nur so geht es nach einem Werkzeugaufruf weiter, wenn
                 # das Modell vorher schon Text geschrieben hat ("Ich schaue nach ..."). Der Text
                 # aller Modellantworten der Runde kommt über die Ereignisse.
