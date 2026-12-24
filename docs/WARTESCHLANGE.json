@@ -227,10 +227,10 @@
       "worker": "pc",
       "status": "TESTING",
       "gestartet": "2026-12-24",
-      "checkpoint": "Suche, Auswahl und Fragerunde gebaut, in keiner jarvis.toml eingeschaltet",
+      "checkpoint": "Seit 24.12. am PC eingeschaltet. Suche, Auswahl und Fragerunde am laufenden JARVIS als Text durchlaufen (50 s, 5 Betriebe)",
       "tests": "core/tests/test_betriebe_suche.py, core/tests/test_befehl_betriebe.py, dazu eine echte Suche in Dortmund (42 s, 5 Betriebe)",
-      "naechster_schritt": "Nach Masters Ja den Server kunden am PC einschalten, dann ein Durchlauf bis zur Vorschau mit Claude Code",
-      "freigabe_master": "Server kunden einschalten; Veröffentlichung"
+      "naechster_schritt": "Per Stimme (T24 Nr. 7), dann ein Durchlauf bis zur Vorschau mit Claude Code",
+      "freigabe_master": "Veröffentlichung"
     },
     {
       "id": "J-013",
@@ -245,10 +245,10 @@
       "worker": "pc",
       "status": "TESTING",
       "gestartet": "2026-12-24",
-      "checkpoint": "Wechselkurse der EZB gebaut (027337d), in keiner jarvis.toml eingeschaltet",
+      "checkpoint": "Wechselkurse der EZB (027337d) seit 24.12. am PC eingeschaltet und als Text geprüft",
       "tests": "core/tests/test_kurse.py (45), dazu ein echter Abruf bei der EZB",
-      "naechster_schritt": "Einschalten nach Masters Ja. Aktien und DAX: keine freie Quelle ohne Konto gefunden, Master entscheidet über die Quelle",
-      "freigabe_master": "Server kurse einschalten; Quelle für Aktien und DAX"
+      "naechster_schritt": "Per Stimme (T24 Nr. 6). Aktien und DAX: keine freie Quelle ohne Konto gefunden, Master entscheidet über die Quelle",
+      "freigabe_master": "Quelle für Aktien und DAX"
     },
     {
       "id": "J-014",
@@ -372,10 +372,28 @@
       "worker": null,
       "status": "QUEUED",
       "gestartet": null,
-      "checkpoint": "Am 24.12. vom Mac-Arbeiter im Code gefunden, am PC bestätigt. Im Protokoll des PC bisher 9 Abholungen, 0 Fehler, 0 Zeitüberschreitungen",
+      "checkpoint": "Am 24.12. vom Mac-Arbeiter im Code gefunden, am PC bestätigt. Im Protokoll des PC bisher 9 Abholungen, 0 Fehler, 0 Zeitüberschreitungen. Am Mac laut Mac-Arbeiter 36 Fehler seit 13.12. bei Neustarts, keine Erinnerung ging dabei verloren",
       "tests": null,
       "naechster_schritt": "Erst nach der Ansage als zugestellt markieren, ohne dass etwas doppelt kommt. Nicht vor dem Testtag",
       "freigabe_master": null
+    },
+    {
+      "id": "J-021",
+      "prio": "P1",
+      "titel": "Pilot tippt bei unbekanntem Feld ohne Rückfrage",
+      "beschreibung": "Meldet das System kein Feld mit der Schreibmarke, prüft _verdict_now beim Tippen nur den Text, nicht das Feld. Ein Bezahlfeld im Browser würde dann nicht erkannt. Bei Enter und Leertaste fragt der Pilot in diesem Fall schon nach.",
+      "braucht": [
+        "pc",
+        "mac"
+      ],
+      "abhaengig_von": [],
+      "worker": null,
+      "status": "QUEUED",
+      "gestartet": null,
+      "checkpoint": "Am 24.12. vom Mac-Arbeiter gefunden, im Code bestätigt. Am Mac kam ein unbekanntes Feld vor (dort in bd89e2a behoben), am PC bisher nicht beobachtet",
+      "tests": null,
+      "naechster_schritt": "Empfehlung: auch beim Tippen nachfragen. Ändert, wann der Pilot ohne Ja handelt, deshalb erst nach Masters Entscheidung",
+      "freigabe_master": "Nachfragen, wenn das Feld unbekannt ist"
     }
   ]
 }

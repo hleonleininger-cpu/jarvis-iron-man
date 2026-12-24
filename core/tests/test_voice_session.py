@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from jarvis_core.agent.befehle import site_questions_text
 from jarvis_core.config.settings import VoiceConfig
 from jarvis_voice.audio import silence, tone
 from jarvis_voice.protocols import (
@@ -622,6 +623,27 @@ async def test_turn_history_is_bounded() -> None:
     rig.session.parts.core = FakeCore(answer("Antwort kommt jetzt."))
     await rig.session.handle_text("Frage")
     assert len(rig.session.turns) <= MAX_TURNS
+
+
+@pytest.mark.parametrize("word", ["Abbrechen.", "Nein"])
+async def test_a_spoken_no_ends_the_website_questions(word: str) -> None:
+    """Am 24.12. blieb die Fragerunde offen: Der nächste Satz hätte als Antwort gegolten."""
+    questions = site_questions_text("Bella Italia (Restaurants in Dortmund)")
+    core = FakeCore(answer(questions), answer("Gut, ich baue keine Webseite."), answer("Bitte."))
+    rig = Rig(core=core)
+    await rig.session.handle_text("Bau eine Seite für Nummer 1")
+    await rig.session.handle_text(word)
+    assert [text for text, _session in core.asked] == ["Bau eine Seite für Nummer 1", word]
+    assert "Gut, ich baue keine Webseite." in [t for t, _l, _w in rig.tts.said]
+    await rig.session.handle_text(word)  # die Runde ist vorbei: ein weiteres Nein bleibt still
+    assert len(core.asked) == 2
+
+
+async def test_a_spoken_no_without_a_question_stays_silent() -> None:
+    rig = Rig(core=FakeCore(answer("Die Sonne geht um 16:20 Uhr unter.")))
+    await rig.session.handle_text("Wann geht die Sonne unter?")
+    await rig.session.handle_text("Nein")
+    assert len(rig.core.asked) == 1
 
 
 async def test_vad_state_is_reset_for_every_new_utterance() -> None:

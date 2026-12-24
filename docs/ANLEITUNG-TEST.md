@@ -1265,11 +1265,11 @@ Handstopp und "Schreib in TextEdit" im Ganzen.
 Reihenfolge so, dass das Wichtigste zuerst kommt. Nach jedem Block kann Schluss sein.
 
 **Vorher brauche ich von dir:**
-- Dein Ja zum Einspielen am PC. JARVIS startet dabei einmal neu, das HUD auch.
+- Am PC ist der neue Stand seit dem 24.12., 17:55 Uhr eingespielt, Wechselkurse und Betriebe-Suche sind
+  an. Vor 14 Uhr startet JARVIS dort nicht von selbst: vorher die Aufgabe "JARVIS Start" ausführen
+  (macht die PC-Sitzung, oder in PowerShell `Start-ScheduledTask 'JARVIS Start'`).
 - Die AirPods mit dem PC verbunden: Sie sind dort als Mikrofon eingestellt.
 - Fürs iPhone: Telegram installiert und angemeldet (nur für Block 4).
-- Optional: dein Ja zu den Wechselkursen (Block 6) und zur Suche nach Betrieben ohne Webseite (Block 7),
-  sonst fallen die Blöcke weg. Beides ist kostenlos und braucht kein Konto.
 
 Nicht nötig für morgen: NVIDIA-Schlüssel, Mail-Passwort, Zugang zur Disziplin-App, Notion-Token. Was
 davon fehlt, bleibt in `ABNAHME-V1.0.md` als BLOCKED stehen.
@@ -1283,7 +1283,7 @@ davon fehlt, bleibt in `ABNAHME-V1.0.md` als BLOCKED stehen.
 | 4 | Telegram einrichten (unten) | PC | 10 Min. |
 | 5 | T23: Stimme, Alltag, Kamera, Pilot, Mac und PC | Mac | 35 Min. |
 | 6 | "Wie viel sind 100 Dollar in Euro?" Erwartet: Betrag, Kurs und Datum der EZB | PC | 1 Min. |
-| 7 | "Such 5 Restaurants ohne Webseite in Dortmund", dann "Bau eine Seite für Nummer 1". Erwartet: Liste nach etwa einer Minute, danach die Fragerunde. Sagt er "überlastet", ein paar Minuten später noch einmal. Mit "Abbrechen" beenden | PC | 3 Min. |
+| 7 | "Such 5 Restaurants ohne Webseite in Dortmund", dann "Bau eine Seite für Nummer 1". Erwartet: Liste nach etwa einer Minute, danach die Fragerunde; beenden mit "Vergiss es". Sagt er "überlastet", ein paar Minuten später noch einmal. Mit "Abbrechen" beenden | PC | 3 Min. |
 | 8 | Unterbrechen, Folgefrage, Schlafmodus, Diktat (unten) | PC | 5 Min. |
 
 **Zu 1.** Am PC zwei Sätze weglassen, dort fehlt der Zugang: "Trag ein Glas Wasser ein"
