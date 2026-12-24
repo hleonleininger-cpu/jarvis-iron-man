@@ -1283,7 +1283,7 @@ davon fehlt, bleibt in `ABNAHME-V1.0.md` als BLOCKED stehen.
 | 0 | Neuen Stand einspielen und JARVIS neu starten (macht die PC- und die Mac-Sitzung nach deinem Ja) | PC, Mac | 10 Min. |
 | 1 | T22 Nr. 1, 2 und 4 sprechen, Zeiten werden mitgeschrieben | PC | 15 Min. |
 | 2 | Pilot mit eigenem Zeiger (unten) | PC | 10 Min. |
-| 3 | "Bildschirm lesen an", dann "Was ist auf meinem Bildschirm?" | PC | 5 Min. |
+| 3 | Zuerst "Öffne den Editor" (nur dann bleibt das HUD in der Taskleiste, sonst beschreibt er sich selbst) und einen Satz hineintippen. Dann "Bildschirm lesen an" und "Was ist auf meinem Bildschirm?". Erwartet: er beschreibt den Editor und deinen Satz | PC | 5 Min. |
 | 4 | Telegram einrichten (unten) | PC | 10 Min. |
 | 5 | T23: Stimme, Alltag, Kamera, Pilot, Mac und PC | Mac | 35 Min. |
 | 6 | "Wie viel sind 100 Dollar in Euro?" Erwartet: Betrag, Kurs und Datum der EZB | PC | 1 Min. |

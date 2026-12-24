@@ -102,7 +102,7 @@
       "worker": null,
       "status": "BLOCKED",
       "gestartet": null,
-      "checkpoint": "gebaut, teilweise gesehen",
+      "checkpoint": "gebaut, teilweise gesehen. Seit 24.12. auf dem Zweig: Verstummt der Mac, merkt es der PC nach 45 s und verbindet neu (0f6a3c5, mit Testserver geprüft, noch nicht eingespielt)",
       "tests": null,
       "naechster_schritt": "Mit wachem Mac prüfen",
       "freigabe_master": "Mac aufwecken"
@@ -394,6 +394,41 @@
       "tests": null,
       "naechster_schritt": "Empfehlung: auch beim Tippen nachfragen. Ändert, wann der Pilot ohne Ja handelt, deshalb erst nach Masters Entscheidung",
       "freigabe_master": "Nachfragen, wenn das Feld unbekannt ist"
+    },
+    {
+      "id": "J-022",
+      "prio": "P2",
+      "titel": "Handy-Seite merkt eine verstummte Verbindung nicht",
+      "beschreibung": "readEvents() in api/web/app.js wartet ohne Zeitgrenze. Verstummt die Verbindung, etwa beim Netzwechsel des iPhones, kommen dort vermutlich keine Rückfragen und Erinnerungen mehr an, bis die Seite neu geladen wird.",
+      "braucht": [
+        "cloud",
+        "pc"
+      ],
+      "abhaengig_von": [],
+      "worker": null,
+      "status": "QUEUED",
+      "gestartet": null,
+      "checkpoint": "Am 24.12. vom Mac-Arbeiter im Code gefunden, am PC bestätigt. Am iPhone nicht gesehen",
+      "tests": null,
+      "naechster_schritt": "Nach 45 s ohne Daten abbrechen, die vorhandene Schleife verbindet dann neu",
+      "freigabe_master": null
+    },
+    {
+      "id": "J-023",
+      "prio": "P2",
+      "titel": "PC startet JARVIS nach einem Absturz nicht neu",
+      "beschreibung": "jarvis-start-pc.ps1 startet Core, HUD und Sprachsteuerung einmal und endet dann. Stürzt etwas ab, bleibt es bis zum nächsten Start aus. Am Mac startet das Skript seit 8bbe46d neu.",
+      "braucht": [
+        "pc"
+      ],
+      "abhaengig_von": [],
+      "worker": null,
+      "status": "QUEUED",
+      "gestartet": null,
+      "checkpoint": "Am 24.12. im Code bestätigt, ein Absturz am PC ist nicht bekannt",
+      "tests": null,
+      "naechster_schritt": "Einfachster Weg: die Aufgabe JARVIS Start zwischen 14:00 und 22:30 alle paar Minuten wiederholen, sie startet nur, was fehlt. Vorher klären, dass ein absichtlich beendetes JARVIS aus bleibt",
+      "freigabe_master": "Geplante Aufgabe am PC ändern"
     }
   ]
 }
