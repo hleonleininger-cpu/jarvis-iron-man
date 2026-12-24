@@ -69,6 +69,8 @@ def window() -> Iterator[PointerWindow]:
 )
 def test_the_real_window_takes_no_clicks_and_no_focus(window: PointerWindow) -> None:
     """Mit Deckkraft 1 von 255: Master sieht davon nichts."""
+    if _locked():
+        pytest.skip("Mac gesperrt: macOS verkleinert dann alle Fenster (88 statt 96 Punkte)")
     from mcp_servers.input.macapi import MacApi
 
     api = MacApi()
@@ -84,15 +86,27 @@ def test_the_real_window_takes_no_clicks_and_no_focus(window: PointerWindow) -> 
     assert api.window_pid_at(400, 400) == under, "der Pilot träfe sonst den eigenen Zeiger"
 
 
+def _locked() -> bool:
+    script = """
+ObjC.import('CoreGraphics');
+const now = ObjC.deepUnwrap(ObjC.castRefToObject($.CGSessionCopyCurrentDictionary()));
+String(Boolean(now && now.CGSSessionScreenIsLocked))"""
+    return _osascript(script).strip() == "true"
+
+
+def _osascript(script: str) -> str:
+    return subprocess.run(
+        ["/usr/bin/osascript", "-l", "JavaScript", "-e", script],
+        capture_output=True, text=True, timeout=20, check=True,
+    ).stdout  # fmt: skip
+
+
 def _windows_of(pid: int) -> list[tuple[int, tuple[int, int, int, int]]]:
     script = f"""
 ObjC.import('CoreGraphics');
 const all = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1, 0)));
 all.filter(w => w.kCGWindowOwnerPID === {pid}).map(w => {{ const b = w.kCGWindowBounds;
   return [w.kCGWindowLayer, b.X, b.Y, b.Width, b.Height].join(' ') }}).join('\\n')"""
-    done = subprocess.run(
-        ["/usr/bin/osascript", "-l", "JavaScript", "-e", script],
-        capture_output=True, text=True, timeout=20, check=True,
-    )  # fmt: skip
-    rows = [[int(float(n)) for n in line.split()] for line in done.stdout.splitlines() if line]
+    lines = _osascript(script).splitlines()
+    rows = [[int(float(n)) for n in line.split()] for line in lines if line]
     return [(r[0], (r[1], r[2], r[3], r[4])) for r in rows]
