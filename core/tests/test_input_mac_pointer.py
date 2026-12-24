@@ -74,15 +74,19 @@ def test_the_real_window_takes_no_clicks_and_no_focus(window: PointerWindow) -> 
     from mcp_servers.input.macapi import MacApi
 
     api = MacApi()
-    front, under = api.focused_app_pid(), api.window_pid_at(400, 400)
+    front, under = _front_app(), api.window_pid_at(400, 400)
+    place = (400 - SIZE // 2, 400 - SIZE // 2, SIZE, SIZE)
     window.draw(400, 400, picture(), 1)
     deadline = time.monotonic() + 5
-    while not (shown := _windows_of(window.process.pid)) and time.monotonic() < deadline:
+    shown: list[tuple[int, tuple[int, int, int, int]]] = []
+    # macOS lässt ein neues Fenster etwa 10 ms lang auf seine Größe wachsen.
+    while place not in [bounds for _, bounds in shown] and time.monotonic() < deadline:
         time.sleep(0.05)
-    layer, bounds = shown[0]
-    assert bounds == (400 - SIZE // 2, 400 - SIZE // 2, SIZE, SIZE)
+        shown = _windows_of(window.process.pid)
+    assert [bounds for _, bounds in shown] == [place]
+    layer = shown[0][0]
     assert layer > 0, "der Zeiger ist kein Fenster für den Piloten"
-    assert api.focused_app_pid() == front
+    assert _front_app() == front
     assert api.window_pid_at(400, 400) == under, "der Pilot träfe sonst den eigenen Zeiger"
 
 
@@ -92,6 +96,11 @@ ObjC.import('CoreGraphics');
 const now = ObjC.deepUnwrap(ObjC.castRefToObject($.CGSessionCopyCurrentDictionary()));
 String(Boolean(now && now.CGSSessionScreenIsLocked))"""
     return _osascript(script).strip() == "true"
+
+
+def _front_app() -> str:
+    script = "ObjC.import('AppKit'); $.NSWorkspace.sharedWorkspace.frontmostApplication"
+    return _osascript(f"{script}.processIdentifier").strip()
 
 
 def _osascript(script: str) -> str:
