@@ -24,8 +24,8 @@ f4d2d72 (PC) ist in 82c1786 enthalten, ebenso b8f8e2d (Masters Gerätetest vom 2
 
 | Zweig | Commit | Inhalt | Nächster Schritt |
 |---|---|---|---|
-| `claude/pc-pilot-ansichten` | siehe `STAND.md` | Pilot über mehrere Ansichten, Wechselkurse, Hinweis bei erfundenem Nachsehen, dieser Bericht | nach grüner Prüfung in `claude/m14-team` |
-| `claude/m17-mac` | 0316ab9 und neuer | Zeiger am Mac, "Schreib in TextEdit: ...", Handstopp endet nach 5 Minuten | wartet auf "geprüft" vom Mac-Arbeiter |
+| `claude/pc-pilot-ansichten` | siehe `STAND.md` | Pilot über mehrere Ansichten, Wechselkurse, Betriebe ohne Webseite, Hinweis bei erfundenem Nachsehen, dieser Bericht | nach grüner Prüfung in `claude/m14-team` |
+| `claude/m17-mac` | 62cfff9 | Zeiger am Mac, "Schreib in TextEdit: ...", Handstopp endet nach 5 Minuten | vom Mac-Arbeiter geprüft (3656 bestanden, 20 übersprungen), im PC-Zweig enthalten |
 | `claude/m14-team-i1gguy` | 8b384ce | Auftrag für Version 1.0 | im PC-Zweig enthalten |
 
 Auf dem PC gibt es außerdem den Arbeitsordner `wip/team` (1539777) und einen Git-Stash ("PC:
@@ -47,6 +47,26 @@ Ausnahme (M3.10 nennt `Hologram.tsx`, das HUD wurde seitdem neu gebaut). Bei 47 
 steht kein Beleg in der Zeile (vor allem M6, M7, M9, M13). Das heißt nicht, dass sie nicht gehen,
 aber sie sind heute nicht neu geprüft.
 
+**Als fertig markiert, aber nach der Definition im Auftrag noch nicht COMPLETE.** 26 der 129 Punkte
+schreiben in ihrer eigenen Zeile, dass sie nur mit Attrappen liefen oder ein echter Lauf fehlt. Für 8
+davon gibt es inzwischen einen echten Lauf (Audit des PCs, ohne Inhalte, oder `STAND.md`):
+
+| Punkt | Beleg für den echten Lauf |
+|---|---|
+| M2.1 Wake Word | am Mac, `STAND.md` 12.12. |
+| M4.1 Windows-Knoten | open_app 7-mal, set_volume 7-mal erfolgreich, zuletzt 23.12. |
+| M5.5 Browser | browser_open 5-mal, browser_click einmal; browser_read noch nie erfolgreich |
+| M6.1 Kalender | Anlegen 5-mal, Ändern einmal, Löschen 5-mal, zuletzt 22.12. Welcher Kalender es war, steht dort nicht |
+| M6.6 Gewohnheiten | Anlegen und Abhaken je einmal, 8.12. |
+| M6.8 Modi | 18 Wechsel, zuletzt 22.12. |
+| M6.11 Musik | Pause, Suche und "Was läuft" erfolgreich; spotify_play noch nie bestätigt |
+| M8.1 iPhone | T19 Punkt 1 bestanden, 17.12. |
+
+Die anderen 18 zählen bis zu einem echten Lauf als PARTIAL: M1.13, M1.14, M1.16 (Wirkung mit echtem
+Modell), M2.5, M2.6, M2.10 bis M2.13 (Stimme), M3.1, M3.3 (Masters Urteil zu Optik und Klang), M6.2,
+M6.3, M6.5, M6.9 (Notion), M6.4 (Mail), M6.7 (Befehle wie "Suit Up"), M8.5 (iPhone-Automationen).
+COMPLETE sind damit höchstens 111 von 129. Die Haken in der `CHECKLISTE.md` sind nicht geändert.
+
 **Offen (9):** M2.14 Mikrofon-Zentrale am Mac, M11.1 und M11.3 (werden so nicht gebaut, ADR-041),
 M12.1 bis M12.3 Smart Home, M16.1 PC-Core im Tailnet, M17.19 Handy-App (später), M17.20 Bug-Bounty.
 
@@ -59,11 +79,12 @@ Smart-Home-Geräte, Websuche DuckDuckGo oder SearXNG, Cloud-Budget, welches Ger�
 |---|---|---|
 | J-012 Restaurant ohne Webseite | PARTIAL | Suche, Auswahl und Fragerunde gebaut, aus. Ein Durchlauf bis zur Vorschau fehlt |
 | J-013 Börsendaten lesen | PARTIAL | Wechselkurse der EZB gebaut, aus. Aktien und DAX: keine freie Quelle ohne Konto gefunden |
-| J-015 Modellsteuerung | PLANNED | Regeln und Messpunkte fehlen als Plan |
+| J-015 Modellsteuerung | PARTIAL | Plan steht (`PLAN-MODELLSTEUERUNG.md`), Messung am 25.12. |
 
 ## 2. Die 70 übersprungenen Tests
 
-Gezählt am PC, 24.12. (69 automatische und 1 Live-Test). Kein übersprungener Test verdeckt einen
+Gezählt am PC, 24.12. abends, am zusammengeführten Stand 23e9bd8 (69 automatische und 1 Live-Test).
+Derselbe Lauf: 3576 Tests bestanden, keiner rot, dazu 6 von 7 Live-Tests und 120 HUD-Tests. Kein übersprungener Test verdeckt einen
 bekannten Fehler.
 
 | Anzahl | Tests | Grund | Wo sie laufen |
@@ -71,21 +92,24 @@ bekannten Fehler.
 | 29 | `test_mac_skripte`: Variablen in AppleScript | braucht `osascript` | nur am Mac |
 | 4 | `test_mac_skripte`: Skripte übersetzen | braucht `osacompile` | nur am Mac |
 | 12 | `test_camera_scan` (7), `test_camera_server` (4), `test_apple_server` (1) | braucht `/bin/sh` | Mac, Linux-CI |
-| 3 | `test_voice_hand` | braucht `/bin/sh` | Mac, Linux-CI |
+| 4 | `test_voice_hand` | braucht `/bin/sh` | Mac, Linux-CI |
+| 3 | `test_input_mac_pointer` | braucht eine Shell (2) oder den Übersetzer vom Mac (1) | Mac, 2 davon auch Linux-CI |
 | 2 | `test_hub_lifecycle` | Prozessliste über `/proc` | Linux-CI |
 | 7 | `test_akademie_server` (3), `test_memory_vault` (2), `test_backup`, `test_files_server` | Windows erlaubt Verknüpfungen nur mit Adminrechten oder Entwicklermodus | Linux-CI |
 | 2 | `test_flows`, `test_heartbeat` | prüfen das Verhalten außerhalb von Windows | Linux-CI |
-| 4 | `test_browser_server`: echter Browser | siehe unten | seit heute am PC |
 | 5 | `test_voice_doctor`, `test_voice_speaker` (3), `test_telegram_bot` | Sprachpakete nicht im Prüfordner | am PC nachgeholt, bestanden |
 | 1 | `test_voice_engines` (ganze Datei) | wie oben | am PC nachgeholt, 2 Fälle rot (siehe unten) |
 | 1 | `test_live_notion` | kein Notion-Token | erst mit Masters Token |
 
-**Browser:** Die vier Tests suchten das Chromium, das eine frühere Sitzung am 9.12. geladen hat. Es
+**Browser:** Vier Tests mit echtem Browser waren bis heute auch übersprungen und laufen jetzt am PC mit.
+Sie suchten das Chromium, das eine frühere Sitzung am 9.12. geladen hat. Es
 liegt nur im privaten Bereich der Claude-App und startet von dort nicht. Das laufende JARVIS ist
 nicht betroffen, es benutzt Edge.
 
 **Sprache:** Mit den Paketen und Modellen des PCs liefen 112 Tests: 110 bestanden, 2 scheitern, weil
-die englische Stimme (`en_GB-northern_english_male-medium`) nicht geladen ist. Für Deutsch fehlt nichts.
+die englische Stimme (`en_GB-northern_english_male-medium`) nicht geladen ist. Für
+Deutsch fehlt nichts; englische Antworten liest der PC bis dahin mit der deutschen Stimme vor. Nachladen
+(63 MB, kostenlos): `uv run jarvis voice setup` im Ordner `core`.
 
 ## 3. Die 52 gebauten Punkte
 
@@ -153,7 +177,7 @@ fehlt etwas, das nur Master geben kann. T22 bis T24 stehen in `ANLEITUNG-TEST.md
 | M14.1 Tempo auf anderem Rechner | COMPLETE | an PC und MacBook gemessen (`STAND.md`, 14.12.) |
 | M15.8 Recherchebericht | COMPLETE | `RECHERCHE-ASSISTENTEN.md`; ohne Live-Quellen geschrieben |
 | M17.2 Vergleich mit Ultron | COMPLETE | `ULTRON-VERGLEICH.md`, heute ergänzt |
-| M17.1 NVIDIA als Hauptmodell | BLOCKED | Schlüssel von Master; Schalter steht am PC auf an, das lokale Modell antwortet |
+| M17.1 NVIDIA als Hauptmodell | BLOCKED | Schlüssel fehlt, das lokale Modell antwortet. Der Testzugang verlangt Volljährigkeit und schließt Dauerbetrieb aus (ADR-035) |
 | M10.3 "Frag das Team" | PARTIAL | nie mit echtem Modell |
 | M10.9 Projekte verbessern | PARTIAL | ein Lauf mit Claude Code von Anfang bis Ende |
 | M10.10 "Bau mir eine Webseite" | PARTIAL | Testlauf am 19.12. bis zur geöffneten Seite; ein echter Auftrag fehlt |
