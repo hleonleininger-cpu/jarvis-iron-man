@@ -70,11 +70,11 @@ def window() -> Iterator[PointerWindow]:
 def test_the_real_window_takes_no_clicks_and_no_focus(window: PointerWindow) -> None:
     """Mit Deckkraft 1 von 255: Master sieht davon nichts."""
     if _locked():
-        pytest.skip("Mac gesperrt: macOS verkleinert dann alle Fenster (88 statt 96 Punkte)")
+        pytest.skip("Mac gesperrt: Fenster sind dann kleiner, und nichts kommt nach vorne")
     from mcp_servers.input.macapi import MacApi
 
     api = MacApi()
-    front, under = _front_app(), api.window_pid_at(400, 400)
+    under = api.window_pid_at(400, 400)
     place = (400 - SIZE // 2, 400 - SIZE // 2, SIZE, SIZE)
     window.draw(400, 400, picture(), 1)
     deadline = time.monotonic() + 5
@@ -86,15 +86,18 @@ def test_the_real_window_takes_no_clicks_and_no_focus(window: PointerWindow) -> 
     assert [bounds for _, bounds in shown] == [place]
     layer = shown[0][0]
     assert layer > 0, "der Zeiger ist kein Fenster für den Piloten"
-    assert _front_app() == front
+    # Nach vorne holt macOS ein Programm erst kurz nach dem Start: mehrmals nachsehen.
+    assert str(window.process.pid) not in {_front_app() for _ in range(8)}
     assert api.window_pid_at(400, 400) == under, "der Pilot träfe sonst den eigenen Zeiger"
 
 
 def _locked() -> bool:
     script = """
-ObjC.import('CoreGraphics');
+ObjC.import('CoreGraphics'); ObjC.import('AppKit');
 const now = ObjC.deepUnwrap(ObjC.castRefToObject($.CGSessionCopyCurrentDictionary()));
-String(Boolean(now && now.CGSSessionScreenIsLocked))"""
+const front = $.NSWorkspace.sharedWorkspace.frontmostApplication;
+const login = front.isNil() || ObjC.unwrap(front.bundleIdentifier) === 'com.apple.loginwindow';
+String(login || Boolean(now && now.CGSSessionScreenIsLocked))"""
     return _osascript(script).strip() == "true"
 
 
