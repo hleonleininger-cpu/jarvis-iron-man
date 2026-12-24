@@ -2295,7 +2295,7 @@ class ChatService:
                         found = await self.hub.read_tool("get_weather", {"ort": place})
                     # "api" ist die Sprechtaste am iPhone: wird vorgelesen, also kürzer.
                     spoken = current_channel.get() in ("api", "voice")
-                    weather = befehle.weather_text(found, command.day, spoken)
+                    weather = befehle.weather_text(found, command.day, spoken, command.answers)
                 if weather is not None:
                     queue.put_nowait(TextDelta(weather))
                     queue.put_nowait(None)

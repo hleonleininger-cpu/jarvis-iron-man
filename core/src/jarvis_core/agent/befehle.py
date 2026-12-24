@@ -317,6 +317,11 @@ _PHRASES: dict[str, Befehl] = {
     "neue mails": Befehl.MAILS,
     "ungelesene mails": Befehl.MAILS,
     "habe ich neue mails": Befehl.MAILS,
+    "habe ich post": Befehl.MAILS,
+    "hab ich post": Befehl.MAILS,
+    "habe ich neue post": Befehl.MAILS,
+    "hab ich neue post": Befehl.MAILS,
+    "ist post da": Befehl.MAILS,
     "hab ich neue mails": Befehl.MAILS,
     "habe ich ungelesene mails": Befehl.MAILS,
     "welche ungelesenen mails habe ich": Befehl.MAILS,
@@ -544,6 +549,12 @@ _WEATHER_TALK = re.compile(
     r" (?:jacke|regenschirm|schirm)"
     rf"{_TALK}(?: (?:anziehen|mitnehmen))?"
     r")$"
+)
+_SUN = re.compile(
+    r"^wann (?:(?:geht|ist)(?P<a> heute| morgen| übermorgen)?(?: die| der)? "
+    r"(?:sonne(?P<b> heute| morgen| übermorgen)? (?P<way>auf|unter)"
+    r"|sonnen(?P<noun>auf|unter)gang(?P<c> heute| morgen| übermorgen)?)"
+    r"|wird es(?P<d> heute| morgen| übermorgen)? (?P<light>hell|dunkel))$"
 )
 _WEATHER_DAYS = ("morgen", "übermorgen")
 _WEATHER_FILLER = frozenset(
@@ -1344,6 +1355,7 @@ _TASK = r"(?:(?:die )?aufgabe )?(?!(?:das|es|alles|ihn|sie|die|den)\b)"
 _TICK = re.compile(
     _APP_LEAD + rf"(?:hake? (?:bitte )?(?:(?:meine|die) gewohnheit )?{_TASK}(?P<item>.{{3,80}}?) ab"
     rf"|markiere? (?:bitte )?{_TASK}(?P<marked>.{{3,80}}?) als erledigt"
+    r"|erledige (?:bitte )?die aufgabe (?P<named>.{3,80}?)"
     rf"|{_TASK}(?P<exact>.{{3,80}}?) ist erledigt)\s*[.!]?\s*$",
     re.IGNORECASE,
 )
@@ -1546,7 +1558,7 @@ def quick_answer(message: str, now: datetime) -> "Request | None":
     if ticked is not None:
         # "X ist erledigt" sagt man auch im Gespräch: das gilt nur für den genauen Namen.
         exact = ticked["exact"]
-        said = exact or ticked["item"] or ticked["marked"]
+        said = exact or ticked["item"] or ticked["marked"] or ticked["named"]
         return Request(Befehl.TICK, text=said.strip(), answers="genau" if exact else "")
     if re.match(r"^welche (?:kalenderwoche|kw) (?:haben wir|ist)(?: heute| gerade| jetzt)?$", text):
         return Request(Befehl.DIRECT, text=f"Wir haben Kalenderwoche {now.isocalendar().week}.")
@@ -1809,7 +1821,8 @@ class Request:
     seconds: int = 0  # nur beim Timer
     count: int = 0  # nur bei "Such mir 5 Autos raus": Anzahl der Tabs
     limit: str = ""  # nur dort: Preisgrenze in Euro (Ziffern), leer ohne Angabe
-    answers: str = ""  # nur bei der Webseite: Masters Antworten auf die Fragerunde
+    # Webseite: Masters Antworten auf die Fragerunde; Wetter: "sonnenaufgang"/"sonnenuntergang"
+    answers: str = ""
     start: str = ""  # neuer Termin und Verschieben: JJJJ-MM-TTTHH:MM; Löschen: Tag JJJJ-MM-TT
     old_day: str = ""  # nur beim Verschieben: bisheriger Tag JJJJ-MM-TT
     app: str = ""  # Nachricht: "whatsapp" oder "sms"; Ausschalten: "mac", "pc" oder leer
@@ -1881,6 +1894,15 @@ def _with_name(message: str) -> str:
 
 
 def _weather(text: str) -> Request | None:
+    sun = _SUN.match(text)
+    if sun is not None:
+        said = (sun["a"] or sun["b"] or sun["c"] or sun["d"] or "").strip()
+        rises = "auf" in (sun["way"], sun["noun"]) or sun["light"] == "hell"
+        return Request(
+            Befehl.WEATHER,
+            day=_WEATHER_DAYS.index(said) + 1 if said in _WEATHER_DAYS else 0,
+            answers="sonnenaufgang" if rises else "sonnenuntergang",
+        )
     if _WEATHER_TALK.match(text):
         said = text.split()
         ahead = 2 if "übermorgen" in said else 1 if "morgen" in said else 0
@@ -3079,8 +3101,11 @@ NO_PLACE_TEXT = (
 )
 
 
-def weather_text(result: object, day: int, spoken: bool = False) -> str | None:
-    """Wetter aus get_weather, oder None (Ort unbekannt, kein Netz): dann antwortet das Modell."""
+def weather_text(result: object, day: int, spoken: bool = False, sun: str = "") -> str | None:
+    """Wetter aus get_weather, oder None (Ort unbekannt, kein Netz): dann antwortet das Modell.
+    `sun` ("sonnenaufgang", "sonnenuntergang") fragt nur nach dieser Uhrzeit."""
+    if sun:
+        return sun_text(result, day, sun)
     found = _ok(result if isinstance(result, dict) else None)  # pyright: ignore[reportUnknownArgumentType]
     if found is None:
         return None
@@ -3106,6 +3131,18 @@ def weather_text(result: object, day: int, spoken: bool = False) -> str | None:
         text += f" Heute {today.get('min_c', '?')} bis {today.get('max_c', '?')} Grad"
         text += f", Regen {rain} %." if rain is not None else "."
     return text
+
+
+def sun_text(result: object, day: int, which: str) -> str | None:
+    """Sonnenauf- oder -untergang aus get_weather, oder None: dann antwortet das Modell."""
+    found = _ok(result if isinstance(result, dict) else None)  # pyright: ignore[reportUnknownArgumentType]
+    days = _list(found.get("vorhersage")) if found is not None else []
+    clock = days[day].get(which) if len(days) > day else None
+    if found is None or not clock:
+        return None
+    when = ("heute", *_WEATHER_DAYS)[day]
+    way = "auf" if which == "sonnenaufgang" else "unter"
+    return f"Die Sonne geht {when} in {found.get('ort', '?')} um {clock} Uhr {way}."
 
 
 def needs_hub(request: Request) -> bool:

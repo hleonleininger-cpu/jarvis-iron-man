@@ -11,7 +11,14 @@ mcp = MCPServer("fake")
 @mcp.tool()
 def get_weather(ort: str) -> dict[str, Any]:
     """Wetter (Attrappe)."""
-    return {"ok": True, "ort": ort, "temperatur_c": 12.5, "zustand": "Nebel", "wind_kmh": 7.0}
+    return {
+        "ok": True,
+        "ort": ort,
+        "temperatur_c": 12.5,
+        "zustand": "Nebel",
+        "wind_kmh": 7.0,
+        "vorhersage": [{"sonnenuntergang": "16:25"}],
+    }
 
 
 @mcp.tool()
