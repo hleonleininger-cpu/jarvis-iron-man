@@ -55,6 +55,8 @@ BARGE_IN_FRAMES = 4  # so viele Sprach-Frames in Folge (ca. 130 ms) unterbrechen
 HAND_LINGER_SECONDS = 1.0  # so lange überbrückt die Kamera die Lücke zwischen zwei Sätzen
 CONFIRM_SECONDS = 10.0  # Zeitfenster für "Ja, bestätigt"
 WHISPER_MAX_SENTENCES = 2
+# So beginnen die Fragen zur Webseite (befehle.SITE_MARK; der Import lüde den ganzen Core mit).
+SITE_QUESTIONS = "Fragen zur Webseite über "
 MESSAGES = {
     "de": {
         "moment": "Einen Moment.",
@@ -267,6 +269,7 @@ class VoiceSession:
         self._level_at: dict[str, float] = {}  # je Quelle: Mikrofon und Ausgabe getrennt
         self._reporter: asyncio.Task[None] | None = None
         self._agent = ""  # wer aus dem Team die nächsten Sätze spricht
+        self._site_round = False  # der Core wartet auf Antworten zur Webseite
         self._agent_shown = ""
         self.parts.indicator.show(self.state)
 
@@ -645,7 +648,9 @@ class VoiceSession:
         if language in MESSAGES:
             self._language = language or self._language
         command = parse_command(text)
-        if command is not None:
+        # "Abbrechen" muss die Fragen zur Webseite im Core beenden, sonst gilt der nächste Satz
+        # als Antwort.
+        if command is not None and not (command is Command.NO and self._site_round):
             await self._run_command(command)
             return
         self._reply = asyncio.ensure_future(self._answer_with_core(text))
@@ -682,6 +687,7 @@ class VoiceSession:
     async def _answer_with_core(self, text: str) -> None:
         self._set(State.THINKING)
         self._agent = ""
+        self._site_round = False
         chunker = SentenceChunker()
         spoken = 0
         aborted = False
@@ -695,6 +701,7 @@ class VoiceSession:
                 if isinstance(event, CoreDelta | CoreConfirm | CoreError | CoreDone):
                     filler.cancel()
                 if isinstance(event, CoreDelta):
+                    self._site_round = self._site_round or event.text.startswith(SITE_QUESTIONS)
                     if self._turn is not None and self._turn.first_text is None:
                         self._turn.first_text = self.clock()
                     for sentence in chunker.feed(event.text):
