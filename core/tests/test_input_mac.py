@@ -242,6 +242,7 @@ class ApiFake:
     def __init__(self) -> None:
         self.allowed = True
         self.is_locked = False
+        self.elsewhere: list[tuple[int, int, tuple[int, int, int, int], str]] = []
         self.events: list[tuple[object, ...]] = []
         self.on_top = 10  # Prozess, dem das Element an der Klickstelle gehört
         self.secure = False
@@ -266,11 +267,14 @@ class ApiFake:
     def locked(self) -> bool:
         return self.is_locked
 
-    def cg_windows(self) -> list[tuple[int, int, tuple[int, int, int, int], str]]:
-        return [(7, 10, (100, 50, 900, 650), ""), (8, 20, (0, 0, 500, 500), "")]
+    def cg_windows(
+        self, everywhere: bool = False
+    ) -> list[tuple[int, int, tuple[int, int, int, int], str]]:
+        shown = [(7, 10, (100, 50, 900, 650), ""), (8, 20, (0, 0, 500, 500), "")]
+        return shown + (self.elsewhere if everywhere else [])
 
     def app_path(self, pid: int) -> str:
-        name = {10: "TextEdit", 20: "Safari"}[pid]
+        name = {10: "TextEdit", 20: "Safari", 30: "Notizen"}[pid]
         return f"/Applications/{name}.app/Contents/MacOS/{name}"
 
     def app(self, pid: int) -> Node:
@@ -358,6 +362,24 @@ String(Boolean(now && now.CGSSessionScreenIsLocked))"""
         capture_output=True, text=True, timeout=20, check=True,
     ).stdout.strip()  # fmt: skip
     assert MacApi().locked() is (seen == "true")
+
+
+def test_windows_on_another_space_or_in_the_dock_are_found_and_fetched() -> None:
+    """Hinter dem HUD im Vollbild meldet macOS die Fenster der anderen Schreibtische nicht."""
+    api = ApiFake()
+    kept = Node("AXWindow", AXTitle="Einkauf", AXMinimized=True)
+    api.apps[30] = Node("AXApplication", AXWindows=[kept])
+    api.elsewhere = [
+        (9, 30, (0, 0, 800, 600), ""),
+        (11, 30, (0, 0, 700, 500), ""),  # dieselbe App zählt einmal
+        (12, 20, (0, 0, 60, 20), ""),  # kleine Hilfsfenster zählen nicht
+    ]
+    device = mac.MacInput(api)
+    assert device.hidden() == [Window(30, "Notizen", "Notizen")]
+    assert "Notizen" not in [w.exe for w in device.windows()]
+    assert api.events == []  # Nachsehen holt nichts nach vorne
+    device.fetch(30)
+    assert api.events == [("set", "AXFrontmost"), ("set", "AXMinimized")]
 
 
 def test_controls_of_the_window_are_read_without_their_content() -> None:

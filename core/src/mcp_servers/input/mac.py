@@ -14,6 +14,7 @@ from mcp_servers.input.adapter import Button, Control, InputError, Window
 from mcp_servers.input.mac_pointer import PointerWindow
 from mcp_servers.input.pointer import Pointer
 
+MIN_HIDDEN = 150  # Punkte: kleinere unsichtbare Fenster sind Hilfsfenster der Apps
 PERMISSION = (
     "Dafür braucht JARVIS die Freigabe „Bedienungshilfen“ (Systemeinstellungen → Datenschutz & "
     "Sicherheit → Bedienungshilfen) für das Terminal, aus dem JARVIS läuft."
@@ -159,6 +160,28 @@ class MacInput:
             self._windows[number] = (pid, element, bounds)
             found.append(Window(number, window_title(app, _words(title)), app))
         return found
+
+    def hidden(self) -> list[Window]:
+        """Apps mit Fenstern, die gerade nicht zu sehen sind: auf einem anderen Schreibtisch, etwa
+        hinter dem HUD im Vollbild, oder im Dock. Kennung ist hier der Prozess."""
+        self._check()
+        shown = {number for number, *_ in self._api.cg_windows()}
+        owners = dict.fromkeys(
+            pid
+            for number, pid, (left, top, right, bottom), _ in self._api.cg_windows(everywhere=True)
+            if number not in shown and right - left >= MIN_HIDDEN and bottom - top >= MIN_HIDDEN
+        )
+        names = {pid: app_name(self._api.app_path(pid)) for pid in owners}
+        return [Window(pid, name, name) for pid, name in names.items() if name]
+
+    def fetch(self, app: int) -> None:
+        """Wechselt zur App, macOS damit auf ihren Schreibtisch; ein Fenster kommt aus dem Dock."""
+        self._check()
+        element = self._api.app(app)
+        self._api.set_attr(element, "AXFrontmost", True)
+        windows: list[Any] = self._api.attr(element, "AXWindows") or []
+        if windows and all(self._api.attr(w, "AXMinimized") for w in windows):
+            self._api.set_attr(windows[0], "AXMinimized", False)
 
     def _window(self, window: int) -> tuple[int, Any, tuple[int, int, int, int]]:
         if window not in self._windows:

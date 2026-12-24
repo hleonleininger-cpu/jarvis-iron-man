@@ -51,6 +51,7 @@ SETTLE_SECONDS = 0.35  # nach dem letzten Schritt: die neue Ansicht soll stehen
 VIEW_BUDGET = 45.0  # dauerten die Schritte länger, kein Nachlesen (Zeitgrenze des Hubs: 90 s)
 MAX_NEW = 40  # so viele neue Elemente nennt pilot_steps
 ACTIVATE_TRIES = 10
+FETCH_SECONDS = 2.0  # so lange darf der Wechsel zu einem anderen Schreibtisch dauern
 FAILSAFE = 2  # Maus höchstens so viele Pixel von der linken oberen Ecke: Abbruch
 DEFAULT_MARKER = Path.home() / ".jarvis" / "not-aus"
 MOVED_PIXELS = 40  # so weit die Maus selbst bewegt: Stopp
@@ -252,6 +253,32 @@ def find_window(fenster: str) -> Window | dict[str, Any]:
     return found
 
 
+def _window_to_use(found: Window | dict[str, Any], fenster: str) -> Window | dict[str, Any]:
+    """Vor einem Ablauf, nie beim Lesen: Ist kein passendes Fenster zu sehen, liegt es am Mac oft
+    auf einem anderen Schreibtisch hinter dem HUD im Vollbild. Dann wird es geholt."""
+    hidden = getattr(adapter(), "hidden", None)
+    wanted = fenster.strip().casefold()
+    if isinstance(found, Window) or found["grund"] != "not_found" or hidden is None or not wanted:
+        return found
+    if _esc.stopped_recently():
+        return _fail("Gestoppt: du hast zweimal Esc gedrückt. Nichts getan.", "aborted")
+    try:
+        apps: list[Window] = hidden()
+        away = next((a for a in apps if wanted in a.title.casefold()), None)
+        if away is None or is_blocked(away):
+            return found
+        adapter().fetch(away.handle)  # type: ignore[attr-defined]
+    except InputError as exc:
+        return _fail(str(exc), "os_error")
+    deadline = time.monotonic() + FETCH_SECONDS
+    while time.monotonic() < deadline:
+        window = find_window(fenster)
+        if isinstance(window, Window) or window["grund"] != "not_found":
+            return window
+        time.sleep(0.05)
+    return found
+
+
 def _front_window(fenster: str) -> Window | dict[str, Any]:
     """Wie find_window; ein leerer Name meint das vorderste Fenster."""
     if fenster.strip():
@@ -382,7 +409,7 @@ def pilot_steps_data(fenster: str, schritte: list[Schritt]) -> dict[str, Any]:
         return words
     if any(s.aktion in ("klick", "doppelklick", "rechtsklick") and not s.element for s in schritte):
         return _fail("Der Pilot klickt nur auf benannte Elemente (element), nie auf Koordinaten.")
-    window = _front_window(fenster)
+    window = _window_to_use(_front_window(fenster), fenster)
     if isinstance(window, dict):
         return window
     try:
@@ -611,7 +638,7 @@ def run_steps_data(fenster: str, schritte: list[Schritt], ohne_ja: bool = False)
     words = check_steps(schritte)
     if isinstance(words, dict):
         return words
-    window = find_window(fenster)
+    window = _window_to_use(find_window(fenster), fenster)
     if isinstance(window, dict):
         return window
     if _esc.stopped_recently():

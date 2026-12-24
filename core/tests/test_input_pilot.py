@@ -97,6 +97,64 @@ def fake(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[PilotFake]
     server.configure()
 
 
+class HiddenFake(PilotFake):
+    """TextEdit liegt auf einem anderen Schreibtisch hinter dem HUD (Mac)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.away = [Window(30, "TextEdit", "TextEdit"), Window(40, "Bitwarden", "Bitwarden")]
+        self.comes = True
+
+    def hidden(self) -> list[Window]:
+        return self.away
+
+    def fetch(self, app: int) -> None:
+        self.calls.append(("fetch", app))
+        if self.comes:
+            self.wins = [Window(5, "Ohne Titel – TextEdit", "TextEdit"), *self.wins]
+
+
+@pytest.fixture
+def away(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[HiddenFake]:
+    device = HiddenFake()
+    monkeypatch.setattr(server, "adapter", lambda: device)
+    monkeypatch.setattr(server, "STEP_PAUSE", 0.0)
+    monkeypatch.setattr(server, "FETCH_SECONDS", 0.1)
+    server.configure(marker=tmp_path / "not-aus")
+    yield device
+    server.configure()
+
+
+WRITE = [Schritt(aktion="tippen", text="Hallo")]
+
+
+def test_a_window_on_another_space_is_fetched_before_typing(away: HiddenFake) -> None:
+    assert server.pilot_steps_data("TextEdit", WRITE)["ok"] is True
+    assert away.calls == [("fetch", 30), ("type", "Hallo")] and away.front == 5
+
+
+def test_a_window_that_does_not_come_is_reported_as_missing(away: HiddenFake) -> None:
+    away.comes = False
+    assert server.pilot_steps_data("TextEdit", WRITE)["grund"] == "not_found"
+    assert away.calls == [("fetch", 30)]
+
+
+def test_blocked_or_unknown_apps_are_never_fetched(away: HiddenFake) -> None:
+    away.wins = [w for w in away.wins if w.exe != "bitwarden.exe"]
+    assert server.pilot_steps_data("Bitwarden", WRITE)["ok"] is False
+    assert server.pilot_steps_data("Kalender", WRITE)["grund"] == "not_found"
+    assert away.calls == []
+
+
+def test_reading_and_stopped_runs_leave_the_screen_as_it_is(
+    away: HiddenFake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert server.read_controls_data("TextEdit")["ok"] is False
+    monkeypatch.setattr(server._esc, "stopped_recently", lambda: True)  # pyright: ignore[reportPrivateUsage]
+    assert server.pilot_steps_data("TextEdit", WRITE)["ok"] is False
+    assert away.calls == []
+
+
 def _click(element: str) -> Schritt:
     return Schritt(aktion="klick", element=element)
 

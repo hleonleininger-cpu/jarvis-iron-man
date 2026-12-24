@@ -167,9 +167,13 @@ class MacApi:
         found = _cf.CFDictionaryGetValue(owned, _string("CGSSessionScreenIsLocked"))
         return bool(found and _value(found))
 
-    def cg_windows(self) -> list[tuple[int, int, tuple[int, int, int, int], str]]:
-        """Sichtbare normale Fenster, vorderstes zuerst: Nummer, Prozess, Lage, Titel."""
-        array = _ax.CGWindowListCopyWindowInfo(ON_SCREEN | NO_DESKTOP, 0)
+    def cg_windows(
+        self, everywhere: bool = False
+    ) -> list[tuple[int, int, tuple[int, int, int, int], str]]:
+        """Sichtbare normale Fenster, vorderstes zuerst: Nummer, Prozess, Lage, Titel. Mit
+        `everywhere` auch die auf anderen Schreibtischen und im Dock."""
+        which = NO_DESKTOP if everywhere else ON_SCREEN | NO_DESKTOP
+        array = _ax.CGWindowListCopyWindowInfo(which, 0)
         if not array:
             return []
         owned = Ref(array)
