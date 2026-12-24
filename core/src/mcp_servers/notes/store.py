@@ -204,17 +204,19 @@ class NoteStore:
         return self.get(note_id)
 
     def next_instance(self, note: Note, today: date, now: datetime | None = None) -> Note | None:
-        """Legt die nächste Instanz einer wiederkehrenden Aufgabe an: Fälligkeit (sonst heute) plus
-        Schritt, aber immer nach heute. Eine Erinnerung wandert um dieselbe Zahl Tage mit."""
+        """Legt die nächste Instanz einer wiederkehrenden Aufgabe an: Fälligkeit (sonst Tag der
+        Erinnerung, sonst heute) plus Schritt, aber immer nach heute. Eine Erinnerung
+        wandert um dieselbe Zahl Tage mit."""
         step = REPEAT_STEPS.get(note.repeat or "")
         if step is None:
             return None
-        due = (note.due or today) + step
+        remind = note.remind_at.astimezone(TZ) if note.remind_at else None
+        base = note.due or (remind.date() if remind else today)
+        due = base + step
         while due <= today:
             due += step
-        shift = due - (note.due or today)
         # In Ortszeit rechnen: "jeden Tag um 8" bleibt auch nach der Zeitumstellung um 8.
-        remind = note.remind_at.astimezone(TZ) + shift if note.remind_at else None
+        remind = remind + (due - base) if remind else None
         return self.add(
             note.text,
             due,
@@ -231,9 +233,10 @@ class NoteStore:
         due: date | None = None,
         priority: int | None = None,
         category: str | None = None,
+        remind_at: datetime | None = None,
     ) -> Note | None:
-        """Ändert Fälligkeit, Priorität oder Kategorie; nicht angegebene Felder bleiben. Eine schon
-        zugestellte Erinnerung bleibt unberührt. None, wenn es den Eintrag nicht gibt."""
+        """Ändert Fälligkeit, Priorität, Kategorie oder Erinnerung; nicht angegebene Felder bleiben.
+        None, wenn es den Eintrag nicht gibt."""
         sets: list[str] = []
         values: list[object] = []
         if due is not None:
@@ -245,6 +248,9 @@ class NoteStore:
         if category is not None:
             sets.append("category = ?")
             values.append(category or None)
+        if remind_at is not None:
+            sets.append("remind_at = ?")
+            values.append(remind_at.astimezone(UTC).isoformat(timespec="seconds"))
         if sets:
             with self._connect() as conn:
                 conn.execute(f"UPDATE notes SET {', '.join(sets)} WHERE id = ?", (*values, note_id))

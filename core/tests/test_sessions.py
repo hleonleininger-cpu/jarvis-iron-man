@@ -324,9 +324,9 @@ def test_cli_single_message_stays_stateless(
 ) -> None:
     recorder = _Recorder()
     prompts = _patch_cli(monkeypatch, settings, recorder, [])
-    cli_main.chat("Wer bist du?")
+    cli_main.chat("Erzähl mir etwas")
     assert "Antwort 1" in capfd.readouterr().out
-    assert prompts == [] and recorder.calls == [["Wer bist du?"]]
+    assert prompts == [] and recorder.calls == [["Erzähl mir etwas"]]
 
 
 def test_cli_dialog_does_not_send_mistyped_commands_to_the_model(

@@ -126,8 +126,23 @@ def _duration(value: str) -> timedelta | None:
     return -delta if match.group("sign") == "-" else delta
 
 
+# Doppelpunkt und Semikolon in Anführungszeichen trennen nicht: Outlook schreibt Zeitzonen wie
+# TZID="(UTC+01:00) Amsterdam, Berlin".
+_LINE = re.compile(r'((?:[^":]|"[^"]*")*):(.*)', re.DOTALL)
+_PARAM = re.compile(r'(?:[^";]|"[^"]*")+')
+
+
+def _split_line(line: str) -> tuple[str, str]:
+    """(Name mit Parametern, Wert) einer Zeile."""
+    match = _LINE.fullmatch(line)
+    if match is not None:
+        return match[1], match[2]
+    raw_key, _, value = line.partition(":")  # Anführungszeichen ohne Ende
+    return raw_key, value
+
+
 def _split_key(raw_key: str) -> tuple[str, dict[str, str]]:
-    name, *param_parts = raw_key.split(";")
+    name, *param_parts = _PARAM.findall(raw_key) or [""]
     params: dict[str, str] = {}
     for part in param_parts:
         key, sep, val = part.partition("=")
@@ -214,7 +229,7 @@ def parse_components(ics_blocks: list[str]) -> list[Component]:
                 found.append(current)
                 current = None
             elif ":" in line:
-                raw_key, _, value = line.partition(":")
+                raw_key, value = _split_line(line)
                 name, params = _split_key(raw_key)
                 current.read(name, params, value)
     return found

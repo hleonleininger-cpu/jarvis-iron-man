@@ -339,15 +339,15 @@ class MailClient:
 
     @staticmethod
     def _header(mail_id: str, msg: EmailMessage, seen: bool) -> Header:
-        date = str(msg.get("Date", ""))
+        date = _head(msg, "Date")
         try:
             date = f"{parsedate_to_datetime(date).astimezone():%Y-%m-%d %H:%M}"
         except (TypeError, ValueError, IndexError):
             date = one_line(date, 40)
         return Header(
             id=mail_id,
-            absender=one_line(str(msg.get("From", "")), 120),
-            betreff=one_line(str(msg.get("Subject", "")), 200),
+            absender=one_line(_head(msg, "From"), 120),
+            betreff=one_line(_head(msg, "Subject"), 200),
             datum=date,
             gelesen=seen,
         )
@@ -379,7 +379,16 @@ class MailClient:
         if drafts is None:
             raise MailError("no_drafts_folder")
         found = self.list_messages(drafts, unread_only=False, limit=limit)
-        return [(header, self.load_draft(header.id).an) for header in found]
+        return [(header, self._recipients_of(header.id)) for header in found]
+
+    def _recipients_of(self, draft_id: str) -> tuple[str, ...]:
+        """Leer, wenn eine Adresse noch nicht fertig getippt ist: die Liste soll trotzdem kommen."""
+        try:
+            return self.load_draft(draft_id).an
+        except MailError as exc:
+            if exc.reason not in ("bad_address", "not_found"):
+                raise
+            return ()
 
     def read(self, mail_id: str) -> Mail:
         folder, uid = split_id(mail_id)
@@ -514,7 +523,7 @@ class MailClient:
             cc=tuple(_addresses(msg, "Cc")),
             bcc=tuple(_addresses(msg, "Bcc")),
             antwort_an=tuple(_addresses(msg, "Reply-To")),
-            betreff=one_line(str(msg.get("Subject", "")), 200),
+            betreff=one_line(_head(msg, "Subject"), 200),
             text=_body_text(msg),
             versucht=tried,
         )
@@ -565,7 +574,9 @@ class MailClient:
             with suppress(MailError):
                 self._mark_tried(draft.id, False)
             raise MailError("login_failed") from None
-        except (smtplib.SMTPException, OSError):
+        except (smtplib.SMTPException, OSError) as exc:
+            if isinstance(exc, smtplib.SMTPRecipientsRefused | smtplib.SMTPSenderRefused):
+                started = False  # abgelehnt, bevor der Text übertragen wurde
             if not started:  # sicher nicht gesendet: ein neuer Versuch ist erlaubt
                 with suppress(MailError):
                     self._mark_tried(draft.id, False)
@@ -604,6 +615,16 @@ def _parse(raw: bytes, headers_only: bool = False) -> EmailMessage:
     return parsed
 
 
+def _head(msg: EmailMessage, name: str) -> str:
+    """Eine Kopfzeile als Text. An kaputten Kopfzeilen (oft Spam) scheitert die Standardbibliothek
+    mit beliebigen Fehlern; dann gilt die rohe Zeile, damit die übrigen Mails lesbar bleiben."""
+    try:
+        return str(msg.get(name, ""))
+    except Exception:
+        raw = next((v for k, v in msg.raw_items() if k.lower() == name.lower()), "")
+        return str(raw).encode("utf-8", "replace").decode()
+
+
 def _name(part: Any) -> str:
     return one_line(str(part.get_filename() or "ohne Namen"), 120)
 
@@ -611,7 +632,11 @@ def _name(part: Any) -> str:
 def _addresses(msg: EmailMessage, name: str) -> list[str]:
     """Alle Adressen eines Kopffelds. Eine, die sich nicht sicher prüfen lässt, macht den ganzen
     Entwurf unsendbar, statt still wegzufallen (sonst ginge die Mail an weniger Leute)."""
-    found = [a for _, a in getaddresses([str(v) for v in msg.get_all(name, [])]) if a]
+    try:
+        lines = [str(v) for v in msg.get_all(name, [])]
+    except Exception:  # kaputte Kopfzeile, siehe _head
+        raise MailError("bad_address") from None
+    found = [a for _, a in getaddresses(lines) if a]
     if not all(_ADDRESS.match(a) for a in found):
         raise MailError("bad_address")
     return found

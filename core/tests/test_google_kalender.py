@@ -1,5 +1,6 @@
 """Google-Kalender nur lesend (M17.8, ADR-040): Serien auflösen, Adresse prüfen, Fehlerwege."""
 
+import http.client
 import json
 from datetime import date, datetime
 from typing import Any
@@ -321,3 +322,12 @@ def test_a_locked_keyring_does_not_take_the_other_calendar_down(
     monkeypatch.setattr(keyring, "get_password", locked)
     monkeypatch.setattr(server, "make_client", lambda: ICloud([SCHOOL]))
     assert server.list_events_data("heute", NOW)["anzahl"] == 1
+
+
+def test_a_cut_off_answer_is_a_clear_error() -> None:
+    def cut(*_args: object) -> Response:
+        raise http.client.IncompleteRead(b"BEGIN:VCAL")
+
+    with pytest.raises(CalDavError) as caught:
+        google.GoogleCalendar([URL], cut).list_events(*_window((2026, 11, 2), (2026, 11, 3)))
+    assert caught.value.reason == "google_unavailable"

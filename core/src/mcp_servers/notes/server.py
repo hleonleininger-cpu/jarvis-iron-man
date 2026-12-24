@@ -79,7 +79,7 @@ def _relative_due(text: str, today: date) -> date | None:
         return today - timedelta(days=1 if word == "gestern" else 2)
     if word in WEEKDAY_NAMES:
         return today + timedelta(days=(WEEKDAY_NAMES[word] - today.weekday() - 1) % 7 + 1)
-    match = re.fullmatch(r"in (\d{1,3}) tagen?", word)
+    match = re.fullmatch(r"in (\d{1,3}) tag(?:en?)?", word)
     if match and 0 < int(match.group(1)) <= MAX_DAYS_AHEAD:
         return today + timedelta(days=int(match.group(1)))
     return None
@@ -386,6 +386,15 @@ def _parse_update(
     return found, due, priority, category
 
 
+def _moved_reminder(note: Note, due: date | None, now: datetime) -> datetime | None:
+    """Wird eine Aufgabe verschoben, wandert ihre offene Erinnerung um dieselbe Zahl Tage mit. None,
+    wenn es nichts zu verschieben gibt oder sie dann in der Vergangenheit läge."""
+    if due is None or note.due is None or note.remind_at is None or note.reminded_at is not None:
+        return None
+    moved = note.remind_at.astimezone(TZ) + (due - note.due)
+    return moved if due != note.due and moved > now else None
+
+
 def preview_update_data(
     id: int | None = None,
     faellig: str | None = None,
@@ -401,6 +410,8 @@ def preview_update_data(
     parts: list[str] = []
     if due:
         parts.append(f"fällig {due:%d.%m.%Y}")
+    if remind := _moved_reminder(found, due, now or datetime.now(TZ)):
+        parts.append(f"Erinnerung {remind:%d.%m.%Y %H:%M}")
     if priority:
         parts.append(f"Priorität {PRIORITY_NAMES[priority]}")
     if kategorie is not None:
@@ -424,7 +435,8 @@ def update_data(
     if isinstance(parsed, dict):
         return parsed
     found, due, priority, category = parsed
-    changed = store().update(found.id, due, priority, category)
+    remind = _moved_reminder(found, due, now or datetime.now(TZ))
+    changed = store().update(found.id, due, priority, category, remind)
     assert changed is not None
     return {
         "ok": True,
@@ -564,7 +576,8 @@ def alarm_data(
 ) -> dict[str, Any]:
     current = (now or datetime.now(TZ)).astimezone(TZ)
     try:
-        clock = time.fromisoformat(uhrzeit.strip().replace(".", ":"))
+        said = uhrzeit.strip().replace(".", ":")
+        clock = time.fromisoformat(f"0{said}" if said[1:2] == ":" else said)  # "7:30"
     except ValueError:
         return _fail(f"Ungültige Uhrzeit '{uhrzeit}'. Erwartet HH:MM.")
     if datum and datum.strip():
@@ -704,10 +717,11 @@ def update_note(
     kategorie: str | None = None,
     suche: str | None = None,
 ) -> dict[str, Any]:
-    """Verschiebt eine Aufgabe (neues faellig: 'JJJJ-MM-TT', 'morgen' oder ein Wochentag wie
-    'Freitag') oder ändert Priorität ('niedrig', 'normal', 'hoch') bzw. Kategorie (leer = keine).
-    Die Aufgabe nennst du entweder mit suche (Text der Aufgabe, z. B. 'Zahnarzt') oder mit id aus
-    list_notes. Direkt aufrufen: die Bestätigung holt das System selbst beim Nutzer ein."""
+    """Verschiebt eine Aufgabe samt offener Erinnerung (neues faellig: 'JJJJ-MM-TT', 'morgen' oder
+    ein Wochentag wie 'Freitag') oder ändert Priorität ('niedrig', 'normal', 'hoch') bzw. Kategorie
+    (leer = keine). Die Aufgabe nennst du entweder mit suche (Text der Aufgabe, z. B. 'Zahnarzt')
+    oder mit id aus list_notes. Direkt aufrufen: die Bestätigung holt das System selbst beim Nutzer
+    ein."""
     return update_data(id, faellig, prioritaet, kategorie, suche)
 
 
@@ -720,10 +734,15 @@ def complete_note(id: int) -> dict[str, Any]:
 
 @mcp.tool()
 def preview_add_note(
-    text: str, faellig: str | None = None, erinnern_um: str | None = None
+    text: str,
+    faellig: str | None = None,
+    erinnern_um: str | None = None,
+    prioritaet: str | None = None,
+    kategorie: str | None = None,
+    wiederholung: str | None = None,
 ) -> dict[str, Any]:
     """Interne Vorschau für add_note (schreibt nichts)."""
-    return preview_add_data(text, faellig, erinnern_um)
+    return preview_add_data(text, faellig, erinnern_um, None, prioritaet, kategorie, wiederholung)
 
 
 @mcp.tool()

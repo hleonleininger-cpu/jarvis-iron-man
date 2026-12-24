@@ -1200,3 +1200,16 @@ def test_parse_when_accepts_a_missing_t_between_date_and_time() -> None:
     assert isinstance(nine, datetime) and (nine.hour, nine.minute) == (9, 5)
     with pytest.raises(ValueError):
         parse_when("2026-12-2125:00")
+
+
+def test_outlook_zone_names_with_a_colon_do_not_lose_the_event() -> None:
+    zone = '"(UTC+01:00) Amsterdam, Berlin, Bern; Rom"'
+    ics = (
+        "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nSUMMARY;LANGUAGE=de:Besprechung: Plan\r\n"
+        f"DTSTART;TZID={zone}:20261110T150000\r\nDTEND;TZID={zone}:20261110T160000\r\n"
+        "END:VEVENT\r\nEND:VCALENDAR\r\n"
+    )
+    (event,) = parse_events([ics])
+    assert event.summary == "Besprechung: Plan"
+    assert event.start == datetime(2026, 11, 10, 15, 0, tzinfo=TZ)
+    assert event.end == datetime(2026, 11, 10, 16, 0, tzinfo=TZ)

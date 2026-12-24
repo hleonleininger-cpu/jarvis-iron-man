@@ -5,6 +5,7 @@ steht nur im Schlüsselbund und erscheint in keiner Meldung.
 """
 
 import dataclasses
+import http.client
 from datetime import datetime
 from urllib.parse import urlsplit
 
@@ -41,7 +42,7 @@ class GoogleCalendar:
     def _fetch(self, url: str) -> str:
         try:
             response = self._transport("GET", url, {}, None)
-        except OSError as exc:
+        except (OSError, http.client.HTTPException) as exc:
             log_error("GOOGLE", None, f"network_error:{type(exc).__name__}")
             raise CalDavError("google_unavailable") from None
         if response.status in (401, 403, 404, 410):  # Adresse in Google zurückgesetzt

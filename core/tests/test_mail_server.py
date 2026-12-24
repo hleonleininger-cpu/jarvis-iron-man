@@ -1,5 +1,6 @@
 """Mail-Server (M6.4) gegen die IMAP/SMTP-Attrappe: nur Text, Entwürfe, Senden nur nach Vorschau."""
 
+import smtplib
 import ssl
 from collections.abc import Iterator
 from typing import Any
@@ -350,3 +351,40 @@ def test_html_without_closing_head_is_still_readable() -> None:
     """`</head>` darf in HTML fehlen; der Text dahinter ging sonst verloren."""
     assert html_to_text("<html><head><meta charset=utf-8><body><p>Hallo Nils</p>") == "Hallo Nils"
     assert html_to_text("<head><title>Titel</title><style>a{}</style><p>Hallo</p>") == "Hallo"
+
+
+@pytest.mark.parametrize(
+    "sender",
+    [b"", b"\xc3\xa4 @", b"undisclosed-recipients:;(", b"=?utf-8?q?", b"\xc3\xa4@[*0*==E4"],
+)
+def test_one_broken_sender_does_not_hide_the_other_mails(store: Store, sender: bytes) -> None:
+    uid = store.add(
+        "INBOX", b"From: " + sender + b"\r\nSubject: Kaputt\r\nDate: ,\r\n\r\nText hier\r\n"
+    )
+    listed = server.list_mails_data("INBOX", False, 10)
+    assert listed["ok"] and [m["betreff"] for m in listed["mails"]][0] == "Kaputt"
+    assert len(listed["mails"]) == 4
+    assert server.read_mail_data(f"INBOX:{uid}")["text"] == "Text hier"
+
+
+def test_a_half_typed_draft_does_not_hide_the_others(store: Store) -> None:
+    server.create_draft_data("lena@beispiel.example", "Fertig", "Text")
+    store.add("Drafts", draft_bytes("max", "Halb", "Te"))
+    drafts = server.list_drafts_data(10)
+    assert drafts["ok"]
+    assert [d["an"] for d in drafts["entwuerfe"]] == [[], ["lena@beispiel.example"]]
+
+
+def test_a_refused_address_is_surely_not_sent(
+    store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lehnt der Server alle Empfänger ab, ist nichts raus: ein neuer Versuch bleibt erlaubt."""
+    draft_id = _put_draft(store)
+    server.preview_send_data(draft_id)
+
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise smtplib.SMTPRecipientsRefused({"a@x.example": (550, b"unknown")})
+
+    monkeypatch.setattr(double.FakeSmtp, "send_message", refuse)
+    assert server.send_mail_data(draft_id)["grund"] == "send_failed"
+    assert server.preview_send_data(draft_id)["ok"]
