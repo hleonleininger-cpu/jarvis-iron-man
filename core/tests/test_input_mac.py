@@ -497,9 +497,12 @@ def test_keys_go_only_to_the_app_that_was_brought_forward() -> None:
         with pytest.raises(InputError, match="nichts getippt"):
             device.press([CMD, 0x53])
         assert api.events == []
-    api.front, api.leaves = 10, True
-    with pytest.raises(InputError, match="vielleicht nicht ganz angekommen"):
-        device.type_text("ab")
+    for text in ("ab", "a"):  # mittendrin und nach dem letzten Zeichen
+        api.front, api.leaves = 10, True
+        api.events.clear()
+        with pytest.raises(InputError, match="vielleicht nicht ganz angekommen"):
+            device.type_text(text)
+        assert api.events == [("char", "a")]  # der Rest geht nicht an Safari
 
 
 def test_the_field_is_known_even_if_macos_does_not_name_the_front_app() -> None:

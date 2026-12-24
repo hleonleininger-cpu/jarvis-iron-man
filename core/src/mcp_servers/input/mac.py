@@ -19,6 +19,7 @@ PERMISSION = (
     "Dafür braucht JARVIS die Freigabe „Bedienungshilfen“ (Systemeinstellungen → Datenschutz & "
     "Sicherheit → Bedienungshilfen) für das Terminal, aus dem JARVIS läuft."
 )
+MOVED_AWAY = "Eine andere App kam nach vorne: Der Text ist vielleicht nicht ganz angekommen."
 CMD = 0x100  # eigener Code für die Befehlstaste (Windows hat keine; server.py kennt ihn nur am Mac)
 MAX_NODES = 1500
 MAX_CONTROLS = 120
@@ -252,7 +253,9 @@ class MacInput:
 
     def type_text(self, text: str) -> None:
         self._keys_to_target()
-        for char in text.replace("\r\n", "\n"):
+        for number, char in enumerate(text.replace("\r\n", "\n")):
+            if number and not self._in_front():  # zwischen den Tasten: nie bleibt eine gedrückt
+                raise InputError(MOVED_AWAY)
             code = {"\n": 36, "\t": 48}.get(char)
             if code is None:
                 self._api.post_char(char)
@@ -260,9 +263,7 @@ class MacInput:
                 self._api.post_key(code, True, 0)
                 self._api.post_key(code, False, 0)
         if not self._in_front():
-            raise InputError(
-                "Eine andere App kam nach vorne: Der Text ist vielleicht nicht ganz angekommen."
-            )
+            raise InputError(MOVED_AWAY)
 
     def press(self, keys: list[int]) -> None:
         self._keys_to_target()
