@@ -4,6 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import psutil
 import pytest
 
 from mcp_servers.forge import server
@@ -150,3 +151,29 @@ def test_example_config_has_a_longer_timeout_and_no_voice_confirmation_for_forei
 def test_duplicate_names_in_the_arguments_are_refused() -> None:
     with pytest.raises(SystemExit):
         server._pairs(["a=/x", "A=/y"], "--repo")  # pyright: ignore[reportPrivateUsage]
+
+
+def test_file_names_with_umlauts_are_readable(repo: Path) -> None:
+    (repo / "Übung.md").write_text("x", encoding="utf-8")
+    assert server.git_status_data("proj")["dateien"] == ["Übung.md"]
+
+
+def test_a_test_run_over_the_limit_leaves_no_process_behind(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ "uv run pytest" startet die Tests als Unterprozess: auch der muss enden."""
+    pid_file = tmp_path / "kind.txt"
+    child = (
+        "import os, pathlib, time; "
+        f"pathlib.Path({str(pid_file)!r}).write_text(str(os.getpid())); time.sleep(60)"
+    )
+    parent = f"import subprocess, sys; subprocess.run([sys.executable, '-c', {child!r}])"
+    monkeypatch.setattr(server, "TEST_SECONDS", 3)
+    monkeypatch.setattr(server, "_tests", {"proj": [sys.executable, "-c", parent]})
+    result = server.run_tests_data("proj")
+    assert result["bestanden"] is False and "Abgebrochen" in result["ende"]
+    child_pid = int(pid_file.read_text())
+    alive = psutil.pid_exists(child_pid) and (
+        psutil.Process(child_pid).status() != psutil.STATUS_ZOMBIE
+    )
+    assert not alive

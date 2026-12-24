@@ -28,6 +28,8 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
+import psutil
+
 NAME = re.compile(r"[a-z][a-z0-9_]{2,30}")
 TOOL_NAME = re.compile(r"[a-z][a-z0-9_]{1,40}")
 ALLOWED_RISKS = ("READ", "WRITE_LOCAL", "WRITE_REVERSIBLE")  # nie Geld, nie Nachrichten nach außen
@@ -220,6 +222,50 @@ def _is_tested(folder: Path, state: dict[str, Any] | None) -> bool:
     return bool(state and current and state.get("pruefsumme") == current)
 
 
+def kill_tree(pid: int) -> None:
+    """Beendet den Prozess und alle Nachfahren (Claude, Bash, Testbefehle)."""
+    try:
+        parent = psutil.Process(pid)
+        victims = [*parent.children(recursive=True), parent]
+    except psutil.Error:
+        return
+    for proc in victims:
+        try:
+            proc.terminate()
+        except psutil.Error:
+            continue
+    _, alive = psutil.wait_procs(victims, timeout=5)
+    for proc in alive:
+        try:
+            proc.kill()
+        except psutil.Error:
+            continue
+
+
+def run_limited(
+    command: list[str], cwd: Path, env: dict[str, str], seconds: float
+) -> subprocess.CompletedProcess[str]:
+    """Wie `subprocess.run` mit Zeitgrenze, beendet dabei aber auch alle Nachfahren. Sonst liefe
+    hinter "uv run pytest" der eigentliche Testlauf weiter, und unter Windows hinge der Aufruf an
+    dessen offener Ausgabe."""
+    with subprocess.Popen(  # noqa: S603 - Befehl aus der Konfiguration oder fest, kein Shell
+        command,
+        cwd=cwd,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    ) as proc:
+        try:
+            out, err = proc.communicate(timeout=seconds)
+        except BaseException:
+            kill_tree(proc.pid)
+            raise
+    return subprocess.CompletedProcess(command, proc.returncode, out, err)
+
+
 def _run_pytest(folder: Path) -> tuple[bool, str]:
     with tempfile.TemporaryDirectory() as scratch:
         ini = Path(scratch) / "pytest.ini"
@@ -231,7 +277,7 @@ def _run_pytest(folder: Path) -> tuple[bool, str]:
             "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
         }
         try:
-            done = subprocess.run(  # noqa: S603 - fester Aufruf, Rückfrage mit Quelltext ging voraus
+            done = run_limited(  # fester Aufruf, Rückfrage mit Quelltext ging voraus
                 [
                     sys.executable,
                     "-m",
@@ -251,12 +297,7 @@ def _run_pytest(folder: Path) -> tuple[bool, str]:
                 ],  # fmt: skip
                 cwd=folder,
                 env=env,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=TEST_SECONDS,
-                check=False,
+                seconds=TEST_SECONDS,
             )
         except subprocess.TimeoutExpired:
             return False, f"Abgebrochen nach {TEST_SECONDS} Sekunden."

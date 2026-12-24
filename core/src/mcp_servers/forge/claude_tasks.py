@@ -23,7 +23,7 @@ from typing import Any, cast
 
 import psutil
 
-from mcp_servers.forge.skills import hidden_chars, minimal_env
+from mcp_servers.forge.skills import hidden_chars, kill_tree, minimal_env
 
 MAX_TASK = 4_000
 MAX_RUN_SECONDS = 3_600
@@ -63,6 +63,8 @@ def _git(repo: Path, *args: str, timeout: int = 30) -> tuple[int, str]:
                 "core.hooksPath=/dev/null",
                 "-c",
                 "core.fsmonitor=false",
+                "-c",
+                "core.quotepath=false",
                 "-c",
                 "filter.lfs.smudge=",
                 "-c",
@@ -517,26 +519,6 @@ def push(base: Path, task_id: str) -> dict[str, Any]:
 
 def _mtime(path: Path) -> float:
     return path.stat().st_mtime
-
-
-def kill_tree(pid: int) -> None:
-    """Beendet den Prozess und alle Nachfahren (Claude, Bash, Testbefehle)."""
-    try:
-        parent = psutil.Process(pid)
-        victims = [*parent.children(recursive=True), parent]
-    except psutil.Error:
-        return
-    for proc in victims:
-        try:
-            proc.terminate()
-        except psutil.Error:
-            continue
-    _, alive = psutil.wait_procs(victims, timeout=5)
-    for proc in alive:
-        try:
-            proc.kill()
-        except psutil.Error:
-            continue
 
 
 def stop(base: Path, task_id: str) -> dict[str, Any]:
