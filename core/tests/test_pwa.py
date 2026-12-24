@@ -5,6 +5,7 @@ import re
 import struct
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 from fastapi.testclient import TestClient
 from pydantic_ai.models.test import TestModel
@@ -192,7 +193,7 @@ def test_recent_log_is_bounded_and_listening_expires() -> None:
 def test_widget_lines_summarize_the_tiles_in_plain_text() -> None:
     from jarvis_core.agent.tiles import widget_lines
 
-    tiles = {
+    tiles: dict[str, Any] = {
         "system": {"ok": True, "cpu": 23, "ram": 61, "akku": None},
         "termine": {
             "ok": True,
@@ -217,8 +218,8 @@ def test_widget_lines_summarize_the_tiles_in_plain_text() -> None:
     # Die Kachel reicht eine Woche voraus: ohne Tag sähe ein Termin am Freitag aus wie heute.
     assert widget_lines(tiles, date(2026, 11, 20))[0] == "Termin: morgen 15:10 Zahnarzt"
     assert widget_lines(tiles, date(2026, 11, 17))[0] == "Termin: 21.11. 15:10 Zahnarzt"
-    empty = {"termine": {"ok": True, "eintraege": []}}
-    assert widget_lines(empty, today) == ["Keine Termine in den nächsten 7 Tagen."]
+    tiles["termine"]["eintraege"] = []
+    assert widget_lines(tiles, today)[0] == "Keine Termine in den nächsten 7 Tagen."
     assert widget_lines({"termine": {"ok": False}}, today) == ["Keine Daten."]
 
 
