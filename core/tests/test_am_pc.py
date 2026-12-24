@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from pydantic_ai.models.test import TestModel
 
-from jarvis_core.agent import ChatService, TextDelta, befehle, build_service
+from jarvis_core.agent import ChatService, TextDelta, befehle, build_service, modi
 from jarvis_core.audit import AuditLog
 from jarvis_core.config.settings import McpServerConfig, Settings
 from jarvis_core.mcp_hub.hub import RequestGuard, current_guard
@@ -70,6 +70,16 @@ async def test_the_answer_of_the_pc_is_spoken_and_not_remembered(tmp_path: Path)
     text = await _say(service, "Was gibt es auf GitHub am PC?")
     assert text == "Am PC: 1 Meldung auf GitHub: a/b: Titel."
     assert "Titel" not in str(service.sessions.history("s"))  # fremder Text, nie ans Modell
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("said", ["Beende den Fokusmodus", "Beende den Gym Mode"])
+async def test_a_mode_ends_here_and_not_on_the_pc(tmp_path: Path, said: str) -> None:
+    """ "Beende ..." heißt auch Apps schließen, und das ginge an den PC."""
+    service = _service(tmp_path, "FALSCHES GERÄT")
+    service.set_mode("focus")
+    assert "FALSCHES GERÄT" not in await _say(service, said)
+    assert service.mode == modi.NORMAL
 
 
 @pytest.mark.anyio

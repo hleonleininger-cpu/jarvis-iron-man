@@ -43,6 +43,7 @@ _PRIVATE = re.compile(
     r"|apple[- ]?erinnerung|erinnerung(?:en)?[- ]?app|\bkontakt|adressbuch"
     r"|(?:telefon|handy)nummer"
     r"|(?:durch|in) die (?:kamera|webcam)|\bin (?:der|meiner) hand\b"
+    r"|\bmache?\b[^.?!]{0,20}\bein foto\b"
     r"|\bgithub\b",
     re.IGNORECASE,
 )

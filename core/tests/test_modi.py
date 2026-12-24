@@ -175,6 +175,17 @@ async def test_focus_command_sets_the_mode_and_ending_it_resets(tmp_path: Path) 
     assert service.mode == modi.NORMAL  # der Modus endet trotzdem
 
 
+@pytest.mark.anyio
+async def test_leaving_the_focus_mode_stops_its_timer(tmp_path: Path) -> None:
+    service = _service(tmp_path)
+    await _reply(service, "Starte den Fokusmodus für 40 Minuten")
+    assert (await _reply(service, "Beende den Fokusmodus"))[0] == "Fokus beendet."
+    assert service.mode == modi.NORMAL
+    assert (await _reply(service, "Fokus beenden"))[0] == "Es läuft kein Fokus."
+    await _reply(service, "Focus Mode")  # ohne Timer gestartet
+    assert (await _reply(service, "Beende den Fokusmodus"))[0] == modi.announce(modi.NORMAL)
+
+
 def test_a_timed_mode_ends_by_itself(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import time
 

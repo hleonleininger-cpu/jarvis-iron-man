@@ -6,6 +6,7 @@ import asyncio
 import os
 import sys
 import types
+from collections import deque
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +23,7 @@ from jarvis_voice.engines.audio_sounddevice import (  # noqa: E402
     find_device,
     list_devices,
 )
-from jarvis_voice.protocols import FRAME_SAMPLES, FRAME_SECONDS  # noqa: E402
+from jarvis_voice.protocols import FRAME_SAMPLES, FRAME_SECONDS, Transcript  # noqa: E402
 
 pytestmark = pytest.mark.anyio
 
@@ -170,6 +171,7 @@ def test_wake_detector_buffers_frames_into_80ms_chunks(monkeypatch: pytest.Monke
     from jarvis_voice.engines import wake_openwakeword as module
 
     calls: list[int] = []
+    models: list[Any] = []
     scores = iter([0.1, 0.2, 0.9, 0.1, 0.1])
 
     class FakeModel:
@@ -177,6 +179,8 @@ def test_wake_detector_buffers_frames_into_80ms_chunks(monkeypatch: pytest.Monke
             assert kwargs["wakeword_model_paths"] == ["w.onnx"]
             assert kwargs["melspec_onnx_model_path"] == "m.onnx"
             assert kwargs["embedding_onnx_model_path"] == "e.onnx"
+            self.preprocessor = types.SimpleNamespace(raw_data_buffer=deque(maxlen=160_000))
+            models.append(self)
 
         def predict(self, chunk: Any) -> dict[str, float]:
             calls.append(len(chunk))
@@ -197,6 +201,170 @@ def test_wake_detector_buffers_frames_into_80ms_chunks(monkeypatch: pytest.Monke
     assert calls[:4] == [1280, 1280, 1280, -1]  # drei Stücke, dann Treffer und Zurücksetzen
     assert any(hits) and detector.last_score >= 0.5
     assert hits.index(True) == 7  # 3 x 1280 Samples sind nach 7,5 Frames à 512 Samples beisammen
+    # Das Paket kopiert diesen Puffer alle 80 ms ganz, braucht aber nur ein Stück und 480 davor.
+    assert 1280 + 480 <= models[0].preprocessor.raw_data_buffer.maxlen <= 2 * 1280
+
+
+# ----------------------------------------------- "Hey Ultron": kleines vor großem Modell
+@pytest.mark.parametrize(
+    ("heard", "asks"),
+    [
+        ("Hey Ultron, wie spät ist es?", True),
+        ("Ah Ultron, die Mündung ist aus.", True),  # so hörte das kleine Modell echte Rufe
+        ("He will turn, Bildschirm lesen aus.", True),
+        ("Ultron, stopp.", True),
+        ("Bildschirm lesen aus.", True),  # wiederholt nur den Hinweis: es ist unsicher
+        ("Hey, komm mal bitte her.", True),  # lieber einmal zu viel fragen
+        ("Wollen wir heute Abend Pizza bestellen?", False),
+        ("Kannst du das Fenster zumachen, es ist kalt.", False),
+        ("Gestern lief im Kino Ultron.", False),  # der Name muss am Anfang stehen
+        ("", False),
+    ],
+)
+def test_the_small_model_only_drops_what_cannot_be_the_name(heard: str, asks: bool) -> None:
+    from jarvis_voice.engines.whisper import may_be_name
+
+    assert may_be_name(heard) is asks
+
+
+@pytest.mark.parametrize("possible", [True, False])
+async def test_the_large_model_hears_only_possible_names(possible: bool) -> None:
+    from jarvis_voice.engines.whisper import HintedStt
+
+    calls: list[str] = []
+
+    class Model:
+        def may_hear_name(self, pcm: bytes, hint: str) -> bool:
+            assert (pcm, hint) == (b"ton", "Hey Ultron.")
+            calls.append("klein")
+            return possible
+
+        def _run(self, pcm: bytes, hint: str | None = None) -> Transcript:
+            assert (pcm, hint) == (b"ton", "Hey Ultron.")  # derselbe ganze Ton
+            calls.append("groß")
+            return Transcript("Hey Ultron, stopp.", "de")
+
+    model: Any = Model()
+    result = await HintedStt(model, "Hey Ultron.", model).transcribe(b"ton")
+    assert calls == (["klein", "groß"] if possible else ["klein"])
+    assert result.text == ("Hey Ultron, stopp." if possible else "")
+    calls.clear()
+    await HintedStt(model, "Hey Ultron.").transcribe(b"ton")
+    assert calls == ["groß"]  # ohne kleines Modell wie bisher
+
+
+@pytest.mark.parametrize(
+    ("heard", "logprob", "possible"),
+    [
+        ("Hey Ultron, stopp.", -0.3, True),
+        ("Das Spiel gestern war gut.", -0.3, False),
+        ("Ich bin jetzt einfach mal mit dem.", -0.82, True),  # geraten: war "Hey Ultron?" von fern
+        (None, 0.0, True),  # gar nichts gehört: im Zweifel das große
+    ],
+)
+def test_the_small_model_asks_when_it_only_guesses(
+    monkeypatch: pytest.MonkeyPatch, heard: str | None, logprob: float, possible: bool
+) -> None:
+    from jarvis_voice.engines import whisper as module
+
+    seen: list[dict[str, Any]] = []
+
+    class FakeModel:
+        def __init__(self, path: str, **kwargs: Any) -> None:
+            seen.append(kwargs)
+
+        def transcribe(self, audio: Any, **kwargs: Any) -> Any:
+            seen.append(kwargs)
+            found = [types.SimpleNamespace(text=heard, avg_logprob=logprob)] if heard else []
+            return iter(found), types.SimpleNamespace(language="de")
+
+    real_need = engines.need
+    fake = types.SimpleNamespace(WhisperModel=FakeModel)
+
+    def need(name: str, why: str) -> Any:
+        return fake if name == "faster_whisper" else real_need(name, why)
+
+    monkeypatch.setattr(module, "need", need)
+    stt = module.FasterWhisperStt(Path("x"), language="de", threads=1)
+    assert stt.may_hear_name(bytes(3200), "Hey Ultron.") is possible
+    assert seen[0]["cpu_threads"] == 1  # ein Faden: halb so viel Rechenzeit wie vier
+    assert seen[1]["max_new_tokens"] == 16 and seen[1]["initial_prompt"] == "Hey Ultron."
+
+
+@pytest.mark.parametrize(
+    ("hint", "tries", "temperatures", "text"),
+    [
+        # Klar erkannt: ein Versuch, ob Ruf oder nicht.
+        ("Hey Ultron.", [("Das war gut.", -0.4)], [0.0], "Das war gut."),
+        # Undeutlich, aber der Ruf: gilt. Ein zweiter Versuch machte daraus "Halliholm".
+        (
+            "Hey Ultron.",
+            [("Hey Ultron, du.", -1.3), ("Halliholm.", -0.9)],
+            [0.0],
+            "Hey Ultron, du.",
+        ),
+        # Undeutlich und kein Ruf: genau ein zweiter Versuch, er zählt nur, wenn er den Ruf hört.
+        ("Hey Ultron.", [("I will.", -1.1), ("Hey Ultron.", -0.9)], [0.0, 0.2], "Hey Ultron."),
+        ("Hey Ultron.", [("I will.", -1.1), ("Na gut.", -0.9)], [0.0, 0.2], "I will."),
+        # Eine echte Frage behält alle Versuche von Whisper.
+        (None, [("Wie spät ist es?", -1.3)], [None], "Wie spät ist es?"),
+    ],
+)
+def test_the_name_is_checked_at_most_twice(
+    monkeypatch: pytest.MonkeyPatch,
+    hint: str | None,
+    tries: list[tuple[str, float]],
+    temperatures: list[float | None],
+    text: str,
+) -> None:
+    """Undeutliches rechnet Whisper sonst bis zu sechsmal neu: bis 79 s Rechenzeit am M1."""
+    from jarvis_voice.engines import whisper as module
+
+    seen: list[float | None] = []
+
+    class FakeModel:
+        def transcribe(self, audio: Any, **kwargs: Any) -> Any:
+            heard, logprob = tries[len(seen)]
+            seen.append(kwargs.get("temperature"))
+            info = types.SimpleNamespace(language="de", language_probability=1.0)
+            return iter([types.SimpleNamespace(text=heard, avg_logprob=logprob)]), info
+
+    stt = module.FasterWhisperStt(Path("x"), language="de")
+    monkeypatch.setattr(stt, "_load", FakeModel)
+    assert stt._run(bytes(3200), hint).text == text  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+    assert seen == temperatures
+
+
+@pytest.mark.parametrize(
+    ("config", "present", "gated"),
+    [
+        ({"stt_model": "small"}, True, True),
+        ({"stt_model": "small"}, False, False),  # Modell nicht geladen: wie bisher
+        ({"stt_model": "base"}, True, False),  # schon das kleine
+        ({"stt_model": "small", "stt_device": "cuda"}, True, False),  # Grafikkarte: kostet nichts
+    ],
+)
+def test_the_name_filter_is_used_where_it_helps(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    config: dict[str, Any],
+    present: bool,
+    gated: bool,
+) -> None:
+    from jarvis_core.config.settings import VoiceConfig
+    from jarvis_voice import run as voice_run
+    from jarvis_voice.models import load_registry
+
+    def verify(*_: object) -> list[str]:
+        return [] if present else ["fehlt"]
+
+    def model_path(directory: Path, *_: object) -> Path:
+        return directory
+
+    monkeypatch.setattr(voice_run, "verify", verify)
+    monkeypatch.setattr(voice_run, "model_path", model_path)
+    made = voice_run.name_filter(VoiceConfig(**config), tmp_path, load_registry())
+    assert (made is not None) is gated
 
 
 # ------------------------------------------------------------------- Satzende-Logik

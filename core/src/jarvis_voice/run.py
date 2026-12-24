@@ -6,6 +6,7 @@ import os
 import sys
 from collections.abc import AsyncIterator
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from jarvis_core.config import Settings
 from jarvis_core.config.settings import VoiceConfig
@@ -33,6 +34,9 @@ from jarvis_voice.protocols import (
 )
 from jarvis_voice.session import FirstWake, Parts, VoiceSession
 from jarvis_voice.speaker import ProfileError, load_profile, profile_path
+
+if TYPE_CHECKING:
+    from jarvis_voice.engines.whisper import FasterWhisperStt
 
 # Vorwissen für "Hey Ultron": Name und die Sätze, die danach wichtig sind.
 NAME_HINT = "Hey Ultron, Bildschirm lesen aus. Hey Ultron, stopp."
@@ -74,6 +78,19 @@ def build_speaker(
             "Neu anlernen mit: jarvis voice anlernen"
         )
     return SherpaSpeakerGate(SherpaEmbedder(model), profile, settings.voice.speaker_threshold)
+
+
+def name_filter(
+    config: VoiceConfig, directory: Path, registry: dict[str, ModelEntry]
+) -> "FasterWhisperStt | None":
+    """Das kleine Whisper-Modell vor dem großen, für "Hey Ultron" (sonst hört das große jeden Satz
+    im Raum). None, wenn es nichts spart oder nicht da ist: dann läuft es wie ohne."""
+    small = registry["whisper_base"]
+    if config.stt_device != "cpu" or config.stt_model == "base" or verify(directory, small):
+        return None
+    from jarvis_voice.engines.whisper import FasterWhisperStt
+
+    return FasterWhisperStt(model_path(directory, small), language="de", threads=1)
 
 
 def build_hands(config: VoiceConfig) -> HandWatcher | None:
@@ -169,7 +186,11 @@ def build_parts(settings: Settings, with_audio: bool = True) -> Parts:
                 None if config.language == "auto" else config.language,
             )
         ),
-        name_stt=stt.with_hint(NAME_HINT) if config.wake_ultron else None,
+        name_stt=(
+            stt.with_hint(NAME_HINT, name_filter(config, directory, registry))
+            if config.wake_ultron
+            else None
+        ),
         tts=PiperTts(voices, config.tts_pitch, config.tts_metallic),
         core=core_client(settings),
         pitches=settings.team_pitches(),

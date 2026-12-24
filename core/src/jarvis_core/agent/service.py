@@ -715,7 +715,9 @@ class ChatService:
 
         role, message = befehle.addressed(message)
         guard = RequestGuard(
-            mail_gelesen=bool(session_id and self.sessions.mail_read(session_id)), absender=role
+            mail_gelesen=bool(session_id and self.sessions.mail_read(session_id)),
+            absender=role,
+            gespraech=local and channel == "voice",
         )
         if session_id:
             guard.on_mail_read = lambda: self.sessions.mark_mail_read(session_id)
@@ -1312,8 +1314,8 @@ class ChatService:
         return data
 
     async def _camera(self, question: str) -> str:
-        """Ein Foto auf Ansage (M17.10), mit Rückfrage. Was zu sehen war, kommt nicht in den
-        Verlauf und geht an kein Modell außer dem lokalen Bildmodell des Werkzeugs."""
+        """Ein Foto auf Ansage (M17.10), mit Rückfrage (Ausnahme: ADR-041). Was zu sehen war, kommt
+        nicht in den Verlauf und geht an kein Modell außer dem lokalen Bildmodell des Werkzeugs."""
         return await self._photo("look_at_camera", {"frage": question})
 
     async def _photo(self, tool: str, args: dict[str, Any]) -> str:
@@ -1524,6 +1526,16 @@ class ChatService:
             current_channel.reset(token)
         return isinstance(result, dict) and result.get("ok") is True  # pyright: ignore[reportUnknownMemberType]
 
+    async def _switch_mode(self, name: str) -> str:
+        """Modus auf Ansage wechseln. Mit dem Fokusmodus endet auch sein Timer."""
+        said = modi.announce(name)
+        if self.mode == "focus" and name == modi.NORMAL:
+            async with self.hub:
+                ended = await self._run_focus(befehle.Request(befehle.Befehl.FOCUS_END))
+            said = said if ended == befehle.FOCUS_NONE else ended
+        self.set_mode(name, current_channel.get())
+        return said
+
     async def _run_focus(self, request: befehle.Request) -> str:
         """Fokus-Sitzung als Timer "Fokus" (WRITE_LOCAL, über den schmalen internen Aufruf)."""
         timers = await self.hub.read_tool("list_timers", {})
@@ -1564,8 +1576,8 @@ class ChatService:
 
     def _pc_by_default(self, message: str, local: bool) -> str | None:
         """Am Mac ohne Ortsangabe: Befehle für ein Gerät meinen den PC, nur von Master selbst."""
-        if not self._pc_reachable(local):
-            return None
+        if not self._pc_reachable(local) or modi.parse_mode(message) is not None:
+            return None  # "Beende den Fokusmodus" ist keine App
         order = befehle.pc_default(message)
         found = None if order is None else befehle.parse_befehl(order)
         if (
@@ -2054,8 +2066,8 @@ class ChatService:
             mode_request = modi.parse_mode(message)
             if mode_request is not None:  # Modus wechseln, ohne Modell (M6.8)
                 async with self._turn(queue):  # nie mitten in einer laufenden Anfrage
-                    self.set_mode(mode_request.name, current_channel.get())
-                queue.put_nowait(TextDelta(modi.announce(mode_request.name)))
+                    said = await self._switch_mode(mode_request.name)
+                queue.put_nowait(TextDelta(said))
                 queue.put_nowait(None)
                 return
             topic = befehle.memory_topic(message)

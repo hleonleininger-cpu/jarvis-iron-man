@@ -498,6 +498,13 @@ _CAMERA = re.compile(
     r"(?:in|durch) die (?:kamera|webcam)[?.! ]*)$",
     re.IGNORECASE,
 )
+# "Mach ein Foto": ohne eigene Frage; was zu sehen ist, fragt dann der Kamera-Server selbst.
+_SNAPSHOT = re.compile(
+    r"^\s*(?:(?:hey |ok |okay )?(?:jarvis|ultron),? )?(?:bitte )?"
+    r"mache?(?: mal)?(?: bitte)?(?: mal)? ein foto"
+    r"(?: von mir| mit der (?:kamera|webcam))?[?.! ]*$",
+    re.IGNORECASE,
+)
 # "Scann das Blatt und fass es zusammen" (M11.4)
 _SCAN = re.compile(
     r"^\s*(?:(?:hey |ok |okay )?(?:jarvis|ultron),? )?(?:bitte )?"
@@ -2777,6 +2784,8 @@ def parse_befehl(message: str) -> Request | None:
         return Request(Befehl.SCAN, text=sheet["rest"].strip())
     if _CAMERA.match(message):
         return Request(Befehl.CAMERA, text=message.strip())
+    if _SNAPSHOT.match(message):
+        return Request(Befehl.CAMERA)
     remote = _ON_PC.search(message)
     if remote is not None:  # "Öffne Spotify am PC": erst der Zusatz weg, dann wie gewohnt
         rest = message[: remote.start()] + message[remote.end() :]

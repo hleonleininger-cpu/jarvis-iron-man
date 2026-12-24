@@ -225,9 +225,16 @@ def test_voice_events_validate_fields_and_audit_only_state_and_mic(tmp_path: Pat
     assert post({"event": "heartbeat", "on": True}) == 422  # Angabe passt nicht zur Art
     assert post({"event": "dictation_start", "state": "WARTET"}) == 422
     assert service.status.snapshot() == {"state": {"state": "HÖRT ZU"}, "mic": {"on": True}}
+    assert post({"event": "camera", "on": True}) == 200  # Handstopp (ADR-041)
+    assert post({"event": "camera"}) == 422
+    assert service.status.snapshot()["hand_watch"] == {"on": True}
     with sqlite3.connect(settings.audit_db_path) as conn:
         tools = [row[0] for row in conn.execute("SELECT tool FROM audit ORDER BY id")]
-    assert tools == ["voice_state", "voice_mic_on"]  # Pegel und Lebenszeichen nicht im Audit
+    assert tools == [
+        "voice_state",
+        "voice_mic_on",
+        "voice_camera_on",
+    ]  # Pegel und Lebenszeichen nicht im Audit
 
 
 def _read_events(lines: Any, until: str) -> list[tuple[str, dict[str, object]]]:

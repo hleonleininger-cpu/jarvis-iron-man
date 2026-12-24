@@ -1,6 +1,7 @@
 """ "Fahr den PC herunter" und vor allem "Herunterfahren abbrechen" ohne Modell: für das Abbrechen
 bleiben nur 60 Sekunden. Die Rückfrage aus der Policy bleibt."""
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,12 @@ from jarvis_core.agent.befehle import Befehl, parse_befehl
 from jarvis_core.audit import AuditLog
 from jarvis_core.config.settings import McpServerConfig, Settings
 from jarvis_core.policy import RiskClass
+
+
+@pytest.fixture(autouse=True)
+def not_at_the_mac(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Am Mac lehnt JARVIS "den PC" schon vorher ab; hier geht es um den Weg am PC."""
+    monkeypatch.setattr(sys, "platform", "linux")
 
 
 @pytest.mark.parametrize(

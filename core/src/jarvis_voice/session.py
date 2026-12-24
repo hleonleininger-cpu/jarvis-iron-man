@@ -233,6 +233,7 @@ class VoiceSession:
         self._speech_frames = 0
         self._cuts = 0  # zählt die Unterbrechungen: was danach noch käme, bleibt stumm
         self._hand_on = False
+        self._unprompted = False  # spricht von sich aus (Erinnerung), ohne "Hey Jarvis"
         self._hand_off_later: asyncio.TimerHandle | None = None
         self._echo = EchoGuard()
         self._reply: asyncio.Task[None] | None = None
@@ -815,14 +816,16 @@ class VoiceSession:
     # ------------------------------------------------------------------- Handstopp (M17.10)
     def _open_hand(self) -> None:
         """Kamera an, solange wirklich Ton läuft (der Zustand SPRICHT dauert auch über eine
-        Rückfrage am Bildschirm an). Im Schlafmodus bleibt sie aus."""
-        if self.parts.hand is None or self.state is not State.SPEAKING:
+        Rückfrage am Bildschirm an). Aus bleibt sie im Schlafmodus und wenn er von sich aus
+        spricht: erst "Hey Jarvis" sagt, dass Master da ist (ADR-041)."""
+        if self.parts.hand is None or self.state is not State.SPEAKING or self._unprompted:
             return
         if self._hand_off_later is not None:
             self._hand_off_later.cancel()
             self._hand_off_later = None
         if not self._hand_on:
             self._hand_on = True
+            self._report("camera", on=True)
             with contextlib.suppress(Exception):  # ohne Kamera spricht er trotzdem
                 self.parts.hand.start(self._hand_raised)
 
@@ -837,6 +840,7 @@ class VoiceSession:
             self._hand_off_later = None
         if self._hand_on and self.parts.hand is not None:
             self._hand_on = False
+            self._report("camera", on=False)
             with contextlib.suppress(Exception):
                 self.parts.hand.stop()
 
@@ -856,7 +860,11 @@ class VoiceSession:
             await asyncio.sleep(0.5)
         sleeping = self.state is State.SLEEP
         self.parts.indicator.cue("wake")
-        await self._say(spoken_reminder(text))
+        self._unprompted = True
+        try:
+            await self._say(spoken_reminder(text))
+        finally:
+            self._unprompted = False
         if not sleeping and self.state is State.SPEAKING:
             self._to_waiting()
 

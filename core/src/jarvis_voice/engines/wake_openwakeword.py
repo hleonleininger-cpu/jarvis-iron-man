@@ -3,11 +3,16 @@
 ONNX (M2.1). Version 0.4.0 braucht nur onnxruntime (Windows und macOS); die Modelle kommen aus
 `jarvis voice setup`."""
 
+from collections import deque
 from pathlib import Path
 
 from jarvis_voice.engines import need
 
 CHUNK_SAMPLES = 1280  # openWakeWord arbeitet mit Vielfachen von 80 ms
+# Das Paket hebt 10 s Ton auf und kopiert sie bei jedem Stück ganz in eine Liste, liest davon aber
+# nur das Stück und 480 Samples davor. Am M1 war das ein Viertel der Grundlast (gemessen 23.12.);
+# die Werte des Modells sind mit dem kurzen Puffer genau dieselben.
+RAW_SAMPLES = 2 * CHUNK_SAMPLES
 
 
 class OpenWakeWordDetector:
@@ -21,6 +26,7 @@ class OpenWakeWordDetector:
             wakeword_model_paths=[str(wake)],
             melspec_onnx_model_path=str(melspectrogram), embedding_onnx_model_path=str(embedding),
         )  # fmt: skip
+        self._model.preprocessor.raw_data_buffer = deque(maxlen=RAW_SAMPLES)
         self.threshold = threshold
         self.last_score = 0.0
         self._buffer = bytearray()

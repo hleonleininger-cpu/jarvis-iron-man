@@ -146,6 +146,10 @@ class RequestGuard:
     # Rolle aus dem Agenten-Team (M14.6): legt sie einem anderen eine Aufgabe an, steht dabei,
     # von wem sie kommt, und im Audit stehen beide Namen.
     absender: str = ""
+    # Sprachgespräch am selben Rechner, und das Werkzeug, das Master darin gerade selbst verlangt
+    # hat (fester Befehl): nur dafür gilt `im_gespraech_frei` (ADR-041).
+    gespraech: bool = False
+    gesagt: str = ""
 
 
 # Was auf dem Bildschirm, in der Ablage oder im Fenstertitel steht, kann eine Mail sein.
@@ -165,6 +169,9 @@ _SCREEN_CONTENT = frozenset(
         "list_github_notifications",  # Titel aus privaten Projekten
     }
 )
+
+
+_CAMERA_TOOLS = frozenset({"look_at_camera", "scan_document"})
 
 
 def _is_private(result: object) -> bool:
@@ -607,6 +614,10 @@ class McpHub:
             self._record(channel, name, risk, decision, "blocked")
             return DENY_MESSAGE
         if decision is Decision.CONFIRM:
+            if guard is not None and guard.gesagt == name and name in cfg.im_gespraech_frei:
+                return await self._execute(
+                    server, call_tool, name, args, risk, "ALLOW_CONVERSATION", channel
+                )
             return await self._confirmed_call(server, call_tool, name, args, risk, channel)
         if guard is not None and guard.umleiten is not None:
             elsewhere = await guard.umleiten(name, args)
@@ -625,8 +636,9 @@ class McpHub:
         channel: str,
     ) -> Any:
         cfg = self._servers[server]
-        # Augensymbol (Bildschirm lesen, M3.9) oder Rahmen (Maus und Tastatur, M4.7) im HUD
+        # Im HUD: Augensymbol (Bildschirm lesen, M3.9), Rahmen (Maus und Tastatur, M4.7), Kamera
         shown = "screen_read" if cfg.requires == "screen" else "input_active" if cfg.eingabe else ""
+        shown = "camera" if name in _CAMERA_TOOLS else shown
         status = self.status if shown else None
         if status is not None:
             status.publish(shown, on=True)
@@ -762,10 +774,15 @@ class McpHub:
 
         previous = self._selected
         self._selected = frozenset({tool})
+        guard = current_guard.get()
+        if guard is not None and guard.gespraech:
+            guard.gesagt = tool
         try:
             return await self.gated_call(server, call_tool, tool, args)
         finally:
             self._selected = previous
+            if guard is not None:
+                guard.gesagt = ""
 
     async def call_internal_args(self, tool: str, args: dict[str, Any]) -> Any:
         """Ein lokales Werkzeug mit Argumenten ohne Modell aufrufen (feste Befehle, M6.7). Nur

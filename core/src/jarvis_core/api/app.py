@@ -150,6 +150,7 @@ _VOICE_FIELDS: dict[str, frozenset[str]] = {
     "level": frozenset({"level", "source"}),
     "heartbeat": frozenset(),
     "agent": frozenset({"name"}),
+    "camera": frozenset({"on"}),  # Kamera an für den Handstopp
 }
 
 
@@ -158,8 +159,9 @@ class VoiceEvent(BaseModel):
     (nur die Art); Pegel und Lebenszeichen nur ans HUD, sonst flutete das Audit."""
 
     event: Literal[
-        "dictation_start", "dictation_end", "state", "mic", "level", "heartbeat", "agent"
-    ]
+        "dictation_start", "dictation_end", "state", "mic", "level", "heartbeat", "agent",
+        "camera",
+    ]  # fmt: skip
     state: VoiceState | None = None
     on: bool | None = None
     level: int | None = Field(default=None, ge=0, le=7)
@@ -682,6 +684,10 @@ def create_app(
                 tool = "voice_mic_on" if item.on else "voice_mic_off"
                 service.record_event("voice", tool, "READ", "ALLOW", "ok")
                 service.status.publish("mic", on=item.on)
+            case "camera":
+                tool = "voice_camera_on" if item.on else "voice_camera_off"
+                service.record_event("voice", tool, "READ", "ALLOW", "ok")
+                service.status.publish("hand_watch", on=item.on)
             case "level":
                 service.status.publish("level", level=item.level, source=item.source)
             case "heartbeat":

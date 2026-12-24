@@ -1198,6 +1198,36 @@ Vorher den neuen Stand auf beiden Rechnern einspielen und JARVIS neu starten. Al
 Noch einzurichten, die Zugangsdaten gibst nur du ein: Discord-Bot, Telegram-Bot und die
 Google-Privatadresse (`uv run jarvis secrets set google_kalender`).
 
+## T23 Am Mac, 25.12. (ca. 30 Minuten, alles gesprochen, in dieser Reihenfolge)
+
+1. **Hören und Stimme (5 Minuten).**
+   - Aus etwa zwei Metern: "Hey Ultron, wie heißt du?", danach dasselbe mit "Hey Jarvis".
+     Erwartet: "Ich bin JARVIS, dein Assistent." Bitte mitzählen, wie oft er beim ersten Mal hört.
+   - "Was hast du gesagt?" Erwartet: derselbe Satz noch einmal.
+   - "Ultron-Stimme an", dann "Normale Stimme". Gefällt dir die Ultron-Stimme?
+   - "Teammeeting". Verstehst du Astra, Neon und Qwen gut, oder spricht jemand zu schnell?
+2. **Alltag ohne langes Warten (5 Minuten).**
+   - "Was ist mein nächster Termin?", "Setz Milch auf die Einkaufsliste", "Streich Milch von der
+     Einkaufsliste", "Stell einen Timer auf 1 Minute".
+   - "Starte den Fokusmodus für 40 Minuten", dann "Beende den Fokusmodus". Erwartet: "Fokus
+     beendet.", am PC passiert nichts.
+3. **Kamera (10 Minuten).** Beim ersten Mal fragt macOS, ob das Terminal die Kamera benutzen darf.
+   Das beantwortest nur du.
+   - Etwas in die Hand nehmen: "Was halte ich in der Hand?" Erwartet: Rückfrage, nach dem Ja ein
+     Foto im Fenster und eine Antwort. Das lokale Modell braucht dafür eine Weile. Oben im HUD
+     steht so lange "Kamera an".
+   - Ein bedrucktes Blatt quer und groß ins Bild halten: "Scann das Blatt und fass es zusammen".
+   - "Erzähl mir etwas über den Mond" und beim Vorlesen die offene Hand heben. Erwartet: er hört
+     sofort auf zu sprechen.
+   - Nur wenn du den Schalter bestätigt hast: "Hey Jarvis, mach ein Foto". Erwartet: keine
+     Rückfrage. Danach "Mach ein Foto" ins HUD tippen. Erwartet: er fragt.
+4. **Pilot in TextEdit (5 Minuten).** "Öffne TextEdit am Mac", ein leeres Dokument öffnen, dann
+   "Schreib in TextEdit: Hallo, das ist ein Test". Beim zweiten Versuch während des Tippens
+   zweimal Esc drücken. Erwartet: er hört sofort auf. Nichts abschicken, nichts kaufen.
+5. **Stimmprüfung (5 Minuten, nur wenn du willst).** Danach kann er deine Stimme von anderen
+   unterscheiden. Im Ordner `core`: `uv run jarvis voice setup --nur speaker_titanet`, dann
+   `uv run jarvis voice anlernen` und den Anweisungen folgen.
+
 ## T24 Testtag mit Master (geplant für den 25.12., zusammen etwa 70 Minuten)
 
 Reihenfolge so, dass das Wichtigste zuerst kommt. Nach jedem Block kann Schluss sein.
