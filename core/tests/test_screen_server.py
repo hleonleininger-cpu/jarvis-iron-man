@@ -181,3 +181,23 @@ async def test_a_silent_vision_model_leaves_the_text(
     monkeypatch.setattr(fake, "capture", no_pixels)
     failed = await server.read_screen_data("fenster")
     assert failed["ok"] is False and "Bildmodell" in failed["fehler"]
+
+
+async def test_blocked_window_appearing_during_ocr_is_not_photographed(
+    fake: FakeScreen, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Texterkennung dauert: das zweite Foto (Bildmodell) prüft die Sperrliste noch einmal."""
+
+    async def slow_ocr(_image: Image) -> str:
+        fake.front = "Bitwarden"
+        return "Hallo Welt"
+
+    async def describe(*_args: object) -> str:
+        return "Ein Tresor."
+
+    server.configure([], tmp_path / "shots", model="bild")
+    monkeypatch.setattr(fake, "ocr", slow_ocr)
+    monkeypatch.setattr(server.vision, "describe", describe)
+    result = await server.read_screen_data("fenster")
+    assert fake.pictures == []
+    assert result["ok"] is True and result["text"] == "Hallo Welt" and "bild" not in result

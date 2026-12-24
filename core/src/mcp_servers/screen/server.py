@@ -120,7 +120,9 @@ async def read_screen_data(bereich: str = "fenster", frage: str = "") -> dict[st
         text = (await adapter().ocr(image)).strip()
     except ScreenError as exc:
         problem = str(exc)
-    if _model:
+    # Das Bildmodell bekommt ein zweites Foto. Die Texterkennung davor dauert, inzwischen kann ein
+    # gesperrtes Fenster vorn sein.
+    if _model and not isinstance(_check_area(bereich), dict):
         try:
             png = adapter().picture(area)
             picture = await vision.describe(png, frage, _ollama, _model)
