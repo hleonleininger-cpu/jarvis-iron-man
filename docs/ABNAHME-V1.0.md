@@ -12,9 +12,9 @@ Der 26.12. ist für Nachtests frei, der 27.12. für Korrekturen. Ablauf: T24 in 
 
 | Ort | Stand | Bemerkung |
 |---|---|---|
-| PC, Core und HUD | f4d2d72 | läuft seit 24.12. 14:41, Arbeitsordner sauber |
-| Mac, Core und HUD | 6ac6e93 | Angabe des Mac-Arbeiters |
-| Gemeinsamer Zweig `claude/m14-team` | b7489f1 (Mac-Stand) und dieser Bericht | alles zusammengeführt, noch nirgends eingespielt |
+| PC, Core und HUD | a6352de | läuft seit 24.12. 17:55, nach Masters Ja; `kurse` und `kunden` eingeschaltet |
+| Mac, Core und HUD | 5b4ed57 | seit 24.12. 17:59, nach Masters Ja im Mac-Chat (Angabe des Mac-Arbeiters) |
+| Gemeinsamer Zweig `claude/m14-team` | 5b4ed57 (Mac-Stand), d5c9c58 und dieser Bericht | neuer als der PC: gesprochenes "Abbrechen" in der Fragerunde (d5c9c58) fehlt dort noch |
 | `main` | 81bea19 (09.11.) | 451 Commits hinter `claude/m14-team` |
 
 ### Wie die Stände zusammenhängen
@@ -25,15 +25,14 @@ f4d2d72 (PC) ist in 82c1786 enthalten, ebenso b8f8e2d (Masters Gerätetest vom 2
 | Zweig | Commit | Inhalt | Nächster Schritt |
 |---|---|---|---|
 | `claude/pc-pilot-ansichten` | siehe `STAND.md` | Pilot über mehrere Ansichten, Wechselkurse, Betriebe ohne Webseite, Hinweis bei erfundenem Nachsehen, dieser Bericht | in `claude/m14-team` enthalten |
-| `claude/m17-mac` | b7489f1 | Zeiger am Mac, "Schreib in TextEdit: ...", Handstopp endet nach 5 Minuten | vom Mac-Arbeiter geprüft (3702 bestanden, 18 übersprungen), im PC-Zweig enthalten |
+| `claude/m17-mac` | 5b4ed57 | Zeiger am Mac, "Schreib in TextEdit: ...", Handstopp endet nach 5 Minuten, vorderste App sicher erkannt | vom Mac-Arbeiter geprüft (3706 bestanden, 17 übersprungen), im PC-Zweig enthalten |
 | `claude/m14-team-i1gguy` | 8b384ce | Auftrag für Version 1.0 | im PC-Zweig enthalten |
 
 Auf dem PC gibt es außerdem den Arbeitsordner `wip/team` (1539777) und einen Git-Stash ("PC:
 tasklist-Bytes…") aus früheren Sitzungen. Beides ist unangetastet.
 
-**Was wartet auf ein Ja?** Die Zusammenführung nicht, sie ist erledigt. Offen ist nur das
-Einspielen auf dem PC. Das ist ein Neustart von Masters laufendem JARVIS und braucht nach
-`CLAUDE.md` seine eigene Freigabe.
+**Was wartet auf ein Ja?** Nur die kleine Korrektur d5c9c58 am PC. Der große Stand ist auf beiden
+Rechnern eingespielt.
 
 **CI war rot.** Seit dem Zeiger (b11fbc4) scheiterte auf GitHub der Linux-Teil an zwei Typangaben in
 `tests/test_input_pointer.py`; die Linux-Tests liefen deshalb nicht mehr. Der Windows-Teil und das
@@ -96,8 +95,8 @@ Smart-Home-Geräte, Websuche DuckDuckGo oder SearXNG, Cloud-Budget, welches Ger�
 
 | Nr. | Status | Stand |
 |---|---|---|
-| J-012 Restaurant ohne Webseite | PARTIAL | Suche, Auswahl und Fragerunde am 24.12. mit echten Quellen durchlaufen (58 s), am PC noch aus. Ein Durchlauf bis zur Vorschau fehlt |
-| J-013 Börsendaten lesen | PARTIAL | Wechselkurse der EZB gebaut, aus. Aktien und DAX: keine freie Quelle ohne Konto gefunden |
+| J-012 Restaurant ohne Webseite | PARTIAL | Suche, Auswahl und Fragerunde am 24.12. am laufenden PC-JARVIS durchlaufen (50 s, als Text). Per Stimme und bis zur Vorschau fehlt |
+| J-013 Börsendaten lesen | PARTIAL | Wechselkurse der EZB laufen am PC (als Text geprüft). Aktien und DAX: keine freie Quelle ohne Konto gefunden |
 | J-015 Modellsteuerung | PARTIAL | Plan steht (`PLAN-MODELLSTEUERUNG.md`), Messung am 25.12. |
 
 ## 2. Die 68 übersprungenen Tests
@@ -126,7 +125,8 @@ laufenden PC 72 übrig gebliebene Prozesse auf: Bricht der Client die Verbindung
 Unterbrechen einer Sprachanfrage), blieben alle 18 Server liegen, je Abbruch 36 Prozesse und knapp
 1 GB zugesagter Speicher, bis zum Neustart. Ursache: Der Abbruch wurde in jeder Runde neu an die laufende
 Anfrage weitergereicht und störte ihr Aufräumen. Behoben, mit drei neuen Tests; die zwei alten laufen
-jetzt auch unter Windows. Am Mac ist der Fehler bis zum nächsten Einspielen ebenfalls drin.
+jetzt auch unter Windows und am Mac. Am PC nach dem Einspielen nachgemessen: 44 Prozesse während der
+Antwort, nach zwei Abbrüchen jedes Mal wieder 4 wie vorher.
 
 **Browser:** Vier Tests mit echtem Browser waren bis heute auch übersprungen und laufen jetzt am PC mit.
 Sie suchten das Chromium, das eine frühere Sitzung am 9.12. geladen hat. Es
@@ -173,7 +173,7 @@ fehlt etwas, das nur Master geben kann. T22 bis T24 stehen in `ANLEITUNG-TEST.md
 | M11.4 Blatt scannen | PARTIAL | nie mit echter Kamera, nicht eingeschaltet (T23) |
 | M14.4 Teammeeting mit Stimmen | PARTIAL | anhören |
 | M15.7 Tempo | PARTIAL | Zeiten per Stimme messen (T22, T24) |
-| M17.10 Kamera-Fragen, Handstopp | PARTIAL | nie mit echter Kamera (T23); getippt im HUD geht ein Foto auch ohne "Hey Jarvis", mit Rückfrage |
+| M17.10 Kamera-Fragen, Handstopp | PARTIAL | nie mit echter Kamera (T23); getippt im HUD geht ein Foto auch ohne "Hey Jarvis", immer mit Rückfrage; das bleibt so (Master am 24.12. im Mac-Chat, Angabe des Mac-Arbeiters) |
 | M17.12 Stimme, Stimmerkennung, Sprachen | PARTIAL | Stimmerkennung ist am PC aus und nicht angelernt |
 
 ### C. Werkzeuge und Schnittstellen
