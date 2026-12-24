@@ -46,6 +46,7 @@ class Befehl(StrEnum):
     RESUME = "weiter-hoeren"
     TIMER_STOP = "timer-aus"
     SHOPPING_LIST = "einkaufsliste"
+    SHOPPING_DONE = "einkauf_streichen"
     SONG = "lied"
     RADIO = "radio"
     PLAYLIST = "playlist"
@@ -91,12 +92,14 @@ class Befehl(StrEnum):
     TIMER_LIST = "timer_liste"
     HOMEWORK = "hausaufgaben"
     WATER = "wasser"
+    WATER_ADD = "wasser_eintragen"
     MAILS = "mails"
     NOW_PLAYING = "was_laeuft"
     CALENDAR_ADD = "termin_neu"
     CALENDAR_DELETE = "termin_weg"
     CALENDAR_MOVE = "termin_schieben"
     CALENDAR_LIST = "termine_tag"
+    NEXT_EVENT = "naechster_termin"
     REMIND = "erinnerung"
     ALARM = "wecker"
     VOLUME = "lautstaerke"
@@ -920,6 +923,38 @@ def calendar_list(message: str, now: datetime | None = None) -> "Request | None"
     return None if day is None else Request(Befehl.CALENDAR_LIST, text=f"{day:%Y-%m-%d}")
 
 
+_NEXT_EVENT = re.compile(
+    r"^(?:(?:was|wann) ist (?:mein|der) |wann habe? ich (?:den|meinen) )?nächste[rn]? termin$"
+)
+NEXT_EVENT_DAYS = 14
+
+
+def next_event_window(today: date) -> str:
+    return f"{today}/{today + timedelta(days=NEXT_EVENT_DAYS)}"
+
+
+def next_event_reply(result: object, now: datetime) -> str:
+    """Der erste Termin, der noch nicht begonnen hat."""
+    if not succeeded(result):
+        return failure_text(result) or "Der Kalender ließ sich nicht lesen."
+    data = cast("dict[str, Any]", result)
+    hint = str(data.get("hinweis") or "")
+    ahead: list[tuple[str, str, str]] = []  # Beginn (Ortszeit), Titel, gesprochene Zeit
+    for event in _list(data.get("termine")):
+        start = str(event.get("start", ""))
+        title = str(event.get("titel", "")).strip() or "ohne Titel"
+        if event.get("ganztaegig") or len(start) < 16:
+            day = date.fromisoformat(start[:10])
+            if day > now.date():
+                ahead.append((start[:10], title, spoken_day(day, now.date())))
+        elif start[:16] > f"{now:%Y-%m-%dT%H:%M}":
+            ahead.append((start[:16], title, spoken_when(start[:16], now.date())))
+    if not ahead:
+        return f"In den nächsten zwei Wochen hast du keine Termine. {hint}".strip()
+    _start, title, when = min(ahead)
+    return f"Als Nächstes: {title}, {when}. {hint}".strip()
+
+
 def _window_name(window: str) -> str:
     if window[:1].isdigit():
         day = date.fromisoformat(window)
@@ -1204,6 +1239,41 @@ _SHOPPING_ADD = re.compile(
     r"auf (?:die|meine) einkaufsliste\s*[.!]?\s*$",
     re.IGNORECASE,
 )
+_SHOPPING_DONE = re.compile(
+    _APP_LEAD + r"(?:streich|streiche|nimm|lösch|lösche)(?: bitte)? (?:(?:die|den|das) )?"
+    r"(?!alles\b)(.{2,60}?) von (?:der|meiner) einkaufsliste\s*[.!]?\s*$",
+    re.IGNORECASE,
+)
+_AMOUNT = (
+    r"(?:(?P<n>ein|zwei|drei|vier|\d) (?:glas|gläser)|(?P<ml>\d{1,4}) ?(?:ml|milliliter)"
+    r"|(?P<half>einen halben|nen halben) liter|(?P<liter>einen|\d) liter)"
+)
+_WATER_ADD = re.compile(
+    rf"^(?:trag|trage) (?:bitte )?(?:mir )?{_AMOUNT} wasser ein$".replace("P<", "P<a_")
+    + "|"
+    + rf"^ich hab(?:e)? (?:gerade )?{_AMOUNT} wasser getrunken$".replace("P<", "P<b_")
+)
+GLASS_ML = 250
+MAX_WATER_ML = 2000  # wie im Server der Disziplin-App
+
+
+def water_entry(text: str) -> "Request | None":
+    """ "Trag ein Glas Wasser ein": ein Glas sind 250 ml, die Rückfrage nennt die Menge."""
+    found = _WATER_ADD.match(text)
+    if found is None:
+        return None
+    said = {k[2:]: v for k, v in found.groupdict().items() if v}
+    words = {"ein": 1, "einen": 1, "zwei": 2, "drei": 3, "vier": 4}
+    if "ml" in said:
+        ml = int(said["ml"])
+    elif "half" in said:
+        ml = 500
+    else:
+        word = said.get("n") or said["liter"]
+        ml = (words.get(word) or int(word)) * (GLASS_ML if "n" in said else 1000)
+    return Request(Befehl.WATER_ADD, count=ml) if 1 <= ml <= MAX_WATER_ML else None
+
+
 _PERCENT = re.compile(
     r"^(?:was|wie viel|wieviel) (?:ist|sind) (\d{1,4}) prozent von (\d{1,9})( euro)?$"
 )
@@ -1245,15 +1315,19 @@ _THANKS = ("danke", "danke dir", "dankeschön", "vielen dank", "danke schön")
 _GREETINGS = ("guten morgen", "guten tag", "guten abend")
 
 
+def shopping_items(result: object) -> list[tuple[int, str]]:
+    """(Nummer, Ware) der Einkaufsliste: Notizen, die auf "kaufen" enden."""
+    return [
+        (int(e.get("id") or 0), str(e["text"]).removesuffix(" kaufen"))
+        for e in _list(cast("dict[str, Any]", result).get("eintraege"))
+        if str(e.get("text", "")).endswith(" kaufen")
+    ]
+
+
 def shopping_text(result: object) -> str:
     if not succeeded(result):
         return "Die Liste ließ sich nicht lesen."
-    entries = _list(cast("dict[str, Any]", result).get("eintraege"))
-    items = [
-        str(e.get("text", "")).removesuffix(" kaufen")
-        for e in entries
-        if str(e.get("text", "")).endswith(" kaufen")
-    ]
+    items = [item for _id, item in shopping_items(result)]
     if not items:
         return "Die Einkaufsliste ist leer."
     return "Auf der Einkaufsliste: " + ", ".join(items) + "."
@@ -1342,6 +1416,14 @@ def quick_answer(message: str, now: datetime) -> "Request | None":
         return Request(Befehl.TIMER_STOP)
     if re.match(r"^(?:was steht auf (?:der|meiner) einkaufsliste|einkaufsliste)$", text):
         return Request(Befehl.SHOPPING_LIST)
+    struck = _SHOPPING_DONE.match(message)
+    if struck is not None:
+        return Request(Befehl.SHOPPING_DONE, text=struck.group(1).strip())
+    if _NEXT_EVENT.match(text):
+        return Request(Befehl.NEXT_EVENT)
+    water = water_entry(text)
+    if water is not None:
+        return water
     if re.match(r"^wie (?:viel|voll)\b.*\b(?:akku|batterie)\b", text):
         return Request(Befehl.MACHINE, text="akku")
     if re.match(
@@ -2570,6 +2652,18 @@ def timers_text(result: object) -> str | None:
     return "\n".join(f"{t.get('text', 'Timer')}: noch {t.get('restzeit', '?')}" for t in timers)
 
 
+def water_reply(result: object, declined: str, ml: int) -> str:
+    if result is None:
+        return DISZIPLIN_OFF
+    if result == declined:
+        return "Abgebrochen, es wurde nichts eingetragen."
+    if succeeded(result):
+        return f"{ml} ml Wasser sind eingetragen."
+    return failure_text(result) or (
+        result if isinstance(result, str) else "Das Wasser ließ sich nicht eintragen."
+    )
+
+
 def succeeded(result: object) -> bool:
     """Meldet eine Werkzeugantwort Erfolg ({"ok": true})?"""
     mapping: dict[str, Any] = result if isinstance(result, dict) else {}  # pyright: ignore[reportUnknownVariableType]
@@ -2632,6 +2726,7 @@ CALENDAR_COMMANDS = (
     Befehl.CALENDAR_DELETE,
     Befehl.CALENDAR_MOVE,
     Befehl.CALENDAR_LIST,
+    Befehl.NEXT_EVENT,
     Befehl.REMIND,  # Alltagsbefehle laufen über denselben Zweig
     Befehl.ALARM,
     Befehl.VOLUME,
@@ -2642,6 +2737,8 @@ CALENDAR_COMMANDS = (
     Befehl.RESUME,
     Befehl.TIMER_STOP,
     Befehl.SHOPPING_LIST,
+    Befehl.SHOPPING_DONE,
+    Befehl.WATER_ADD,
     Befehl.MESSAGE,
     Befehl.MEETING,
     Befehl.VINTED,
@@ -2704,11 +2801,11 @@ LOOKUPS: dict[Befehl, tuple[str, Callable[[object], str | None]]] = {
     Befehl.NOW_PLAYING: ("spotify_now", now_playing_text),
 }
 # Ohne Einrichtung fragte sonst das Modell, 30 s lang, nur um genau das zu sagen.
-_DISZIPLIN_OFF = "Die Disziplin-App ist hier nicht eingerichtet oder gerade nicht erreichbar."
+DISZIPLIN_OFF = "Die Disziplin-App ist hier nicht eingerichtet oder gerade nicht erreichbar."
 NOT_SET_UP: dict[Befehl, str] = {
     Befehl.MAILS: MAIL_UNAVAILABLE,
-    Befehl.HOMEWORK: _DISZIPLIN_OFF,
-    Befehl.WATER: _DISZIPLIN_OFF,
+    Befehl.HOMEWORK: DISZIPLIN_OFF,
+    Befehl.WATER: DISZIPLIN_OFF,
 }
 
 

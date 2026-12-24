@@ -25,7 +25,11 @@ def test_lookup_phrases(message: str, expected: Befehl) -> None:
 
 @pytest.mark.parametrize(
     "message",
-    ["Trag 500 ml Wasser ein", "Lösch die Hausaufgaben", "Warum läuft der Timer so lange?"],
+    [
+        "Trag 500 ml Wasser für gestern ein",
+        "Lösch die Hausaufgaben",
+        "Warum läuft der Timer so lange?",
+    ],
 )
 def test_other_sentences_go_to_the_model(message: str) -> None:
     assert befehle.parse_befehl(message) is None

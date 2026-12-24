@@ -1771,6 +1771,26 @@ class ChatService:
             return befehle.failure_text(done) if done is not None else None
         return f"Erledigt für {command.to}: {hits[0]['text']}."
 
+    async def _strike_item(self, item: str) -> str | None:
+        """Eine Ware von der Einkaufsliste abhaken; passen mehrere, wird nichts geraten."""
+        found = await self.hub.read_tool("list_notes", {})
+        if found is None:
+            return None
+        if not befehle.succeeded(found):
+            return befehle.shopping_text(found)
+        wanted = item.casefold()
+        items = befehle.shopping_items(found)
+        hits = [e for e in items if e[1].casefold() == wanted]
+        hits = hits or [e for e in items if wanted in e[1].casefold()]
+        if not hits:
+            return f"{item} steht nicht auf der Einkaufsliste."
+        if len(hits) > 1:
+            return "Dazu stehen mehrere Sachen auf der Einkaufsliste. Sag es genauer."
+        done: Any = await self.hub.call_internal_args("complete_note", {"id": hits[0][0]})
+        if not befehle.succeeded(done):
+            return befehle.failure_text(done) if done is not None else None
+        return f"{hits[0][1]} ist von der Einkaufsliste gestrichen."
+
     async def _change_calendar(self, command: befehle.Request) -> str | None:
         """Termin anlegen, löschen oder verschieben ohne Modell, mit Rückfrage des Kalenders."""
         if command.befehl in befehle.SPOTIFY_COMMANDS:  # Lied, Radio, Playlist
@@ -1785,6 +1805,12 @@ class ChatService:
         if command.befehl is befehle.Befehl.SHOPPING_LIST:
             found = await self.hub.read_tool("list_notes", {})
             return None if found is None else befehle.shopping_text(found)
+        if command.befehl is befehle.Befehl.SHOPPING_DONE:
+            return await self._strike_item(command.text)
+        if command.befehl is befehle.Befehl.WATER_ADD:
+            ml = command.count
+            poured: Any = await self.hub.call_confirmed("disziplin_wasser", {"ml": ml})
+            return befehle.water_reply(poured, USER_DECLINED_MESSAGE, ml)
         if command.befehl is befehle.Befehl.SCAN:  # Text vom Blatt kommt nie in den Verlauf
             return await self._photo("scan_document", befehle.scan_args(command.text))
         if command.befehl is befehle.Befehl.MEETING:
@@ -1809,6 +1835,13 @@ class ChatService:
                 self.hub.record_handover(current_channel.get(), command.sender, command.to)
             today = datetime.now(ZoneInfo("Europe/Berlin")).date()
             return befehle.daily_reply(command, done, today)
+        if command.befehl is befehle.Befehl.NEXT_EVENT:
+            now = datetime.now(ZoneInfo("Europe/Berlin"))
+            window = befehle.next_event_window(now.date())
+            coming = await self.hub.read_tool("list_events", {"zeitraum": window})
+            if coming is None:
+                return befehle.CALENDAR_UNAVAILABLE
+            return befehle.next_event_reply(coming, now)
         if command.befehl is befehle.Befehl.CALENDAR_LIST:
             listed = await self.hub.read_tool("list_events", {"zeitraum": command.text})
             if listed is None:
