@@ -186,9 +186,10 @@ def test_it_never_points_at_a_pay_button(fake: PointingFake) -> None:
 
 
 # ------------------------------------------------------------------ echtes Fenster
-@pytest.mark.skipif(sys.platform != "win32", reason="nur unter Windows")
 def test_the_real_window_takes_no_clicks_and_no_focus() -> None:
     """Weit außerhalb des Bildschirms: Master sieht davon nichts."""
+    if sys.platform != "win32":
+        pytest.skip("nur unter Windows")
     from mcp_servers.input import windows
 
     device = windows.WindowsInput()
