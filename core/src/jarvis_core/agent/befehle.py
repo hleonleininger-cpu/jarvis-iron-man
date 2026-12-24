@@ -6,6 +6,7 @@ Server aus), steht "keine Daten" da, nie ein erfundener Wert. Dieses Modul formt
 Daten holt der Dienst über die vorhandenen Werkzeuge (Hub, Policy, Audit).
 """
 
+import random
 import re
 import sys
 import unicodedata
@@ -149,6 +150,8 @@ _PHRASES: dict[str, Befehl] = {
             "schlagzeilen",
             "was ist los in der welt",
             "was gibt es neues in der welt",
+            "lies mir die nachrichten vor",
+            "lies die nachrichten vor",
         )
     },  # fmt: skip
     **{
@@ -207,6 +210,13 @@ _PHRASES: dict[str, Befehl] = {
     "was steht auf meiner aufgabenliste": Befehl.TASKS_OPEN,
     "was habe ich auf der liste": Befehl.TASKS_OPEN,
     "meine aufgaben": Befehl.TASKS_OPEN,
+    "was muss ich noch machen": Befehl.TASKS_OPEN,
+    "was muss ich noch erledigen": Befehl.TASKS_OPEN,
+    "was habe ich noch zu tun": Befehl.TASKS_OPEN,
+    "was habe ich mir notiert": Befehl.TASKS_OPEN,
+    "lies meine notizen vor": Befehl.TASKS_OPEN,
+    "zeig meine notizen": Befehl.TASKS_OPEN,
+    "meine notizen": Befehl.TASKS_OPEN,
     "/aufgaben": Befehl.TASKS_OPEN,
     "was ist überfällig": Befehl.TASKS_LATE,
     "welche aufgaben sind überfällig": Befehl.TASKS_LATE,
@@ -266,6 +276,9 @@ _PHRASES: dict[str, Befehl] = {
     "was habe ich an hausaufgaben": Befehl.HOMEWORK,
     "was sind meine hausaufgaben": Befehl.HOMEWORK,
     "habe ich hausaufgaben": Befehl.HOMEWORK,
+    "hab ich hausaufgaben": Befehl.HOMEWORK,
+    "habe ich noch hausaufgaben": Befehl.HOMEWORK,
+    "hab ich noch hausaufgaben": Befehl.HOMEWORK,
     "/wasser": Befehl.WATER,
     "wasserstand": Befehl.WATER,
     "wie viel wasser habe ich getrunken": Befehl.WATER,
@@ -280,6 +293,8 @@ _PHRASES: dict[str, Befehl] = {
     "habe ich ungelesene mails": Befehl.MAILS,
     "welche ungelesenen mails habe ich": Befehl.MAILS,
     "welche neuen mails habe ich": Befehl.MAILS,
+    "wie viele mails habe ich": Befehl.MAILS,
+    "wie viele neue mails habe ich": Befehl.MAILS,
     "was läuft gerade": Befehl.NOW_PLAYING,
     "was läuft bei spotify": Befehl.NOW_PLAYING,
     "was läuft gerade bei spotify": Befehl.NOW_PLAYING,
@@ -287,6 +302,8 @@ _PHRASES: dict[str, Befehl] = {
     "wie heisst das lied": Befehl.NOW_PLAYING,
     "welches lied läuft gerade": Befehl.NOW_PLAYING,
     "welcher song läuft gerade": Befehl.NOW_PLAYING,
+    "was läuft gerade für ein lied": Befehl.NOW_PLAYING,
+    "was ist das für ein lied": Befehl.NOW_PLAYING,
     **dict.fromkeys(
         (
             "stoppe das video",
@@ -344,7 +361,8 @@ TASK_VIEWS: dict[Befehl, tuple[str, str, str]] = {
 }
 MAX_TASKS_LISTED = 15
 _FOCUS = re.compile(
-    r"^(?:fo[ck]us|starte (?:den )?fo[ck]us|fo[ck]us starten)(?: (\d{1,3}))?(?: min(?:uten)?)?$"
+    r"^(?:fo[ck]us(?:modus)?|starte (?:den )?fo[ck]us(?:modus)?|fo[ck]us(?:modus)? starten)"
+    r"(?:(?: für)? (\d{1,3}))?(?: min(?:uten)?)?$"
 )
 
 
@@ -864,6 +882,7 @@ _CALENDAR_DAY = frozenset(
         "was habe ich": ("x vor", "x so vor"),
         "was hab ich": ("x vor", "x so vor"),
         "was steht": ("x an", "x im kalender"),
+        "was mache ich": ("x",),
         "habe ich": ("x termine", "x einen termin", "x etwas vor", "x was vor"),
         "hab ich": ("x termine", "x einen termin", "x etwas vor", "x was vor"),
         "welche termine habe ich": ("x",),
@@ -1327,6 +1346,15 @@ def quick_answer(message: str, now: datetime) -> "Request | None":
         return Request(Befehl.DIRECT, text=f"Guten {part}, Master.")
     if text in ("was kannst du", "was kannst du alles", "was kannst du so"):
         return Request(Befehl.DIRECT, text=CAPABILITIES)
+    if text == "gute nacht":
+        return Request(Befehl.DIRECT, text="Gute Nacht.")
+    if text in ("wirf eine münze", "münze werfen", "kopf oder zahl"):
+        return Request(Befehl.DIRECT, text=random.choice(("Kopf.", "Zahl.")))
+    if text in ("würfel", "würfel mal", "würfle", "würfle mal"):
+        return Request(Befehl.DIRECT, text=f"Eine {random.randint(1, 6)}.")
+    if text in ("welcher tag ist morgen", "welches datum haben wir morgen"):
+        said = clock_text(Befehl.DATE, now + timedelta(days=1))
+        return Request(Befehl.DIRECT, text=said.replace("Heute", "Morgen", 1))
     if text == "wie heisst du":
         return Request(Befehl.WHO)
     if text in ("wie geht es dir", "wie geht s dir", "wie gehts dir", "wie geht s", "wie gehts"):
