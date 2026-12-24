@@ -24,7 +24,7 @@ import keyring
 from keyring.errors import KeyringError
 from mcp.server.mcpserver import MCPServer
 
-from mcp_servers.redirect import NoRedirect
+from mcp_servers.redirect import UNCLEAR, NoRedirect
 
 KEYRING_SERVICE = "jarvis"
 KEYRING_ENTRY = "pc_knoten"
@@ -34,6 +34,7 @@ SHOW_TIMEOUT_SECONDS = 20  # Spotify darf am PC erst starten
 MAX_BYTES = 200_000
 MAX_TEXT = 2_000
 SESSION_ID = "mac-zentrale"
+ORDER_PATH = "/v1/ask"
 PRIVATE_SUFFIXES = (".local", ".lan", ".home.arpa", ".internal", ".ts.net")
 TAILNET = ipaddress.ip_network("100.64.0.0/10")
 
@@ -102,8 +103,9 @@ def _call(
     except urllib.error.HTTPError as exc:
         reason = "forbidden" if exc.code in (401, 403) else "http_error"
         return _fail(f"Der PC antwortet mit Status {exc.code}.", reason)
-    except TimeoutError:
-        return _fail("Der PC hat nicht rechtzeitig geantwortet.", "timeout")
+    except (TimeoutError, ConnectionError):  # abgeschickt, aber keine Antwort
+        hint = f" {UNCLEAR}" if path == ORDER_PATH else ""
+        return _fail(f"Der PC hat nicht rechtzeitig geantwortet.{hint}", "timeout")
     except (OSError, ValueError):
         return _fail(
             "Der PC ist nicht erreichbar (läuft sein Core, ist er im Tailnet?).", "unreachable"
@@ -117,7 +119,9 @@ def order_data(text: str, send: Send = http_send) -> dict[str, Any]:
     text = text.strip()
     if not text or len(text) > MAX_TEXT:
         return _fail(f"Der Auftrag muss 1 bis {MAX_TEXT} Zeichen lang sein.", "invalid_input")
-    data = _call("POST", "/v1/ask", {"text": text, "session_id": SESSION_ID}, send, TIMEOUT_SECONDS)
+    data = _call(
+        "POST", ORDER_PATH, {"text": text, "session_id": SESSION_ID}, send, TIMEOUT_SECONDS
+    )
     if data.get("ok") is False:
         return data
     return {

@@ -20,7 +20,7 @@ import keyring
 from keyring.errors import KeyringError
 from mcp.server.mcpserver import MCPServer
 
-from mcp_servers.redirect import NoRedirect
+from mcp_servers.redirect import UNCLEAR, NoRedirect
 
 KEYRING_SERVICE = "jarvis"
 KEYRING_ENTRY = "disziplin"
@@ -71,6 +71,12 @@ def _write_url(read_url: str) -> str:
     return read_url.replace("jarvis-heute", "jarvis-schreiben")
 
 
+def _no_answer(exc: Exception, dry_run: bool = False) -> dict[str, Any]:
+    if dry_run or isinstance(exc, urllib.error.URLError):  # nichts geschrieben
+        return _fail("Die Disziplin-App ist nicht erreichbar.", "unreachable")
+    return _fail(f"Die Disziplin-App hat nicht geantwortet. {UNCLEAR}", "unklar")
+
+
 def _write(body: dict[str, Any], send: Send) -> dict[str, Any]:
     access = load_access()
     if access is None:
@@ -86,8 +92,8 @@ def _write(body: dict[str, Any], send: Send) -> dict[str, Any]:
     except urllib.error.HTTPError as exc:
         reason = "forbidden" if exc.code in (401, 403) else "http_error"
         return _fail(f"Die Disziplin-App antwortet mit Status {exc.code}.", reason)
-    except (OSError, ValueError):
-        return _fail("Die Disziplin-App ist nicht erreichbar.", "unreachable")
+    except (OSError, ValueError) as exc:
+        return _no_answer(exc)
     if not isinstance(data, dict) or cast("dict[str, Any]", data).get("ok") is not True:
         return _fail("Die Disziplin-App hat die Änderung nicht angenommen.", "rejected")
     return {"ok": True, "quelle": "Disziplin-App (live)", **data}
@@ -195,8 +201,8 @@ def _api_write(body: dict[str, Any], send: Send) -> dict[str, Any]:
         hint = _app_reason(exc)
         reason = "forbidden" if exc.code in (401, 403) else "rejected" if hint else "http_error"
         return _fail(hint or f"Die Disziplin-App antwortet mit Status {exc.code}.", reason)
-    except (OSError, ValueError):
-        return _fail("Die Disziplin-App ist nicht erreichbar.", "unreachable")
+    except (OSError, ValueError) as exc:
+        return _no_answer(exc, dry_run=body.get("trocken") is True)
     answer = cast("dict[str, Any]", data) if isinstance(data, dict) else {}
     values: object = answer.get("daten")
     if answer.get("ok") is not True or not isinstance(values, dict):

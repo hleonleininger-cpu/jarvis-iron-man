@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from mcp_servers.notion.jsonutil import as_dict, as_list
-from mcp_servers.redirect import NoRedirect
+from mcp_servers.redirect import UNCLEAR, NoRedirect
 
 NOTION_API_URL = "https://api.notion.com/v1"
 # Die konfigurierten IDs sind Data-Source-IDs (Schema-Audit im alten Projekt jarvis-os).
@@ -54,6 +54,7 @@ ERROR_TEXTS: dict[str, str] = {
         "Notion hat die Anfrage abgelehnt (z. B. ist die ID eine Datenbank statt einer Seite)."
     ),
     "rate_limited": "Notion begrenzt gerade die Anfragen. Bitte später erneut versuchen.",
+    "write_unclear": f"Notion hat nicht geantwortet. {UNCLEAR}",
     "unavailable": "Notion ist gerade nicht erreichbar.",
     "invalid_response": "Notion lieferte eine unerwartete Antwort.",
     "forbidden_request": "Dieser Notion-Zugriff ist nicht erlaubt.",
@@ -152,7 +153,8 @@ class NotionClient:
             response = self._transport(method, f"{NOTION_API_URL}{path}", headers, payload)
         except (OSError, TimeoutError) as exc:
             log_error(step, None, f"network_error:{type(exc).__name__}")
-            raise NotionError("unavailable") from None
+            sent = path == "/pages" and not isinstance(exc, urllib.error.URLError)
+            raise NotionError("write_unclear" if sent else "unavailable") from None
         if response.status == 401:
             log_error(step, 401, _error_code(response.body))
             raise NotionError("unauthorized")

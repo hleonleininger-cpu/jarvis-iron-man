@@ -22,6 +22,7 @@ from urllib.parse import urljoin, urlsplit
 
 from mcp_servers.calendar.ics import Event, build_vevent, parse_events
 from mcp_servers.calendar.timeutil import TZ, start_of_day
+from mcp_servers.redirect import UNCLEAR
 
 AddrInfo = tuple[socket.AddressFamily, socket.SocketKind, int, str, tuple[object, ...]]
 CALDAV_ENTRY_URL = "https://caldav.icloud.com/"
@@ -46,6 +47,7 @@ ERROR_TEXTS: dict[str, str] = {
         "Bitte 'jarvis secrets set apple_caldav' erneut ausführen."
     ),
     "rate_limited": "iCloud begrenzt gerade die Anfragen. Bitte später erneut versuchen.",
+    "write_unclear": f"iCloud hat nicht geantwortet. {UNCLEAR}",
     "unavailable": "iCloud ist gerade nicht erreichbar.",
     "invalid_response": "iCloud lieferte eine unerwartete Antwort.",
     "calendar_not_found": "Es wurde kein passender Kalender gefunden.",
@@ -312,7 +314,8 @@ class CalDavClient:
             response = self._transport(method, url, headers, body.encode() if body else None)
         except (OSError, TimeoutError) as exc:
             log_error(step, None, f"network_error:{type(exc).__name__}")
-            raise CalDavError("unavailable") from None
+            sent = method in ("PUT", "DELETE") and not isinstance(exc, urllib.error.URLError)
+            raise CalDavError("write_unclear" if sent else "unavailable") from None
         if response.status == 403 and method in ("PUT", "DELETE"):
             # Die Anmeldung hat beim Lesen eben noch funktioniert: Kalender schreibgeschützt.
             log_error(step, response.status, "read_only")
