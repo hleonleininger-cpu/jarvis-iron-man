@@ -1238,7 +1238,7 @@ Sekunden bis zur Antwort und was das Protokoll des Core zeigt (nur Namen der Wer
 | 4.5 | Dasselbe, und die Maus kräftig bewegen, solange der Pfeil unterwegs ist | es wird nichts getippt | M17.7 | |
 | **5** | **Mac und PC (5 Min., der PC muss an sein)** | | | |
 | 5.1 | "Öffne Spotify" | geht am PC auf | M17.5 | |
-| 5.2 | "Schreib in den Editor am PC: Hallo vom Mac" (Editor am PC offen) | steht am PC im Editor | M17.5, M17.6 | |
+| 5.2 | "Schreib in den Editor am PC: Das ist ein Test" (Editor am PC offen) | steht am PC im Editor | M17.5, M17.6 | |
 | 5.3 | Du sagst der PC-Sitzung selbst, dass sie den PC-JARVIS kurz anhält, dann "Öffne Spotify am PC" | er sagt, dass der PC nicht erreichbar ist, und hängt nicht | M17.5 | |
 
 **Nur wenn du willst, 5 Minuten:** Stimmprüfung, danach kann er deine Stimme von anderen unterscheiden.
