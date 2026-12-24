@@ -1705,16 +1705,26 @@ class ChatService:
             else befehle.spotify_reply(command, result, USER_DECLINED_MESSAGE)
         )
 
-    async def _stop_timer(self) -> str | None:
-        """Genau ein laufender Timer wird gelöscht; bei mehreren wird nichts geraten."""
-        running: Any = await self.hub.read_tool("list_timers", {})
-        if running is None:
+    async def _stop_timer(self, kind: str) -> str | None:
+        """Genau ein laufender Timer (oder Wecker) wird gelöscht; bei mehreren wird nichts geraten.
+        "Timer aus" löscht nie den Wecker: sonst verschläft Master."""
+        found: Any = await self.hub.read_tool("list_timers", {})
+        if found is None:
             return None
-        timers = cast("list[dict[str, Any]]", running.get("timer") or [])
-        if len(timers) != 1:
-            return "Es läuft kein Timer." if not timers else f"Es laufen {len(timers)} Timer."
+        alarm = kind == "Wecker"
+        running = befehle.running_timers(found)
+        timers = [t for t in running if str(t.get("text", "")).startswith("Wecker") == alarm]
+        if len(timers) > 1:
+            verb = "sind {} Wecker gestellt" if alarm else "laufen {} Timer"
+            return f"Es {verb.format(len(timers))}."
+        if not timers:
+            none = "Es ist kein Wecker gestellt" if alarm else "Es läuft kein Timer"
+            others = "; ".join(f"{t.get('text')}, noch {t.get('restzeit')}" for t in running)
+            return f"{none}, nur: {others}" if others else f"{none}."  # endet auf "Min."
         done: Any = await self.hub.call_internal_args("cancel_timer", {"id": timers[0]["id"]})
-        return "Timer gestoppt." if befehle.succeeded(done) else befehle.failure_text(done)
+        if not befehle.succeeded(done):
+            return befehle.failure_text(done)
+        return "Wecker gelöscht." if alarm else "Timer gestoppt."
 
     async def _close_app(self, name: str) -> str | None:
         """Mit der Rückfrage aus jarvis.toml. None: keine solche App oder kein Server `pc`."""
@@ -1791,6 +1801,19 @@ class ChatService:
             return befehle.failure_text(done) if done is not None else None
         return f"{hits[0][1]} ist von der Einkaufsliste gestrichen."
 
+    async def _tick_task(self, command: befehle.Request) -> str | None:
+        """Eine Aufgabe abhaken. None: keine heißt so (vielleicht steht sie in der App)."""
+        found = await self.hub.read_tool("list_notes", {})
+        hits = befehle.tasks_named(found, command) if befehle.succeeded(found) else []
+        if not hits:
+            return None
+        if len(hits) > 1:
+            return "Dazu sind mehrere Aufgaben offen. Sag es genauer."
+        done: Any = await self.hub.call_internal_args("complete_note", {"id": hits[0]["id"]})
+        if not befehle.succeeded(done):
+            return befehle.failure_text(done) if done is not None else None
+        return f"Abgehakt: {hits[0]['text']}."
+
     async def _change_calendar(self, command: befehle.Request) -> str | None:
         """Termin anlegen, löschen oder verschieben ohne Modell, mit Rückfrage des Kalenders."""
         if command.befehl in befehle.SPOTIFY_COMMANDS:  # Lied, Radio, Playlist
@@ -1805,6 +1828,8 @@ class ChatService:
         if command.befehl is befehle.Befehl.SHOPPING_LIST:
             found = await self.hub.read_tool("list_notes", {})
             return None if found is None else befehle.shopping_text(found)
+        if command.befehl is befehle.Befehl.TICK:
+            return await self._tick_task(command)
         if command.befehl is befehle.Befehl.SHOPPING_DONE:
             return await self._strike_item(command.text)
         if command.befehl is befehle.Befehl.WATER_ADD:
@@ -1822,7 +1847,7 @@ class ChatService:
         if command.befehl in (befehle.Befehl.BOARD, befehle.Befehl.BOARD_DONE):
             return await self._board(command)
         if command.befehl is befehle.Befehl.TIMER_STOP:
-            return await self._stop_timer()
+            return await self._stop_timer(command.text)
         if command.befehl is befehle.Befehl.LOCK:
             refusal = befehle.lock_refusal(command.text, sys.platform == "darwin")
             if refusal is not None:

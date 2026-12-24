@@ -47,6 +47,7 @@ class Befehl(StrEnum):
     TIMER_STOP = "timer-aus"
     SHOPPING_LIST = "einkaufsliste"
     SHOPPING_DONE = "einkauf_streichen"
+    TICK = "abhaken"
     SONG = "lied"
     RADIO = "radio"
     PLAYLIST = "playlist"
@@ -264,6 +265,11 @@ _PHRASES: dict[str, Befehl] = {
     "timer": Befehl.TIMER_LIST,
     "welche timer laufen": Befehl.TIMER_LIST,
     "laufen timer": Befehl.TIMER_LIST,
+    "wann klingelt mein wecker": Befehl.TIMER_LIST,
+    "wann klingelt der wecker": Befehl.TIMER_LIST,
+    "welche wecker sind gestellt": Befehl.TIMER_LIST,
+    "ist ein wecker gestellt": Befehl.TIMER_LIST,
+    "habe ich einen wecker gestellt": Befehl.TIMER_LIST,
     "wie lange läuft der timer": Befehl.TIMER_LIST,
     "wie lange läuft der timer noch": Befehl.TIMER_LIST,
     "wie lange noch auf dem timer": Befehl.TIMER_LIST,
@@ -1244,6 +1250,13 @@ _SHOPPING_DONE = re.compile(
     r"(?!alles\b)(.{2,60}?) von (?:der|meiner) einkaufsliste\s*[.!]?\s*$",
     re.IGNORECASE,
 )
+_TASK = r"(?:(?:die )?aufgabe )?(?!(?:das|es|alles|ihn|sie|die|den)\b)"
+_TICK = re.compile(
+    _APP_LEAD + rf"(?:hake? (?:bitte )?{_TASK}(?P<item>.{{3,80}}?) ab"
+    rf"|markiere? (?:bitte )?{_TASK}(?P<marked>.{{3,80}}?) als erledigt"
+    rf"|{_TASK}(?P<exact>.{{3,80}}?) ist erledigt)\s*[.!]?\s*$",
+    re.IGNORECASE,
+)
 _AMOUNT = (
     r"(?:(?P<n>ein|zwei|drei|vier|\d) (?:glas|gläser)|(?P<ml>\d{1,4}) ?(?:ml|milliliter)"
     r"|(?P<half>einen halben|nen halben) liter|(?P<liter>einen|\d) liter)"
@@ -1311,8 +1324,23 @@ _TIMER_STOP = (
     "timer löschen", "timer stopp", "mach den timer aus", "beende den timer",
     "timer stoppen", "timer aus", "timer abbrechen", "brich den timer ab",
 )  # fmt: skip
+_ALARM_STOP = (
+    "lösch den wecker", "lösche den wecker", "wecker löschen", "wecker aus", "stell den wecker aus",
+    "mach den wecker aus", "schalte den wecker aus",
+)  # fmt: skip
 _THANKS = ("danke", "danke dir", "dankeschön", "vielen dank", "danke schön")
 _GREETINGS = ("guten morgen", "guten tag", "guten abend")
+
+
+def tasks_named(result: object, request: "Request") -> list[dict[str, Any]]:
+    """Offene Aufgaben mit diesem Namen: genau so, sonst mit diesen Wörtern darin."""
+    wanted = request.text.casefold()
+    tasks = _list(cast("dict[str, Any]", result).get("eintraege"))
+    exact = [t for t in tasks if str(t.get("text", "")).casefold() == wanted]
+    if exact or request.answers == "genau":
+        return exact
+    words = re.compile(rf"\b{re.escape(wanted)}\b")
+    return [t for t in tasks if words.search(str(t.get("text", "")).casefold())]
 
 
 def shopping_items(result: object) -> list[tuple[int, str]]:
@@ -1414,11 +1442,21 @@ def quick_answer(message: str, now: datetime) -> "Request | None":
         return Request(Befehl.RESUME)
     if text in _TIMER_STOP:
         return Request(Befehl.TIMER_STOP)
+    if text in _ALARM_STOP:
+        return Request(Befehl.TIMER_STOP, text="Wecker")
     if re.match(r"^(?:was steht auf (?:der|meiner) einkaufsliste|einkaufsliste)$", text):
         return Request(Befehl.SHOPPING_LIST)
     struck = _SHOPPING_DONE.match(message)
     if struck is not None:
         return Request(Befehl.SHOPPING_DONE, text=struck.group(1).strip())
+    ticked = _TICK.match(message)
+    if ticked is not None:
+        # "X ist erledigt" sagt man auch im Gespräch: das gilt nur für den genauen Namen.
+        exact = ticked["exact"]
+        said = exact or ticked["item"] or ticked["marked"]
+        return Request(Befehl.TICK, text=said.strip(), answers="genau" if exact else "")
+    if re.match(r"^welche (?:kalenderwoche|kw) (?:haben wir|ist)(?: heute| gerade| jetzt)?$", text):
+        return Request(Befehl.DIRECT, text=f"Wir haben Kalenderwoche {now.isocalendar().week}.")
     if _NEXT_EVENT.match(text):
         return Request(Befehl.NEXT_EVENT)
     water = water_entry(text)
@@ -2641,12 +2679,16 @@ def water_text(result: object) -> str | None:
     return f"Heute sind {int(ml)} ml Wasser eingetragen."
 
 
+def running_timers(result: object) -> list[dict[str, Any]]:
+    """Abgelaufene, nie abgeholte Timer bleiben offen stehen (Mac 16.12.): sie laufen nicht."""
+    return [t for t in timer_list(result) if t.get("restzeit") != "0 Sek."]
+
+
 def timers_text(result: object) -> str | None:
     """Laufende Timer und Wecker mit Restzeit."""
     if not succeeded(result):
         return None
-    # Abgelaufene, nie abgeholte Timer bleiben offen stehen (Mac 16.12.): nicht als laufend nennen.
-    timers = [t for t in timer_list(result) if t.get("restzeit") != "0 Sek."]
+    timers = running_timers(result)
     if not timers:
         return "Es läuft kein Timer."
     return "\n".join(f"{t.get('text', 'Timer')}: noch {t.get('restzeit', '?')}" for t in timers)
@@ -2738,6 +2780,7 @@ CALENDAR_COMMANDS = (
     Befehl.TIMER_STOP,
     Befehl.SHOPPING_LIST,
     Befehl.SHOPPING_DONE,
+    Befehl.TICK,
     Befehl.WATER_ADD,
     Befehl.MESSAGE,
     Befehl.MEETING,
