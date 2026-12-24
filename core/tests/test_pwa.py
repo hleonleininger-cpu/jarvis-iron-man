@@ -3,6 +3,7 @@
 import json
 import re
 import struct
+from datetime import date
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -206,14 +207,19 @@ def test_widget_lines_summarize_the_tiles_in_plain_text() -> None:
         },
         "fokus": {"ok": False, "grund": "x"},
     }
-    assert widget_lines(tiles) == [
+    today = date(2026, 11, 21)
+    assert widget_lines(tiles, today) == [
         "Termin: 15:10 Zahnarzt",
         "Offene Aufgaben: 3",
         "Überfällig: Steuer",
         "PC: CPU 23 %, RAM 61 %",
     ]
-    assert widget_lines({"termine": {"ok": True, "eintraege": []}}) == ["Keine Termine heute."]
-    assert widget_lines({"termine": {"ok": False}}) == ["Keine Daten."]
+    # Die Kachel reicht eine Woche voraus: ohne Tag sähe ein Termin am Freitag aus wie heute.
+    assert widget_lines(tiles, date(2026, 11, 20))[0] == "Termin: morgen 15:10 Zahnarzt"
+    assert widget_lines(tiles, date(2026, 11, 17))[0] == "Termin: 21.11. 15:10 Zahnarzt"
+    empty = {"termine": {"ok": True, "eintraege": []}}
+    assert widget_lines(empty, today) == ["Keine Termine in den nächsten 7 Tagen."]
+    assert widget_lines({"termine": {"ok": False}}, today) == ["Keine Daten."]
 
 
 def test_widget_endpoint_needs_the_token_and_returns_text(settings: Settings) -> None:

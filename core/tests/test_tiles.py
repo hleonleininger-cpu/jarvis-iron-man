@@ -340,6 +340,13 @@ async def test_a_failed_read_keeps_the_last_good_tile(tmp_path: Path) -> None:
     again = await tiles.tiles()
     assert again["missionen"] == good["missionen"] and again["termine"] == good["termine"]
 
+    # Nach einer Stunde ohne Antwort ist der alte Stand keine ehrliche Anzeige mehr.
+    clock[0] += 3600
+    await tiles.tiles()
+    await asyncio.wait_for(tiles.settle(), 20)
+    late = await tiles.tiles()
+    assert late["missionen"] == {"ok": False, "grund": "Aufgaben konnten nicht gelesen werden."}
+
 
 @pytest.mark.anyio
 async def test_a_cancelled_first_load_is_retried_within_seconds(tmp_path: Path) -> None:

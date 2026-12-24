@@ -44,7 +44,7 @@ from jarvis_core.agent.push import Pusher
 from jarvis_core.agent.recording import RecordingError
 from jarvis_core.agent.routinen import Routine, RoutineScheduler, RoutineState
 from jarvis_core.agent.spiegel import PeerMirror
-from jarvis_core.agent.tiles import TileService, widget_lines
+from jarvis_core.agent.tiles import TZ, TileService, widget_lines
 from jarvis_core.agent.waechter import PcWatchdog, take_sample
 from jarvis_core.api import hud, spotify_show
 from jarvis_core.audit import AuditLog
@@ -699,7 +699,7 @@ def create_app(
     @app.get("/v1/widget", dependencies=guarded)
     async def widget_view() -> dict[str, object]:  # pyright: ignore[reportUnusedFunction]
         """Kompakter Überblick fürs iPhone-Widget (M8.6): `zeilen` plus `text` zum Einfügen."""
-        lines = widget_lines(await tiles.tiles())
+        lines = widget_lines(await tiles.tiles(), datetime.now(TZ).date())
         return {"zeilen": lines, "text": "\n".join(lines)}
 
     @app.get("/v1/events", dependencies=guarded)
