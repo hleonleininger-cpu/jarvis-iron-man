@@ -33,8 +33,9 @@ DEFAULTS: Final[dict[str, RoleConfig]] = {
             "bereitest vor; anschreiben, verkaufen und bezahlen macht Master."
         ),
         werkzeuge=[
-            *_LOOK, *_NOTES, "add_lead", "list_leads", "add_prospect", "list_prospects",
-            "update_prospect", "prospect_auftrag", "save_draft", "save_message_draft",
+            *_LOOK, *_NOTES, "add_lead", "list_leads", "find_prospects", "add_prospect",
+            "list_prospects", "update_prospect", "prospect_auftrag", "save_draft",
+            "save_message_draft",
             "vinted_add", "vinted_list", "vinted_update", "vinted_aufgaben", "vinted_inserat",
             "vinted_antwort",
         ],

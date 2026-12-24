@@ -1232,6 +1232,15 @@ Google-Privatadresse (`uv run jarvis secrets set google_kalender`).
 
 Reihenfolge so, dass das Wichtigste zuerst kommt. Nach jedem Block kann Schluss sein.
 
+**Vorher brauche ich von dir:**
+- Dein Ja zum Einspielen am PC. JARVIS startet dabei einmal neu, das HUD auch.
+- Fürs iPhone: Telegram installiert und angemeldet (nur für Block 4).
+- Optional: dein Ja zu den Wechselkursen (Block 6) und zur Suche nach Betrieben ohne Webseite (Block 7),
+  sonst fallen die Blöcke weg. Beides ist kostenlos und braucht kein Konto.
+
+Nicht nötig für morgen: NVIDIA-Schlüssel, Mail-Passwort, Zugang zur Disziplin-App, Notion-Token. Was
+davon fehlt, bleibt in `ABNAHME-V1.0.md` als BLOCKED stehen.
+
 | Nr. | Was | Wo | Dauer |
 |---|---|---|---|
 | 0 | Neuen Stand einspielen und JARVIS neu starten (macht die PC- und die Mac-Sitzung nach deinem Ja) | PC, Mac | 10 Min. |
@@ -1240,6 +1249,8 @@ Reihenfolge so, dass das Wichtigste zuerst kommt. Nach jedem Block kann Schluss 
 | 3 | "Bildschirm lesen an", dann "Was ist auf meinem Bildschirm?" | PC | 5 Min. |
 | 4 | Telegram einrichten (unten) | PC | 10 Min. |
 | 5 | T23: Stimme, Alltag, Kamera, TextEdit | Mac | 30 Min. |
+| 6 | "Wie viel sind 100 Dollar in Euro?" Erwartet: Betrag, Kurs und Datum der EZB | PC | 1 Min. |
+| 7 | "Such 5 Restaurants ohne Webseite in Dortmund", dann "Bau eine Seite für Nummer 1". Erwartet: Liste nach etwa einer Minute, danach die Fragerunde. Mit "Abbrechen" beenden | PC | 3 Min. |
 
 **Zu 2, Pilot.** Einen leeren Editor öffnen, sonst nichts Wichtiges offen lassen.
 1. "Schreib in den Editor: Hallo, das ist ein Test." Erwartet: ein großer blauer Pfeil fährt zum

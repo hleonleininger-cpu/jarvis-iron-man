@@ -279,8 +279,13 @@ cancel_timer = "WRITE_LOCAL"
 [mcp_servers.kunden]
 command = "python"
 args = ["-m", "mcp_servers.kunden"]
+# find_prospects ("Such 5 Restaurants ohne Webseite in Dortmund", danach "Bau eine Seite für Nummer
+# 2") fragt OpenStreetMap nach Betrieben im Ort und DuckDuckGo nach deren Namen. Ohne Konto.
+fremdinhalt = true
+netz = true
 
 [mcp_servers.kunden.tools]
+find_prospects = "READ"
 add_prospect = "WRITE_LOCAL"
 list_prospects = "READ"
 update_prospect = "WRITE_LOCAL"

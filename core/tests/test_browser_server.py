@@ -207,15 +207,16 @@ def _real_driver(blocked_part: str = "/gesperrt") -> PlaywrightDriver:
 
     from playwright.sync_api import sync_playwright
 
-    try:
-        with sync_playwright() as pw:
-            default = pw.chromium.executable_path
-    except Exception:
-        default = ""
-    executable = default if default and Path(default).exists() else _chromium()
-    if executable is None:
-        pytest.skip("kein Chromium installiert (jarvis browser setup)")
-    return PlaywrightDriver(check, visible=False, executable=executable)
+    # None: Playwright nimmt sein eigenes Programm ohne Fenster. Das startet auch dort, wo das
+    # große Chromium im privaten Ordner einer anderen App liegt (PC 24.12.).
+    for executable in (None, _chromium()):
+        try:
+            with sync_playwright() as pw:
+                pw.chromium.launch(headless=True, executable_path=executable).close()
+        except Exception:  # noqa: S112
+            continue
+        return PlaywrightDriver(check, visible=False, executable=executable)
+    pytest.skip("kein Chromium startet hier (jarvis browser setup)")
 
 
 def test_real_browser_reads_clicks_types_and_blocks(local_site: str) -> None:
