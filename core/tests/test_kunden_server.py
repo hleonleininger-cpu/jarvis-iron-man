@@ -23,6 +23,14 @@ def test_lead_roundtrip_and_state() -> None:
     assert server.list_prospects("kunde")["anzahl"] == 0
 
 
+def test_a_new_note_keeps_the_old_one() -> None:
+    lead_id = server.add_prospect("Trattoria Roma", "Dortmund", "Restaurant", "keine Seite")["id"]
+    server.update_prospect(lead_id, notiz="Telefon im Impressum")
+    server.update_prospect(lead_id, notiz="will im Januar telefonieren")
+    note = server.list_prospects()["betriebe"][0]["notiz"]
+    assert note == "Telefon im Impressum\nwill im Januar telefonieren"
+
+
 def test_invalid_input_is_refused() -> None:
     assert server.add_prospect("", "Dortmund", "Restaurant", "keine Seite")["ok"] is False
     assert server.add_prospect("A" * 400, "x", "y", "z")["ok"] is False

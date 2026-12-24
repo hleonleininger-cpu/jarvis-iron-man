@@ -142,9 +142,12 @@ def update_data(artikel: str, stand: str, preis: float | None, today: date) -> d
         row = _find(db, artikel)
         if isinstance(row, dict):
             return row
+        # Ein nachträglich korrigierter Preis verschiebt den Verkauf nicht in ein anderes Jahr.
+        sold_before = row["stand"] == "verkauft" and state in ("", "verkauft")
+        since = row["seit"] if sold_before else today.isoformat()
         db.execute(
             "UPDATE artikel SET stand = ?, cent = ?, seit = ? WHERE id = ?",
-            (state or row["stand"], cents or row["cent"], today.isoformat(), row["id"]),
+            (state or row["stand"], cents or row["cent"], since, row["id"]),
         )
     changed = [f"Stand {state}"] if state else []
     changed += [f"Preis {euros(cents)}"] if cents else []

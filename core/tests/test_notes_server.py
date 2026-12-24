@@ -349,3 +349,9 @@ def test_list_view_accepts_umlauts_and_this_week(store: NoteStore) -> None:
         result = server.list_data(now=NOW, ansicht=name)
         assert result["ok"] and [e["text"] for e in result["eintraege"]] == ["Steuer abgeben"], name
     assert server.list_data(now=NOW, ansicht="diese Woche")["ok"]
+
+
+def test_a_habit_can_be_checked_for_yesterday(store: NoteStore) -> None:
+    habit = server.add_habit_data("Lesen")["id"]
+    assert server.check_habit_data(habit, "gestern", TODAY)["ok"] is True
+    assert server.check_habit_data(habit, "vorgestern", TODAY)["serie"] == 2

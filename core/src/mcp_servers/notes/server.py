@@ -75,6 +75,8 @@ def _relative_due(text: str, today: date) -> date | None:
         return today
     if word in ("morgen", "uebermorgen"):
         return today + timedelta(days=1 if word == "morgen" else 2)
+    if word in ("gestern", "vorgestern"):  # Gewohnheit nachtragen
+        return today - timedelta(days=1 if word == "gestern" else 2)
     if word in WEEKDAY_NAMES:
         return today + timedelta(days=(WEEKDAY_NAMES[word] - today.weekday() - 1) % 7 + 1)
     match = re.fullmatch(r"in (\d{1,3}) tagen?", word)
@@ -470,7 +472,7 @@ def check_habit_data(
     if habit is None:
         return _fail(f"Es gibt keine Gewohnheit mit der Nummer {id}.", "not_found")
     try:
-        day = _parse_due(datum) or today
+        day = _parse_due(datum, today) or today
     except ValueError as exc:
         return _fail(str(exc))
     if day > today:
@@ -639,8 +641,9 @@ def add_habit(name: str) -> dict[str, Any]:
 
 @mcp.tool()
 def check_habit(id: int, datum: str | None = None) -> dict[str, Any]:
-    """Hakt eine Gewohnheit für heute ab (id aus list_habits); datum 'JJJJ-MM-TT' trägt einen
-    früheren Tag nach (höchstens 30 Tage). Meldet Serie und ob der Nutzer wieder angefangen hat."""
+    """Hakt eine Gewohnheit für heute ab (id aus list_habits); datum 'gestern' oder 'JJJJ-MM-TT'
+    trägt einen früheren Tag nach (höchstens 30 Tage). Meldet Serie und ob der
+    Nutzer wieder angefangen hat."""
     return check_habit_data(id, datum)
 
 

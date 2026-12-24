@@ -40,6 +40,15 @@ def test_from_stock_to_sold() -> None:
     assert (tasks["verkauft"], tasks["einnahmen"], tasks["aufgaben"]) == (1, "22,50 €", [])
 
 
+def test_a_corrected_price_leaves_the_sale_in_its_year() -> None:
+    number = _hoodie()
+    server.update_data("hoodie", "verkauft", 20, TODAY)
+    january = date(2027, 1, 4)
+    assert server.update_data(str(number), "", 22, january)["ok"] is True
+    assert server.tasks_data(TODAY)["einnahmen"] == "22 €"
+    assert server.tasks_data(january)["verkauft"] == 0
+
+
 def test_tasks_name_uploads_and_old_offers() -> None:
     _hoodie()
     server.add_data("Jeans", 18, "Levis", "32", "gut", "", TODAY)

@@ -98,12 +98,13 @@ def update_prospect(id: int, stand: str = "", notiz: str = "") -> dict[str, Any]
     except ValueError as exc:
         return _fail(str(exc))
     with _db() as db:
-        row = db.execute("SELECT id FROM leads WHERE id = ?", (id,)).fetchone()
+        row = db.execute("SELECT notiz FROM leads WHERE id = ?", (id,)).fetchone()
         if row is None:
             return _fail(f"Betrieb {id} gibt es nicht.")
         if stand:
             db.execute("UPDATE leads SET stand = ? WHERE id = ?", (stand, id))
         if note:
+            note = "\n".join(part for part in (row["notiz"], note) if part)
             db.execute("UPDATE leads SET notiz = ? WHERE id = ?", (note, id))
     return {"ok": True, "id": id}
 
