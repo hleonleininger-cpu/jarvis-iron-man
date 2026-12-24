@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from mcp_servers.notion.jsonutil import as_dict, as_list
+from mcp_servers.redirect import NoRedirect
 
 NOTION_API_URL = "https://api.notion.com/v1"
 # Die konfigurierten IDs sind Data-Source-IDs (Schema-Audit im alten Projekt jarvis-os).
@@ -84,12 +85,15 @@ class Response:
 Transport = Callable[[str, str, dict[str, str], bytes | None], Response]
 
 
+_OPENER = urllib.request.build_opener(NoRedirect)
+
+
 def urllib_transport(
     method: str, url: str, headers: dict[str, str], body: bytes | None
 ) -> Response:
     request = urllib.request.Request(url, data=body, headers=headers, method=method)  # noqa: S310
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as resp:  # noqa: S310
+        with _OPENER.open(request, timeout=TIMEOUT_SECONDS) as resp:  # noqa: S310
             return Response(resp.status, resp.read().decode("utf-8", "replace"))
     except urllib.error.HTTPError as err:
         return Response(err.code, err.read().decode("utf-8", "replace"))

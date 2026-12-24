@@ -20,12 +20,16 @@ import keyring
 from keyring.errors import KeyringError
 from mcp.server.mcpserver import MCPServer
 
+from mcp_servers.redirect import NoRedirect
+
 KEYRING_SERVICE = "jarvis"
 KEYRING_ENTRY = "disziplin"
 TIMEOUT_SECONDS = 10
 MAX_BYTES = 200_000
 
 mcp = MCPServer("disziplin", log_level="WARNING")
+
+_OPENER = urllib.request.build_opener(NoRedirect)
 
 Fetch = Callable[[str, str], bytes]
 Send = Callable[[str, str, dict[str, Any]], bytes]
@@ -48,7 +52,7 @@ def load_access() -> tuple[str, str] | None:
 
 def http_fetch(url: str, secret: str) -> bytes:
     request = urllib.request.Request(url, headers={"x-jarvis-secret": secret})  # noqa: S310
-    with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310
+    with _OPENER.open(request, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310
         return response.read(MAX_BYTES)
 
 
@@ -59,7 +63,7 @@ def http_post(url: str, secret: str, body: dict[str, Any]) -> bytes:
         headers={"x-jarvis-secret": secret, "content-type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310
+    with _OPENER.open(request, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310
         return response.read(MAX_BYTES)
 
 

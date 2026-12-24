@@ -24,6 +24,8 @@ import keyring
 from keyring.errors import KeyringError
 from mcp.server.mcpserver import MCPServer
 
+from mcp_servers.redirect import NoRedirect
+
 KEYRING_SERVICE = "jarvis"
 KEYRING_ENTRY = "pc_knoten"
 TIMEOUT_SECONDS = 80  # der Hub bricht Werkzeugaufrufe nach 90 s ab
@@ -36,6 +38,9 @@ PRIVATE_SUFFIXES = (".local", ".lan", ".home.arpa", ".internal", ".ts.net")
 TAILNET = ipaddress.ip_network("100.64.0.0/10")
 
 mcp = MCPServer("pcnode", log_level="WARNING")
+
+# Auch nie über einen System-Proxy: das Token bleibt im Heimnetz oder Tailnet.
+_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
 
 Send = Callable[[str, str, str, dict[str, Any] | None, float], bytes]
 
@@ -73,7 +78,7 @@ def http_send(
         headers={"authorization": f"Bearer {token}", "content-type": "application/json"},
         method=method,
     )
-    with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
+    with _OPENER.open(request, timeout=timeout) as response:  # noqa: S310
         return response.read(MAX_BYTES)
 
 

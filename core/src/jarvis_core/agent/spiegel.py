@@ -63,7 +63,7 @@ async def http_lines(url: str, token: str) -> AsyncIterator[str]:
     """Zeilen von `/v1/events` des anderen Cores; endet bei Abbruch, Fehlerstatus wirft."""
     timeout = httpx2.Timeout(None, connect=5.0)  # Dauerstrom mit Lebenszeichen
     async with (
-        httpx2.AsyncClient(timeout=timeout) as client,
+        httpx2.AsyncClient(timeout=timeout, trust_env=False) as client,
         client.stream(
             "GET", f"{url}/v1/events", headers={"authorization": f"Bearer {token}"} if token else {}
         ) as response,
