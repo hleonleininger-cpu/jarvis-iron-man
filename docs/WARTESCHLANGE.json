@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "stand": "2026-12-22",
+  "stand": "2026-12-24",
   "branch": "claude/m14-team",
   "statuswerte": [
     "QUEUED",
@@ -63,12 +63,12 @@
         "pc"
       ],
       "abhaengig_von": [],
-      "worker": null,
-      "status": "QUEUED",
+      "worker": "pc-arbeiter",
+      "status": "TESTING",
       "gestartet": null,
-      "checkpoint": "Neustart 20.12. ausgelöst",
-      "tests": null,
-      "naechster_schritt": "Nach dem nächsten PC-Start /health und HUD ansehen",
+      "checkpoint": "24.12.: nach dem Einschalten liefen Core (nach 44 s) und HUD (nach 55 s) von selbst",
+      "tests": "Startzeiten der Prozesse und /health",
+      "naechster_schritt": "HUD ansehen; prüfen, dass um 22:30 alles endet",
       "freigabe_master": null
     },
     {

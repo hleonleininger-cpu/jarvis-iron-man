@@ -277,16 +277,27 @@ def save_report_data(titel: str, text: str, now: datetime | None = None) -> dict
 
 # ----------------------------------------------------------------- Website-Wächter
 def _load() -> dict[str, Any]:
+    """Der gespeicherte Stand; ohne Datei leer. Ist sie da, aber gerade nicht lesbar (gesperrt),
+    kommt der OSError durch: Sonst gälte die Liste als leer und das nächste Schreiben löschte alle
+    Wächter. Eine kaputte Datei bleibt als `waechter.kaputt.json` liegen."""
     try:
         data = json.loads(_config.state.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return {"seiten": []}
-    if not isinstance(data, dict):
-        return {"seiten": []}
-    state = cast(dict[str, Any], data)
-    if not isinstance(state.get("seiten"), list):
-        return {"seiten": []}
-    return state
+    except ValueError:
+        data = None
+    if isinstance(data, dict):
+        state = cast(dict[str, Any], data)
+        if isinstance(state.get("seiten"), list):
+            return state
+    os.replace(_config.state, _config.state.with_suffix(".kaputt.json"))
+    return {"seiten": []}
+
+
+def _unreadable() -> dict[str, Any]:
+    return _fail(
+        "Die Wächter-Liste ist gerade nicht lesbar. Versuch es gleich noch einmal.", "os_error"
+    )
 
 
 def _store(state: dict[str, Any]) -> None:
@@ -321,7 +332,10 @@ def watch_site_data(name: str, adresse: str, now: datetime | None = None) -> dic
     if not label:
         return _fail("Der Wächter braucht einen Namen, z. B. 'Grafikkarte'.")
     with _lock:
-        state = _load()
+        try:
+            state = _load()
+        except OSError:
+            return _unreadable()
         if _find(state, label):
             return _fail(f"Einen Wächter '{label}' gibt es schon.")
         if len(_sites(state)) >= MAX_WATCHES:
@@ -338,7 +352,10 @@ def watch_site_data(name: str, adresse: str, now: datetime | None = None) -> dic
             "empty",
         )
     with _lock:
-        state = _load()
+        try:
+            state = _load()
+        except OSError:
+            return _unreadable()
         if _find(state, label):
             return _fail(f"Einen Wächter '{label}' gibt es schon.")
         state["seiten"].append(
@@ -364,7 +381,10 @@ def watch_site_data(name: str, adresse: str, now: datetime | None = None) -> dic
 
 def unwatch_site_data(name: str) -> dict[str, Any]:
     with _lock:
-        state = _load()
+        try:
+            state = _load()
+        except OSError:
+            return _unreadable()
         found = _find(state, name)
         if found is None:
             return _fail(f"Einen Wächter '{name.strip()}' gibt es nicht.", "not_found")
@@ -378,7 +398,10 @@ def unwatch_site_data(name: str) -> dict[str, Any]:
 
 def list_watches_data() -> dict[str, Any]:
     with _lock:
-        sites = _sites(_load())
+        try:
+            sites = _sites(_load())
+        except OSError:
+            return _unreadable()
     return {
         "ok": True,
         "anzahl": len(sites),
@@ -415,7 +438,11 @@ def check_watches(now: datetime | None = None) -> int:
     """Fällige Seiten prüfen (Hintergrund-Thread); Anzahl der gemeldeten Änderungen."""
     moment = now or datetime.now(TZ)
     with _lock:
-        due = [(s["name"], s.get("adresse", "")) for s in _sites(_load()) if _due(s, moment)]
+        try:
+            sites = _sites(_load())
+        except OSError:
+            return 0  # gerade gesperrt: in einer Minute wieder
+    due = [(s["name"], s.get("adresse", "")) for s in sites if _due(s, moment)]
     changed = 0
     for name, url in due:
         try:
@@ -425,7 +452,10 @@ def check_watches(now: datetime | None = None) -> int:
         # Nicht erreichbar oder gerade leer (Wartungsseite): beim nächsten Mal wieder versuchen.
         fresh = checksum(text) if text else None
         with _lock:
-            state = _load()
+            try:
+                state = _load()
+            except OSError:
+                continue
             site = _find(state, str(name))
             if site is None or site.get("adresse") != url:
                 continue  # inzwischen entfernt oder neu angelegt
@@ -545,11 +575,11 @@ def check_briefing(now: datetime | None = None) -> bool:
         return False
     today = moment.strftime("%Y-%m-%d")
     with _lock:
-        state = _load()
-        if state.get("briefing_am") == today:
-            return False
-        state["briefing_am"] = today
         try:
+            state = _load()
+            if state.get("briefing_am") == today:
+                return False
+            state["briefing_am"] = today
             _store(state)
         except OSError:
             return False
