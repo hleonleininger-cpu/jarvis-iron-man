@@ -340,6 +340,16 @@ def test_cli_dialog_does_not_send_mistyped_commands_to_the_model(
     assert recorder.calls == [["Was ist 3/4 als Dezimalzahl?"]]
 
 
+def test_cli_dialog_passes_known_slash_commands_on(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    recorder = _Recorder()
+    _patch_cli(monkeypatch, settings, recorder, ["/diagnose", "/heute", "/status", "/hilfe"])
+    cli_main.chat(None)
+    out = capfd.readouterr().out
+    assert out.count("Unbekannter Befehl") == 1 and "Unbekannter Befehl '/hilfe'" in out
+
+
 def test_cli_strips_terminal_control_sequences(
     settings: Settings, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
 ) -> None:

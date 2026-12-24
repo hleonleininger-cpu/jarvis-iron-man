@@ -129,7 +129,9 @@ class PcWatchdog:
                 )
         sent = 0
         for finding in findings:
-            if self._state.seen(finding.key) or sent >= MAX_PER_TICK:
+            # Die Prüfkette wird nur einmal am Tag geprüft, ihre Warnung zählt deshalb nicht mit.
+            full = sent >= MAX_PER_TICK and not finding.key.startswith("audit:")
+            if self._state.seen(finding.key) or full:
                 continue
             self._deliver(finding.text)
             self._state.add(finding.key, now)

@@ -109,6 +109,8 @@ _RULES: tuple[tuple[str, str], ...] = (
         "Mails, Nachrichten, Browserdaten, die Zwischenablage und JARVIS' eigene Daten lesen freie "
         "Befehle nie.",
     ),
+    # ~/.jarv*/ meint denselben Ordner wie der gesperrte Name
+    (r"(?:^|[\s/])\.[\w-]*[*?\[]", "Platzhalter in versteckten Ordnern sind gesperrt."),
     (r"\bxattr\b", "Sicherheits- und Datenschutzeinstellungen ändert JARVIS nicht."),
 )
 # curl unterscheidet -f (Fehler melden) von -F (Datei schicken): im Original geprüft.
@@ -238,6 +240,10 @@ _WINDOWS_RULES: tuple[tuple[str, str], ...] = (
         r"|id_ed25519|\.ssh|\.aws|\.gnupg|\.netrc|\.env\b|jarvis\.toml|\benv:|\$env:|securestring"
         r"|protecteddata|get-clipboard|\bgcb\b",
         "Passwörter, Schlüssel, Tokens und die Zwischenablage fasst JARVIS nie an.",
+    ),
+    (
+        r"(?:^|[\s\\/])\.[\w-]*[*?\[]|[*?\]]\.?(?:jarv|ssh|aws|gnupg|env|netrc)",
+        "Platzhalter in versteckten Ordnern sind gesperrt.",
     ),
     (
         r"stop-computer|restart-computer|\bshutdown\b|\blogoff\b|stop-process|\bkill\b|\bspps\b"

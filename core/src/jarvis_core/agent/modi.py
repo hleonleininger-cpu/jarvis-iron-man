@@ -6,6 +6,7 @@ sachlicher machen und Erinnerungen zurückhalten (sie werden danach nachgereicht
 Aktiv ist ein Modus nur im Arbeitsspeicher; nach einem Neustart gilt wieder "normal".
 """
 
+import re
 from dataclasses import dataclass
 from typing import Final
 
@@ -75,6 +76,7 @@ _OFF: Final = frozenset(
         "normalmodus",
         "normal modus",
         "normal mode",
+        "normaler modus",
         "modus aus",
         "modus beenden",
         "modus ende",
@@ -82,6 +84,11 @@ _OFF: Final = frozenset(
         "beende den modus",
         "beende modus",
     }
+)
+_SHORT: Final = {"erklären": "erklaeren", "fokus": "focus", "schule": "school"}  # "/modus fokus"
+_SWITCH: Final = re.compile(
+    r"(?:(?P<lead>schalte|mach|wechsle in|wechsle zum|geh in|aktiviere|starte|beende) (?:den )?)?"
+    r"(?P<name>.+?)(?: (?P<tail>an|ein|aus|beenden))?"
 )
 LABELS: Final = {"erklaeren": "Erklär"}  # Anzeigename, wo er vom Schlüssel abweicht
 SWITCH_TOOL: Final = "mode_switch"  # Name im Audit; nie der Modus-Inhalt
@@ -99,18 +106,18 @@ def parse_mode(message: str) -> ModeRequest | None:
     if text == "/modus" or text == "/mode":
         parts = message.casefold().split()
         word = parts[1] if len(parts) > 1 else ""
+        word = _SHORT.get(word, word)
         if word in MODES:
             return ModeRequest(word)
         return ModeRequest(NORMAL) if word in ("aus", "normal", "off") else None
     if text in _OFF:
         return ModeRequest(NORMAL)
-    if text.endswith(" aus") and _NAMES.get(text.removesuffix(" aus").removeprefix("schalte ")):
-        return ModeRequest(NORMAL)  # "Schalte Match Mode aus"
-    for lead in ("schalte ", "wechsle in den ", "wechsle zum ", "aktiviere ", "starte "):
-        if text.startswith(lead):
-            text = text[len(lead) :]
-    name = _NAMES.get(text)
-    return ModeRequest(name) if name else None
+    match = _SWITCH.fullmatch(text)
+    name = _NAMES.get(match["name"]) if match else None
+    if match is None or name is None:
+        return None
+    off = match["lead"] == "beende" or match["tail"] in ("aus", "beenden")
+    return ModeRequest(NORMAL if off else name)
 
 
 def profile(name: str, overrides: dict[str, ModeConfig]) -> ModeConfig:

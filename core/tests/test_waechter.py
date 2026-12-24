@@ -75,3 +75,12 @@ def test_real_sampler_returns_names_and_numbers_only() -> None:
     sample = take_sample(0.0)
     assert 0.0 <= sample.cpu_percent <= 100.0
     assert all(isinstance(name, str) and len(name) <= 40 for name, _ in sample.big)
+
+
+async def test_audit_warning_is_never_crowded_out_by_other_findings(tmp_path: Path) -> None:
+    """Die Prüfkette wird nur einmal am Tag geprüft: fällt die Meldung weg, erfährt es niemand."""
+    rig = Rig(tmp_path)
+    rig.sample = Sample(5.0, "", 0.0, [("a", 9.0), ("b", 8.0), ("c", 7.0)])
+    rig.chain_ok = False
+    await rig.dog.tick()
+    assert any("Audit-Logs ist ungültig" in t for t in rig.sent)

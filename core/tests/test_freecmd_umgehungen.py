@@ -128,3 +128,14 @@ def test_the_mac_shell_never_overwrites_a_file_and_its_output_stays_local() -> N
         ["/bin/zsh", "-o", "noclobber", "-o", "appendcreate", "-c", "echo hallo > a.txt"]
     ]
     assert result["privat"] is True
+
+
+def test_wildcards_do_not_reach_hidden_folders() -> None:
+    """~/.jarv*/ und ~/.ss?/ meinen dieselben Ordner wie die gesperrten Namen."""
+    for command in ("cat ~/.jarv*/x", "cat ~/.ss?/id", "ls ~/.[j]arvis", "ls .*"):
+        assert freecmd.check(command) is not None, command
+    for command in (r"gc C:\Users\n\.jarv*\a", r"gc C:\Users\n\?jarvis\a", r"gc C:\n\*ssh\a"):
+        assert freecmd.check_windows(command) is not None, command
+    for command in ("ls *.py", "ls ~/Documents/*.pdf", "find . -name '*.txt'"):
+        assert freecmd.check(command) is None, command
+    assert freecmd.check_windows(r"gci C:\Users\n\*.pdf") is None

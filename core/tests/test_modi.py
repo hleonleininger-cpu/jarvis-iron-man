@@ -19,6 +19,7 @@ from jarvis_core.agent import (
     build_service,
     modi,
 )
+from jarvis_core.agent.modi import ModeRequest, parse_mode
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings
 from jarvis_core.config.settings import ModeConfig
@@ -248,3 +249,32 @@ async def test_system_warnings_ignore_the_quiet_flag() -> None:
     from mcp_servers.system import server as system_server
 
     assert system_server.take_warnings(nur_timer=True)["ok"] is True
+
+
+@pytest.mark.parametrize(
+    ("text", "name"),
+    [
+        ("/modus erklären", "erklaeren"),
+        ("/modus fokus", "focus"),
+        ("/modus schule", "school"),
+        ("Fokusmodus an", "focus"),
+        ("Geh in den Fokusmodus", "focus"),
+        ("Mach den Gym Modus an", "gym"),
+        ("Aktiviere den Fokusmodus", "focus"),
+        ("Schalte den Fokusmodus ein", "focus"),
+        ("Schalte den Fokusmodus aus", "normal"),
+        ("Fokusmodus beenden", "normal"),
+        ("Beende den Fokusmodus", "normal"),
+        ("Normaler Modus", "normal"),
+    ],
+)
+def test_everyday_wording_switches_the_mode(text: str, name: str) -> None:
+    assert parse_mode(text) == ModeRequest(name)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Was macht der Fokusmodus", "Ist der Fokusmodus an", "Schalte das Licht aus", "/modus foo"],
+)
+def test_questions_and_other_switches_are_no_mode(text: str) -> None:
+    assert parse_mode(text) is None

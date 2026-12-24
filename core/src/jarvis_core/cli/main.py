@@ -34,7 +34,9 @@ from jarvis_core.agent import (
     ReminderWatcher,
     TextDelta,
     ToolUsed,
+    befehle,
     build_service,
+    cloud,
     diagnose,
     resolve_model_name,
 )
@@ -709,6 +711,15 @@ def _dialog(
             stop_reminders()
 
 
+def _known_command(text: str) -> bool:
+    """Kurzbefehle wie "/heute" oder "/diagnose", die der Core selbst versteht."""
+    return (
+        befehle.parse_befehl(text) is not None
+        or diagnose.is_diagnose_request(text)
+        or cloud.parse_cloud_request(text) is not None
+    )
+
+
 def _dialog_loop(service: ChatService) -> None:
     session_id = service.sessions.new_id()
     typer.echo(
@@ -729,7 +740,7 @@ def _dialog_loop(service: ChatService) -> None:
             service.sessions.clear(session_id)
             typer.echo("Neues Gespräch.")
             continue
-        if text.startswith("/") and " " not in text:
+        if text.startswith("/") and " " not in text and not _known_command(text):
             # Ein vertippter Befehl soll nicht als Frage ans Modell gehen.
             typer.echo(f"Unbekannter Befehl '{text}'. Es gibt /neu und /ende.")
             continue
