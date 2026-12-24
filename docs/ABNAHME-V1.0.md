@@ -102,9 +102,9 @@ Smart-Home-Geräte, Websuche DuckDuckGo oder SearXNG, Cloud-Budget, welches Ger�
 ## 2. Die 68 übersprungenen Tests
 
 Gezählt am PC, 24.12. abends, am zusammengeführten Stand samt Behebung unten (67 automatische und
-1 Live-Test; am Mittag waren es 70). Letzter voller Lauf (6723905): 3583 Tests bestanden, einer rot. Der
-rote prüfte den Maus-Stopp des Piloten und wurde vom Esc-Wächter gestört; der Test ist berichtigt
-(681a284) und danach grün, am Piloten war nichts falsch. Dazu 6 von 7 Live-Tests und 120 HUD-Tests.
+1 Live-Test; am Mittag waren es 70). Letzter voller Lauf (b84ca4c, 24.12. 18:12 Uhr): 3589 Tests
+bestanden, 68 übersprungen (einer mehr als in der Tabelle, er kam mit dem Mac-Stand dazu), 0 rot. Dazu
+6 von 7 Live-Tests und 120 HUD-Tests.
 
 | Anzahl | Tests | Grund | Wo sie laufen |
 |---|---|---|---|

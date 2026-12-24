@@ -596,8 +596,12 @@ def test_device_lookup_can_pick_the_driver(fake_sd: FakeSd) -> None:
     fake_sd.query_hostapis = lambda i: {"name": ["MME", "Windows DirectSound"][i]}  # type: ignore[attr-defined]
     assert find_device(fake_sd, "Headset", "input") == 0
     assert find_device(fake_sd, "Headset | DirectSound", "input") == 1
-    with pytest.raises(ValueError):
+    # Getrennte AirPods bleiben unter Windows bei einem anderen Treiber gelistet (24.12.): "Kein
+    # Gerät, vorhanden: AirPods Pro" half da niemandem.
+    with pytest.raises(ValueError, match="'Headset' ist bekannt, aber nicht verbunden"):
         find_device(fake_sd, "Headset | WASAPI", "input")
+    with pytest.raises(ValueError, match="Kein input-Gerät mit 'Kopfhörer'"):
+        find_device(fake_sd, "Kopfhörer | WASAPI", "input")
 
 
 def test_whisper_reruns_with_de_or_en_when_whisper_guesses_another_language(

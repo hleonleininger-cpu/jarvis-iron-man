@@ -1268,7 +1268,11 @@ Reihenfolge so, dass das Wichtigste zuerst kommt. Nach jedem Block kann Schluss 
 - Am PC ist der neue Stand seit dem 24.12., 17:55 Uhr eingespielt, Wechselkurse und Betriebe-Suche sind
   an. Vor 14 Uhr startet JARVIS dort nicht von selbst: vorher die Aufgabe "JARVIS Start" ausführen
   (macht die PC-Sitzung, oder in PowerShell `Start-ScheduledTask 'JARVIS Start'`).
-- Die AirPods mit dem PC verbunden: Sie sind dort als Mikrofon eingestellt.
+- Die AirPods mit dem PC verbinden, bevor der Sprachclient startet: Sie sind dort als Mikrofon
+  eingestellt, und ohne sie beendet er sich sofort mit "Kein input-Gerät mit 'Airpods'" (am 24.12. so
+  gesehen). In den Bluetooth-Einstellungen muss "Verbunden" stehen; hängen sie noch am iPhone, dort trennen.
+- Danach den Sprachclient starten, er kommt am PC nicht mit JARVIS zusammen hoch (macht die PC-Sitzung,
+  oder im Ordner `core`: `uv run jarvis voice run`, Fenster offen lassen). Erst dann hört "Hey Jarvis".
 - Fürs iPhone: Telegram installiert und angemeldet (nur für Block 4).
 
 Nicht nötig für morgen: NVIDIA-Schlüssel, Mail-Passwort, Zugang zur Disziplin-App, Notion-Token. Was
