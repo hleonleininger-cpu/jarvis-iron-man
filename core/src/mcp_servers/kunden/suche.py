@@ -21,6 +21,9 @@ OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 SOURCE = "© OpenStreetMap-Mitwirkende"
 USER_AGENT = "lokaler-assistent"
 PLACE_SECONDS, SEARCH_SECONDS = 10.0, 45.0
+# Ist der Kartendienst voll, weist er sofort ab und nimmt die Anfrage oft kurz darauf an.
+RETRY_PAUSES = (5.0, 10.0)
+MAP_SECONDS = 65.0  # alle Versuche zusammen
 CHECK_SECONDS = 40.0  # so lange darf die Gegenprobe aller Betriebe zusammen dauern
 RADIUS_METERS = 6_000
 MAX_BYTES = 2_000_000
@@ -107,6 +110,7 @@ _GERMAN = {
     "chinese": "chinesisch", "german": "deutsch", "asian": "asiatisch", "regional": "regional",
     "vietnamese": "vietnamesisch", "japanese": "japanisch", "spanish": "spanisch",
     "arab": "arabisch", "croatian": "kroatisch", "coffee_shop": "Kaffee",
+    "fish": "Fisch", "seafood": "Meeresfrüchte", "tamil": "tamilisch",
 }  # fmt: skip
 
 
@@ -173,6 +177,20 @@ def _business(tags: dict[str, Any], place: str) -> dict[str, str]:
     }
 
 
+def _ask_map(query: str) -> dict[str, Any]:
+    end = time.monotonic() + MAP_SECONDS
+    seconds = SEARCH_SECONDS
+    for pause in RETRY_PAUSES:
+        try:
+            return _json(fetch(OVERPASS_URL, {"data": query}, seconds))
+        except SucheError as exc:
+            seconds = min(SEARCH_SECONDS, end - time.monotonic() - pause)
+            if str(exc) != BUSY or seconds <= 0:
+                raise
+        time.sleep(pause)
+    return _json(fetch(OVERPASS_URL, {"data": query}, seconds))
+
+
 def candidates(place: str, trade: str) -> tuple[str, list[dict[str, str]]]:
     """(Ort, Betriebe ohne eingetragene Webseite), die mit den meisten Angaben zuerst."""
     name, lat, lon = _place(place)
@@ -181,7 +199,7 @@ def candidates(place: str, trade: str) -> tuple[str, list[dict[str, str]]]:
         f'[out:json][timeout:{SEARCH_SECONDS:.0f}];nwr[{TRADES[trade][1]}]["name"]{empty}'
         f"(around:{RADIUS_METERS},{lat},{lon});out tags {MAX_FOUND};"
     )
-    answer = _json(fetch(OVERPASS_URL, {"data": query}, SEARCH_SECONDS))
+    answer = _ask_map(query)
     elements: Any = answer.get("elements")
     if not isinstance(elements, list) or "timed out" in str(answer.get("remark", "")):
         raise SucheError(BUSY)

@@ -32,6 +32,7 @@ class Netz:
         self.geo: dict[str, Any] = GEO
         self.answer: dict[str, Any] | None = None
         self.error: SucheError | None = None
+        self.refusals = 0  # so oft weist der Kartendienst ab, bevor er antwortet
         self.queries: list[str] = []
         self.hits: dict[str, list[str]] = {}
         self.none: list[str] = []
@@ -44,6 +45,9 @@ class Netz:
         self.queries.append(data["data"])
         if self.error:
             raise self.error
+        if self.refusals:
+            self.refusals -= 1
+            raise SucheError(BUSY)
         return json.dumps(self.answer or {"elements": [{"tags": t} for t in self.tags]}).encode()
 
     def search(self, wanted: str) -> dict[str, Any]:
@@ -60,6 +64,7 @@ def netz(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Netz:
     monkeypatch.setattr(server, "_file", tmp_path / "kunden.sqlite3")
     monkeypatch.setattr(suche, "fetch", fake.fetch)
     monkeypatch.setattr(suche, "web_search_data", fake.search)
+    monkeypatch.setattr(suche, "RETRY_PAUSES", (0.0, 0.0))
     return fake
 
 
@@ -147,6 +152,29 @@ def test_an_overloaded_service_is_not_an_empty_town(netz: Netz, answer: dict[str
     netz.answer = answer
     found = server.find_prospects_data("Dortmund", "Restaurant")
     assert found == {"ok": False, "fehler": BUSY}
+
+
+def test_a_refused_search_is_tried_again(netz: Netz) -> None:
+    """Am 24.12. wies der Dienst die Suche nach einer Sekunde ab und nahm sie kurz darauf an."""
+    netz.refusals = 2
+    assert server.find_prospects_data("Dortmund", "Restaurant")["ok"] is True
+    assert len(netz.queries) == 3
+
+
+def test_retries_end(netz: Netz, monkeypatch: pytest.MonkeyPatch) -> None:
+    netz.refusals = 9
+    assert server.find_prospects_data("Dortmund", "Restaurant")["fehler"] == BUSY
+    assert len(netz.queries) == 3
+    netz.queries.clear()
+    monkeypatch.setattr(suche, "MAP_SECONDS", -1.0)  # keine Zeit mehr: kein zweiter Versuch
+    assert server.find_prospects_data("Dortmund", "Restaurant")["fehler"] == BUSY
+    assert len(netz.queries) == 1
+
+
+def test_other_failures_are_not_repeated(netz: Netz) -> None:
+    netz.error = SucheError("Für die Suche nach Betrieben fehlt gerade die Verbindung.")
+    assert "Verbindung" in server.find_prospects_data("Dortmund", "Restaurant")["fehler"]
+    assert len(netz.queries) == 1
 
 
 def test_failures_are_said(netz: Netz) -> None:

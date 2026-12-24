@@ -2265,13 +2265,16 @@ PROSPECTS_OFF = (
     "Betriebe ohne Webseite kann ich noch nicht suchen, der Server kunden ist nicht eingeschaltet."
 )
 PROSPECTS_WAIT = "Ich suche, das kann eine Minute dauern.\n\n"
-NO_PICK = "Diese Nummer steht nicht in der Liste."
+NO_PICK = (
+    "Diese Nummer steht nicht in der letzten Liste. Eine Liste bekommst du zum Beispiel mit: "
+    "Such 5 Restaurants ohne Webseite in Dortmund."
+)
 NO_PROSPECTS_TEXT = "Die Suche nach Betrieben hat gerade nicht geklappt."
 _UNCHECKED = "im Web nicht gegengeprüft"
 _PICK = re.compile(
     _APP_LEAD
     + r"(?:bau|erstell|mach)e?(?: mir)?(?: mal)?(?: bitte)?(?: eine| die)?(?: web| internet)? ?"
-    + r"(?:seite|website|homepage) für (?:die )?(?:nummer |nr\.? )?"
+    + r"(?:seite|website|homepage) für (?:die )?(?P<named>nummer |nr\.? )?"
     + rf"(?P<number>\d|eins|{'|'.join(_COUNTS)})[.!?]?\s*$",
     re.IGNORECASE,
 )
@@ -2339,11 +2342,13 @@ def prospects_spoken(text: str) -> str:
 
 def prospect_pick(message: str, last_reply: str) -> str | None:
     """Das Thema für die Webseite, wenn Master einen Betrieb aus der letzten Liste nennt; leer,
-    wenn es die Nummer nicht gibt."""
+    wenn es die Nummer oder die Liste nicht gibt."""
     match = _PICK.match(message)
     what, lines = _listed(last_reply)
-    if match is None or not lines:
+    if match is None:
         return None
+    if not lines:
+        return "" if match["named"] else None
     said = match["number"].casefold()
     number = int(said) if said.isdigit() else _COUNTS.get(said, 1)
     if not 1 <= number <= len(lines):

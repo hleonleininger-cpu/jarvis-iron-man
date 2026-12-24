@@ -96,7 +96,7 @@ Smart-Home-Geräte, Websuche DuckDuckGo oder SearXNG, Cloud-Budget, welches Ger�
 
 | Nr. | Status | Stand |
 |---|---|---|
-| J-012 Restaurant ohne Webseite | PARTIAL | Suche, Auswahl und Fragerunde gebaut, aus. Ein Durchlauf bis zur Vorschau fehlt |
+| J-012 Restaurant ohne Webseite | PARTIAL | Suche, Auswahl und Fragerunde am 24.12. mit echten Quellen durchlaufen (58 s), am PC noch aus. Ein Durchlauf bis zur Vorschau fehlt |
 | J-013 Börsendaten lesen | PARTIAL | Wechselkurse der EZB gebaut, aus. Aktien und DAX: keine freie Quelle ohne Konto gefunden |
 | J-015 Modellsteuerung | PARTIAL | Plan steht (`PLAN-MODELLSTEUERUNG.md`), Messung am 25.12. |
 

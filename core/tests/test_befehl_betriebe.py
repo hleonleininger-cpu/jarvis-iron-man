@@ -112,7 +112,10 @@ def test_a_pick_needs_the_list_and_a_valid_number() -> None:
         first is not None and first.startswith("Zum St. Kargen (") and "gegengeprüft" not in first
     )
     assert befehle.prospect_pick("Bau eine Seite für Nummer 7", LIST) == ""
-    assert befehle.prospect_pick("Bau eine Seite für Nummer 1", "Etwas anderes") is None
+    # Ohne Liste nie ans Modell: Am 24.12. behauptete es, die Liste sei gelöscht worden.
+    assert befehle.prospect_pick("Bau eine Seite für Nummer 1", "Etwas anderes") == ""
+    assert befehle.prospect_pick("Bau eine Seite für 3", "Etwas anderes") is None
+    assert "Such 5 Restaurants" in befehle.NO_PICK
     assert befehle.prospect_pick("Bau eine Seite über Hunde", LIST) is None
 
 
