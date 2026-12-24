@@ -117,13 +117,12 @@ Smart-Home-Geräte, Websuche DuckDuckGo oder SearXNG, Cloud-Budget, welches Ger�
 | J-013 Börsendaten lesen | PARTIAL | Wechselkurse der EZB laufen am PC (als Text geprüft). Aktien und DAX: keine freie Quelle ohne Konto gefunden |
 | J-015 Modellsteuerung | PARTIAL | Plan steht (`PLAN-MODELLSTEUERUNG.md`), Messung am 25.12. |
 
-## 2. Die 68 übersprungenen Tests
+## 2. Die 72 übersprungenen Tests
 
-Gezählt am PC, 24.12. abends, am zusammengeführten Stand samt Behebung unten (67 automatische und
-1 Live-Test; am Mittag waren es 70). Letzter voller Lauf (e63494d, 24.12. 18:37 Uhr): 3602 Tests
-bestanden, 68 übersprungen (einer mehr als in der Tabelle, er kam mit dem Mac-Stand dazu), 0 rot. Von den
-7 Live-Tests bestanden 5, einer braucht den Notion-Token, und das Wetter scheiterte einmal; die
-Wiederholung gleich danach war grün. Dazu 120 HUD-Tests.
+Gezählt am PC, 24.12. abends, am zusammengeführten Stand samt Behebung unten: 71 automatische und 1
+Live-Test. Letzter voller Lauf (74a5ae3, 24.12. 19:39 Uhr): 3621 Tests bestanden, 71 übersprungen, 0 rot.
+Von den 7 Live-Tests bestanden 6, einer braucht den Notion-Token. Dazu 120 HUD-Tests vom Nachmittag, am
+HUD hat sich seitdem nichts geändert.
 
 | Anzahl | Tests | Grund | Wo sie laufen |
 |---|---|---|---|
@@ -133,6 +132,8 @@ Wiederholung gleich danach war grün. Dazu 120 HUD-Tests.
 | 4 | `test_voice_hand` | braucht `/bin/sh` | Mac, Linux-CI |
 | 3 | `test_input_mac_pointer` | braucht eine Shell (2) oder den Übersetzer vom Mac (1) | Mac, 2 davon auch Linux-CI |
 | 7 | `test_akademie_server` (3), `test_memory_vault` (2), `test_backup`, `test_files_server` | Windows erlaubt Verknüpfungen nur mit Adminrechten oder Entwicklermodus | Linux-CI |
+| 3 | `test_mac_start` | braucht `bash` (Startskript vom Mac) | Mac, Linux-CI |
+| 1 | `test_input_mac` | fragt am echten Mac ab, ob er gesperrt ist | nur am Mac |
 | 2 | `test_flows`, `test_heartbeat` | prüfen das Verhalten außerhalb von Windows | Linux-CI |
 | 5 | `test_voice_doctor`, `test_voice_speaker` (3), `test_telegram_bot` | Sprachpakete nicht im Prüfordner | am PC nachgeholt, bestanden |
 | 1 | `test_voice_engines` (ganze Datei) | wie oben | am PC nachgeholt, 2 Fälle rot (siehe unten) |

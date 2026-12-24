@@ -1290,15 +1290,23 @@ davon fehlt, bleibt in `ABNAHME-V1.0.md` als BLOCKED stehen.
 
 | Nr. | Was | Wo | Dauer |
 |---|---|---|---|
-| 0 | Neuen Stand einspielen und JARVIS neu starten (macht die PC- und die Mac-Sitzung nach deinem Ja) | PC, Mac | 10 Min. |
+| 0 | Schon erledigt (24.12., 17:55 und 17:59): Am PC läuft a6352de, am Mac 5b4ed57. Die Sitzungen prüfen nur, ob alles läuft | PC, Mac | 2 Min. |
 | 1 | T22 Nr. 1, 2 und 4 sprechen, Zeiten werden mitgeschrieben | PC | 15 Min. |
 | 2 | Pilot mit eigenem Zeiger (unten) | PC | 10 Min. |
 | 3 | Zuerst "Öffne den Editor" (nur dann bleibt das HUD in der Taskleiste, sonst beschreibt er sich selbst) und einen Satz hineintippen. Dann "Bildschirm lesen an" und "Was ist auf meinem Bildschirm?". Erwartet: er beschreibt den Editor und deinen Satz | PC | 5 Min. |
 | 4 | Telegram einrichten (unten) | PC | 10 Min. |
 | 5 | T23: Stimme, Alltag, Kamera, Pilot, Mac und PC | Mac | 35 Min. |
 | 6 | "Wie viel sind 100 Dollar in Euro?" Erwartet: Betrag, Kurs und Datum der EZB | PC | 1 Min. |
-| 7 | "Such 5 Restaurants ohne Webseite in Dortmund", dann "Bau eine Seite für Nummer 1". Erwartet: Liste nach etwa einer Minute, danach die Fragerunde; beenden mit "Vergiss es". Sagt er "überlastet", ein paar Minuten später noch einmal. Mit "Abbrechen" beenden | PC | 3 Min. |
+| 7 | "Such 5 Restaurants ohne Webseite in Dortmund", dann "Bau eine Seite für Nummer 1". Erwartet: Liste nach etwa einer Minute, danach die Fragerunde; beenden mit "Vergiss es". Sagt er "überlastet", ein paar Minuten später noch einmal | PC | 3 Min. |
 | 8 | Unterbrechen, Folgefrage, Schlafmodus, Diktat (unten) | PC | 5 Min. |
+
+**Bekannt am PC in diesem Stand, auf dem Zweig schon behoben (nicht suchen, nur kurz bestätigen):**
+- Gesprochenes "Abbrechen" beendet die Fragerunde zur Webseite nicht, "Vergiss es" schon (Punkt 7).
+- Liegt das HUD als Vollbild vorne, beschreibt er bei der Bildschirmfrage nur sich selbst (Punkt 3).
+- Trennen sich die AirPods, hört er nichts mehr, das HUD zeigt trotzdem "Mikrofon an". Dann die AirPods
+  verbinden und den Sprachclient neu starten.
+
+Wird vor dem Test doch ein neuer Stand eingespielt, gilt diese Liste nicht mehr.
 
 **Zu 1.** Am PC zwei Sätze weglassen, dort fehlt der Zugang: "Trag ein Glas Wasser ein"
 (Disziplin-App) und "Habe ich Post?" (Mail). "Frag das Team" und das Verschieben einer Aufgabe laufen
