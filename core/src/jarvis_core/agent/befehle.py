@@ -6,6 +6,7 @@ Server aus), steht "keine Daten" da, nie ein erfundener Wert. Dieses Modul formt
 Daten holt der Dienst über die vorhandenen Werkzeuge (Hub, Policy, Audit).
 """
 
+import math
 import random
 import re
 import sys
@@ -36,6 +37,9 @@ class Befehl(StrEnum):
     ARC_REACTOR = "arc_reactor"
     COUNTDOWN = "countdown"
     LERNSTAND = "lernstand"
+    EXAMS = "klausuren"
+    IDEAS = "ideen"
+    WINDOW = "fenster"
     NIGHT_ADD = "nacht_neu"
     SHOPPING = "einkauf"
     NOTE = "notiz"
@@ -200,6 +204,20 @@ _PHRASES: dict[str, Befehl] = {
     "welche karten sind fällig": Befehl.LERNSTAND,
     "wann ist meine nächste klausur": Befehl.LERNSTAND,
     "wann ist die nächste klausur": Befehl.LERNSTAND,
+    **dict.fromkeys(
+        (
+            "klausuren",
+            "meine klausuren",
+            "welche klausuren stehen an",
+            "welche klausuren habe ich",
+            "welche klausuren kommen",
+        ),
+        Befehl.EXAMS,
+    ),
+    **dict.fromkeys(
+        ("meine ideen", "zeig meine ideen", "was sind meine ideen", "welche ideen habe ich"),
+        Befehl.IDEAS,
+    ),
     "was hast du gesagt": Befehl.REPEAT,
     "was hast du gerade gesagt": Befehl.REPEAT,
     "wie": Befehl.REPEAT,  # "Wie bitte?": "bitte" fällt vorher weg
@@ -344,6 +362,8 @@ _PHRASES: dict[str, Befehl] = {
             "halte das video an",
             "pausiere das video",
             "pausier das video",
+            "halt das video an",
+            "video anhalten",
             "video pause",
             "video stoppen",
             "video stopp",
@@ -377,8 +397,12 @@ _PHRASES: dict[str, Befehl] = {
     "nächster titel": Befehl.NEXT,
     "nächster song": Befehl.NEXT,
     "überspring das lied": Befehl.NEXT,
+    "überspring das": Befehl.NEXT,
+    "überspringen": Befehl.NEXT,
     "spotify weiter": Befehl.NEXT,
     "voriges lied": Befehl.PREVIOUS,
+    "lied zurück": Befehl.PREVIOUS,
+    "ein lied zurück": Befehl.PREVIOUS,
     "vorheriges lied": Befehl.PREVIOUS,
     "voriger titel": Befehl.PREVIOUS,
     "letztes lied nochmal": Befehl.PREVIOUS,
@@ -540,11 +564,16 @@ _WEATHER = re.compile(
 )
 # Frei gesprochen: "Wie kalt ist es draußen?", "Muss ich heute ne Jacke anziehen?"
 _TALK = r"(?: (?:denn|so|heute|morgen|übermorgen|draußen|draussen|gerade|jetzt|eigentlich|noch))*"
+# "in Köln", aber nicht "in meinem Zimmer" oder "in der Truhe"
+_PLACE = r"(?!(?:mein|dein|unser|ein|de[rmns]\b|die\b|das\b))[^\W\d]+(?: [^\W\d]+)?"
+_AT_PLACE = rf"(?: in (?P<warm>{_PLACE}))?"
+_AT_PLACE_2 = rf"(?: in (?P<wet>{_PLACE}))?"
 _WEATHER_TALK = re.compile(
     r"^(?:(?:hey )?(?:jarvis|ultron|altron),? )?(?:ähm?,? )?(?:"
-    rf"wie (?:kalt|warm) (?:ist|wird) es{_TALK}"
+    rf"wie (?:kalt|warm) (?:ist|wird) es{_TALK}{_AT_PLACE}"
+    rf"|wie ?viel grad (?:sind es|haben wir|wird es|werden es){_TALK}"
     rf"|wie (?:ist|wird) es{_TALK} (?:draußen|draussen){_TALK}"
-    rf"|(?:regnet es|wird es{_TALK} regnen){_TALK}"
+    rf"|(?:(?:regnet|schneit) es|wird es{_TALK} (?:regnen|schneien)){_TALK}{_AT_PLACE_2}"
     rf"|(?:muss|brauche?) ich{_TALK}(?: (?:eine|ne|einen|nen|die|den))?"
     r" (?:jacke|regenschirm|schirm)"
     rf"{_TALK}(?: (?:anziehen|mitnehmen))?"
@@ -1197,6 +1226,38 @@ def power_reply(result: object, action: str) -> str:
     return failure_text(result) or "Das hat nicht geklappt."
 
 
+# "Mach das Fenster groß", "Schieb das Fenster nach links": das Fenster im Vordergrund
+_WINDOW_SIDE = r"(?:nach |auf die )?(links|rechts|linke seite|rechte seite)"
+_WINDOW = re.compile(
+    rf"^(?:fenster {_WINDOW_SIDE}"
+    rf"|(?:mach|schieb|pack|leg|stell|setz)e? das fenster {_WINDOW_SIDE})$"
+)
+_WINDOW_WORDS = {
+    **dict.fromkeys(
+        ("mach das fenster gross", "mach das fenster ganz gross", "fenster gross",  # ß wird ss
+         "maximier das fenster", "maximiere das fenster", "fenster maximieren"),
+        "maximieren",
+    ),
+    **dict.fromkeys(
+        ("mach das fenster klein", "fenster klein", "minimier das fenster",
+         "minimiere das fenster", "fenster minimieren"),
+        "minimieren",
+    ),
+    **dict.fromkeys(
+        ("stell das fenster wieder her", "fenster wiederherstellen"), "wiederherstellen"
+    ),
+}  # fmt: skip
+
+
+def window_command(message: str) -> "Request | None":
+    text = normalized(message)
+    position = _WINDOW_WORDS.get(text)
+    side = _WINDOW.match(text)
+    if side is not None:
+        position = "links" if (side[1] or side[2]).startswith("link") else "rechts"
+    return Request(Befehl.WINDOW, text=position) if position else None
+
+
 _SCREEN = re.compile(
     r"^(?:was (?:(?:ist|steht)(?: da| gerade)?|siehst du(?: gerade)?) auf (?:meinem|dem) bildschirm"
     r"|(?:beschreib|beschreibe|erklär|erkläre)(?: mir)?(?: mal)? (?:meinen|den) bildschirm"
@@ -1276,6 +1337,8 @@ def daily_reply(request: "Request", result: object, today: date) -> str:
         return "Weiter."
     if request.befehl is Befehl.LOCK:
         return "Gesperrt."
+    if request.befehl is Befehl.WINDOW:
+        return "Erledigt."
     if request.befehl is Befehl.BRIGHTNESS:
         return f"Helligkeit auf {request.text} Prozent."
     if request.text in ("an", "aus"):
@@ -1308,6 +1371,8 @@ def daily_call(request: "Request") -> tuple[str, dict[str, Any]]:
         return "control_media", {"aktion": "start_pause"}
     if request.befehl is Befehl.LOCK:
         return "lock_pc", {}
+    if request.befehl is Befehl.WINDOW:
+        return "arrange_window", {"position": request.text}
     if request.befehl is Befehl.BRIGHTNESS:
         return "set_brightness", {"prozent": int(request.text)}
     if request.befehl is Befehl.BOARD_ADD:
@@ -1325,6 +1390,7 @@ DAILY_COMMANDS = (
     Befehl.VOLUME,
     Befehl.BRIGHTNESS,
     Befehl.LOCK,
+    Befehl.WINDOW,
     Befehl.REMEMBER,
     Befehl.NOTE,
     Befehl.RESUME,
@@ -1416,9 +1482,53 @@ def _days_until(found: re.Match[str], today: date) -> str | None:
     return f"Bis {name} {count}."
 
 
+_WEEKDAY_OF = re.compile(
+    r"^(?:welcher (?:wochen)?tag|was für ein (?:wochen)?tag) ist der "
+    rf"(\d{{1,2}}) ({'|'.join(_MONTHS)})(?: (\d{{4}}))?$"
+    rf"|^auf welchen (?:wochen)?tag fällt der (\d{{1,2}}) ({'|'.join(_MONTHS)})(?: (\d{{4}}))?$"
+)
+_UNTIL_CLOCK = re.compile(
+    r"^wie (?:lange|viele? (?:zeit|stunden|minuten))(?: (?:ist|sind) es)?(?: noch)? bis "
+    r"(\d{1,2}) uhr(?: (\d{1,2}))?$"
+)
+
+
+def _weekday_of(found: re.Match[str], today: date) -> str | None:
+    """Ohne Jahr: der nächste Tag mit diesem Datum."""
+    number, month, year = found.groups()[:3] if found[1] else found.groups()[3:]
+    try:
+        day = date(int(year or today.year), _MONTHS.index(month) + 1, int(number))
+        if not year and day < today:
+            day = day.replace(year=day.year + 1)
+    except ValueError:  # 31. Februar
+        return None
+    weekday = _WEEKDAYS_SPOKEN[day.weekday()]
+    return f"Der {day.day}. {month.capitalize()} {day.year} ist ein {weekday}."
+
+
+def _until_clock(found: re.Match[str], now: datetime) -> str | None:
+    try:
+        end = now.replace(hour=int(found[1]), minute=int(found[2] or 0), second=0, microsecond=0)
+    except ValueError:  # 25 Uhr
+        return None
+    lead = ""
+    if end <= now:
+        end, lead = end + timedelta(days=1), "morgen "
+    # über UTC: in der Nacht der Zeitumstellung fehlt eine Stunde oder kommt eine dazu
+    left = end.astimezone(UTC) - now.astimezone(UTC)
+    hours, minutes = divmod(math.ceil(left.total_seconds() / 60), 60)
+    parts = [
+        f"{count} {one if count == 1 else many}"
+        for count, one, many in ((hours, "Stunde", "Stunden"), (minutes, "Minute", "Minuten"))
+        if count
+    ]
+    verb = "ist" if len(parts) == 1 and parts[0].startswith("1 ") else "sind"
+    return f"Bis {lead}{end:%H:%M} Uhr {verb} es noch {' und '.join(parts)}."
+
+
 _MUTE = (
     "stumm", "ton aus", "schalte stumm", "mach stumm", "stell stumm", "mute", "stell auf stumm",
-    "mach den ton aus",
+    "mach den ton aus", "lautlos",
 )  # fmt: skip
 _UNMUTE = ("ton an", "ton wieder an", "mach den ton an", "mach den ton wieder an")
 _RESUME = ("musik weiter", "spiel weiter", "spiele weiter", "musik wieder an", "weiter abspielen")
@@ -1592,7 +1702,7 @@ def quick_answer(message: str, now: datetime) -> "Request | None":
     if text in ("welcher tag ist morgen", "welches datum haben wir morgen"):
         said = clock_text(Befehl.DATE, now + timedelta(days=1))
         return Request(Befehl.DIRECT, text=said.replace("Heute", "Morgen", 1))
-    if text == "wie heisst du":
+    if text in ("wie heisst du", "wer bist du"):
         return Request(Befehl.WHO)
     if text in ("wie geht es dir", "wie geht s dir", "wie gehts dir", "wie geht s", "wie gehts"):
         return Request(Befehl.DIRECT, text="Alles läuft. Was brauchst du?")
@@ -1604,6 +1714,12 @@ def quick_answer(message: str, now: datetime) -> "Request | None":
         return Request(Befehl.DIRECT, text=said.replace(" euro", " Euro"))
     until = _DAYS_UNTIL.match(text)
     left = _days_until(until, now.date()) if until is not None else None
+    which = _WEEKDAY_OF.match(text)
+    if which is not None:
+        left = _weekday_of(which, now.date())
+    clock = _UNTIL_CLOCK.match(text)
+    if clock is not None:
+        left = _until_clock(clock, now)
     if left is not None:
         return Request(Befehl.DIRECT, text=left)
     found = _CALCULATE.match(text)
@@ -1903,10 +2019,11 @@ def _weather(text: str) -> Request | None:
             day=_WEATHER_DAYS.index(said) + 1 if said in _WEATHER_DAYS else 0,
             answers="sonnenaufgang" if rises else "sonnenuntergang",
         )
-    if _WEATHER_TALK.match(text):
+    talk = _WEATHER_TALK.match(text)
+    if talk is not None:
         said = text.split()
         ahead = 2 if "übermorgen" in said else 1 if "morgen" in said else 0
-        return Request(Befehl.WEATHER, day=ahead)
+        return Request(Befehl.WEATHER, text=talk["warm"] or talk["wet"] or "", day=ahead)
     match = _WEATHER.match(text)
     if match is None:
         return None
@@ -2624,6 +2741,7 @@ def parse_befehl(message: str) -> Request | None:
     entry = entry or reminder_entry(message, now) or alarm_entry(message, now)
     entry = entry or volume_command(message) or remember_command(message)
     entry = entry or lock_or_brightness_command(message) or power_command(message)
+    entry = entry or window_command(message)
     entry = entry or quick_answer(message, now) or spotify_entry(message)
     if entry is not None:
         return entry
@@ -2820,6 +2938,31 @@ def habits_text(result: object) -> str | None:
     return f"Heute noch offen: {', '.join(still_open)}." if still_open else "Heute alles erledigt."
 
 
+def exams_text(result: object) -> str | None:
+    if not succeeded(result):
+        return None
+    exams = _list(cast("dict[str, Any]", result).get("klausuren"))
+    if not exams:
+        return "Keine Klausur eingetragen."
+    lines = [f"- {_exam_when(e)}" + (f", {e['thema']}" if e.get("thema") else "") for e in exams]
+    return f"Klausuren ({len(exams)}):\n" + "\n".join(lines)
+
+
+def ideas_text(result: object) -> str | None:
+    """Die Ideen ohne verworfene, höchstens so viele wie bei den Aufgaben."""
+    if not succeeded(result):
+        return None
+    listed = _list(cast("dict[str, Any]", result).get("eintraege"))
+    ideas = [e for e in listed if e.get("status") != "verworfen"]
+    if not ideas:
+        return "Keine Ideen notiert."
+    lines = [
+        f"- {e.get('titel', '?')} ({str(e.get('status', '')).replace('_', ' ')})"
+        for e in ideas[:MAX_TASKS_LISTED]
+    ]
+    return f"Ideen ({len(ideas)}):\n" + "\n".join(lines)
+
+
 def water_reply(result: object, declined: str, ml: int) -> str:
     if result is None:
         return DISZIPLIN_OFF
@@ -2900,6 +3043,7 @@ CALENDAR_COMMANDS = (
     Befehl.VOLUME,
     Befehl.BRIGHTNESS,
     Befehl.LOCK,
+    Befehl.WINDOW,
     Befehl.POWER,
     Befehl.REMEMBER,
     Befehl.NOTE,
@@ -2934,6 +3078,7 @@ _PC_COMMANDS = (
     Befehl.VOLUME,
     Befehl.BRIGHTNESS,
     Befehl.LOCK,
+    Befehl.WINDOW,
     Befehl.POWER,
     Befehl.NOW_PLAYING,
 )
@@ -2946,6 +3091,7 @@ _DEVICE_COMMANDS = (
     Befehl.VOLUME,
     Befehl.BRIGHTNESS,
     Befehl.LOCK,
+    Befehl.WINDOW,
     Befehl.POWER,
     Befehl.GITHUB,
     *YOUTUBE_COMMANDS,
@@ -2969,6 +3115,8 @@ ACTIONS: dict[Befehl, tuple[str, str]] = {
 LOOKUPS: dict[Befehl, tuple[str, Callable[[object], str | None]]] = {
     Befehl.TIMER_LIST: ("list_timers", timers_text),
     Befehl.HABITS: ("list_habits", habits_text),
+    Befehl.EXAMS: ("list_exams", exams_text),
+    Befehl.IDEAS: ("list_ideas", ideas_text),
     Befehl.HOMEWORK: ("disziplin_heute", homework_text),
     Befehl.WATER: ("disziplin_heute", water_text),
     Befehl.MAILS: ("list_mails", mails_text),
@@ -3502,6 +3650,12 @@ def countdown_text(data: Data, words: Sequence[str] = COUNTDOWN_WORDS) -> str:
     return "Countdown:\n" + "\n".join(lines) + (f"\nDazu {more} weitere." if more > 0 else "")
 
 
+def _exam_when(exam: dict[str, Any]) -> str:
+    days = int(exam["tage_bis"])
+    when = "heute" if days == 0 else "morgen" if days == 1 else f"in {days} Tagen"
+    return f"{exam['fach']} {when} ({date.fromisoformat(str(exam['datum'])):%d.%m.})"
+
+
 def lernstand_text(data: Data) -> str:
     """Lernstand (M9.3): fällige Karteikarten je Fach und die nächste Klausur."""
     status = _ok(data.academy)
@@ -3516,11 +3670,7 @@ def lernstand_text(data: Data) -> str:
     exams = _list([status.get("naechste_klausur")])  # eine Klausur oder keine
     if not exams:
         return f"Lernstand: {cards} Keine Klausur eingetragen."
-    exam = exams[0]
-    days = int(exam["tage_bis"])
-    when = "heute" if days == 0 else "morgen" if days == 1 else f"in {days} Tagen"
-    day = date.fromisoformat(str(exam["datum"]))
-    return f"Lernstand: {cards} Nächste Klausur: {exam['fach']} {when} ({day:%d.%m.})."
+    return f"Lernstand: {cards} Nächste Klausur: {_exam_when(exams[0])}."
 
 
 def arc_reactor_text(checks: Sequence[Check]) -> str:
