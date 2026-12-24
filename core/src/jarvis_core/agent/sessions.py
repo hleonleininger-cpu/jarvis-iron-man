@@ -56,6 +56,8 @@ class _Session:
     mail_read: bool = False  # Mailinhalt steht im Verlauf (M6.4): Senden bleibt gesperrt
     mail_at: float | None = None  # letzte Frage zu Mails (ADR-035)
     said: str = ""  # zuletzt ausgegebener Text, nur für "Was hast du gesagt?"
+    said_seen: bool = False  # darin steht Bildschirm- oder Kamerainhalt: nur am Gerät selbst
+    seen: bool = False  # dasselbe für den Verlauf, bis zum neuen Gespräch
 
 
 class SessionStore:
@@ -180,10 +182,25 @@ class SessionStore:
     def mark_mail_read(self, session_id: str) -> None:
         self._opened(session_id).mail_read = True
 
-    def keep_said(self, session_id: str, text: str) -> None:
+    def seen(self, session_id: str) -> bool:
+        """Steht im Verlauf, was auf dem Bildschirm oder vor der Kamera war?"""
+        self._expire()
+        session = self._sessions.get(session_id)
+        return session is not None and session.seen
+
+    def mark_seen(self, session_id: str) -> None:
+        self._opened(session_id).seen = True
+
+    def keep_said(self, session_id: str, text: str, seen: bool = False) -> None:
         """Merkt sich die letzte Ausgabe, auch schnelle Antworten, die nicht in den Verlauf (und so
         an kein Modell) kommen."""
-        self._opened(session_id).said = text
+        session = self._opened(session_id)
+        session.said, session.said_seen = text, seen
+
+    def said_seen(self, session_id: str) -> bool:
+        self._expire()
+        session = self._sessions.get(session_id)
+        return session is not None and session.said_seen
 
     def said(self, session_id: str) -> str:
         self._expire()

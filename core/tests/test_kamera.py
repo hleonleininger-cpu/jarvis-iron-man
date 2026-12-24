@@ -147,7 +147,6 @@ async def test_in_a_conversation_the_picture_needs_no_yes(tmp_path: Path) -> Non
         ("voice", True, False),  # Vorgabe: der Schalter ist aus
         ("cli", True, True),  # getippt, kein Gespräch
         ("api", True, True),  # HUD
-        ("voice", False, True),  # Sprachclient auf einem anderen Gerät
     ],
 )
 async def test_everything_else_still_asks(

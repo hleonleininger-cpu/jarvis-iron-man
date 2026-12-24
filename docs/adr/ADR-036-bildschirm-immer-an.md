@@ -21,3 +21,20 @@ darf, und ihn nur mit einem Satz ab- und wieder anschalten.
 - Unverändert: Gelesen wird nur auf eine Anfrage hin, nicht laufend. Die Sperrliste
   (Passwörter, Banking) gilt, Bildschirminhalt geht nie an ein Cloud-Modell, und jedes Lesen
   steht im Audit-Log (ohne Inhalt).
+
+## Nachtrag vom 24.12.2026: Bildschirm und Kamera nur am Gerät selbst
+Auf dem Zweig `claude/pc-iphone-sperre`. Laut Zentrale hat Master „Am iPhone sperren“ gesagt; sein Ja
+im PC-Chat steht noch aus, bis dahin kommt es nicht in den gemeinsamen Zweig.
+
+- Anfragen von einem anderen Gerät (Handy, Mac, alles außer diesem Rechner selbst) bekommen weder
+  `read_screen` und die übrigen Werkzeuge des Bildschirm-Servers noch Foto, Scan oder `read_controls`,
+  auch nicht mit Rückfrage: Das Handy könnte sie selbst bestätigen. Der Hub prüft das auf allen drei
+  Wegen (Modell, fester Befehl mit und ohne Rückfrage).
+- `pilot_steps` und `run_steps` gehen von dort weiter („Schreib in den Editor am PC“), melden aber
+  nicht mehr, was im Fenster steht.
+- „Was hast du gesagt?“ und der gemeinsame Verlauf geben auf einem anderen Gerät nichts weiter, was
+  auf dem Bildschirm oder vor der Kamera war. Der Verlauf ist dort bis „/neu“ leer, sobald das Modell
+  am Rechner so etwas gelesen hat.
+- Folge: Auch der Mac bekommt vom PC keine Fensterliste und keinen Bildschirminhalt mehr. Handy und Mac
+  lassen sich am PC nicht sicher unterscheiden, beide kommen mit demselben Token.
+- Offen: Rückfragen (Maus und Tastatur) erscheinen weiter auf allen Geräten und nennen den Fenstertitel.

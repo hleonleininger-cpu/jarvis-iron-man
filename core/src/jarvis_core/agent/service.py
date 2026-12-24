@@ -76,7 +76,7 @@ from jarvis_core.mcp_hub import (
     mail_to_self,
     safe_tool_name,
 )
-from jarvis_core.mcp_hub.hub import SCREEN_OFF_MESSAGE, USER_DECLINED_MESSAGE
+from jarvis_core.mcp_hub.hub import AWAY_MESSAGE, SCREEN_OFF_MESSAGE, USER_DECLINED_MESSAGE
 from jarvis_core.mcp_hub.select import Selection, ToolSelector
 from jarvis_core.policy import RiskClass
 from jarvis_core.status import MAX_TEXT, StatusBus
@@ -740,6 +740,7 @@ class ChatService:
             mail_gelesen=bool(session_id and self.sessions.mail_read(session_id)),
             absender=role,
             gespraech=local and channel == "voice",
+            fern=not local,
         )
         if session_id:
             guard.on_mail_read = lambda: self.sessions.mark_mail_read(session_id)
@@ -823,7 +824,7 @@ class ChatService:
                 await asyncio.wait({task})
             self._active_runs.discard(run)
             if session_id and spoken:
-                self.sessions.keep_said(session_id, "".join(spoken))
+                self.sessions.keep_said(session_id, "".join(spoken), seen=guard.gesehen)
             # "denkt" bleibt, solange irgendeine Anfrage läuft (z. B. Stimme und HUD zugleich).
             self.status.publish("thinking", active=bool(self._active_runs), run=run)
             self._stopped.discard(task)
@@ -945,6 +946,15 @@ class ChatService:
             local=choice.local_only or used_mail,
             mail=choice.about_mail or used_mail,
         )
+        guard = current_guard.get()
+        if guard is not None and guard.gesehen:
+            self.sessions.mark_seen(session_id)
+
+    def _hidden_from_afar(self, session_id: str) -> bool:
+        """HUD und Handy teilen sich ein Gespräch. Steht darin, was auf dem Bildschirm oder vor der
+        Kamera war, bekommt eine Anfrage von einem anderen Gerät den Verlauf nicht."""
+        guard = current_guard.get()
+        return guard is not None and guard.fern and self.sessions.seen(session_id)
 
     @property
     def shown_model(self) -> str:
@@ -1348,6 +1358,8 @@ class ChatService:
         tool = "read_screen"
         if not self.hub.has_read_tool(tool):
             return None
+        if (refused := self.hub.refuse_from_afar(tool)) is not None:
+            return refused
         if not self.hub.screen_enabled:  # `read_tool` prüft den Schalter nicht selbst
             return SCREEN_OFF_MESSAGE
         async with self._turn(queue):
@@ -1419,6 +1431,8 @@ class ChatService:
         result: Any = await self.hub.call_confirmed(tool, args)
         if result is None:
             return "Die Kamera ist hier nicht eingerichtet."
+        if result == AWAY_MESSAGE:
+            return AWAY_MESSAGE
         if not isinstance(result, dict):
             return "Gut, ich mache kein Foto."
         data = cast("dict[str, Any]", result)
@@ -1802,6 +1816,11 @@ class ChatService:
         if command.befehl is befehle.Befehl.REPEAT:
             if not session_id:
                 return None
+            guard = current_guard.get()
+            if guard is not None and self.sessions.said_seen(session_id):
+                if guard.fern:
+                    return AWAY_MESSAGE
+                guard.gesehen = True  # auch die Wiederholung bleibt am Gerät
             return self.sessions.said(session_id) or "Ich habe hier noch nichts gesagt."
         if command.befehl in befehle.YOUTUBE_COMMANDS:
             said = await self._open_youtube(command)
@@ -2449,7 +2468,7 @@ class ChatService:
                     queue.put_nowait(Notice(CONTEXT_WARNING.format(tokens=self.context_tokens)))
                 history = (
                     self.sessions.history(session_id, max_chars=max(free, 0), cloud=choice.cloud)
-                    if session_id
+                    if session_id and not self._hidden_from_afar(session_id)
                     else None
                 )
                 # `run` statt `run_stream`: nur so geht es nach einem Werkzeugaufruf weiter, wenn
