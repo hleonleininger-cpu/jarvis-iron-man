@@ -1283,6 +1283,10 @@ davon fehlt, bleibt in `ABNAHME-V1.0.md` als BLOCKED stehen.
 | 7 | "Such 5 Restaurants ohne Webseite in Dortmund", dann "Bau eine Seite für Nummer 1". Erwartet: Liste nach etwa einer Minute, danach die Fragerunde. Sagt er "überlastet", ein paar Minuten später noch einmal. Mit "Abbrechen" beenden | PC | 3 Min. |
 | 8 | Unterbrechen, Folgefrage, Schlafmodus, Diktat (unten) | PC | 5 Min. |
 
+**Zu 1.** Am PC zwei Sätze weglassen, dort fehlt der Zugang: "Trag ein Glas Wasser ein"
+(Disziplin-App) und "Habe ich Post?" (Mail). "Frag das Team" und das Verschieben einer Aufgabe laufen
+über das lokale Modell und dauern länger.
+
 **Zu 2, Pilot.** Einen leeren Editor öffnen, sonst nichts Wichtiges offen lassen.
 1. "Schreib in den Editor: Hallo, das ist ein Test." Erwartet: ein großer blauer Pfeil fährt zum
    Textfeld, erst danach steht der Text da, dann blendet der Pfeil aus.

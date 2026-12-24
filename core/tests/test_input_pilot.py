@@ -1,6 +1,8 @@
 """Pilot (M17.6): Knopfnamen lesen, ohne Rückfrage nur Harmloses, Stopp mit 2x Esc oder Maus.
 Maus, Tastatur und Fenster sind eine Attrappe."""
 
+import threading
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -192,7 +194,11 @@ def test_moving_the_mouse_stops_the_run(fake: PilotFake, monkeypatch: pytest.Mon
     twice = [_click("Speichern"), _click("Speichern")]
     assert server.pilot_steps_data("Notiz", twice)["ok"] is True
 
-    def nudge(_seconds: float) -> None:  # Master greift zwischen zwei Schritten zur Maus
+    me, sleep = threading.current_thread(), time.sleep
+
+    def nudge(seconds: float) -> None:  # Master greift zwischen zwei Schritten zur Maus
+        if threading.current_thread() is not me:  # der Esc-Wächter schläft im eigenen Thread
+            return sleep(seconds)
         fake.mouse = (fake.mouse[0] + 200, fake.mouse[1])
 
     monkeypatch.setattr(server.time, "sleep", nudge)
