@@ -47,7 +47,8 @@ nach dem Testtag auf die Rechner:
   nachgestellter Verbindung geprüft, nicht am iPhone.
 - Der Pilot fragt vor dem Tippen, wenn er kein Eingabefeld erkennt (J-021, Masters Ja vom 24.12.). Es
   könnte ein Bezahlfeld sein. Bei erkannten Feldern tippt er wie bisher ohne Rückfrage. Zellen in
-  Tabellenprogrammen meldet Windows nicht als Feld, dort fragt er also auch. Nur mit Attrappen geprüft.
+  Tabellenprogrammen meldet Windows nicht als Feld, dort fragt er also auch. Am PC zählte
+  bisher eine ganze Webseite als Feld, das ist mit behoben. Nur mit Attrappen geprüft.
 
 **Ein Test konnte die echte Maus und Tastatur bekommen.** Im Volltest um 19:26 Uhr wurde ein
 Pilot-Test einmal rot. Der Esc-Wächter eines früheren Tests lief im Hintergrund weiter und holte sich

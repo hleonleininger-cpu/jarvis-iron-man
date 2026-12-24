@@ -59,8 +59,20 @@ KINDS = {
 }  # fmt: skip
 
 
+def _is_page(node: Any) -> bool:
+    """Eine ganze Webseite: auch sie heißt "Dokument" wie der Text im Editor, ist aber nur lesbar.
+    Als Feld gezählt, tippte der Pilot ohne Rückfrage in ein unerkanntes Bezahlfeld (J-021)."""
+    if node.ControlTypeName != "DocumentControl":
+        return False
+    try:
+        value = node.GetValuePattern()
+        return value is not None and bool(value.IsReadOnly)
+    except Exception:  # COM-Fehler: wie bisher als Feld behandeln
+        return False
+
+
 def _control(node: Any) -> Control | None:
-    kind = KINDS.get(node.ControlTypeName)
+    kind = None if _is_page(node) else KINDS.get(node.ControlTypeName)
     name = " ".join((node.Name or "").split())[:80]
     if kind == "Feld":
         name = name or "Eingabefeld"  # auch ohne Beschriftung: es könnte ein Passwortfeld sein

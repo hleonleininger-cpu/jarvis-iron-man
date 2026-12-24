@@ -390,9 +390,9 @@
       "worker": null,
       "status": "TESTING",
       "gestartet": null,
-      "checkpoint": "Am 24.12. gebaut, auf dem Zweig, noch nicht eingespielt: Ist kein Eingabefeld erkannt, bricht pilot_steps vor dem Tippen mit needs_confirmation ab, run_steps holt Masters Ja. Vorher wartet er kurz, falls das System das Feld verspätet meldet",
-      "tests": "test_input_pilot.py, 5 davon vorher rot; nur mit Attrappen",
-      "naechster_schritt": "Nach dem Einspielen prüfen: Schreiben in den Editor (PC) und in TextEdit (Mac) geht weiter ohne Rückfrage",
+      "checkpoint": "Am 24.12. gebaut, auf dem Zweig, noch nicht eingespielt: Ist kein Eingabefeld erkannt, bricht pilot_steps vor dem Tippen mit needs_confirmation ab, run_steps holt Masters Ja. Vorher wartet er kurz, falls das System das Feld verspätet meldet. Am PC zählt eine ganze Webseite nicht mehr als Feld",
+      "tests": "test_input_pilot.py und test_input_windows.py, 6 davon vorher rot; nur mit Attrappen",
+      "naechster_schritt": "Nach dem Einspielen prüfen: Editor (PC) und TextEdit (Mac) ohne Rückfrage, Browser ohne angeklicktes Feld mit Rückfrage (ANLEITUNG-TEST.md, T24)",
       "freigabe_master": "Erteilt am 24.12. abends im PC-Chat: Ja, nachfragen"
     },
     {

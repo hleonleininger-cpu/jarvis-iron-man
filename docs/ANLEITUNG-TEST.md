@@ -1308,6 +1308,12 @@ davon fehlt, bleibt in `ABNAHME-V1.0.md` als BLOCKED stehen.
 
 Wird vor dem Test doch ein neuer Stand eingespielt, gilt diese Liste nicht mehr.
 
+**Erst nach dem Einspielen von J-021 (Pilot fragt bei unbekanntem Feld), je einmal am PC:**
+- Editor offen, "Schreib in Editor: Hallo". Erwartet: er tippt wie bisher ohne Rückfrage.
+- Im Browser eine Seite öffnen, in kein Feld klicken, den Piloten etwas tippen lassen. Erwartet: er fragt
+  vorher am Bildschirm.
+- Im Browser in ein Suchfeld klicken, dann tippen lassen. Erwartet: keine Rückfrage.
+
 **Zu 1.** Am PC zwei Sätze weglassen, dort fehlt der Zugang: "Trag ein Glas Wasser ein"
 (Disziplin-App) und "Habe ich Post?" (Mail). "Frag das Team" und das Verschieben einer Aufgabe laufen
 über das lokale Modell und dauern länger.

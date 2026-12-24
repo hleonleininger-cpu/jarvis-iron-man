@@ -41,6 +41,28 @@ def test_a_nameless_password_field_is_still_recognised(windows: Any) -> None:
     assert windows._control(_node("ButtonControl")) is None
 
 
+def _page(read_only: object) -> SimpleNamespace:
+    def pattern() -> SimpleNamespace | None:
+        if isinstance(read_only, Exception):
+            raise read_only
+        return None if read_only is None else SimpleNamespace(IsReadOnly=read_only)
+
+    node = _node("DocumentControl", "Kasse")
+    node.GetValuePattern = pattern
+    return node
+
+
+def test_a_whole_web_page_is_no_input_field(windows: Any) -> None:
+    """Meldet der Browser nur die Seite, weiß niemand, ob die Marke in einem Bezahlfeld steht."""
+    assert windows._control(_page(True)) is None
+
+
+@pytest.mark.parametrize("read_only", [False, None, OSError("COM")])
+def test_a_document_one_can_write_in_stays_a_field(windows: Any, read_only: object) -> None:
+    found = windows._control(_page(read_only))  # Editor, Word
+    assert found is not None and found.kind == "Feld"
+
+
 @pytest.mark.parametrize("desktop", ["Winlogon", "", "Screen-saver"])
 def test_a_locked_pc_gets_no_input_at_all(
     windows: Any, monkeypatch: pytest.MonkeyPatch, desktop: str
