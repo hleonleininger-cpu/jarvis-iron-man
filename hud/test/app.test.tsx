@@ -168,6 +168,15 @@ describe("Schwebende Kugel (M17.11)", () => {
     expect(container.querySelector(".ball-slot .ring")).not.toBeNull();
   });
 
+  it("nimmt die Maus auch beim zweiten Mal an, obwohl die Kugel am selben Fleck liegt", () => {
+    render();
+    act(() => transport.overlay(true));
+    act(() => transport.overlay(false));
+    transport.hits = []; // die Desktop-App vergisst die Bereiche bei jedem Umschalten
+    act(() => transport.overlay(true));
+    expect(transport.hits.at(-1)).toMatchObject([{ width: 260, height: 260 }]);
+  });
+
   it("Rückfrage im Overlay: Ja und Nein sind anklickbar, aber erst nach einem Moment", async () => {
     vi.useFakeTimers();
     let top = 40;

@@ -38,6 +38,7 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   const [clock, setClock] = useState(now);
   const chatAbort = useRef<AbortController | null>(null);
   const [overlay, setOverlay] = useState(false);
+  const hits = useRef<{ ball?: HitRect | undefined; cards?: HitRect | undefined }>({});
   const [tiles, setTiles] = useState<Tiles | null>(null);
   const [tilesProblem, setTilesProblem] = useState<string | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
@@ -88,7 +89,10 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   useEffect(
     () =>
       transport.desktop?.({
-        overlay: setOverlay,
+        overlay: (on) => {
+          hits.current = {}; // die Desktop-App vergisst die Bereiche bei jedem Umschalten
+          setOverlay(on);
+        },
         notice: (text) => dispatch({ type: "notice", text }),
         stopResult: (ok) => dispatch({ type: "stop_result", ok, now: now() }),
       }),
@@ -203,7 +207,6 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   };
 
   // Das Overlay lässt Klicks durch, außer auf der Kugel und auf offenen Rückfragen.
-  const hits = useRef<{ ball?: HitRect | undefined; cards?: HitRect | undefined }>({});
   const reportHits = useCallback(
     (part: { ball?: HitRect | undefined; cards?: HitRect | undefined }) => {
       const next = { ...hits.current, ...part };
