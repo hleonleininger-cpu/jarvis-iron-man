@@ -358,6 +358,24 @@
       "tests": "Unit-Tests und live per Text",
       "naechster_schritt": "Per Stimme prüfen (T24 Nr. 1)",
       "freigabe_master": null
+    },
+    {
+      "id": "J-020",
+      "prio": "P2",
+      "titel": "Erinnerung geht bei Abbruch im falschen Moment verloren",
+      "beschreibung": "take_due_reminders markiert Erinnerungen als zugestellt, bevor JARVIS sie ansagt. Endet der Core genau dazwischen oder läuft der Aufruf in die Zeitgrenze, fällt die Erinnerung aus.",
+      "braucht": [
+        "cloud",
+        "pc"
+      ],
+      "abhaengig_von": [],
+      "worker": null,
+      "status": "QUEUED",
+      "gestartet": null,
+      "checkpoint": "Am 24.12. vom Mac-Arbeiter im Code gefunden, am PC bestätigt. Im Protokoll des PC bisher 9 Abholungen, 0 Fehler, 0 Zeitüberschreitungen",
+      "tests": null,
+      "naechster_schritt": "Erst nach der Ansage als zugestellt markieren, ohne dass etwas doppelt kommt. Nicht vor dem Testtag",
+      "freigabe_master": null
     }
   ]
 }
