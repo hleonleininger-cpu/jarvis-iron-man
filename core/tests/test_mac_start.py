@@ -2,7 +2,6 @@
 sind Attrappen in einem eigenen Ordner, nichts Echtes wird gestartet oder beendet."""
 
 import os
-import signal
 import subprocess
 import sys
 import time
@@ -82,7 +81,7 @@ def test_a_crashed_part_is_started_again_and_ends_with_the_script(
     jarvis = Started(tmp_path)
     try:
         jarvis.wait_for("stimme", 1)  # startet als Letztes
-        os.kill(jarvis.starts(part)[0], signal.SIGKILL)
+        os.kill(jarvis.starts(part)[0], 9)  # SIGKILL; den Namen kennt Python unter Windows nicht
         assert len(jarvis.wait_for(part, 2)) == 2
     finally:
         jarvis.end()
