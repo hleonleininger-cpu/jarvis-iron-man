@@ -95,6 +95,7 @@ class Befehl(StrEnum):
     APP_USAGE = "nutzungszeit"
     GITHUB = "github"
     WEATHER = "wetter"
+    RATE = "wechselkurs"  # J-013
     TIMER = "timer"
     TIMER_LIST = "timer_liste"
     HOMEWORK = "hausaufgaben"
@@ -596,6 +597,35 @@ _WEATHER_TALK = re.compile(
     rf"{_TALK}{_at_place('after')}(?: (?:anziehen|mitnehmen))?"
     r")$"
 )
+# Wechselkurse (J-013): "Wie steht der Dollar?", "Wie viel sind 50 Dollar in Euro?". Pfund ist auch
+# ein Gewicht und zählt nur mit einer zweiten Währung. Ein Rat ("Soll ich kaufen?") gehört nicht
+# hierher.
+_MONEY = (
+    r"(?:€|\$|£|¥|euro?|usd|(?:us|kanadische|australische|neuseeländische)[ -]dollar|dollar|gbp"
+    r"|(?:britische )?pfund|(?:schweizer )?franken|chf|yen|jpy|(?:polnische )?z[lł]oty|pln|forint"
+    r"|huf|yuan|cny|(?:indische )?rupien|inr|(?:türkische )?lira|try"
+    r"|(?:dänische |schwedische |norwegische |tschechische |isländische )?kronen?"
+    r"|dkk|sek|nok|czk|isk|cad|aud|nzd)"
+)
+_SUM = (
+    rf"(?P<amount>\d{{1,3}}(?:\.\d{{3}})+(?:,\d{{1,2}})?|\d{{1,9}}(?:[.,]\d{{1,2}})?|eine?n?)"
+    rf" ?(?P<source>{_MONEY})"
+)
+_NOW = r"(?: (?:gerade|heute|jetzt|aktuell|zum euro))*"
+_ARE = r"(?:sind|ist|wären)"
+_RATE = tuple(
+    re.compile(pattern)
+    for pattern in (
+        rf"^wie (?:steht|ist) (?:der|die|das) (?P<source>{_MONEY})(?:[ -]?kurs)?{_NOW}$",
+        rf"^(?:wie (?:ist|steht) der )?(?:wechsel)?kurs(?: (?:von|vom|für|zum|dem|den|der|des))*"
+        rf" (?P<source>{_MONEY}){_NOW}$",
+        rf"^(?:(?:wie ?viel|was) {_ARE} |wie ?viel |rechne (?:mir )?(?:bitte )?)?{_SUM}"
+        rf" (?:in|zu|nach) (?P<target>{_MONEY})(?: um)?$",
+        rf"^(?:wie ?viel|was) {_ARE} {_SUM}$",
+        rf"^wie ?viel (?P<target>{_MONEY}) (?:{_ARE}|(?:bekomme|kriege) ich für) {_SUM}$",
+    )
+)
+_MONEY_SIGNS = {"€": "euro", "eur": "euro", "$": "dollar", "£": "pfund", "¥": "yen"}
 _SUN = re.compile(
     r"^wann (?:(?:geht|ist)(?P<a> heute| morgen| übermorgen)?(?: die| der)? "
     r"(?:sonne(?P<b> heute| morgen| übermorgen)? (?P<way>auf|unter)"
@@ -1953,13 +1983,13 @@ class Request:
     day: int = 0  # nur beim Wetter: 0 heute, 1 morgen, 2 übermorgen
     seconds: int = 0  # nur beim Timer
     count: int = 0  # nur bei "Such mir 5 Autos raus": Anzahl der Tabs
-    limit: str = ""  # nur dort: Preisgrenze in Euro (Ziffern), leer ohne Angabe
+    limit: str = ""  # nur dort: Preisgrenze in Euro (Ziffern), leer ohne Angabe; Kurse: Betrag
     # Webseite: Masters Antworten auf die Fragerunde; Wetter: "sonnenaufgang"/"sonnenuntergang"
     answers: str = ""
     start: str = ""  # neuer Termin und Verschieben: JJJJ-MM-TTTHH:MM; Löschen: Tag JJJJ-MM-TT
     old_day: str = ""  # nur beim Verschieben: bisheriger Tag JJJJ-MM-TT
     app: str = ""  # Nachricht: "whatsapp" oder "sms"; Ausschalten: "mac", "pc" oder leer
-    to: str = ""  # Empfänger einer Nachricht (wie gesagt) oder Agent auf dem Board
+    to: str = ""  # Empfänger einer Nachricht (wie gesagt), Agent auf dem Board oder Zielwährung
     sender: str = ""  # nur bei einer Übergabe im Team: wer die Aufgabe weitergibt
 
 
@@ -2024,6 +2054,30 @@ def _with_name(message: str) -> str:
     for lead in NAME_LEADS:
         text = text.removeprefix(lead)
     return text
+
+
+def _rate(message: str) -> Request | None:
+    """Wechselkurs. Eigene Glättung: "12,50" und "1.500" verlieren sonst ihr Trennzeichen."""
+    text = re.sub(r"[!?:;]|[.,](?!\d)", " ", message.casefold())
+    text = re.sub(r"\s+", " ", text).strip()
+    for lead in NAME_LEADS:
+        text = text.removeprefix(lead)
+    match = next((m for pattern in _RATE if (m := pattern.match(text))), None)
+    if match is None:
+        return None
+    parts = match.groupdict()
+    source = _MONEY_SIGNS.get(parts["source"], parts["source"])
+    target = _MONEY_SIGNS.get(parts.get("target") or "", parts.get("target") or "euro")
+    if source == "euro" and target == "euro":
+        return None
+    if parts.get("amount") and not parts.get("target") and source == "pfund":
+        return None  # "Wie viel sind 3 Pfund?": wohl das Gewicht
+    amount = parts.get("amount") or ""
+    if amount.startswith("ein"):
+        amount = "1"
+    elif re.fullmatch(r"\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?", amount):
+        amount = amount.replace(".", "")
+    return Request(Befehl.RATE, limit=amount.replace(",", "."), text=source, to=target)
 
 
 def _weather(text: str) -> Request | None:
@@ -2832,6 +2886,9 @@ def parse_befehl(message: str) -> Request | None:
     weather = _weather(_with_name(message))
     if weather is not None:
         return weather
+    rate = _rate(message)
+    if rate is not None:
+        return rate
     project = _PROJECT.match(_with_name(message)) or _PROJECT.match(text)
     return Request(Befehl.PROJECT, text=project.group(1)) if project else None
 
@@ -3267,6 +3324,37 @@ NO_PLACE_TEXT = (
     'Für welchen Ort? Sag zum Beispiel "Wetter morgen in Dortmund". Dauerhaft geht das mit '
     "home_location in jarvis.toml."
 )
+
+
+NO_RATE_TEXT = "Den Kurs habe ich gerade nicht."
+
+
+def _german(value: object) -> str:
+    """1500.0 -> "1.500", 46.8 -> "46,80", 0.0058 -> "0,0058"."""
+    whole, _, rest = f"{float(str(value)):,.8f}".partition(".")
+    rest = rest.rstrip("0")
+    return whole.replace(",", ".") + (f",{rest.ljust(2, '0')}" if rest else "")
+
+
+def rate_text(result: object, *, amount: bool) -> str | None:
+    """Antwort aus exchange_rate, bei einem Fehler dessen Grund: einen Kurs rät hier niemand. None
+    heißt: kein Server, dann antwortet das Modell."""
+    if not isinstance(result, dict):
+        return None
+    found = cast("dict[str, Any]", result)
+    if found.get("ok") is not True:
+        return str(found.get("fehler") or NO_RATE_TEXT)
+    source, target, rate = found["von"], found["nach"], float(found["kurs"])
+    day = ".".join(reversed(str(found["stand"]).split("-")))
+    if amount:
+        text = f"{_german(found['betrag'])} {source} sind {_german(found['ergebnis'])} {target}"
+    else:
+        back = 1 / rate
+        text = (
+            f"1 {target} sind {_german(round(back, 2 if back >= 100 else 4))} {source}, "
+            f"1 {source} sind {_german(found['ergebnis'])} {target}"
+        )
+    return f"{text} (Kurs der EZB vom {day})."
 
 
 def weather_text(result: object, day: int, spoken: bool = False, sun: str = "") -> str | None:

@@ -1263,6 +1263,36 @@ class ChatService:
                 answer = as_text(await self.hub.read_tool(tool, {})) or answer
         return answer
 
+    async def _weather_answer(
+        self,
+        command: befehle.Request,
+        queue: asyncio.Queue[StreamEvent | BaseException | None],
+    ) -> str | None:
+        place = command.text or self.home or ""
+        if not self.hub.has_read_tool("get_weather"):
+            return None
+        if not place:
+            # "Wetter morgen" ohne Ort: das Modell riet einen (Mac 16.12.: Louisiana).
+            return befehle.NO_PLACE_TEXT if command.day else None
+        async with self._turn(queue), self.hub:
+            found = await self.hub.read_tool("get_weather", {"ort": place})
+        # "api" ist die Sprechtaste am iPhone: wird vorgelesen, also kürzer.
+        spoken = current_channel.get() in ("api", "voice")
+        return befehle.weather_text(found, command.day, spoken, command.answers)
+
+    async def _rate_answer(
+        self,
+        command: befehle.Request,
+        queue: asyncio.Queue[StreamEvent | BaseException | None],
+    ) -> str | None:
+        """J-013. Mit Kurs-Server antwortet nie das Modell, auch nicht bei einem Fehler."""
+        if not self.hub.has_read_tool("exchange_rate"):
+            return None
+        wish = {"betrag": float(command.limit or 1), "von": command.text, "nach": command.to}
+        async with self._turn(queue), self.hub:
+            found = await self.hub.read_tool("exchange_rate", wish)
+        return befehle.rate_text(found, amount=bool(command.limit)) or befehle.NO_RATE_TEXT
+
     async def _look_at_screen(
         self, queue: asyncio.Queue[StreamEvent | BaseException | None]
     ) -> str | None:
@@ -2315,25 +2345,20 @@ class ChatService:
                     queue.put_nowait(None)
                     return
                 command = None  # kein Notizen-Server oder nicht erlaubt: Frage ans Modell
-            if command is not None and command.befehl is befehle.Befehl.WEATHER:
-                place = command.text or self.home or ""
-                weather: str | None = None
-                if command.day and not place and self.hub.has_read_tool("get_weather"):
-                    # "Wetter morgen" ohne Ort: das Modell riet einen (Mac 16.12.: Louisiana).
-                    queue.put_nowait(TextDelta(befehle.NO_PLACE_TEXT))
+            if command is not None and command.befehl in (
+                befehle.Befehl.WEATHER,
+                befehle.Befehl.RATE,
+            ):
+                looked_up = await (
+                    self._weather_answer(command, queue)
+                    if command.befehl is befehle.Befehl.WEATHER
+                    else self._rate_answer(command, queue)
+                )
+                if looked_up is not None:
+                    queue.put_nowait(TextDelta(looked_up))
                     queue.put_nowait(None)
                     return
-                if place and self.hub.has_read_tool("get_weather"):
-                    async with self._turn(queue), self.hub:
-                        found = await self.hub.read_tool("get_weather", {"ort": place})
-                    # "api" ist die Sprechtaste am iPhone: wird vorgelesen, also kürzer.
-                    spoken = current_channel.get() in ("api", "voice")
-                    weather = befehle.weather_text(found, command.day, spoken, command.answers)
-                if weather is not None:
-                    queue.put_nowait(TextDelta(weather))
-                    queue.put_nowait(None)
-                    return
-                command = None  # kein Ort, kein Wetterserver oder Fehler: Frage ans Modell
+                command = None  # kein Server, kein Ort oder Fehler beim Wetter: Frage ans Modell
             if command is not None and command.befehl in befehle.ACTIONS:
                 tool, done = befehle.ACTIONS[command.befehl]
                 async with self._turn(queue), self.hub:

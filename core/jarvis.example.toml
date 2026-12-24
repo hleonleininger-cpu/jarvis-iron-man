@@ -109,6 +109,16 @@ netz = true  # nach Fremdinhalt (Bildschirm, Datei, Web) nur mit Rückfrage
 [mcp_servers.weather.tools]
 get_weather = "READ"
 
+# Wechselkurse der Europäischen Zentralbank (J-013), ohne Konto: "Wie steht der Dollar?", "Wie viel
+# sind 50 Dollar in Euro?". Ein Kurs je Werktag, nur Währungen, keine Aktien.
+# [mcp_servers.kurse]
+# command = "python"
+# args = ["-m", "mcp_servers.kurse"]
+# netz = true
+#
+# [mcp_servers.kurse.tools]
+# exchange_rate = "READ"
+
 # Websuche über DuckDuckGo (ohne Konto und Schlüssel, ADR-015). Nur der Suchbegriff geht ins
 # Netz, nie der Gesprächsverlauf. Wer das nicht will, löscht diese drei Blöcke.
 [mcp_servers.websearch]
