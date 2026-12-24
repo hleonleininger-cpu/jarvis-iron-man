@@ -247,15 +247,20 @@ class FullStream(FakeStream):
         super().write(samples)
 
 
+def full_streams(fake_sd: FakeSd, monkeypatch: pytest.MonkeyPatch) -> None:
+    def output(**kwargs: Any) -> FullStream:
+        stream = FullStream(**kwargs)
+        fake_sd.outputs.append(stream)
+        return stream
+
+    monkeypatch.setattr(fake_sd, "OutputStream", output)
+
+
 async def test_a_stop_on_the_mac_leaves_nobody_hanging(
     fake_sd: FakeSd, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(audio_sounddevice, "WAITS_FOR_ROOM", True)
-    monkeypatch.setattr(
-        fake_sd,
-        "OutputStream",
-        lambda **kw: fake_sd.outputs.append(FullStream(**kw)) or fake_sd.outputs[-1],
-    )
+    full_streams(fake_sd, monkeypatch)
     sink = SoundDeviceSink()
     speech = asyncio.ensure_future(sink.play(bytes(2 * 22_050), 22_050))
     await asyncio.sleep(0.1)
@@ -268,6 +273,28 @@ async def test_a_stop_on_the_mac_leaves_nobody_hanging(
     finally:
         voice.freed.set()
     assert sum(voice.written) == 1500 and sum(fake_sd.outputs[1].written) == FRAME_SAMPLES
+
+
+async def test_a_vanished_speaker_ends_the_speech_and_is_opened_again(
+    fake_sd: FakeSd, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nur der Lautsprecher ist weg: sonst bliebe JARVIS für immer in SPRICHT und hörte nichts."""
+    monkeypatch.setattr(audio_sounddevice, "WAITS_FOR_ROOM", True)
+    monkeypatch.setattr(audio_sounddevice, "SILENT_SECONDS", 0.3)
+    full_streams(fake_sd, monkeypatch)
+    sink = SoundDeviceSink()
+    source = SoundDeviceSource(None, sink)
+    await source.open()
+    with pytest.raises(OSError, match="Lautsprecher"):
+        await asyncio.wait_for(sink.play(bytes(2 * 22_050), 22_050), 2)
+    fake_sd.inputs[0].kwargs["callback"](QUIET, FRAME_SAMPLES, None, None)
+    with pytest.raises(MicrophoneLost):  # obwohl das Mikrofon noch Ton liefert
+        await asyncio.wait_for(anext(source.frames()), 2)
+    source.close()
+    await source.open()
+    assert fake_sd.restarts == ["aus", "an"]
+    await sink.play(LOUD, 22_050)  # auf einem neuen Strom
+    assert len(fake_sd.outputs) == 2
 
 
 async def test_beep_plays_a_short_tone(fake_sd: FakeSd) -> None:

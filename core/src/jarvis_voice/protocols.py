@@ -80,7 +80,8 @@ class CoreClient(Protocol):
 
 class MicrophoneLost(Exception):
     """Das Mikrofon ist offen, liefert aber keinen Ton mehr: getrennt, gewechselt oder nach dem
-    Ruhezustand stehen geblieben."""
+    Ruhezustand stehen geblieben. Oder der Lautsprecher ist weg: Beide werden zusammen neu
+    geöffnet."""
 
 
 class AudioSource(Protocol):

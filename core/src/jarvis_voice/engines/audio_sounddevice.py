@@ -7,7 +7,7 @@ import contextlib
 import sys
 import threading
 import time
-from typing import Any
+from typing import Any, NoReturn
 
 from jarvis_voice.audio import tone
 from jarvis_voice.engines import need
@@ -15,7 +15,9 @@ from jarvis_voice.protocols import FRAME_SAMPLES, SAMPLE_RATE, MicrophoneLost
 
 BLOCK_FRAMES = 1024  # Schreibblöcke der Ausgabe: so schnell wirkt ein Stopp
 QUEUE_FRAMES = 300  # ca. 10 s Puffer; bei Überlauf fallen die ältesten Frames weg
-SILENT_SECONDS = 5.0  # so lange kein Frame: das Mikrofon ist weg (Stille liefert auch Frames)
+# So lange kein Frame: das Mikrofon ist weg (Stille liefert auch Frames). So lange kein Platz im
+# Puffer: der Lautsprecher ist weg.
+SILENT_SECONDS = 5.0
 RELEASE_SECONDS = 1.0  # so lange darf ein Schreibvorgang beim Freigeben noch dauern
 # Am Mac kehrt `write` nie zurück, wenn ein Stopp kommt, während der Puffer voll ist: Der nächste
 # Ton wartete dann bis zur nächsten Antwort. Dort schreibt JARVIS nur, was gerade Platz hat.
@@ -188,6 +190,11 @@ class SoundDeviceSource:
             stream.close()
         self._queue.put_nowait(None)
 
+    def _lose(self, why: str) -> NoReturn:
+        self._lost = True
+        print(f"Hinweis: {why} Die Audiogeräte werden neu gelesen.", file=sys.stderr)
+        raise MicrophoneLost
+
     async def frames(self):  # noqa: ANN201
         while True:
             try:
@@ -196,11 +203,11 @@ class SoundDeviceSource:
             except TimeoutError:
                 if not self._queue.empty():  # der Core war nur kurz beschäftigt
                     continue
-                self._lost = True
-                print("Hinweis: Das Mikrofon liefert keinen Ton mehr.", file=sys.stderr)
-                raise MicrophoneLost from None
+                self._lose("Das Mikrofon liefert keinen Ton mehr.")
             if frame is None:
                 return
+            if self._sink is not None and self._sink.lost:
+                self._lose("Der Lautsprecher nimmt keinen Ton mehr an.")
             yield frame
 
 
@@ -211,6 +218,7 @@ class SoundDeviceSink:
         self._name = device
         self._device = find_device(self._sd, device, "output")
         self._stale = False  # Gerätenummern neu nachschlagen
+        self.lost = False  # der Lautsprecher nimmt nichts mehr an: Geräte neu einlesen
         self._streams: dict[int, Any] = {}
         self._generation = 0
         self._write_lock = threading.Lock()  # PortAudio-Streams vertragen keine zwei Schreiber
@@ -246,7 +254,7 @@ class SoundDeviceSink:
     def _write(self, stream: Any, pcm: bytes, generation: int) -> None:
         samples = self._np.frombuffer(pcm, dtype=self._np.int16).reshape(-1, 1)
         with self._write_lock:
-            start = 0
+            start, moved = 0, time.monotonic()
             while start < len(samples):
                 if generation != self._generation:
                     return  # inzwischen gestoppt
@@ -260,7 +268,12 @@ class SoundDeviceSink:
                         return  # Stopp kam mitten im Schreiben: der Fehler gehört dazu
                     raise
                 start += len(block)
-                if not len(block):
+                if len(block):
+                    moved = time.monotonic()
+                elif time.monotonic() - moved > SILENT_SECONDS:
+                    self.lost = True
+                    raise OSError("Der Lautsprecher nimmt keinen Ton mehr an.")
+                else:
                     time.sleep(ROOM_SECONDS)
 
     async def play(self, pcm: bytes, sample_rate: int) -> None:
@@ -287,7 +300,7 @@ class SoundDeviceSink:
                 with contextlib.suppress(Exception):
                     stream.close()
             self._streams.clear()
-            self._stale = True
+            self._stale, self.lost = True, False
         finally:
             self._write_lock.release()
         return True
