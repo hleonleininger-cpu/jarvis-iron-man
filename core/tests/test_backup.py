@@ -1,6 +1,8 @@
 """M13.3: Backups mit Wiederherstellungstest (nur Attrappen im Temp-Ordner)."""
 
+import asyncio
 import sqlite3
+import threading
 import zipfile
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -318,3 +320,28 @@ def test_failed_check_removes_the_new_backup(roots: dict[str, Path], tmp_path: P
     finally:
         module.backup.verify_backup = original  # type: ignore[assignment]
     assert backup.list_backups(dest) == []
+
+
+@pytest.mark.anyio
+async def test_the_failure_is_announced_in_the_main_thread(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Die Zuhörer hängen an der Ereignisschleife; aus dem Backup-Thread weckt sie nichts."""
+    heard: list[threading.Thread] = []
+    done = asyncio.Event()
+
+    def announce(_text: str) -> None:
+        heard.append(threading.current_thread())
+        done.set()
+
+    def broken(*_args: object) -> None:
+        raise backup.BackupError("Platte voll.")
+
+    monkeypatch.setattr(backup, "create_backup", broken)
+    job = BackupJob(BackupConfig(aktiv=True), tmp_path, {}, lambda _s: None, announce)
+    task = asyncio.create_task(job.run())
+    try:
+        await asyncio.wait_for(done.wait(), 5)
+    finally:
+        task.cancel()
+    assert heard == [threading.main_thread()]

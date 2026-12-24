@@ -182,7 +182,11 @@ class RoutineScheduler:
         for routine in self._routines:
             if due_at(routine, now, self._state.last(routine.name)) is None:
                 continue
-            text = await self._produce(routine)
+            try:
+                text = await self._produce(routine)
+            except Exception as exc:  # eine kaputte Quelle hält die übrigen Routinen nicht auf
+                log.warning("routine_failed", name=routine.name, error=type(exc).__name__)
+                continue
             if text is None:  # Quelle gerade belegt: nächster Versuch beim nächsten Takt
                 return
             self._deliver(routine, text)
