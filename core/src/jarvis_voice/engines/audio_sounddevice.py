@@ -128,9 +128,9 @@ class SoundDeviceSource:
     async def open(self) -> None:
         if self._stream is not None:
             return
-        if self._lost and (self._sink is None or self._sink.release()):
+        fresh = self._lost and (self._sink is None or self._sink.release())
+        if fresh:
             self._read_devices_again()
-            self._lost = False
         self._loop = asyncio.get_running_loop()
         self._queue = asyncio.Queue()
         index = find_device(self._sd, self._device, "input")
@@ -166,6 +166,8 @@ class SoundDeviceSource:
                 device=index, callback=make_callback(rate),
             )  # fmt: skip
         self._stream.start()
+        if fresh:  # erst jetzt: Fehlt das Gerät noch, liest auch der nächste Versuch neu ein
+            self._lost = False
 
     def _read_devices_again(self) -> None:
         """PortAudio kennt nur die Geräte von seinem Start. Absichtlich ohne eigenen Thread: So
@@ -222,6 +224,7 @@ class SoundDeviceSink:
         self._streams: dict[int, Any] = {}
         self._generation = 0
         self._write_lock = threading.Lock()  # PortAudio-Streams vertragen keine zwei Schreiber
+        self._moved = float("-inf")  # wann der Lautsprecher zuletzt etwas angenommen hat
         self._beeps: set[asyncio.Task[None]] = set()
 
     def _stream(self, rate: int) -> Any:
@@ -254,7 +257,7 @@ class SoundDeviceSink:
     def _write(self, stream: Any, pcm: bytes, generation: int) -> None:
         samples = self._np.frombuffer(pcm, dtype=self._np.int16).reshape(-1, 1)
         with self._write_lock:
-            start, moved = 0, time.monotonic()
+            start, self._moved = 0, time.monotonic()
             while start < len(samples):
                 if generation != self._generation:
                     return  # inzwischen gestoppt
@@ -269,8 +272,8 @@ class SoundDeviceSink:
                     raise
                 start += len(block)
                 if len(block):
-                    moved = time.monotonic()
-                elif time.monotonic() - moved > SILENT_SECONDS:
+                    self._moved = time.monotonic()
+                elif time.monotonic() - self._moved > SILENT_SECONDS:
                     self.lost = True
                     raise OSError("Der Lautsprecher nimmt keinen Ton mehr an.")
                 else:
@@ -291,7 +294,9 @@ class SoundDeviceSink:
 
     def release(self) -> bool:
         """Schließt alle Ströme, damit PortAudio die Geräte neu einlesen darf; mit offenen stürzt es
-        dabei ab. False: Ein Schreibvorgang hängt noch."""
+        dabei ab. False: Er spricht gerade, oder ein Schreibvorgang hängt noch."""
+        if self._write_lock.locked() and time.monotonic() - self._moved < SILENT_SECONDS:
+            return False  # Timer oder Erinnerung zu Ende sprechen, dann neu einlesen
         self.stop()
         if not self._write_lock.acquire(timeout=RELEASE_SECONDS):
             return False

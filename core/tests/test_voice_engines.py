@@ -189,6 +189,63 @@ async def test_after_a_loss_the_devices_are_read_again(
     assert fake_sd.restarts == ["aus", "an"]
 
 
+async def test_a_named_microphone_is_found_when_it_comes_back_later(
+    fake_sd: FakeSd, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AirPods im Etui: Beim ersten Versuch sind sie noch weg, erst danach wieder da."""
+    source = SoundDeviceSource("Mikrofon")
+    await _lost(source, monkeypatch)
+    plugged = known = fake_sd.query_devices()
+    here = list(plugged)
+
+    def read_again() -> None:  # PortAudio kennt nur, was bei seinem Start da war
+        nonlocal known
+        known = list(plugged)
+
+    monkeypatch.setattr(fake_sd, "_initialize", read_again)
+    monkeypatch.setattr(fake_sd, "query_devices", lambda: known)
+    plugged = here[1:]
+    for _ in range(2):
+        with pytest.raises(ValueError, match="Kein input-Gerät"):
+            await source.open()
+        source.close()
+    plugged = here
+    await source.open()
+    assert source.is_open and fake_sd.inputs[-1].active
+
+
+async def test_reading_the_devices_again_does_not_cut_off_speech(
+    fake_sd: FakeSd, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Der Timer klingelt, während die AirPods weg sind: er wird zu Ende gesprochen."""
+    sink = SoundDeviceSink()
+    source = SoundDeviceSource(None, sink)
+    await _lost(source, monkeypatch)
+    monkeypatch.setattr(audio_sounddevice, "SILENT_SECONDS", 5.0)
+    speaking, go_on = threading.Event(), threading.Event()
+
+    def on_write() -> None:
+        speaking.set()
+        go_on.wait(5)
+
+    await sink.play(LOUD, 22_050)
+    voice = fake_sd.outputs[0]
+    voice.written.clear()
+    voice.on_write = on_write
+    speech = asyncio.ensure_future(sink.play(bytes(2 * 22_050), 22_050))
+    try:
+        await asyncio.to_thread(speaking.wait, 2)
+        await source.open()
+        assert fake_sd.restarts == [] and voice.aborted == 0
+    finally:
+        go_on.set()
+    await asyncio.wait_for(speech, 2)
+    assert sum(voice.written) == 22_050  # der ganze Satz
+    source.close()
+    await source.open()  # beim nächsten Versuch spricht niemand
+    assert fake_sd.restarts == ["aus", "an"]
+
+
 async def test_devices_are_not_read_again_while_the_speaker_is_stuck(
     fake_sd: FakeSd, monkeypatch: pytest.MonkeyPatch
 ) -> None:
