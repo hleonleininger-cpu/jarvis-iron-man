@@ -382,3 +382,51 @@ def test_searching_with_enter_still_works_without_a_question(fake: PilotFake) ->
         Schritt(aktion="tasten", tasten="enter"),
     ]
     assert server.pilot_steps_data("Notiz", steps)["ok"] is True
+
+
+@pytest.mark.parametrize("keys", ["alt+s", "Alt + J", "alt+umschalt+s", "strg+d"])
+def test_shortcuts_that_press_buttons_need_a_yes(fake: PilotFake, keys: str) -> None:
+    """Alt+S verschickt in Outlook die Mail, Alt+J drückt "Ja", Strg+D löscht sie."""
+    result = server.pilot_steps_data("Notiz", [Schritt(aktion="tasten", tasten=keys)])
+    assert result.get("grund") == "needs_confirmation"
+    assert not fake.calls
+
+
+@pytest.mark.parametrize("keys", ["umschalt+enter", "strg+leertaste"])
+def test_enter_with_a_second_key_never_presses_a_buy_button(fake: PilotFake, keys: str) -> None:
+    fake.focus = fake.items[2]
+    result = server.run_steps_data("Notiz", [Schritt(aktion="tasten", tasten=keys)])
+    assert result.get("grund") == "not_allowed"
+
+
+@pytest.mark.parametrize("keys", ["strg+esc", "strg+umschalt+esc", "alt+tab", "alt+esc"])
+def test_keys_that_leave_the_window_are_never_pressed(fake: PilotFake, keys: str) -> None:
+    """Strg+Esc öffnet das Startmenü wie die gesperrte Windows-Taste."""
+    result = server.run_steps_data("Notiz", [Schritt(aktion="tasten", tasten=keys)])
+    assert result["ok"] is False and "Systemtasten" in result["fehler"]
+    assert not fake.calls
+
+
+@pytest.mark.parametrize("keys", ["a", "umschalt+a", "strg+v", "enter"])
+def test_keys_never_go_into_a_password_field(fake: PilotFake, keys: str) -> None:
+    fake.focus = fake.items[5]
+    result = server.run_steps_data("Notiz", [Schritt(aktion="tasten", tasten=keys)])
+    assert result.get("grund") == "not_allowed"
+    assert not fake.calls
+
+
+@pytest.mark.parametrize("keys", ["tab", "umschalt+tab", "esc"])
+def test_a_password_field_can_be_left(fake: PilotFake, keys: str) -> None:
+    fake.focus = fake.items[5]
+    step = Schritt(aktion="tasten", tasten=keys)
+    assert server.pilot_steps_data("Notiz", [step])["ok"] is True
+
+
+@pytest.mark.parametrize("text", [" ", "zwei Wörter", "Hallo\n"])
+def test_typing_a_space_does_not_press_the_focused_button(fake: PilotFake, text: str) -> None:
+    fake.focus = fake.items[2]  # "Jetzt kaufen"
+    step = [Schritt(aktion="tippen", text=text)]
+    assert server.run_steps_data("Notiz", step).get("grund") == "not_allowed"
+    fake.focus = fake.items[1]  # "Senden"
+    assert server.pilot_steps_data("Notiz", step).get("grund") == "needs_confirmation"
+    assert not fake.calls

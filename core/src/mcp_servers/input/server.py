@@ -147,9 +147,11 @@ def is_blocked(window: Window) -> bool:
     return any(word in title for word in _blocked) or exe in BLOCKED_EXES
 
 
-def _system_shortcut(codes: list[int]) -> bool:
-    """Mac-Kürzel, die wie die Windows-Taste aus dem Fenster hinausführen."""
+def _system_shortcut(codes: list[int], mac: bool) -> bool:
+    """Kürzel, die wie die Windows-Taste aus dem Fenster hinausführen."""
     keys = set(codes)
+    if not mac:  # Startmenü, Task-Manager, Fensterwechsel
+        return bool(keys & {0x11, 0x12} and 0x1B in keys) or {0x12, 0x09} <= keys
     if CMD in keys and keys & {0x20, 0x09}:  # Spotlight, Programmwechsel
         return True
     if 0x11 in keys and keys & {0x25, 0x26, 0x27, 0x28}:  # Mission Control, Schreibtische
@@ -173,8 +175,8 @@ def parse_keys(combo: str, mac: bool = False) -> list[int] | str:
     if unknown:
         return f"Unbekannte Taste: {unknown[0][:20]}."
     codes = [known[name] for name in names]
-    if mac and _system_shortcut(codes):
-        return "Systemtasten (Spotlight, Programmwechsel, Abmelden) drücke ich nie."
+    if _system_shortcut(codes, mac):
+        return "Systemtasten (Startmenü, Spotlight, Programmwechsel, Abmelden) drücke ich nie."
     return codes
 
 

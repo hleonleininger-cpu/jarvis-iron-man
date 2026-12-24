@@ -50,6 +50,7 @@ _ASK_KEYS = frozenset(
     _combo(keys)
     for keys in (
         "alt+f4", "strg+w", "strg+shift+w", "entf", "shift+entf", "strg+enter", "strg+shift+entf",
+        "strg+d",  # löscht in Outlook
         # Mac: beenden, schließen, senden, in den Papierkorb, Papierkorb leeren
         "cmd+q", "cmd+w", "cmd+shift+w", "cmd+enter", "cmd+shift+enter", "cmd+shift+d",
         "cmd+rück", "cmd+shift+rück", "cmd+alt+rück", "cmd+alt+shift+rück", "cmd+entf",
@@ -102,6 +103,10 @@ def judge_click(control: Control) -> str | None:
 def judge_text(text: str, field: Control | None) -> str | None:
     if has_card_number(text) or (field is not None and field.password):
         return "nie"
+    if field is not None and field.kind != "Feld" and (" " in text or "\n" in text):
+        verdict = judge_click(field)  # Leerzeichen und Enter drücken den fokussierten Knopf
+        if verdict:
+            return verdict
     if "\n" in text and not is_search_field(field):
         return "frage"  # Zeilenumbruch verschickt in Chats
     if is_search_field(field) and _ADDRESS.search(text):
@@ -112,11 +117,16 @@ def judge_text(text: str, field: Control | None) -> str | None:
 def judge_keys(combo: str, focused: Control | None, mac: bool = False) -> str | None:
     """combo in der Schreibweise "Strg+S" (Namen aus der Vorschau)."""
     keys = combo.casefold()
-    if _combo(keys) in _ASK_KEYS:
+    held = _combo(keys)
+    if focused is not None and focused.password and not held & {"tab", "esc"}:
+        return "nie"
+    if held in _ASK_KEYS:
         return "frage"
+    if not mac and "alt" in held and any(len(key) == 1 for key in held):
+        return "frage"  # Alt+Buchstabe drückt den Knopf: Alt+S verschickt in Outlook
     if mac and keys in ("rück", "entf") and (focused is None or focused.kind != "Feld"):
         return "frage"  # in Listen (Mail, Notizen) löscht die Rücktaste den Eintrag
-    if keys in ("enter", "leertaste") and focused is not None:
+    if held & {"enter", "leertaste"} and focused is not None:
         verdict = judge_click(focused)  # ein fokussierter Knopf wird damit gedrückt
         if verdict:
             return verdict
