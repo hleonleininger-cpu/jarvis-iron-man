@@ -28,7 +28,11 @@ from jarvis_core.agent import (
     build_service,
 )
 from jarvis_core.agent.befehle import Befehl, Check, Data, Request, parse_befehl
-from jarvis_core.agent.service import claims_unbacked_change, failed_change_reason
+from jarvis_core.agent.service import (
+    claims_unbacked_change,
+    claims_unbacked_lookup,
+    failed_change_reason,
+)
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings
 from jarvis_core.evals.runner import eval_servers
@@ -461,6 +465,33 @@ def _messages(*, with_tool: bool) -> list[ModelMessage]:
 )
 def test_unbacked_change_claims_are_flagged(output: str, with_tool: bool, expected: bool) -> None:
     assert claims_unbacked_change(output, _messages(with_tool=with_tool)) is expected
+
+
+@pytest.mark.parametrize(
+    ("output", "with_tool", "expected"),
+    [
+        # Live 24.12.: so antwortete qwen3.5:4b etwa einmal von zehn, ohne Werkzeug.
+        ("Ich habe die Wetterdaten für Dortmund abgerufen. Es ist regnerisch.", False, True),
+        ("Ich habe in deinem Kalender nachgesehen: heute ist nichts.", False, True),
+        ("Ich habe gerade deine Mails geprüft.", False, True),
+        ("Ich habe die Wetterdaten für Dortmund abgerufen.", True, False),
+        ("Ich habe die Wetterdaten nicht abgerufen.", False, False),
+        ("Ich habe keinen Kalender geprüft.", False, False),
+        ("Soll ich nachsehen, was ich abgerufen habe?", False, False),
+        ("Ja, nimm einen Schirm mit.", False, False),
+    ],
+)
+def test_unbacked_lookup_claims_are_flagged(output: str, with_tool: bool, expected: bool) -> None:
+    assert claims_unbacked_lookup(output, _messages(with_tool=with_tool)) is expected
+
+
+@pytest.mark.anyio
+async def test_an_invented_lookup_gets_a_notice(tmp_path: Path) -> None:
+    settings = Settings(data_dir=tmp_path / "data")
+    model = TestModel(call_tools=[], custom_output_text="Ich habe die Wetterdaten abgerufen.")
+    service = build_service(settings, AuditLog(settings.audit_db_path), model, "test")
+    _reply_text, events = await _reply(service, "Wird das Wochenende in der Eifel trocken?")
+    assert any(isinstance(e, Notice) and "nicht nachgesehen" in e.message for e in events)
 
 
 def test_read_tools_do_not_back_a_change_claim() -> None:

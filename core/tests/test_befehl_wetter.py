@@ -56,6 +56,13 @@ WEATHER: dict[str, Any] = {
         ("Jarvis, wie wird das Wetter morgen in Köln?", "köln", 1),
         ("Wetter morgen", "", 1),
         ("Wie wird das Wetter übermorgen in Dortmund?", "dortmund", 2),
+        ("Brauche ich einen Regenschirm?", "", 0),
+        ("Brauche ich in Dortmund einen Regenschirm?", "dortmund", 0),
+        ("Brauch ich morgen in Köln eine Jacke?", "köln", 1),
+        ("Brauche ich einen Regenschirm in Berlin?", "berlin", 0),
+        ("Wie kalt ist es in Köln heute?", "köln", 0),
+        ("Regnet es in Bad Homburg morgen?", "bad homburg", 1),
+        ("Muss ich in Bad Homburg heute einen Schirm mitnehmen?", "bad homburg", 0),
     ],
 )
 def test_weather_phrases(message: str, place: str, day: int) -> None:
@@ -72,6 +79,7 @@ def test_weather_phrases(message: str, place: str, day: int) -> None:
         "Wie ist das Wetter in Berlin und in Paris?",
         "Wetter in Berlin oder Hamburg, was ist besser",
         "Soll ich bei dem Wetter einen Schirm mitnehmen?",
+        "Brauche ich in meinem Zimmer eine Jacke?",
         "Wetterbericht für das Wochenende in der Eifel bitte ausführlich",
     ],
 )

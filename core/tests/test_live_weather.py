@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from jarvis_core.agent import TextDelta, ToolUsed, build_service
+from jarvis_core.agent.befehle import parse_befehl
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings
 from jarvis_core.config.settings import McpServerConfig
@@ -52,9 +53,15 @@ async def test_live_agent_calls_weather_tool(tmp_path: Path) -> None:
     service = build_service(
         settings, AuditLog(settings.audit_db_path), model_name=base.model or chat_models[0]
     )
-    events = [
-        e async for e in service.stream("Brauche ich in Dortmund einen Regenschirm?", channel="cli")
-    ]
+    # Keine Frage für einen festen Befehl: hier zählt der Weg über das Modell. Das kleine Modell
+    # lässt das Werkzeug etwa einmal von zehn weg (gemessen 24.12.), deshalb bis zu drei Versuche.
+    question = "Soll ich bei dem Wetter in Dortmund einen Schirm mitnehmen?"
+    assert parse_befehl(question) is None
+    events = []
+    for _ in range(3):
+        events = [e async for e in service.stream(question, channel="cli")]
+        if ToolUsed("get_weather") in events:
+            break
     assert ToolUsed("get_weather") in events
     assert "".join(e.text for e in events if isinstance(e, TextDelta)).strip()
     with sqlite3.connect(settings.audit_db_path) as conn:
