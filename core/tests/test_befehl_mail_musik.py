@@ -393,9 +393,12 @@ def test_calendar_removal_command() -> None:
     ]:
         assert befehle.calendar_removal(message, now) is None, message
     declined = "abgelehnt"
-    assert befehle.removal_reply(declined, declined) == "Abgebrochen, es wurde nichts gelöscht."
-    assert befehle.removal_reply({"ok": True, "geloescht": "Zahnarzt"}, declined) == (
-        "Termin gelöscht: Zahnarzt"
+    assert (
+        befehle.removal_reply(declined, declined, now.date())
+        == "Abgebrochen, es wurde nichts gelöscht."
+    )
+    assert befehle.removal_reply({"ok": True, "geloescht": "Zahnarzt"}, declined, now.date()) == (
+        "Termin gelöscht: Zahnarzt."
     )
 
 
@@ -484,3 +487,18 @@ def test_volume_and_remember_commands() -> None:
     for message in ["Helligkeit auf 140", "Sperr die Tür", "Sperr den PC von Tom", "Stell auf 40"]:
         request = befehle.parse_befehl(message)
         assert request is None or request.befehl not in befehle.DAILY_COMMANDS, message
+
+
+def test_removal_reply_is_easy_to_listen_to() -> None:
+    today = date(2026, 12, 22)
+    for told, said in (
+        ("Zahnarzt, Mi 23.12.2026 15:00-16:00, Kalender: Privat", "Zahnarzt, morgen um 15 Uhr"),
+        (
+            "Kino, Di 22.12.2026 23:00-Mi 23.12.2026 00:00, Kalender: Privat",
+            "Kino, heute um 23 Uhr",
+        ),
+        ("Urlaub, Do 24.12.2026 ganztägig, Kalender: Privat", "Urlaub, übermorgen"),
+        ("Seltsam", "Seltsam"),
+    ):
+        reply = befehle.removal_reply({"ok": True, "geloescht": told}, "nein", today)
+        assert reply == f"Termin gelöscht: {said}."

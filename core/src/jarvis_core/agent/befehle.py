@@ -768,11 +768,22 @@ def calendar_removal(message: str, now: datetime) -> "Request | None":
     return Request(Befehl.CALENDAR_DELETE, text=title, start=f"{day:%Y-%m-%d}")
 
 
-def removal_reply(result: object, declined: str) -> str:
+# So nennt der Kalender-Server einen Termin: "Zahnarzt, Mi 23.12.2026 15:00-16:00, Ort: ..."
+_EVENT_STAMP = re.compile(
+    r"^(.*), (?:Mo|Di|Mi|Do|Fr|Sa|So) (\d{2})\.(\d{2})\.(\d{4})(?: (\d{2}:\d{2}))?.*$"
+)
+
+
+def removal_reply(result: object, declined: str, today: date) -> str:
     if isinstance(result, str):
         return "Abgebrochen, es wurde nichts gelöscht." if result == declined else result
     if succeeded(result):
-        return "Termin gelöscht: " + str(cast("dict[str, Any]", result).get("geloescht", ""))
+        gone = str(cast("dict[str, Any]", result).get("geloescht", ""))
+        if (stamp := _EVENT_STAMP.match(gone)) is not None:
+            day = date(int(stamp[4]), int(stamp[3]), int(stamp[2]))
+            when = spoken_when(f"{day}T{stamp[5]}", today) if stamp[5] else spoken_day(day, today)
+            gone = f"{stamp[1]}, {when}"
+        return f"Termin gelöscht: {gone}."
     return failure_text(result) or "Der Termin konnte nicht gelöscht werden."
 
 
@@ -831,19 +842,19 @@ def move_reply(result: object, declined: str, request: "Request", today: date) -
 _WEEKDAYS_SPOKEN = tuple(name.capitalize() for name in _WEEKDAY_NAMES)
 
 
+def spoken_day(day: date, today: date) -> str:
+    ahead = (day - today).days
+    if 0 <= ahead <= 2:
+        return ("heute", "morgen", "übermorgen")[ahead]
+    said = f"am {_WEEKDAYS_SPOKEN[day.weekday()]}, {day.day}. {_MONTHS[day.month - 1].capitalize()}"
+    return said if day.year == today.year else f"{said} {day.year}"
+
+
 def spoken_when(start: str, today: date) -> str:
     """ "morgen um 15 Uhr" statt "Mi 23.12.2026 15:00-16:00": so spricht man es aus."""
     when = datetime.fromisoformat(start)
-    ahead = (when.date() - today).days
-    if 0 <= ahead <= 2:
-        day = ("heute", "morgen", "übermorgen")[ahead]
-    else:
-        month = _MONTHS[when.month - 1].capitalize()
-        day = f"am {_WEEKDAYS_SPOKEN[when.weekday()]}, {when.day}. {month}"
-        if when.year != today.year:
-            day += f" {when.year}"
     clock = f"{when.hour} Uhr" + (f" {when.minute}" if when.minute else "")
-    return f"{day} um {clock}"
+    return f"{spoken_day(when.date(), today)} um {clock}"
 
 
 def calendar_reply(result: object, declined: str, request: "Request", today: date) -> str:

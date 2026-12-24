@@ -1823,7 +1823,7 @@ class ChatService:
             return befehle.calendar_reply(result, USER_DECLINED_MESSAGE, command, today)
         if command.befehl is befehle.Befehl.CALENDAR_MOVE:
             return befehle.move_reply(result, USER_DECLINED_MESSAGE, command, today)
-        return befehle.removal_reply(result, USER_DECLINED_MESSAGE)
+        return befehle.removal_reply(result, USER_DECLINED_MESSAGE, today)
 
     async def _run_befehl(
         self, request: befehle.Request, queue: asyncio.Queue[StreamEvent | BaseException | None]
