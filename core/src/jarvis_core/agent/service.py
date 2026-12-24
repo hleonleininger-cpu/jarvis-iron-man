@@ -1564,8 +1564,8 @@ class ChatService:
 
     def _pc_by_default(self, message: str, local: bool) -> str | None:
         """Am Mac ohne Ortsangabe: Befehle für ein Gerät meinen den PC, nur von Master selbst."""
-        if not self._pc_reachable(local):
-            return None
+        if not self._pc_reachable(local) or modi.parse_mode(message) is not None:
+            return None  # "Beende den Fokusmodus" ist keine App
         order = befehle.pc_default(message)
         found = None if order is None else befehle.parse_befehl(order)
         if (
@@ -2053,9 +2053,14 @@ class ChatService:
                 return
             mode_request = modi.parse_mode(message)
             if mode_request is not None:  # Modus wechseln, ohne Modell (M6.8)
+                said = modi.announce(mode_request.name)
                 async with self._turn(queue):  # nie mitten in einer laufenden Anfrage
+                    if self.mode == "focus" and mode_request.name == modi.NORMAL:
+                        async with self.hub:  # sein Timer endet mit
+                            ended = await self._run_focus(befehle.Request(befehle.Befehl.FOCUS_END))
+                        said = said if ended == befehle.FOCUS_NONE else ended
                     self.set_mode(mode_request.name, current_channel.get())
-                queue.put_nowait(TextDelta(modi.announce(mode_request.name)))
+                queue.put_nowait(TextDelta(said))
                 queue.put_nowait(None)
                 return
             topic = befehle.memory_topic(message)
