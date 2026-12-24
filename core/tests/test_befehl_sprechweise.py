@@ -225,8 +225,8 @@ def test_the_named_day_is_spoken() -> None:
         ("Ein bisschen lauter", "lauter"),
         ("Stell die Lautstärke auf zwanzig", "20"),
         ("Lautstärke fünfundvierzig", "45"),
-        ("Mute", "stumm"),
-        ("Ton wieder an", "stumm"),
+        ("Mute", "aus"),
+        ("Ton wieder an", "an"),
     ],
 )
 def test_spoken_volume(said: str, text: str) -> None:

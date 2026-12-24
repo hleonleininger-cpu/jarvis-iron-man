@@ -768,12 +768,15 @@ class ChatService:
         task.add_done_callback(finished)
 
         status = "error"
+        spoken: list[str] = []
         try:
             while (item := await queue.get()) is not None:
                 if isinstance(item, BaseException):
                     raise item
                 if role and isinstance(item, TextDelta):  # "Astra: ..." zeigt, wer antwortet
                     item, role = TextDelta(f"{role}: {item.text}"), ""
+                if isinstance(item, TextDelta):
+                    spoken.append(item.text)
                 yield item
             status = "aborted" if task in self._stopped else "ok"
         except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt):
@@ -793,6 +796,8 @@ class ChatService:
             with suppress(asyncio.CancelledError, Exception):
                 await task
             self._active_runs.discard(run)
+            if session_id and spoken:
+                self.sessions.keep_said(session_id, "".join(spoken))
             # "denkt" bleibt, solange irgendeine Anfrage läuft (z. B. Stimme und HUD zugleich).
             self.status.publish("thinking", active=bool(self._active_runs), run=run)
             self._stopped.discard(task)
@@ -1674,6 +1679,10 @@ class ChatService:
         self, command: befehle.Request, message: str, session_id: str | None
     ) -> str | None:
         """Alltagsbefehl ausführen und im Verlauf festhalten ("Verschieb den doch auf Freitag")."""
+        if command.befehl is befehle.Befehl.REPEAT:
+            if not session_id:
+                return None
+            return self.sessions.said(session_id) or "Ich habe hier noch nichts gesagt."
         if command.befehl in befehle.YOUTUBE_COMMANDS:
             said = await self._open_youtube(command)
         else:
@@ -1802,17 +1811,24 @@ class ChatService:
         return f"{hits[0][1]} ist von der Einkaufsliste gestrichen."
 
     async def _tick_task(self, command: befehle.Request) -> str | None:
-        """Eine Aufgabe abhaken. None: keine heißt so (vielleicht steht sie in der App)."""
-        found = await self.hub.read_tool("list_notes", {})
-        hits = befehle.tasks_named(found, command) if befehle.succeeded(found) else []
-        if not hits:
-            return None
-        if len(hits) > 1:
-            return "Dazu sind mehrere Aufgaben offen. Sag es genauer."
-        done: Any = await self.hub.call_internal_args("complete_note", {"id": hits[0]["id"]})
-        if not befehle.succeeded(done):
-            return befehle.failure_text(done) if done is not None else None
-        return f"Abgehakt: {hits[0]['text']}."
+        """Eine Aufgabe abhaken, sonst eine Gewohnheit. None: keine heißt so (vielleicht steht sie
+        in der App)."""
+        for source, entries, key, tool in (
+            ("list_notes", "eintraege", "text", "complete_note"),
+            ("list_habits", "gewohnheiten", "name", "check_habit"),
+        ):
+            found: Any = await self.hub.read_tool(source, {})
+            if not befehle.succeeded(found):
+                continue
+            hits = befehle.tasks_named(found.get(entries), command, key)
+            if len(hits) > 1:
+                return "Dazu sind mehrere Aufgaben offen. Sag es genauer."
+            if hits:
+                done: Any = await self.hub.call_internal_args(tool, {"id": hits[0]["id"]})
+                if not befehle.succeeded(done):
+                    return befehle.failure_text(done) if done is not None else None
+                return f"Abgehakt: {hits[0][key]}."
+        return None
 
     async def _change_calendar(self, command: befehle.Request) -> str | None:
         """Termin anlegen, löschen oder verschieben ohne Modell, mit Rückfrage des Kalenders."""

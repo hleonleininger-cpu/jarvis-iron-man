@@ -1178,6 +1178,9 @@ Vorher den neuen Stand auf beiden Rechnern einspielen und JARVIS neu starten. Al
    - "Trag ein Glas Wasser ein." Erwartet: Rückfrage mit 250 ml, nach dem Ja steht es in der App.
    - "Was muss ich noch machen?", "Starte den Fokusmodus für 40 Minuten", "Wirf eine Münze".
    - "Wie heißt du?" Erwartet: "Ich bin JARVIS, dein Assistent."
+   - Danach "Was hast du gesagt?" Erwartet: derselbe Satz noch einmal.
+   - "Ton aus", dann zweimal "Ton an". Erwartet: der Ton bleibt nach dem zweiten Mal an.
+   - Timer und Wecker stellen, dann "Timer aus". Erwartet: der Wecker steht noch.
 2. "Frag das Team, wie ich am besten für Mathe lerne." Astra, Neon und Qwen bekommen je eine
    Teilaufgabe, am Ende kommt eine gemeinsame Antwort. Das dauert mit dem lokalen Modell.
 3. Pilot am PC: den Editor öffnen und sagen "Schreib in den Editor: Hallo, das ist ein Test".

@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Literal, Protocol, cast
 
 type Position = Literal["links", "rechts", "maximieren", "minimieren", "wiederherstellen"]
-type Volume = Literal["lauter", "leiser", "stumm"]
+type Volume = Literal["lauter", "leiser", "stumm", "an", "aus"]
 type Media = Literal["start_pause", "weiter", "zurueck", "stopp", "video_stopp", "video_weiter"]
 type Power = Literal["ruhezustand", "herunterfahren", "neustart"]
 
@@ -71,7 +71,8 @@ class OsAdapter(Protocol):
         ...
 
     def volume(self, action: Volume, steps: int) -> None:
-        """Lautstärke-Tasten drücken (je Schritt 2 % unter Windows)."""
+        """Lautstärke-Tasten drücken (je Schritt 2 % unter Windows); "stumm" schaltet um, "an" und
+        "aus" setzen den Ton fest."""
         ...
 
     def set_volume_percent(self, percent: int) -> None:

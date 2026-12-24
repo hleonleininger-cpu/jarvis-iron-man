@@ -208,6 +208,10 @@ end tell''',
                 self._run, "set volume output muted (not (output muted of (get volume settings)))"
             )
             return
+        if action in ("an", "aus"):
+            muted = "true" if action == "aus" else "false"
+            _script(self._run, f"set volume output muted {muted}")
+            return
         delta = VOLUME_STEP * max(steps, 1) * (1 if action == "lauter" else -1)
         _script(
             self._run,

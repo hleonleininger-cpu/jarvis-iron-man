@@ -48,6 +48,8 @@ class Befehl(StrEnum):
     SHOPPING_LIST = "einkaufsliste"
     SHOPPING_DONE = "einkauf_streichen"
     TICK = "abhaken"
+    REPEAT = "nochmal"
+    HABITS = "gewohnheiten"
     SONG = "lied"
     RADIO = "radio"
     PLAYLIST = "playlist"
@@ -192,6 +194,21 @@ _PHRASES: dict[str, Befehl] = {
     "lernstand": Befehl.LERNSTAND,
     "/lernen": Befehl.LERNSTAND,
     "was muss ich lernen": Befehl.LERNSTAND,
+    "wie viele karten sind fällig": Befehl.LERNSTAND,
+    "wie viele karteikarten sind fällig": Befehl.LERNSTAND,
+    "welche karten sind fällig": Befehl.LERNSTAND,
+    "wann ist meine nächste klausur": Befehl.LERNSTAND,
+    "wann ist die nächste klausur": Befehl.LERNSTAND,
+    "was hast du gesagt": Befehl.REPEAT,
+    "was hast du gerade gesagt": Befehl.REPEAT,
+    "wie": Befehl.REPEAT,  # "Wie bitte?": "bitte" fällt vorher weg
+    "wiederhol das": Befehl.REPEAT,
+    "wiederhole das": Befehl.REPEAT,
+    "sag das nochmal": Befehl.REPEAT,
+    "sag das noch mal": Befehl.REPEAT,
+    "welche gewohnheiten sind heute noch offen": Befehl.HABITS,
+    "welche gewohnheiten sind noch offen": Befehl.HABITS,
+    "welche gewohnheiten sind offen": Befehl.HABITS,
     "was steht beim lernen an": Befehl.LERNSTAND,
     "/arcreactor": Befehl.ARC_REACTOR,
     "arc reactor": Befehl.ARC_REACTOR,
@@ -1177,8 +1194,8 @@ def daily_reply(request: "Request", result: object, today: date) -> str:
         return "Gesperrt."
     if request.befehl is Befehl.BRIGHTNESS:
         return f"Helligkeit auf {request.text} Prozent."
-    if request.text == "stumm":
-        return "Ton umgeschaltet."
+    if request.text in ("an", "aus"):
+        return f"Der Ton ist {request.text}."
     if request.text.isdigit():
         return f"Lautstärke auf {request.text} Prozent."
     return f"Etwas {request.text}."
@@ -1252,7 +1269,7 @@ _SHOPPING_DONE = re.compile(
 )
 _TASK = r"(?:(?:die )?aufgabe )?(?!(?:das|es|alles|ihn|sie|die|den)\b)"
 _TICK = re.compile(
-    _APP_LEAD + rf"(?:hake? (?:bitte )?{_TASK}(?P<item>.{{3,80}}?) ab"
+    _APP_LEAD + rf"(?:hake? (?:bitte )?(?:(?:meine|die) gewohnheit )?{_TASK}(?P<item>.{{3,80}}?) ab"
     rf"|markiere? (?:bitte )?{_TASK}(?P<marked>.{{3,80}}?) als erledigt"
     rf"|{_TASK}(?P<exact>.{{3,80}}?) ist erledigt)\s*[.!]?\s*$",
     re.IGNORECASE,
@@ -1315,9 +1332,10 @@ def _days_until(found: re.Match[str], today: date) -> str | None:
 
 
 _MUTE = (
-    "stumm", "ton aus", "ton an", "schalte stumm", "mach stumm", "stell stumm", "mute",
-    "ton wieder an", "stell auf stumm", "mach den ton aus", "mach den ton an",
+    "stumm", "ton aus", "schalte stumm", "mach stumm", "stell stumm", "mute", "stell auf stumm",
+    "mach den ton aus",
 )  # fmt: skip
+_UNMUTE = ("ton an", "ton wieder an", "mach den ton an", "mach den ton wieder an")
 _RESUME = ("musik weiter", "spiel weiter", "spiele weiter", "musik wieder an", "weiter abspielen")
 _TIMER_STOP = (
     "stopp den timer", "stoppe den timer", "stop den timer", "lösch den timer", "lösche den timer",
@@ -1332,15 +1350,15 @@ _THANKS = ("danke", "danke dir", "dankeschön", "vielen dank", "danke schön")
 _GREETINGS = ("guten morgen", "guten tag", "guten abend")
 
 
-def tasks_named(result: object, request: "Request") -> list[dict[str, Any]]:
-    """Offene Aufgaben mit diesem Namen: genau so, sonst mit diesen Wörtern darin."""
+def tasks_named(tasks: object, request: "Request", key: str = "text") -> list[dict[str, Any]]:
+    """Einträge mit diesem Namen: genau so, sonst mit diesen Wörtern darin."""
     wanted = request.text.casefold()
-    tasks = _list(cast("dict[str, Any]", result).get("eintraege"))
-    exact = [t for t in tasks if str(t.get("text", "")).casefold() == wanted]
+    tasks = _list(tasks)
+    exact = [t for t in tasks if str(t.get(key, "")).casefold() == wanted]
     if exact or request.answers == "genau":
         return exact
     words = re.compile(rf"\b{re.escape(wanted)}\b")
-    return [t for t in tasks if words.search(str(t.get("text", "")).casefold())]
+    return [t for t in tasks if words.search(str(t.get(key, "")).casefold())]
 
 
 def shopping_items(result: object) -> list[tuple[int, str]]:
@@ -1437,7 +1455,9 @@ def quick_answer(message: str, now: datetime) -> "Request | None":
         return Request(Befehl.SHOPPING, text=f"{listed.group(1).strip()} kaufen")
     text = normalized(message)
     if text in _MUTE:
-        return Request(Befehl.VOLUME, text="stumm")
+        return Request(Befehl.VOLUME, text="aus")
+    if text in _UNMUTE:
+        return Request(Befehl.VOLUME, text="an")
     if text in _RESUME:
         return Request(Befehl.RESUME)
     if text in _TIMER_STOP:
@@ -1476,7 +1496,7 @@ def quick_answer(message: str, now: datetime) -> "Request | None":
         hour = now.hour
         part = "Morgen" if 4 <= hour < 11 else "Tag" if 11 <= hour < 18 else "Abend"
         return Request(Befehl.GREETING, text=f"Guten {part}")
-    if text in ("was kannst du", "was kannst du alles", "was kannst du so"):
+    if text in ("was kannst du", "was kannst du alles", "was kannst du so", "hilfe"):
         return Request(Befehl.DIRECT, text=CAPABILITIES)
     if text == "gute nacht":
         return Request(Befehl.DIRECT, text="Gute Nacht.")
@@ -2694,6 +2714,16 @@ def timers_text(result: object) -> str | None:
     return "\n".join(f"{t.get('text', 'Timer')}: noch {t.get('restzeit', '?')}" for t in timers)
 
 
+def habits_text(result: object) -> str | None:
+    if not succeeded(result):
+        return None
+    habits = cast("dict[str, Any]", result)
+    if not habits.get("gewohnheiten"):
+        return "Du hast keine Gewohnheit eingetragen."
+    still_open = _texts(habits.get("offen_heute"))
+    return f"Heute noch offen: {', '.join(still_open)}." if still_open else "Heute alles erledigt."
+
+
 def water_reply(result: object, declined: str, ml: int) -> str:
     if result is None:
         return DISZIPLIN_OFF
@@ -2781,6 +2811,7 @@ CALENDAR_COMMANDS = (
     Befehl.SHOPPING_LIST,
     Befehl.SHOPPING_DONE,
     Befehl.TICK,
+    Befehl.REPEAT,
     Befehl.WATER_ADD,
     Befehl.MESSAGE,
     Befehl.MEETING,
@@ -2838,6 +2869,7 @@ ACTIONS: dict[Befehl, tuple[str, str]] = {
 # Nachschlagen ohne Modell: Befehl -> (lesendes Werkzeug, Textbau; None = Modell fragen).
 LOOKUPS: dict[Befehl, tuple[str, Callable[[object], str | None]]] = {
     Befehl.TIMER_LIST: ("list_timers", timers_text),
+    Befehl.HABITS: ("list_habits", habits_text),
     Befehl.HOMEWORK: ("disziplin_heute", homework_text),
     Befehl.WATER: ("disziplin_heute", water_text),
     Befehl.MAILS: ("list_mails", mails_text),

@@ -844,7 +844,7 @@ def test_small_talk_date_and_timer_need_no_model() -> None:
 
 def test_more_everyday_commands() -> None:
     for said, kind, text in (
-        ("Ton aus", befehle.Befehl.VOLUME, "stumm"),
+        ("Ton aus", befehle.Befehl.VOLUME, "aus"),
         ("Musik weiter", befehle.Befehl.RESUME, ""),
         ("Stopp den Timer", befehle.Befehl.TIMER_STOP, ""),
         ("Setz Milch auf die Einkaufsliste", befehle.Befehl.SHOPPING, "Milch kaufen"),
