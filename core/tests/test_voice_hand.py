@@ -347,6 +347,20 @@ async def test_without_permission_it_tells_once_and_stays_off(
     assert capsys.readouterr().err.count("Kamera") == 1
 
 
+@needs_sh
+async def test_after_the_time_limit_it_works_again_next_time(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    runs = tmp_path / "starts"
+    hands = CameraHands(script(tmp_path, f"echo x >> '{runs}'; exit 4"))
+    for count in (1, 2):
+        hands.start(lambda: None)
+        assert await until(lambda: runs.exists() and runs.read_text().count("x") == count)  # noqa: B023
+        assert await until(lambda: hands.process is None)
+    assert not hands.failed
+    assert capsys.readouterr().err == ""
+
+
 # ---------------------------------------------------------------------------- Einschalten
 def test_it_is_off_by_default_and_then_builds_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     def never(*_: object) -> Path:
@@ -387,3 +401,6 @@ def test_the_helper_neither_stores_nor_sends_pictures() -> None:
     for word in ("write(to", "FileManager", "URLSession", "jpeg", "PhotoOutput", "Network"):
         assert word not in source
     assert "readDataToEndOfFile" in source  # endet mit JARVIS, auch bei einem Absturz
+    # und spätestens nach fünf Minuten, auch wenn JARVIS nur hängt
+    assert "let longestSeconds = 300.0" in source
+    assert "deadline: .now() + longestSeconds) { exit(4) }" in source
