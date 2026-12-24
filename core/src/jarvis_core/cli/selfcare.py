@@ -148,7 +148,7 @@ def analyse_command(
         raise _fail(f"Kein Audit-Log unter {path.resolve()}.")
     since = datetime.now().astimezone() - timedelta(days=days)
     result = fehler.analyse(
-        AuditLog(path).outcomes(since), fehler.read_logs(settings.data_dir / "logs"), days
+        AuditLog(path).outcomes(since), fehler.read_logs(settings.data_dir / "logs", since), days
     )
     typer.echo(fehler.format_analysis(result, fehler.suggestions(result)))
 

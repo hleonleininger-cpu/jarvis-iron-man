@@ -9,12 +9,14 @@ import json
 import re
 from collections import Counter
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 # Letzte Zeile eines Tracebacks: nur der Klassenname zählt, nie der Text dahinter.
 _TRACEBACK = re.compile(r"^(?:[\w.]+\.)?([A-Z]\w*(?:Error|Exception|Timeout))\b")
 _EVENT = re.compile(r"^[a-z][a-z0-9_]{2,59}$")
 _KIND = re.compile(r"^[A-Za-z][A-Za-z0-9_]{2,59}$")
+_STAMP = re.compile(r'"timestamp": ?"([^"]{10,40})"')
 _BAD_LEVELS = {"error", "warning", "critical"}
 MAX_LINES = 20_000  # je Logdatei: nur das Ende zählt, und es bleibt schnell
 
@@ -30,8 +32,9 @@ class Analysis:
     log_kinds: Counter[tuple[str, str]]  # (Quelle, Art) -> Anzahl
 
 
-def read_logs(log_dir: Path) -> Counter[tuple[str, str]]:
-    """Fehlerarten je Logdatei (`<server>.log`, Quelle `<server>`): nur Klassen-/Ereignisnamen."""
+def read_logs(log_dir: Path, since: datetime | None = None) -> Counter[tuple[str, str]]:
+    """Fehlerarten je Logdatei (`<server>.log`, Quelle `<server>`): nur Klassen-/Ereignisnamen.
+    Mit `since` nur ab dann; Zeilen ohne Zeit (Tracebacks) gehören zur letzten Zeile mit Zeit."""
     kinds: Counter[tuple[str, str]] = Counter()
     if not log_dir.is_dir():
         return kinds
@@ -40,11 +43,26 @@ def read_logs(log_dir: Path) -> Counter[tuple[str, str]]:
             lines = file.read_text(encoding="utf-8", errors="replace").splitlines()[-MAX_LINES:]
         except OSError:
             continue
+        recent = True
         for line in lines:
+            stamp = _time_of(line) if since is not None else None
+            if stamp is not None and since is not None:
+                recent = stamp >= since
+            if not recent:
+                continue
             kind = _kind_of(line.strip())
             if kind:
                 kinds[(file.stem, kind)] += 1
     return kinds
+
+
+def _time_of(line: str) -> datetime | None:
+    match = _STAMP.search(line)
+    try:
+        stamp = datetime.fromisoformat(match.group(1)) if match else None
+    except ValueError:
+        return None
+    return stamp if stamp is not None and stamp.tzinfo is not None else None
 
 
 def _kind_of(line: str) -> str | None:

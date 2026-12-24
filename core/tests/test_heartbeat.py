@@ -13,6 +13,7 @@ from jarvis_core.agent import build_service
 from jarvis_core.agent.heartbeat import (
     TZ,
     Data,
+    Finding,
     Heartbeat,
     HeartbeatState,
     collisions,
@@ -74,6 +75,11 @@ def test_back_to_back_is_no_collision() -> None:
     assert collisions(data) == []
 
 
+def test_same_event_in_two_calendars_is_no_collision() -> None:
+    twice = [span("Zahnarzt", "2026-12-07T14:00", "2026-12-07T15:00")] * 2
+    assert collisions(Data(now=NOW, spans=twice)) == []
+
+
 TASKS: dict[str, Any] = {
     "ok": True,
     "eintraege": [
@@ -109,11 +115,20 @@ def test_nudge_needs_idle_time_and_pending_tasks() -> None:
     assert nudge(data, 4, NOW - timedelta(hours=1)) is None  # zu kurz
     assert nudge(data, 4, None) is None
     found = nudge(data, 4, NOW - timedelta(hours=5))
-    assert found is not None and "2 fällige Aufgaben" in found.text
+    assert found is not None and "2 fällige Aufgaben warten seit" in found.text
     assert (
         nudge(Data(now=NOW, tasks={"ok": True, "eintraege": []}), 4, NOW - timedelta(hours=9))
         is None
     )
+
+
+def test_changing_degrees_or_wind_do_not_warn_again() -> None:
+    def key(**weather: Any) -> str:
+        return weather_warnings(Data(now=NOW, weather={"ok": True, **weather}))[0].key
+
+    assert key(temperatur_c=-6) == key(temperatur_c=-7)
+    assert key(wind_kmh=62) == key(wind_kmh=71)
+    assert key(temperatur_c=-6) != key(temperatur_c=33)
 
 
 class Beat:
@@ -177,6 +192,23 @@ async def test_heartbeat_limits_and_switches(tmp_path: Path) -> None:
     assert await off.heartbeat.tick() == 0
     busy = Beat(tmp_path / "z", None)
     assert await busy.heartbeat.tick() == 0
+
+
+@pytest.mark.anyio
+async def test_pattern_found_once_a_day_is_not_lost_behind_other_warnings(tmp_path: Path) -> None:
+    many = {
+        "ok": True,
+        "eintraege": [{"id": n, "text": "x", "faellig": "2026-12-07"} for n in range(3)],
+    }
+    beat = Beat(tmp_path, Data(now=NOW, tasks=many), muster=True)
+
+    def patterns(_now: datetime) -> list[Finding]:
+        return [Finding("muster:x", "Mir fällt auf")]
+
+    beat.heartbeat._patterns = patterns  # pyright: ignore[reportPrivateUsage]
+    assert await beat.heartbeat.tick() == 3
+    assert await beat.heartbeat.tick() == 1
+    assert beat.sent[-1] == "Mir fällt auf"
 
 
 def test_heartbeat_config_is_off_by_default_and_validated() -> None:
