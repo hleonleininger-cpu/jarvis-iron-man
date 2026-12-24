@@ -44,8 +44,27 @@ HUD waren grün. Lokal fiel es nicht auf, weil pyright unter Windows nur Windows
 129 fertig, 52 gebaut, 14 offen (davon 5 Entscheidungen). Die Belege der 129 fertigen Punkte sind
 maschinell geprüft: Alle genannten Commits liegen im Zweig, alle genannten Dateien gibt es, mit einer
 Ausnahme (M3.10 nennt `Hologram.tsx`, das HUD wurde seitdem neu gebaut). Bei 47 fertigen Punkten
-steht kein Beleg in der Zeile (vor allem M6, M7, M9, M13). Das heißt nicht, dass sie nicht gehen,
-aber sie sind heute nicht neu geprüft.
+steht kein Beleg in der Zeile. Alle 47 haben automatische Tests, und die liefen heute am
+zusammengeführten Stand durch:
+
+| Punkte | Tests |
+|---|---|
+| M0.1, M0.3, M0.4, M0.6 | `test_chat_api`, `test_audit`, `test_policy`, `test_confirm_flow`, `test_ollama_check`, `test_live_ollama` |
+| M0.8 | der ganze Lauf, ruff, pyright, CI |
+| M1.5, M1.16, M13.2 | `test_netguard`, `test_agent_tools`, `test_audit` |
+| M5.1, M5.5, M5.8 | `test_websearch_server`, `test_live_websearch`, `test_browser_server`, `test_weather_server`, `test_live_weather` |
+| M6.1 bis M6.4 | `test_calendar_server`, `test_notion_server`, `test_mail_server`, `test_mail_lock` |
+| M6.5 bis M6.9 | `test_notion_server`, `test_befehle`, `test_modi` |
+| M6.10, M6.11 | `test_nachricht_vorbereiten`, `test_spotify_server` |
+| M7.1 bis M7.3, M7.5 bis M7.7 | `test_routinen`, `test_briefing`, `test_heartbeat` |
+| M7.4, M7.9, M7.11 | `test_heartbeat` |
+| M7.8, M7.10, M7.12 | `test_reminders`, `test_befehle`, `test_muster`, `test_nachtschicht` |
+| M8.5 | `test_web_and_token` |
+| M9.2 bis M9.5 | `test_akademie_server`, `test_lernstand`, `test_camera_scan` |
+| M13.3 bis M13.6, M13.8, M13.9 | `test_backup`, `test_wiederaufbau`, `test_evals_run`, `test_evals_verlauf`, `test_fehler`, `test_updates`, `test_waechter` |
+| N1, N2 | `test_notes_server`, `test_kunden_server` |
+
+Ein grüner Test ersetzt keinen echten Lauf.
 
 **Als fertig markiert, aber nach der Definition im Auftrag noch nicht COMPLETE.** 26 der 129 Punkte
 schreiben in ihrer eigenen Zeile, dass sie nur mit Attrappen liefen oder ein echter Lauf fehlt. Für 8
@@ -81,11 +100,12 @@ Smart-Home-Geräte, Websuche DuckDuckGo oder SearXNG, Cloud-Budget, welches Ger�
 | J-013 Börsendaten lesen | PARTIAL | Wechselkurse der EZB gebaut, aus. Aktien und DAX: keine freie Quelle ohne Konto gefunden |
 | J-015 Modellsteuerung | PARTIAL | Plan steht (`PLAN-MODELLSTEUERUNG.md`), Messung am 25.12. |
 
-## 2. Die 70 übersprungenen Tests
+## 2. Die 68 übersprungenen Tests
 
-Gezählt am PC, 24.12. abends, am zusammengeführten Stand 23e9bd8 (69 automatische und 1 Live-Test).
-Derselbe Lauf: 3576 Tests bestanden, keiner rot, dazu 6 von 7 Live-Tests und 120 HUD-Tests. Kein übersprungener Test verdeckt einen
-bekannten Fehler.
+Gezählt am PC, 24.12. abends, am zusammengeführten Stand samt Behebung unten (67 automatische und
+1 Live-Test; am Mittag waren es 70). Derselbe Lauf: 3580 Tests bestanden, einer rot; das war ein neuer
+Test, der unter Last zu kurz wartete, er ist berichtigt und danach grün. Dazu 6 von 7 Live-Tests und
+120 HUD-Tests.
 
 | Anzahl | Tests | Grund | Wo sie laufen |
 |---|---|---|---|
@@ -94,12 +114,19 @@ bekannten Fehler.
 | 12 | `test_camera_scan` (7), `test_camera_server` (4), `test_apple_server` (1) | braucht `/bin/sh` | Mac, Linux-CI |
 | 4 | `test_voice_hand` | braucht `/bin/sh` | Mac, Linux-CI |
 | 3 | `test_input_mac_pointer` | braucht eine Shell (2) oder den Übersetzer vom Mac (1) | Mac, 2 davon auch Linux-CI |
-| 2 | `test_hub_lifecycle` | Prozessliste über `/proc` | Linux-CI |
 | 7 | `test_akademie_server` (3), `test_memory_vault` (2), `test_backup`, `test_files_server` | Windows erlaubt Verknüpfungen nur mit Adminrechten oder Entwicklermodus | Linux-CI |
 | 2 | `test_flows`, `test_heartbeat` | prüfen das Verhalten außerhalb von Windows | Linux-CI |
 | 5 | `test_voice_doctor`, `test_voice_speaker` (3), `test_telegram_bot` | Sprachpakete nicht im Prüfordner | am PC nachgeholt, bestanden |
 | 1 | `test_voice_engines` (ganze Datei) | wie oben | am PC nachgeholt, 2 Fälle rot (siehe unten) |
 | 1 | `test_live_notion` | kein Notion-Token | erst mit Masters Token |
+
+**Ein übersprungener Test hat einen Fehler verdeckt.** Zwei Tests in `test_hub_lifecycle` prüfen, ob
+die Werkzeug-Server nach einer Anfrage beendet sind. Sie liefen nur unter Linux. Am 24.12. fielen am
+laufenden PC 72 übrig gebliebene Prozesse auf: Bricht der Client die Verbindung ab (etwa beim
+Unterbrechen einer Sprachanfrage), blieben alle 18 Server liegen, je Abbruch 36 Prozesse und knapp
+1 GB zugesagter Speicher, bis zum Neustart. Ursache: Der Abbruch wurde in jeder Runde neu an die laufende
+Anfrage weitergereicht und störte ihr Aufräumen. Behoben, mit drei neuen Tests; die zwei alten laufen
+jetzt auch unter Windows. Am Mac ist der Fehler bis zum nächsten Einspielen ebenfalls drin.
 
 **Browser:** Vier Tests mit echtem Browser waren bis heute auch übersprungen und laufen jetzt am PC mit.
 Sie suchten das Chromium, das eine frühere Sitzung am 9.12. geladen hat. Es

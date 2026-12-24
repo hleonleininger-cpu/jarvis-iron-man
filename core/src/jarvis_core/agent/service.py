@@ -817,8 +817,10 @@ class ChatService:
         finally:
             if not task.done():
                 task.cancel()
-            with suppress(asyncio.CancelledError, Exception):
-                await task
+            # `wait` statt `await task`: Ist der Client weg, kommt der Abbruch in jeder Runde der
+            # Event-Loop neu. Weitergereicht stört er das Aufräumen, und die Server bleiben liegen.
+            with suppress(asyncio.CancelledError):
+                await asyncio.wait({task})
             self._active_runs.discard(run)
             if session_id and spoken:
                 self.sessions.keep_said(session_id, "".join(spoken))
