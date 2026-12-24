@@ -480,6 +480,25 @@
       "tests": null,
       "naechster_schritt": "Master: 'bauen wir dann morgen oder packen wir in den Plan ein'. Also ab 25.12. nach dem Gerätetest bauen, über den vorhandenen Notizen-Server, ohne neue Abhängigkeit, mit Tests.",
       "freigabe_master": null
+    },
+    {
+      "id": "J-028",
+      "prio": "P3",
+      "titel": "Alexa als Zugang, wenn PC und Mac aus sind",
+      "beschreibung": "Masters Idee vom 24.12. (über die Zentrale): JARVIS soll auch über Alexa laufen, wenn PC und Mac aus sind, z. B. abends beim Lesen 'Satz merken' (J-027), dazu Wecker und ähnliches. Stand der Einschätzung: Bei ausgeschalteten Rechnern läuft der JARVIS-Core nicht. Nötig wäre entweder ein eigener Alexa-Skill mit Speicher bei Amazon oder ein kleines Gerät, das immer an ist. Wecker und Timer kann Alexa schon selbst.",
+      "braucht": [
+        "cloud"
+      ],
+      "abhaengig_von": [
+        "J-027"
+      ],
+      "worker": null,
+      "status": "BLOCKED",
+      "gestartet": null,
+      "checkpoint": null,
+      "tests": null,
+      "naechster_schritt": "Nach Version 1.0 die Wege vergleichen (Kosten, Datenschutz, freies Diktieren im Skill prüfen) und Master vorlegen.",
+      "freigabe_master": "Neuer Cloud-Dienst (Amazon) oder neues Gerät: Masters Ja nötig"
     }
   ]
 }
