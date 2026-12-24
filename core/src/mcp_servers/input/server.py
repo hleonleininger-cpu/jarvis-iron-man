@@ -268,11 +268,24 @@ def _front_window(fenster: str) -> Window | dict[str, Any]:
     return found
 
 
+def _line_number(wanted: str, shown: list[Control | None]) -> str | None:
+    """Kleine Modelle schreiben die ganze Zeile ab ("1 Menü Datei"): dann gilt ihre Nummer."""
+    for number, c in enumerate(shown, 1):
+        if c and wanted.casefold() in (
+            _line(number, c).casefold(),
+            f"{number} {c.name}".casefold(),
+        ):
+            return str(number)
+    return None
+
+
 def _find_control(window: Window, wanted: str, typing: bool = False) -> Control | str:
     """Das Element zu einer Nummer oder einem Namen, frisch gelesen; sonst eine Meldung."""
     items = adapter().controls(window.handle)
-    wanted = wanted.strip()
+    wanted = " ".join(wanted.split())
     shown = _shown.get(window.handle, [])
+    if not any(c.name.casefold() == wanted.casefold() for c in items):
+        wanted = _line_number(wanted, shown) or wanted
     if wanted.isdigit():
         if not 1 <= int(wanted) <= len(shown):
             return f"Es gibt kein Element Nummer {wanted[:6]}: erst read_controls aufrufen."
@@ -284,7 +297,9 @@ def _find_control(window: Window, wanted: str, typing: bool = False) -> Control 
     name = wanted.casefold()
     if len(name) < 1:
         return "element fehlt."
-    exact = [c for c in items if c.name.casefold() == name]
+    exact = [c for c in items if c.name.casefold() == name] or [
+        c for c in items if f"{c.kind} {c.name}".casefold() == name
+    ]
     partial = exact or [c for c in items if name in c.name.casefold()]
     if not partial:
         return f"Kein Element „{wanted[:40]}“ in diesem Fenster."

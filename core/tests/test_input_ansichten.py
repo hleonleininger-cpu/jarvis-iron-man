@@ -207,3 +207,41 @@ def test_slow_steps_skip_the_view(fake: PilotFake, monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(server, "VIEW_BUDGET", -1.0, raising=False)
     result = server.pilot_steps_data("Notiz", [_click("Weiter")])
     assert result["ok"] is True and "neu" not in result
+
+
+@pytest.mark.parametrize("element", ["1 Menü Datei", "1 Datei", "Menü Datei", " menü  datei "])
+def test_the_whole_line_works_as_target(fake: PilotFake, element: str) -> None:
+    """Das lokale Modell schreibt gern die ganze Zeile aus read_controls ab."""
+    server.read_controls_data("Notiz")
+    assert server.pilot_steps_data("Notiz", [_click(element)])["ok"] is True
+    assert fake.calls[0][1:3] == (120, 60)
+
+
+def test_a_copied_line_picks_exactly_its_number(fake: PilotFake) -> None:
+    fake.items = [Control("Öffnen", "Schaltfläche", 200, y) for y in (100, 140)]
+    server.read_controls_data("Notiz")
+    assert server.pilot_steps_data("Notiz", [_click("2 Schaltfläche Öffnen")])["ok"] is True
+    assert fake.calls[0][1:3] == (200, 140)
+
+
+def test_a_real_name_wins_and_a_wrong_line_finds_nothing(fake: PilotFake) -> None:
+    fake.items.append(Control("1 Menü Datei", "Link", 700, 60))
+    server.read_controls_data("Notiz")
+    assert server.pilot_steps_data("Notiz", [_click("1 Menü Datei")])["ok"] is True
+    assert fake.calls[0][1:3] == (700, 60)
+    fake.calls.clear()
+    for wrong in ("2 Menü Datei", "9 Schaltfläche Weiter"):  # Nummer und Name passen nicht
+        assert server.pilot_steps_data("Notiz", [_click(wrong)])["grund"] == "not_found"
+    assert fake.calls == []
+
+
+def test_a_copied_line_is_judged_like_its_name(fake: PilotFake) -> None:
+    fake.items = [
+        Control("Senden", "Schaltfläche", 200, 100),
+        Control("Jetzt kaufen", "Schaltfläche", 300, 100),
+    ]
+    server.read_controls_data("Notiz")
+    send = server.pilot_steps_data("Notiz", [_click("1 Schaltfläche Senden")])
+    buy = server.pilot_steps_data("Notiz", [_click("2 Schaltfläche Jetzt kaufen")])
+    assert (send["grund"], buy["grund"]) == ("needs_confirmation", "not_allowed")
+    assert fake.calls == []

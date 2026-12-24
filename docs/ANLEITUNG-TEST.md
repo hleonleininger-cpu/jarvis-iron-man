@@ -1249,6 +1249,9 @@ Reihenfolge so, dass das Wichtigste zuerst kommt. Nach jedem Block kann Schluss 
 3. Noch einmal, diesmal zweimal schnell Esc. Erwartet: er hört auf und macht 20 Sekunden nichts.
 4. "Drück im Editor Alt und F4." Erwartet: eine Rückfrage im HUD. Auf Nein klicken, der Editor bleibt
    offen.
+5. Mehrere Ansichten: "Öffne im Editor das Menü Datei und dort Speichern unter." Erwartet: der Pfeil
+   fährt erst zum Menü, dann zum Menüpunkt, danach ist das Speichern-Fenster offen. Mit Abbrechen
+   schließen. Die Zeit bis zum Speichern-Fenster notieren.
 
 Notiere: Stört der Pfeil, ist er zu schnell oder zu langsam?
 
