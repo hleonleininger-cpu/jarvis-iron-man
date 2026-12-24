@@ -14,7 +14,7 @@ Der 26.12. ist für Nachtests frei, der 27.12. für Korrekturen. Ablauf: T24 in 
 |---|---|---|
 | PC, Core und HUD | f4d2d72 | läuft seit 24.12. 14:41, Arbeitsordner sauber |
 | Mac, Core und HUD | 6ac6e93 | Angabe des Mac-Arbeiters |
-| Gemeinsamer Zweig `claude/m14-team` | 681a284 und dieser Bericht | alles zusammengeführt, noch nirgends eingespielt |
+| Gemeinsamer Zweig `claude/m14-team` | b7489f1 (Mac-Stand) und dieser Bericht | alles zusammengeführt, noch nirgends eingespielt |
 | `main` | 81bea19 (09.11.) | 451 Commits hinter `claude/m14-team` |
 
 ### Wie die Stände zusammenhängen
@@ -25,7 +25,7 @@ f4d2d72 (PC) ist in 82c1786 enthalten, ebenso b8f8e2d (Masters Gerätetest vom 2
 | Zweig | Commit | Inhalt | Nächster Schritt |
 |---|---|---|---|
 | `claude/pc-pilot-ansichten` | siehe `STAND.md` | Pilot über mehrere Ansichten, Wechselkurse, Betriebe ohne Webseite, Hinweis bei erfundenem Nachsehen, dieser Bericht | in `claude/m14-team` enthalten |
-| `claude/m17-mac` | 62cfff9 | Zeiger am Mac, "Schreib in TextEdit: ...", Handstopp endet nach 5 Minuten | vom Mac-Arbeiter geprüft (3656 bestanden, 20 übersprungen), im PC-Zweig enthalten |
+| `claude/m17-mac` | b7489f1 | Zeiger am Mac, "Schreib in TextEdit: ...", Handstopp endet nach 5 Minuten | vom Mac-Arbeiter geprüft (3702 bestanden, 18 übersprungen), im PC-Zweig enthalten |
 | `claude/m14-team-i1gguy` | 8b384ce | Auftrag für Version 1.0 | im PC-Zweig enthalten |
 
 Auf dem PC gibt es außerdem den Arbeitsordner `wip/team` (1539777) und einen Git-Stash ("PC:
