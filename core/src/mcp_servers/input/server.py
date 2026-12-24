@@ -565,6 +565,20 @@ def _inside(step: Schritt, rect: tuple[int, int, int, int]) -> tuple[int, int] |
     return (x, y) if left <= x < right and top <= y < bottom else None
 
 
+def _is_field(control: Control | None) -> bool:
+    return control is not None and control.kind == "Feld"
+
+
+def _await_field(step: Schritt, last: Control | None) -> None:
+    """Gleich nach dem Nachvorneholen meldet das System das Feld manchmal erst etwas später."""
+    if step.aktion != "tippen" or step.element or _is_field(last):
+        return
+    for _ in range(ACTIVATE_TRIES):
+        if _is_field(adapter().focused()):
+            return
+        time.sleep(0.05)
+
+
 def _verdict_now(step: Schritt, target: Control | None, last: Control | None) -> str | None:
     """Urteil direkt vor dem Schritt: Klicks davor können das Fenster verändert haben."""
     if step.aktion in ("klick", "doppelklick", "rechtsklick"):
@@ -573,6 +587,8 @@ def _verdict_now(step: Schritt, target: Control | None, last: Control | None) ->
     seen = [target] if target else [c for c in (last, adapter().focused()) if c is not None]
     if step.aktion == "tippen":
         verdicts = {pilot.judge_text(step.text or "", c) for c in seen or [None]}
+        if not any(_is_field(c) for c in seen):
+            verdicts.add("frage")  # es könnte ein Bezahlfeld sein (Masters Entscheidung, J-021)
     elif step.aktion == "tasten":
         codes = parse_keys(step.tasten or "", _mac())
         combo = _key_words(codes) if isinstance(codes, list) else ""
@@ -673,6 +689,7 @@ def run_steps_data(fenster: str, schritte: list[Schritt], ohne_ja: bool = False)
         rect = adapter().rect(window.handle)
         last: Control | None = None
         for number, step in enumerate(schritte, 1):
+            _await_field(step, last)  # vor der Stopp-Prüfung: sie gilt für den Moment danach
             reason = _stop_reason(window, started, left_at)
             if reason is None:
                 target = _target(step, window.handle)
@@ -681,10 +698,12 @@ def run_steps_data(fenster: str, schritte: list[Schritt], ohne_ja: bool = False)
                 else:
                     verdict = _verdict_now(step, target, last)
                     if verdict == "nie" or (verdict and ohne_ja):
-                        message = "Das Fenster hat sich verändert, " + (
-                            "und Bezahlen, Karten- und Passwortfelder bediene ich nie."
+                        message = (
+                            "Das Fenster hat sich verändert, und Bezahlen, Karten- und "
+                            "Passwortfelder bediene ich nie."
                             if verdict == "nie"
-                            else "dieser Schritt braucht Masters Ja. Nimm dafür run_steps."
+                            else "Das Fenster hat sich verändert oder ich erkenne das Eingabefeld "
+                            "nicht. Dieser Schritt braucht Masters Ja. Nimm dafür run_steps."
                         )
                         return {
                             **_refusal((verdict, f"Abgebrochen vor Schritt {number}: {message}")),
@@ -820,7 +839,7 @@ def pilot_steps(fenster: str, schritte: list[Schritt]) -> dict[str, Any]:
     """Pilot, Schritt 2: bedient ein Fenster ohne Rückfrage, höchstens 10 Schritte. Klicken nur mit
     element (Nummer oder Name aus read_controls), dazu tippen (text), tasten, scrollen. Unter "neu"
     steht, was danach neu im Fenster ist: daran prüfen, ob es geklappt hat, und mit diesen Nummern
-    weitermachen. Meldet es "needs_confirmation" (Senden, Löschen und
+    weitermachen. Meldet es "needs_confirmation" (Senden, Löschen, unbekanntes Eingabefeld und
     Ähnliches), nimm run_steps. Bezahlen geht nie."""
     return pilot_steps_data(fenster, schritte)
 

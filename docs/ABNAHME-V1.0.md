@@ -45,6 +45,9 @@ nach dem Testtag auf die Rechner:
 - Ist der PC aus oder schläft er, sagt der Mac das nach 5 statt bis zu 80 s (cd3379a).
 - Die Handy-Seite merkt nach 45 s, wenn die Verbindung verstummt, und verbindet neu (J-022). Mit
   nachgestellter Verbindung geprüft, nicht am iPhone.
+- Der Pilot fragt vor dem Tippen, wenn er kein Eingabefeld erkennt (J-021, Masters Ja vom 24.12.). Es
+  könnte ein Bezahlfeld sein. Bei erkannten Feldern tippt er wie bisher ohne Rückfrage. Zellen in
+  Tabellenprogrammen meldet Windows nicht als Feld, dort fragt er also auch. Nur mit Attrappen geprüft.
 
 **Ein Test konnte die echte Maus und Tastatur bekommen.** Im Volltest um 19:26 Uhr wurde ein
 Pilot-Test einmal rot. Der Esc-Wächter eines früheren Tests lief im Hintergrund weiter und holte sich

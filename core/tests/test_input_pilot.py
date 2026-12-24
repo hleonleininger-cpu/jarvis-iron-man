@@ -111,6 +111,7 @@ class HiddenFake(PilotFake):
     def fetch(self, app: int) -> None:
         self.calls.append(("fetch", app))
         if self.comes:
+            self.focus = Control("Text", "Feld", 420, 310)
             self.wins = [Window(5, "Ohne Titel – TextEdit", "TextEdit"), *self.wins]
 
 
@@ -437,6 +438,62 @@ def test_tab_and_enter_press_no_unknown_button(
     result = server.pilot_steps_data("Notiz", steps)
     assert result["ok"] is False and result["grund"] == reason
     assert len(fake.calls) == 1
+
+
+@pytest.mark.parametrize(
+    "focus",
+    [
+        None,  # das System meldet nichts
+        Control("Kartennummer", "Text", 1, 1),  # nur die Beschriftung, nicht das Feld
+        Control("Weiter", "Schaltfläche", 1, 1),
+    ],
+)
+def test_typing_into_an_unknown_field_needs_a_yes(fake: PilotFake, focus: Control | None) -> None:
+    """Masters Entscheidung vom 24.12. (J-021): ein Bezahlfeld könnte unerkannt bleiben."""
+    fake.focus = focus
+    result = server.pilot_steps_data("Notiz", WRITE)
+    assert result["ok"] is False and result["grund"] == "needs_confirmation"
+    assert "Eingabefeld" in result["fehler"]
+    assert not fake.calls
+    assert server.run_steps_data("Notiz", WRITE)["ok"] is True  # mit seinem Ja
+    assert fake.calls == [("type", "Hallo")]
+
+
+def test_a_clicked_button_does_not_count_as_the_field(fake: PilotFake) -> None:
+    result = server.pilot_steps_data("Notiz", [_click("Speichern"), *WRITE])
+    assert result["grund"] == "needs_confirmation" and result["erledigte_schritte"] == 1
+    assert [call[0] for call in fake.calls] == ["click"]
+
+
+def test_a_clicked_field_is_known_without_a_question(fake: PilotFake) -> None:
+    assert server.pilot_steps_data("Notiz", [_click("Nachricht"), *WRITE])["ok"] is True
+
+
+def test_a_field_that_is_reported_late_needs_no_question(
+    fake: PilotFake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Gleich nach dem Nachvorneholen meldet das System für einen Moment noch kein Feld."""
+    answers = iter([None, None, None])
+    monkeypatch.setattr(fake, "focused", lambda: next(answers, fake.items[3]))
+    assert server.pilot_steps_data("Notiz", WRITE)["ok"] is True
+
+
+def test_another_window_during_the_wait_gets_no_text(
+    fake: PilotFake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    looks: list[int] = []
+
+    def focused() -> Control | None:
+        looks.append(1)
+        if len(looks) < 4:
+            return None
+        fake.front = 4  # ein anderes Fenster drängt sich vor
+        return fake.items[3]
+
+    monkeypatch.setattr(fake, "focused", focused)
+    result = server.pilot_steps_data("Notiz", WRITE)
+    assert result["ok"] is False and result["grund"] == "aborted"
+    assert not fake.calls
 
 
 def test_searching_with_enter_still_works_without_a_question(fake: PilotFake) -> None:
