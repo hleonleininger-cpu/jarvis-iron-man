@@ -22,7 +22,7 @@ from urllib.parse import urljoin, urlsplit
 
 from mcp_servers.calendar.ics import Event, build_vevent, parse_events
 from mcp_servers.calendar.timeutil import TZ, start_of_day
-from mcp_servers.redirect import UNCLEAR
+from mcp_servers.redirect import UNCLEAR, UNCLEAR_STATUS
 
 AddrInfo = tuple[socket.AddressFamily, socket.SocketKind, int, str, tuple[object, ...]]
 CALDAV_ENTRY_URL = "https://caldav.icloud.com/"
@@ -312,7 +312,7 @@ class CalDavClient:
             raise CalDavError("unavailable")
         try:
             response = self._transport(method, url, headers, body.encode() if body else None)
-        except (OSError, TimeoutError) as exc:
+        except (OSError, http.client.HTTPException) as exc:
             log_error(step, None, f"network_error:{type(exc).__name__}")
             sent = method in ("PUT", "DELETE") and not isinstance(exc, urllib.error.URLError)
             raise CalDavError("write_unclear" if sent else "unavailable") from None
@@ -338,6 +338,8 @@ class CalDavClient:
             raise CalDavError("changed_meanwhile")
         if response.status not in ok_statuses:
             reason = "write_failed" if method == "PUT" else "unavailable"
+            if method in ("PUT", "DELETE") and response.status in UNCLEAR_STATUS:
+                reason = "write_unclear"
             log_error(step, response.status, reason)
             raise CalDavError(reason)
         return response

@@ -5,6 +5,7 @@ Allowlists unten sind die einzige Stelle, die Requests zulässt; alles andere wi
 verworfen. Rohantworten verlassen dieses Paket nicht (siehe normalize.py).
 """
 
+import http.client
 import json
 import re
 import sys
@@ -15,7 +16,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from mcp_servers.notion.jsonutil import as_dict, as_list
-from mcp_servers.redirect import UNCLEAR, NoRedirect
+from mcp_servers.redirect import UNCLEAR, UNCLEAR_STATUS, NoRedirect
 
 NOTION_API_URL = "https://api.notion.com/v1"
 # Die konfigurierten IDs sind Data-Source-IDs (Schema-Audit im alten Projekt jarvis-os).
@@ -151,7 +152,7 @@ class NotionClient:
         payload = json.dumps(body).encode() if body is not None else None
         try:
             response = self._transport(method, f"{NOTION_API_URL}{path}", headers, payload)
-        except (OSError, TimeoutError) as exc:
+        except (OSError, http.client.HTTPException) as exc:
             log_error(step, None, f"network_error:{type(exc).__name__}")
             sent = path == "/pages" and not isinstance(exc, urllib.error.URLError)
             raise NotionError("write_unclear" if sent else "unavailable") from None
@@ -171,12 +172,14 @@ class NotionClient:
             raise NotionError("rate_limited")
         if not 200 <= response.status < 300:
             log_error(step, response.status, _error_code(response.body))
-            raise NotionError("unavailable")
+            unclear = path == "/pages" and response.status in UNCLEAR_STATUS
+            raise NotionError("write_unclear" if unclear else "unavailable")
         try:
             data: Any = json.loads(response.body)
         except ValueError:
             log_error(step, response.status, "invalid_response:not_json")
-            raise NotionError("invalid_response") from None
+            created = path == "/pages"  # angenommen, nur die Antwort ist unlesbar
+            raise NotionError("write_unclear" if created else "invalid_response") from None
         result = as_dict(data)
         if not result:
             log_error(step, response.status, "invalid_response:not_object")

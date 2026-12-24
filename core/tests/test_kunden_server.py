@@ -44,3 +44,21 @@ def test_auftrag_has_brief_and_manual_sending() -> None:
     assert "Café Eck" in result["auftrag"]
     assert any("Nur Master schickt" in step for step in result["versand_schritte"])
     assert server.prospect_auftrag(99)["ok"] is False
+
+
+def test_the_newest_are_shown_when_there_are_many() -> None:
+    for number in range(server.MAX_LISTED + 3):
+        server.add_prospect(f"Betrieb {number}", "Dortmund", "Friseur", "keine Seite")
+    listed = server.list_prospects()
+    names = [entry["name"] for entry in listed["betriebe"]]
+    assert listed["anzahl"] == server.MAX_LISTED + 3 and len(names) == server.MAX_LISTED
+    assert names[-1] == f"Betrieb {server.MAX_LISTED + 2}" and "neuesten" in listed["hinweis"]
+    assert "hinweis" not in server.list_prospects("kunde")
+
+
+def test_the_same_business_is_not_added_twice() -> None:
+    first = server.add_prospect("Café Eck", "Bochum", "Café", "keine Seite")["id"]
+    again = server.add_prospect("CAFÉ ECK ", "bochum", "Bäckerei", "Stand 2012")
+    assert again["ok"] is False and str(first) in again["fehler"]
+    assert server.list_prospects()["anzahl"] == 1
+    assert server.add_prospect("Café Eck", "Essen", "Café", "keine Seite")["ok"] is True

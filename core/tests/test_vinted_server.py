@@ -1,6 +1,7 @@
 """M14.8: Vinted-Bestand. Lokal, ohne Netz; hochgeladen und abgeschickt wird nie etwas."""
 
 import ast
+import re
 import sys
 from datetime import date, timedelta
 from pathlib import Path
@@ -160,3 +161,20 @@ async def test_the_whole_way_with_the_real_server(tmp_path: Path) -> None:
     assert "Neon: Hier ist Neon. Offen habe ich: Vinted: 1 Artikel hochladen" in meeting
     await say(service, "Nike Hoodie ist auf Vinted verkauft für 20 Euro")
     assert await say(service, "Vinted Bestand") == "Der Bestand ist leer."
+
+
+@pytest.mark.parametrize("price", [0.5, 1.4, 1.45, 2.35, 25])
+def test_a_counter_offer_is_never_above_the_price(price: float) -> None:
+    number = str(_hoodie(price))
+    offer = re.search(r"Für (.+?) € gehört", server.reply_data(number, "preis")["antwort"])
+    lowest = re.search(r"Nicht unter: (.+?) €", server.listing_data(number)["text"])
+    assert offer is not None and lowest is not None
+    for found in (offer, lowest):
+        assert float(found[1].replace(",", ".")) <= price
+
+
+def test_many_articles_show_the_newest_and_say_so() -> None:
+    last = [_hoodie() for _ in range(server.MAX_LISTED + 2)][-1]
+    listed = server.vinted_list()
+    assert listed["anzahl"] == server.MAX_LISTED + 2 and listed["artikel"][-1]["id"] == last
+    assert "neuesten" in listed["hinweis"]

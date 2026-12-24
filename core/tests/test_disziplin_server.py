@@ -237,3 +237,8 @@ def test_app_entry_passes_the_apps_reason_on(monkeypatch: pytest.MonkeyPatch) ->
     result = server.preview_entry_data("abhaken", text="Mag", send=send)
     assert result["ok"] is False and "Mehrere Punkte passen." in result["fehler"]
     assert "geheim" not in json.dumps(result)
+
+
+def test_a_day_that_does_not_exist_is_refused() -> None:
+    assert server.preview_homework_data("Mathe", "S. 12", "2026-02-31", 30)["ok"] is False
+    assert server.preview_homework_data("Mathe", "S. 12", "2026-02-28", 30)["ok"] is True

@@ -66,6 +66,12 @@ def add_prospect(
     except ValueError as exc:
         return _fail(str(exc))
     with _db() as db:
+        for row in db.execute("SELECT id, name, ort FROM leads").fetchall():
+            if (row["name"].casefold(), row["ort"].casefold()) == (
+                values[0].casefold(),
+                values[1].casefold(),
+            ):
+                return _fail(f"{row['name']} in {row['ort']} steht schon als Nummer {row['id']}.")
         cursor = db.execute(
             "INSERT INTO leads (name, ort, branche, webseite, befund, kontakt) "
             "VALUES (?, ?, ?, ?, ?, ?)",
@@ -82,10 +88,17 @@ def list_prospects(stand: str = "") -> dict[str, Any]:
         return _fail(f"Stand muss einer von {', '.join(STATES)} sein.")
     with _db() as db:
         rows = db.execute(
-            "SELECT * FROM leads" + (" WHERE stand = ?" if stand else "") + " ORDER BY id LIMIT ?",
-            ((stand, MAX_LISTED) if stand else (MAX_LISTED,)),
+            "SELECT * FROM leads" + (" WHERE stand = ?" if stand else "") + " ORDER BY id",
+            ((stand,) if stand else ()),
         ).fetchall()
-    return {"ok": True, "anzahl": len(rows), "betriebe": [dict(row) for row in rows]}
+    result: dict[str, Any] = {
+        "ok": True,
+        "anzahl": len(rows),
+        "betriebe": [dict(row) for row in rows[-MAX_LISTED:]],
+    }
+    if len(rows) > MAX_LISTED:
+        result["hinweis"] = f"Nur die neuesten {MAX_LISTED} von {len(rows)} gezeigt."
+    return result
 
 
 @mcp.tool()

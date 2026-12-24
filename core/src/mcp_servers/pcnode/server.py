@@ -12,6 +12,7 @@ Läuft als eigener Prozess (stdio) und importiert nichts aus jarvis_core. Nachri
 kommen nie in Logs; Fehler nennen weder Token noch Adresse.
 """
 
+import http.client
 import ipaddress
 import json
 import urllib.error
@@ -24,7 +25,7 @@ import keyring
 from keyring.errors import KeyringError
 from mcp.server.mcpserver import MCPServer
 
-from mcp_servers.redirect import UNCLEAR, NoRedirect
+from mcp_servers.redirect import UNCLEAR, UNCLEAR_STATUS, NoRedirect
 
 KEYRING_SERVICE = "jarvis"
 KEYRING_ENTRY = "pc_knoten"
@@ -101,9 +102,15 @@ def _call(
     try:
         data: Any = json.loads(send(method, url + path, token, body, timeout))
     except urllib.error.HTTPError as exc:
+        if path == ORDER_PATH and exc.code in UNCLEAR_STATUS:
+            return _fail(f"Der PC antwortet mit Status {exc.code}. {UNCLEAR}", "unklar")
         reason = "forbidden" if exc.code in (401, 403) else "http_error"
         return _fail(f"Der PC antwortet mit Status {exc.code}.", reason)
-    except (TimeoutError, ConnectionError):  # abgeschickt, aber keine Antwort
+    except (
+        TimeoutError,
+        ConnectionError,
+        http.client.HTTPException,
+    ):  # abgeschickt, aber keine Antwort
         hint = f" {UNCLEAR}" if path == ORDER_PATH else ""
         return _fail(f"Der PC hat nicht rechtzeitig geantwortet.{hint}", "timeout")
     except (OSError, ValueError):

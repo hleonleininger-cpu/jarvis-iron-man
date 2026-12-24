@@ -9,18 +9,20 @@ ein (Vorschau-Werkzeuge). Tagebuch und Stimmung haben mit Absicht kein Werkzeug.
 Läuft als eigener Prozess (stdio) und importiert nichts aus jarvis_core.
 """
 
+import http.client
 import json
 import re
 import urllib.error
 import urllib.request
 from collections.abc import Callable
+from datetime import date
 from typing import Any, cast
 
 import keyring
 from keyring.errors import KeyringError
 from mcp.server.mcpserver import MCPServer
 
-from mcp_servers.redirect import UNCLEAR, NoRedirect
+from mcp_servers.redirect import UNCLEAR, UNCLEAR_STATUS, NoRedirect
 
 KEYRING_SERVICE = "jarvis"
 KEYRING_ENTRY = "disziplin"
@@ -72,7 +74,8 @@ def _write_url(read_url: str) -> str:
 
 
 def _no_answer(exc: Exception, dry_run: bool = False) -> dict[str, Any]:
-    if dry_run or isinstance(exc, urllib.error.URLError):  # nichts geschrieben
+    refused = isinstance(exc, urllib.error.URLError) and not isinstance(exc, urllib.error.HTTPError)
+    if dry_run or refused:  # nichts geschrieben
         return _fail("Die Disziplin-App ist nicht erreichbar.", "unreachable")
     return _fail(f"Die Disziplin-App hat nicht geantwortet. {UNCLEAR}", "unklar")
 
@@ -90,9 +93,11 @@ def _write(body: dict[str, Any], send: Send) -> dict[str, Any]:
     try:
         data: Any = json.loads(send(_write_url(url), secret, body))
     except urllib.error.HTTPError as exc:
+        if exc.code in UNCLEAR_STATUS:
+            return _no_answer(exc)
         reason = "forbidden" if exc.code in (401, 403) else "http_error"
         return _fail(f"Die Disziplin-App antwortet mit Status {exc.code}.", reason)
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, http.client.HTTPException) as exc:
         return _no_answer(exc)
     if not isinstance(data, dict) or cast("dict[str, Any]", data).get("ok") is not True:
         return _fail("Die Disziplin-App hat die Änderung nicht angenommen.", "rejected")
@@ -104,8 +109,11 @@ def _homework_body(fach: str, titel: str, faellig: str, minuten: int) -> dict[st
         return "Das Fach fehlt."
     if not titel.strip():
         return "Der Titel fehlt (was ist zu tun?)."
-    if faellig and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", faellig):
-        return "Fällig bitte als JJJJ-MM-TT."
+    try:
+        if faellig and f"{date.fromisoformat(faellig)}" != faellig:
+            raise ValueError
+    except ValueError:
+        return "Fällig bitte als JJJJ-MM-TT, und den Tag muss es geben."
     if not 5 <= minuten <= MAX_MINUTES:
         return f"Der Aufwand muss zwischen 5 und {MAX_MINUTES} Minuten liegen."
     return {
@@ -199,9 +207,11 @@ def _api_write(body: dict[str, Any], send: Send) -> dict[str, Any]:
         )
     except urllib.error.HTTPError as exc:
         hint = _app_reason(exc)
+        if exc.code in UNCLEAR_STATUS and not hint:
+            return _no_answer(exc, dry_run=body.get("trocken") is True)
         reason = "forbidden" if exc.code in (401, 403) else "rejected" if hint else "http_error"
         return _fail(hint or f"Die Disziplin-App antwortet mit Status {exc.code}.", reason)
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, http.client.HTTPException) as exc:
         return _no_answer(exc, dry_run=body.get("trocken") is True)
     answer = cast("dict[str, Any]", data) if isinstance(data, dict) else {}
     values: object = answer.get("daten")

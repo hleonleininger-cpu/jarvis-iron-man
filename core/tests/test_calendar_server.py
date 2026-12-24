@@ -609,7 +609,7 @@ def test_create_event_tool_writes(fake_icloud: FakeICloud) -> None:
 
 def test_create_event_tool_error_writes_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     fake = FakeICloud()
-    fake.put_status = 500
+    fake.put_status = 507
     monkeypatch.setattr(server, "make_client", lambda: _client(fake))
     result = server.create_event_data("Zahnarzt", "2026-11-09T15:00", None, None, None)
     assert result["ok"] is False and result["grund"] == "write_failed"
