@@ -558,6 +558,18 @@ class McpHub:
             or _mail_tool(cfg, tool)
         )
 
+    def _night_forbids(self, server: str, risk: RiskClass, channel: str) -> bool:
+        """Nachtaufträge: nur lesen und lokal schreiben auf den freigegebenen Servern. Gilt wie
+        `_remote_forbids` auf allen Wegen zum Werkzeug, auch für feste Befehle."""
+        cfg = self._servers[server]
+        return channel == NIGHT_CHANNEL and (
+            server not in self.night_servers
+            or cfg.eingabe  # nachts nie Maus und Tastatur
+            or risk not in (RiskClass.READ, RiskClass.WRITE_LOCAL)
+            or cfg.netz
+            or bool(cfg.requires)
+        )
+
     async def _gate(self, server: str, call_tool: CallTool, name: str, args: dict[str, Any]) -> Any:
         risk = self._risk(server, name)
         channel = current_channel.get()
@@ -571,13 +583,7 @@ class McpHub:
         if self._remote_forbids(server, name, risk, channel):
             self._record(channel, name, risk, Decision.DENY, "blocked")
             return DENY_MESSAGE
-        if channel == NIGHT_CHANNEL and (
-            server not in self.night_servers
-            or cfg.eingabe  # nachts nie Maus und Tastatur
-            or risk not in (RiskClass.READ, RiskClass.WRITE_LOCAL)
-            or cfg.netz
-            or cfg.requires
-        ):
+        if self._night_forbids(server, risk, channel):
             self._record(channel, name, risk, Decision.DENY, "blocked")
             return DENY_MESSAGE
         if cfg.requires == "screen" and not self.screen_enabled:
@@ -787,7 +793,11 @@ class McpHub:
         decision = decide(risk, PolicyContext(channel=channel))
         if risk is RiskClass.WRITE_LOCAL and self.confirm_local_writes:
             decision = Decision.CONFIRM  # wer lokale Schreibzugriffe bestätigen will, bekommt sie
-        if self._remote_forbids(server, tool, risk, channel):
+        if self._servers[server].requires == "screen" and not self.screen_enabled:
+            decision = Decision.DENY
+        if self._remote_forbids(server, tool, risk, channel) or self._night_forbids(
+            server, risk, channel
+        ):
             decision = Decision.DENY
         if decision is not Decision.ALLOW:
             self._record(channel, tool, risk, decision, "blocked")
@@ -861,7 +871,9 @@ class McpHub:
         decision = decide(RiskClass.READ, PolicyContext(channel=channel))
         if self._servers[server].requires == "screen" and not self.screen_enabled:
             decision = Decision.DENY  # der Server kann noch laufen, der Schalter zählt
-        if self._remote_forbids(server, tool, RiskClass.READ, channel):
+        if self._remote_forbids(server, tool, RiskClass.READ, channel) or self._night_forbids(
+            server, RiskClass.READ, channel
+        ):
             decision = Decision.DENY
         if decision is not Decision.ALLOW:
             self._record(channel, tool, RiskClass.READ, decision, "blocked")
