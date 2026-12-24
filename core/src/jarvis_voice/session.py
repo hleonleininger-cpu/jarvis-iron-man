@@ -653,6 +653,8 @@ class VoiceSession:
         if text and speaker is not None and not await asyncio.to_thread(speaker.verify, pcm):
             text = ""
         if cuts != self._cuts:  # Strg+Alt+X, während die Erkennung lief: die Äußerung entfällt
+            if parse_command(text) is Command.EMERGENCY:  # nur der Not-Aus gilt immer
+                await self.parts.core.stop()
             return
         if self._answer is not None and not self._answer.done():
             self._resolve_answer(text)
