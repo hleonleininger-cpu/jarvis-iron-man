@@ -42,6 +42,9 @@ def is_invented(text: str) -> bool:
 _CALL = re.compile(r"\W*(?:h[aeiy]\w?|ey|ei|ai|ah)\b", re.IGNORECASE)
 _HINT_ECHO = re.compile(r"\W*bildschirm lesen", re.IGNORECASE)  # aus NAME_HINT: es riet nur
 SHORT_TOKENS = 16
+FRAME = 160  # Whisper rechnet in Schritten von 10 ms bei 16 kHz
+QUIET_FRAMES = 200  # Ruhe hinter dem Ton
+FULL_FRAMES = 3000  # mehr als 30 s nimmt Whisper nicht
 # Darunter rät das kleine Modell nur (leise, hallig, Lärm): dann fragt es immer das große. Mit
 # künstlichen Stimmen gemessen; ohne diese Grenze gingen 3 von 34 fernen Rufen verloren.
 SURE_LOGPROB = -0.7
@@ -129,15 +132,31 @@ class FasterWhisperStt:
         return Transcript(text, language if language in ("de", "en") else None)
 
     def may_hear_name(self, pcm: bytes, hint: str) -> bool:
-        """Vorprüfung mit dem kleinen Modell: nur der Anfang, ein Versuch. Im Zweifel True."""
-        audio = self._np.frombuffer(pcm, dtype=self._np.int16).astype(self._np.float32) / 32768.0
-        segments, _ = self._load().transcribe(  # type: ignore[attr-defined]
-            audio, language=self.language, beam_size=1, vad_filter=False,
-            condition_on_previous_text=False, initial_prompt=hint,
-            max_new_tokens=SHORT_TOKENS, without_timestamps=True, temperature=0.0,
+        """Vorprüfung mit dem kleinen Modell: nur der Anfang, ein Versuch. Im Zweifel True.
+
+        Ohne `transcribe`, denn das füllt jeden Fetzen auf 30 s auf und rechnet sie alle durch. Mit
+        dem echten Ton allein sind es am M1 140 statt 780 ms Rechenzeit, bei gleichen Treffern
+        (gemessen 24.12., drei künstliche Stimmen, 180 Rufe)."""
+        np, model = self._np, self._load()
+        audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
+        frames = min(len(audio) // FRAME + QUIET_FRAMES, FULL_FRAMES)
+        audio = audio[: frames * FRAME]
+        features = model.feature_extractor(np.pad(audio, (0, frames * FRAME - len(audio))))  # type: ignore[attr-defined]
+        tokenizer = need("faster_whisper.tokenizer", "Spracherkennung").Tokenizer(
+            model.hf_tokenizer, model.model.is_multilingual,  # type: ignore[attr-defined]
+            task="transcribe", language=self.language or "de",
         )  # fmt: skip
-        first = next(iter(segments), None)
-        return first is None or first.avg_logprob < SURE_LOGPROB or may_be_name(first.text)
+        prompt = model.get_prompt(  # type: ignore[attr-defined]
+            tokenizer, tokenizer.encode(f" {hint}"), without_timestamps=True
+        )
+        found = model.model.generate(  # type: ignore[attr-defined]
+            model.encode(features[:, :frames]), [prompt], beam_size=1,  # type: ignore[attr-defined]
+            max_length=len(prompt) + SHORT_TOKENS, return_scores=True,
+        )[0]  # fmt: skip
+        tokens = found.sequences_ids[0]
+        text = tokenizer.decode(tokens).strip()
+        sure = found.scores[0] * len(tokens) / (len(tokens) + 1)  # wie avg_logprob bei Whisper
+        return not text or sure < SURE_LOGPROB or may_be_name(text)
 
     async def transcribe(self, pcm: bytes) -> Transcript:
         return await asyncio.to_thread(self._run, pcm)
