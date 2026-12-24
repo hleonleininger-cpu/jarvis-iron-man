@@ -429,6 +429,40 @@
       "tests": null,
       "naechster_schritt": "Einfachster Weg: die Aufgabe JARVIS Start zwischen 14:00 und 22:30 alle paar Minuten wiederholen, sie startet nur, was fehlt. Vorher klären, dass ein absichtlich beendetes JARVIS aus bleibt",
       "freigabe_master": "Geplante Aufgabe am PC ändern"
+    },
+    {
+      "id": "J-025",
+      "prio": "P1",
+      "titel": "Funde aus der Codex-Prüfung vom 24.12.",
+      "beschreibung": "Pilot klickte 'OK' ohne Rückfrage. Strg+Alt+X während der Erkennung: die Frage ging trotzdem an den Core. Lautsprecher blieb nach einem Schreibfehler stumm. Ort und Notiz im Termin wurden ohne Hinweis gekürzt. Zwei gleichzeitige Haken legten zwei Folgeaufgaben an. Pilot am PC tippte in ein fremdes Fenster, wenn es im falschen Moment nach vorne kam.",
+      "braucht": [
+        "pc"
+      ],
+      "abhaengig_von": [],
+      "worker": null,
+      "status": "TESTING",
+      "gestartet": null,
+      "checkpoint": "Am 24.12. behoben, auf dem Zweig, noch nicht eingespielt",
+      "tests": "Je Fund ein Test, vorher rot; nur mit Attrappen",
+      "naechster_schritt": "Nach dem Einspielen am PC prüfen: ANLEITUNG-TEST.md, T24",
+      "freigabe_master": null
+    },
+    {
+      "id": "J-026",
+      "prio": "P3",
+      "titel": "Schach mit dem Schach-Coach",
+      "beschreibung": "Masters Wunsch vom 24.12. (über die Zentrale). 1) Gegen den Computer: 'Jarvis, was soll ich ziehen?' nennt den nächsten Zug. Nur bei Partien gegen einen Bot; gegen Menschen lehnt JARVIS ab, ebenso, wenn er den Gegner nicht sicher als Bot erkennt. 2) Nach der Partie: verpasstes Matt und richtiger Zug, dazu die Analyse im Schach-Coach öffnen. 3) 'Besser Matt setzen': Mattbilder-Lektionen und Matt-Aufgaben in der App öffnen.",
+      "braucht": [
+        "pc"
+      ],
+      "abhaengig_von": [],
+      "worker": null,
+      "status": "QUEUED",
+      "gestartet": null,
+      "checkpoint": null,
+      "tests": null,
+      "naechster_schritt": "Erst nach Test und Fehlern. Für 2 und 3 zuerst nur den Schach-Coach an der richtigen Stelle öffnen: Er wertet im Browser aus, JARVIS kann die Auswertung nicht ohne Weiteres vorlesen. Am Schach-Coach-Repo nichts ändern",
+      "freigabe_master": "Für 1: ob die App Schach-Coach geändert oder Stockfish am PC installiert werden darf"
     }
   ]
 }

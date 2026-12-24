@@ -163,7 +163,9 @@ uv run jarvis voice run
 
    - "Hey Jarvis" sagen, Ton abwarten, fragen ("Wie spät ist es?"). Danach ohne Wake Word
      nachfragen ("Und morgen?"), solange das Mikrofon noch offen ist.
-   - "Stopp" beendet das Sprechen. "Not-Aus" löst den Not-Aus des Cores aus.
+   - Solange er spricht oder denkt, hört er nicht zu: unterbrechen mit **Strg+Alt+X**, alles stoppen
+     mit dem Not-Aus-Kürzel im HUD. Gesprochen wirken "Stopp" und "Not-Aus" nur, während er zuhört
+     (oder immer mit `barge_in = "voice"`, das ist am PC aus).
    - "Gute Nacht, Jarvis" schließt das Mikrofon. Wecken mit **Strg+Alt+J**.
 5. Tastenkürzel (laufen, solange `voice run` läuft):
    - **Strg+Alt+J** sofort zuhören, **Strg+Alt+S** Mikrofon zu/auf (neu, vorher Strg+Alt+M),
@@ -1313,6 +1315,13 @@ Wird vor dem Test doch ein neuer Stand eingespielt, gilt diese Liste nicht mehr.
 - Im Browser eine Seite öffnen, in kein Feld klicken, den Piloten etwas tippen lassen. Erwartet: er fragt
   vorher am Bildschirm.
 - Im Browser in ein Suchfeld klicken, dann tippen lassen. Erwartet: keine Rückfrage.
+- Ein Dialog mit "OK": den Piloten darauf klicken lassen. Erwartet: er fragt vorher (auch bei "Ja, ..."
+  und "Fortfahren"; "Weiter" und "Speichern" klickt er wie bisher).
+
+**Nach demselben Einspielen, je einmal am PC mit Stimme:**
+- Eine Frage stellen und sofort nach dem Hinweiston Strg+Alt+X drücken. Erwartet: keine Antwort.
+- Lautsprecher (AirPods) während einer Antwort trennen, wieder verbinden, noch einmal fragen.
+  Erwartet: Spätestens die zweite Antwort ist wieder zu hören, ohne Neustart.
 
 **Zu 1.** Am PC zwei Sätze weglassen, dort fehlt der Zugang: "Trag ein Glas Wasser ein"
 (Disziplin-App) und "Habe ich Post?" (Mail). "Frag das Team" und das Verschieben einer Aufgabe laufen

@@ -14,7 +14,7 @@ Der 26.12. ist für Nachtests frei, der 27.12. für Korrekturen. Ablauf: T24 in 
 |---|---|---|
 | PC, Core und HUD | a6352de | läuft seit 24.12. 17:55, nach Masters Ja; `kurse` und `kunden` eingeschaltet |
 | Mac, Core und HUD | 5b4ed57 | seit 24.12. 17:59, nach Masters Ja im Mac-Chat (Angabe des Mac-Arbeiters) |
-| Gemeinsamer Zweig `claude/m14-team` | a8bfcae (PC und Mac zusammen, dazu J-021) und dieser Bericht | neuer als PC und Mac. Am PC kommt es erst nach dem Testtag drauf |
+| Gemeinsamer Zweig `claude/m14-team` | bfece6e (PC und Mac zusammen, dazu J-021 und J-025) und dieser Bericht | neuer als PC und Mac. Am PC kommt es erst nach dem Testtag drauf |
 | `main` | 81bea19 (09.11.) | 451 Commits hinter `claude/m14-team` |
 
 ### Wie die Stände zusammenhängen
@@ -124,7 +124,7 @@ Smart-Home-Geräte, Websuche DuckDuckGo oder SearXNG, Cloud-Budget, welches Ger�
 ## 2. Die 72 übersprungenen Tests
 
 Gezählt am PC, 24.12. abends, am zusammengeführten Stand samt Behebung unten: 71 automatische und 1
-Live-Test. Letzter voller Lauf (a8bfcae, 24.12. 21:46 Uhr): 3634 Tests bestanden, 71 übersprungen, 0 rot.
+Live-Test. Letzter voller Lauf am PC (bfece6e, 24.12. abends): 3656 Tests bestanden, 71 übersprungen, 0 rot.
 Von den 7 Live-Tests bestanden 6, einer braucht den Notion-Token. Dazu 120 HUD-Tests vom Nachmittag, am
 HUD hat sich seitdem nichts geändert.
 
