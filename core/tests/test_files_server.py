@@ -101,6 +101,26 @@ def test_sort_folder_by_kind(downloads: Path) -> None:
     assert server.preview_sort_data("Downloads")["grund"] == "nothing_to_do"
 
 
+def test_sort_says_when_files_could_not_be_moved(
+    downloads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Datei gerade offen: das ist kein Erfolg und nicht dasselbe wie "Name schon vergeben"."""
+    real = Path.rename
+    stuck = {"urlaub.JPG"}
+
+    def rename(self: Path, target: Path) -> Path:
+        if self.name in stuck:
+            raise PermissionError("in Benutzung")
+        return real(self, target)
+
+    monkeypatch.setattr(Path, "rename", rename)
+    some = server.sort_data("Downloads")
+    assert (some["ok"], some["verschoben"], some["fehlgeschlagen"]) == (True, 2, 1)
+    assert some["uebersprungen"] == 0
+    none = server.sort_data("Downloads")
+    assert none["ok"] is False and none["grund"] == "os_error" and "1 Datei" in none["fehler"]
+
+
 def test_sort_never_overwrites(downloads: Path) -> None:
     (downloads / "Bilder").mkdir()
     (downloads / "Bilder" / "urlaub.JPG").write_bytes(b"alt")

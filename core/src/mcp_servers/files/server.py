@@ -414,18 +414,24 @@ def sort_data(ordner: str) -> dict[str, Any]:
         try:
             destination.parent.mkdir(exist_ok=True)
             if destination.exists():
-                failed += 1
+                skipped += 1  # nie überschreiben
                 continue
             source.rename(destination)
             moved += 1
         except OSError:
             failed += 1  # z. B. Datei gerade offen
-    return {
+    if failed and not moved:
+        count = "1 Datei ließ" if failed == 1 else f"{failed} Dateien ließen"
+        return _fail(f"{count} sich nicht verschieben, vielleicht noch offen.", "os_error")
+    result: dict[str, Any] = {
         "ok": True,
         "ordner": _shown(root, folder),
         "verschoben": moved,
-        "uebersprungen": skipped + failed,
+        "uebersprungen": skipped,
     }
+    if failed:
+        result["fehlgeschlagen"] = failed
+    return result
 
 
 # ------------------------------------------------------------------------- Werkzeuge

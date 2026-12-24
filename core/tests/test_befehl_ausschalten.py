@@ -37,6 +37,11 @@ def not_at_the_mac(monkeypatch: pytest.MonkeyPatch) -> None:
         ("Neustart abbrechen", "abbrechen", ""),
         ("Doch nicht herunterfahren", "abbrechen", ""),
         ("Fahr den PC doch nicht herunter", "abbrechen", "pc"),
+        ("Bitte fahr den PC nicht herunter", "abbrechen", "pc"),
+        ("Fahr den PC bitte nicht herunter", "abbrechen", "pc"),
+        ("Fahr bitte doch nicht herunter", "abbrechen", ""),
+        ("Bitte nicht herunterfahren", "abbrechen", ""),
+        ("Bitte fahr den PC herunter", "herunterfahren", "pc"),
     ],
 )
 def test_power_is_a_fixed_command(said: str, action: str, device: str) -> None:

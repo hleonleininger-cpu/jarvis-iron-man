@@ -105,6 +105,28 @@ async def test_each_message_comes_once() -> None:
     await discord.aclose()
 
 
+@pytest.mark.anyio
+async def test_a_broken_message_is_left_out_and_the_next_one_counts() -> None:
+    broken: list[Any] = [{"id": str(snowflake(NOW - 3)), "content": "ohne Absender"}]
+    broken.append({"id": str(snowflake(NOW - 2)), "author": None})
+    core = FakeCore()
+    await answered(Server([*broken, message("eins")]), core)
+    assert core.asked == ["eins"]
+
+
+@pytest.mark.anyio
+async def test_an_unexpected_answer_does_not_end_the_bot() -> None:
+    discord = await connect(Server())
+    for body in ({"message": "?"}, ["x", {"content": "ohne Nummer"}, None]):
+        discord._http = httpx2.AsyncClient(  # pyright: ignore[reportPrivateUsage]
+            base_url="https://discord.example/",
+            transport=httpx2.MockTransport(lambda _r, body=body: httpx2.Response(200, json=body)),
+        )
+        bot = Bot(discord, FakeCore(), ME, note=lambda _text: None, retry_seconds=0)
+        assert await bot.poll_once(7) == 7
+        await discord.aclose()
+
+
 FOREIGN: list[dict[str, Any]] = [
     {"author": {"id": "1"}},
     {"message_reference": {"type": 1}, "message_snapshots": [{}]},

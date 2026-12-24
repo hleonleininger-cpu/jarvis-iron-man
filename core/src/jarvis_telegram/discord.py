@@ -6,6 +6,7 @@ Gefragt wird alle paar Sekunden selbst (kein offener Port, keine Dauerverbindung
 Token werden nirgends ausgegeben oder protokolliert."""
 
 import asyncio
+import contextlib
 import math
 from typing import Any, cast
 
@@ -74,8 +75,15 @@ class Discord:
             f"channels/{self._room}/messages", params={"after": after, "limit": 50}
         )
         response.raise_for_status()
-        found = cast("list[dict[str, Any]]", response.json())
-        return [self._translate(m) for m in sorted(found, key=lambda m: int(m["id"]))]
+        found: Any = response.json()
+        if not isinstance(found, list):
+            raise ValueError("unerwartete Antwort")
+        updates: list[dict[str, Any]] = []
+        for message in cast("list[Any]", found):
+            # Eine unlesbare Nachricht darf den Bot nicht beenden: sie fällt weg.
+            with contextlib.suppress(KeyError, TypeError, ValueError, AttributeError):
+                updates.append(self._translate(message))
+        return sorted(updates, key=lambda update: int(update["update_id"]))
 
     def _translate(self, message: dict[str, Any]) -> dict[str, Any]:
         number = int(message["id"])

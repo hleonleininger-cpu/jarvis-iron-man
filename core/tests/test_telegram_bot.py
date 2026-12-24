@@ -337,3 +337,25 @@ async def test_stop_also_drops_what_is_still_waiting() -> None:
     assert [text for _, text in telegram.sent].count("Angehalten.") == 2
     await bot.handle(message("Neu"))  # danach geht es normal weiter
     assert core.asked == ["Erstens", "Neu"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("answer", [[], {"result": {"x": 1}}, {"result": "x"}, "x", 5, None])
+async def test_an_unexpected_answer_does_not_end_the_bot(answer: Any) -> None:
+    telegram = Telegram(
+        "123:GEHEIM", transport=httpx2.MockTransport(lambda _r: httpx2.Response(200, json=answer))
+    )
+    bot = Bot(telegram, FakeCore(), ME, note=lambda _text: None, retry_seconds=0)
+    assert await bot.poll_once(7) == 7
+    await telegram.aclose()
+
+
+@pytest.mark.anyio
+async def test_a_broken_message_is_left_out_and_the_next_one_counts() -> None:
+    result: list[Any] = ["x", None, {"message": {}}, {"update_id": "keine Zahl"}, {"update_id": 9}]
+    telegram = Telegram(
+        "123:GEHEIM",
+        transport=httpx2.MockTransport(lambda _r: httpx2.Response(200, json={"result": result})),
+    )
+    assert await telegram.updates(0) == [{"update_id": 9}]
+    await telegram.aclose()

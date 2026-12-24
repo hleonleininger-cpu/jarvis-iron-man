@@ -61,7 +61,19 @@ class Telegram:
         body = {"offset": offset, "timeout": POLL_SECONDS, "allowed_updates": ["message"]}
         response = await self._http.post("getUpdates", json=body)
         response.raise_for_status()
-        return cast("list[dict[str, Any]]", response.json().get("result") or [])
+        answer: Any = response.json()
+        if not isinstance(answer, dict):
+            raise ValueError("unerwartete Antwort")
+        found: Any = cast("dict[str, Any]", answer).get("result") or []
+        if not isinstance(found, list):
+            raise ValueError("unerwartete Antwort")
+        # Eine unlesbare Nachricht darf den Bot nicht beenden: sie fällt weg, die übrigen zählen.
+        return [
+            cast("dict[str, Any]", update)
+            for update in cast("list[Any]", found)
+            if isinstance(update, dict)
+            and isinstance(cast("dict[str, Any]", update).get("update_id"), int)
+        ]
 
     async def send(self, chat_id: int, text: str) -> None:
         for start in range(0, len(text), MAX_MESSAGE):

@@ -1222,13 +1222,15 @@ _POWER: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(
             rf"^(?:(?:das )?(?:{_DOWN}fahren|(?:den )?neustart) (?:abbrechen|stoppen)"
             rf"|(?:brich|stopp|stoppe) (?:das {_DOWN}fahren|den neustart)(?: ab)?"
-            rf"|(?:doch )?nicht {_DOWN}fahren|fahr(?:e)? (?:{_IT} )?(?:doch )?nicht {_DOWN})$"
+            rf"|(?:bitte |doch )*nicht {_DOWN}fahren"
+            rf"|(?:bitte )?fahr(?:e)? (?:{_IT} )?(?:bitte |doch )*nicht {_DOWN})$"
         ),
     ),
     (
         "herunterfahren",
         re.compile(
-            rf"^(?:fahr(?:e)? {_IT} {_DOWN}|{_IT} (?:{_DOWN}fahren|ausschalten|ausmachen)"
+            rf"^(?:(?:bitte )?fahr(?:e)? {_IT} {_DOWN}"
+            rf"|{_IT} (?:{_DOWN}fahren|ausschalten|ausmachen)"
             rf"|(?:mach|mache|schalt|schalte) {_IT} aus)$"
         ),
     ),
