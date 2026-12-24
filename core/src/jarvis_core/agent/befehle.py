@@ -108,6 +108,7 @@ class Befehl(StrEnum):
     VOLUME = "lautstaerke"
     BRIGHTNESS = "helligkeit"
     LOCK = "sperren"
+    POWER = "ausschalten"  # herunterfahren, neu starten, schlafen, abbrechen
     SCREEN = "bildschirm"  # "Was ist auf meinem Bildschirm?" (M17.3)
     REMEMBER = "merken"
     VIDEO_PAUSE = "video_pause"
@@ -1113,6 +1114,78 @@ def lock_refusal(asked: str, on_mac: bool) -> str | None:
     return None
 
 
+# "Fahr den PC herunter": mit der Rückfrage aus der Policy. "Herunterfahren abbrechen" muss sofort
+# gehen, das Modell bräuchte dafür zu viel von der Frist. Mit Uhrzeit bleibt es beim Modell.
+_IT = rf"(?:(?:bitte |mal )*(?:den |das |meinen |mein )?{_LOCKABLE.replace('|bildschirm', '')})"
+_DOWN = r"(?:herunter|runter)"
+_POWER: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "abbrechen",
+        re.compile(
+            rf"^(?:(?:das )?(?:{_DOWN}fahren|(?:den )?neustart) (?:abbrechen|stoppen)"
+            rf"|(?:brich|stopp|stoppe) (?:das {_DOWN}fahren|den neustart)(?: ab)?"
+            rf"|(?:doch )?nicht {_DOWN}fahren|fahr(?:e)? (?:{_IT} )?(?:doch )?nicht {_DOWN})$"
+        ),
+    ),
+    (
+        "herunterfahren",
+        re.compile(
+            rf"^(?:fahr(?:e)? {_IT} {_DOWN}|{_IT} (?:{_DOWN}fahren|ausschalten|ausmachen)"
+            rf"|(?:mach|mache|schalt|schalte) {_IT} aus)$"
+        ),
+    ),
+    ("neustart", re.compile(rf"^(?:starte? {_IT} neu|{_IT} neu ?starten)$")),
+    (
+        "ruhezustand",
+        re.compile(
+            rf"^(?:schicke?|lege?|versetze?) {_IT} "
+            r"(?:schlafen|in den (?:energiesparmodus|ruhezustand|schlafmodus|standby))$"
+        ),
+    ),
+)
+POWER_TOOLS: dict[str, tuple[str, dict[str, Any]]] = {
+    "herunterfahren": ("shutdown_pc", {}),
+    "neustart": ("shutdown_pc", {"neustart": True}),
+    "ruhezustand": ("sleep_pc", {}),
+    "abbrechen": ("cancel_shutdown", {}),
+}
+_POWER_DONE = {
+    "herunterfahren": "Ich fahre in 60 Sekunden herunter. Zum Stoppen sag: Herunterfahren "
+    "abbrechen.",
+    "neustart": "Ich starte in 60 Sekunden neu. Zum Stoppen sag: Neustart abbrechen.",
+    "ruhezustand": "Energiesparmodus.",
+    "abbrechen": "Herunterfahren abgebrochen.",
+}
+
+
+def power_command(message: str) -> "Request | None":
+    text = normalized(message)
+    for action, pattern in _POWER:
+        found = pattern.match(text)
+        if found is not None:
+            named = next((g for g in found.groups() if g), "")
+            device = "mac" if named.startswith("mac") else "pc" if named == "pc" else ""
+            return Request(Befehl.POWER, text=action, app=device)
+    return None
+
+
+def power_refusal(asked: str, on_mac: bool) -> str | None:
+    """Wer ausdrücklich den anderen Rechner nennt, schaltet nicht diesen aus."""
+    if asked == "mac" and not on_mac:
+        return "Den Mac kann ich von hier aus nicht ausschalten."
+    if asked == "pc" and on_mac:
+        return "Am PC ist nichts passiert: Von hier komme ich gerade nicht an ihn heran."
+    return None
+
+
+def power_reply(result: object, action: str) -> str:
+    if isinstance(result, str):  # die Policy hat abgelehnt und sagt, warum
+        return result
+    if succeeded(result):
+        return _POWER_DONE[action]
+    return failure_text(result) or "Das hat nicht geklappt."
+
+
 _SCREEN = re.compile(
     r"^(?:was (?:(?:ist|steht)(?: da| gerade)?|siehst du(?: gerade)?) auf (?:meinem|dem) bildschirm"
     r"|(?:beschreib|beschreibe|erklär|erkläre)(?: mir)?(?: mal)? (?:meinen|den) bildschirm"
@@ -1739,7 +1812,7 @@ class Request:
     answers: str = ""  # nur bei der Webseite: Masters Antworten auf die Fragerunde
     start: str = ""  # neuer Termin und Verschieben: JJJJ-MM-TTTHH:MM; Löschen: Tag JJJJ-MM-TT
     old_day: str = ""  # nur beim Verschieben: bisheriger Tag JJJJ-MM-TT
-    app: str = ""  # nur bei einer Nachricht: "whatsapp" oder "sms"
+    app: str = ""  # Nachricht: "whatsapp" oder "sms"; Ausschalten: "mac", "pc" oder leer
     to: str = ""  # Empfänger einer Nachricht (wie gesagt) oder Agent auf dem Board
     sender: str = ""  # nur bei einer Übergabe im Team: wer die Aufgabe weitergibt
 
@@ -2422,7 +2495,8 @@ def pc_default(message: str) -> str | None:
     command = parse_befehl(message)
     if command is None or command.app == "sms":  # SMS gehen nur am Mac
         return None
-    if command.befehl is Befehl.LOCK and command.text == "mac":
+    named = command.app if command.befehl is Befehl.POWER else command.text
+    if command.befehl in (Befehl.LOCK, Befehl.POWER) and named == "mac":
         return None
     return message if command.befehl in _DEVICE_COMMANDS else None
 
@@ -2527,7 +2601,7 @@ def parse_befehl(message: str) -> Request | None:
     entry = entry or calendar_move(message, now) or calendar_list(message, now)
     entry = entry or reminder_entry(message, now) or alarm_entry(message, now)
     entry = entry or volume_command(message) or remember_command(message)
-    entry = entry or lock_or_brightness_command(message)
+    entry = entry or lock_or_brightness_command(message) or power_command(message)
     entry = entry or quick_answer(message, now) or spotify_entry(message)
     if entry is not None:
         return entry
@@ -2804,6 +2878,7 @@ CALENDAR_COMMANDS = (
     Befehl.VOLUME,
     Befehl.BRIGHTNESS,
     Befehl.LOCK,
+    Befehl.POWER,
     Befehl.REMEMBER,
     Befehl.NOTE,
     Befehl.RESUME,
@@ -2837,6 +2912,7 @@ _PC_COMMANDS = (
     Befehl.VOLUME,
     Befehl.BRIGHTNESS,
     Befehl.LOCK,
+    Befehl.POWER,
     Befehl.NOW_PLAYING,
 )
 
@@ -2848,6 +2924,7 @@ _DEVICE_COMMANDS = (
     Befehl.VOLUME,
     Befehl.BRIGHTNESS,
     Befehl.LOCK,
+    Befehl.POWER,
     Befehl.GITHUB,
     *YOUTUBE_COMMANDS,
     Befehl.IMAGES,

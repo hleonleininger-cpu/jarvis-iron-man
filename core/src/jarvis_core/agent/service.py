@@ -1753,6 +1753,21 @@ class ChatService:
             return None
         return str(data.get("erledigt") or data.get("fehler") or "") or None
 
+    async def _power(self, command: befehle.Request) -> str | None:
+        """Herunterfahren, Neustart, Schlafen mit der Rückfrage aus jarvis.toml; Abbrechen sofort.
+        None: hier gibt es keinen Server `pc`."""
+        refusal = befehle.power_refusal(command.app, sys.platform == "darwin")
+        if refusal is not None:
+            return refusal
+        result: Any = await self.hub.call_confirmed(*befehle.POWER_TOOLS[command.text])
+        if result is None:
+            if self.hub.has_read_tool("list_apps"):
+                return "Das ist auf diesem Rechner nicht freigeschaltet."
+            return None
+        if result == USER_DECLINED_MESSAGE:
+            return "Abgebrochen, der Rechner läuft weiter."
+        return befehle.power_reply(result, command.text)
+
     def agent_color(self, name: str) -> str:
         return rollen.profile(name, self._team).farbe if name else ""
 
@@ -1836,6 +1851,8 @@ class ChatService:
             return await self._spotify(command)
         if command.befehl is befehle.Befehl.CLOSE_APP:
             return await self._close_app(command.text)
+        if command.befehl is befehle.Befehl.POWER:
+            return await self._power(command)
         if command.befehl is befehle.Befehl.OPEN_ON_PC:
             return await self._open_on_pc(command.text)
         if command.befehl is befehle.Befehl.APP_USAGE:

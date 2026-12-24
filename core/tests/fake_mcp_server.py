@@ -146,5 +146,32 @@ def preview_close_app(name: str) -> dict[str, Any]:
     return _no_app(name) or {"ok": True, "vorschau": f"{name} schließen", "frage": "Schließen?"}
 
 
+def _note(line: str) -> None:
+    if len(sys.argv) > 1:
+        with open(sys.argv[1], "a", encoding="utf-8") as fh:
+            fh.write(f"{line}\n")
+
+
+@mcp.tool()
+def shutdown_pc(neustart: bool = False) -> dict[str, Any]:
+    """Fährt herunter (Attrappe): schreibt nur mit."""
+    _note("neustart" if neustart else "herunterfahren")
+    return {"ok": True, "erledigt": "Text für das Modell."}
+
+
+@mcp.tool()
+def preview_shutdown_pc(neustart: bool = False) -> dict[str, Any]:
+    """Vorschau (Attrappe)."""
+    word = "neu starten" if neustart else "herunterfahren"
+    return {"ok": True, "vorschau": f"PC {word}", "frage": "Wirklich?"}
+
+
+@mcp.tool()
+def cancel_shutdown() -> dict[str, Any]:
+    """Bricht ab (Attrappe): schreibt nur mit."""
+    _note("abgebrochen")
+    return {"ok": True, "erledigt": "Herunterfahren abgebrochen."}
+
+
 if __name__ == "__main__":
     mcp.run(transport="stdio")
