@@ -365,7 +365,9 @@ def test_no_button_that_spends_money_is_ever_pressed(name: str) -> None:
     "name",
     ["Bestätigen", "Confirm", "Kündigen", "Unsubscribe", "Konto schließen", "Weiterleiten",
      "Anrufen", "Videoanruf", "Hochladen", "Upload", "Transfer", "Jetzt upgraden", "Ausführen",
-     "Kostenlos testen", "Start free trial", "Ja", "Yes", "Se\u00adnden"],
+     "Kostenlos testen", "Start free trial", "Ja", "Yes", "Se\u00adnden",
+     "OK", "Ok", "Okay", " OK ", "O\u200bK", "Ja, weiter", "Yes, continue", "Fortfahren", "Trotzdem fortfahren",
+     "Proceed"],
 )  # fmt: skip
 def test_buttons_with_consequences_need_a_yes(name: str) -> None:
     assert pilot.judge_click(Control(name, "Schaltfläche", 1, 1)) == "frage"
@@ -374,7 +376,8 @@ def test_buttons_with_consequences_need_a_yes(name: str) -> None:
 @pytest.mark.parametrize(
     "name",
     ["Weiter", "Speichern", "Meine Bestellungen", "Zahlungen", "Ordner", "Border", "Suchen",
-     "In den Warenkorb", "Vorwärts", "Recall", "Runden", "Zurück", "OK"],
+     "In den Warenkorb", "Vorwärts", "Recall", "Runden", "Zurück", "Continue",
+     "Okapi", "Japan", "Yesterday"],
 )  # fmt: skip
 def test_harmless_buttons_need_no_question(name: str) -> None:
     assert pilot.judge_click(Control(name, "Schaltfläche", 1, 1)) is None

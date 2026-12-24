@@ -572,9 +572,12 @@ class VoiceSession:
 
     async def _offer(self, offer: FirstWake) -> None:
         """Erstes "Hey Jarvis": eine Ja/Nein-Frage, danach Bereitschaft (kein Folgefenster)."""
+        cuts = self._cuts
         try:
             await asyncio.sleep(0.3)  # erst muss "HÖRT ZU" beim HUD ankommen
             await self._say(offer.question)
+            if cuts != self._cuts:
+                return
             self._answer = asyncio.get_running_loop().create_future()
             self._offering = True
             self._begin_listening(State.CONFIRM, CONFIRM_SECONDS)
@@ -586,7 +589,8 @@ class VoiceSession:
             if answer:
                 await self._say(await asyncio.to_thread(offer.accept))
         finally:
-            self._to_waiting()
+            if cuts == self._cuts:  # sonst hat die Unterbrechung den Zustand schon gesetzt
+                self._to_waiting()
 
     def _finish_utterance(self, now: float) -> None:
         pcm = bytes(self._buffer)
@@ -598,7 +602,7 @@ class VoiceSession:
         self.parts.turn.reset()
         if not self._dictating:  # beim Diktat bleibt die Anzeige "DIKTAT" und das Zuhören an
             self._set(State.THINKING)  # auch bei CONFIRM: nach einer Äußerung nicht weiter zuhören
-        self._spawn(self._process(pcm, dictation=self._dictating))
+        self._spawn(self._process(pcm, self._cuts, dictation=self._dictating))
 
     def _maybe_barge_in(self, frame: bytes, now: float) -> None:
         """Unterbrechen per Stimme (nur `barge_in = "voice"`); Wake Word wird hier ignoriert."""
@@ -611,7 +615,7 @@ class VoiceSession:
             self._begin_listening(State.LISTENING, self.config.listen_timeout_seconds)
             self._buffer += frame
             self._heard = True
-            self._spawn(self._cut_off())
+            self._hush()
 
     # ---------------------------------------------------------------------- Äußerungen
     def _spawn(self, coro: Coroutine[Any, Any, None]) -> None:
@@ -619,19 +623,22 @@ class VoiceSession:
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
-    async def _process(self, pcm: bytes, dictation: bool = False) -> None:
+    async def _process(self, pcm: bytes, cuts: int, dictation: bool = False) -> None:
         try:
-            await self._recognize_and_answer(pcm, dictation)
+            await self._recognize_and_answer(pcm, cuts, dictation)
         except asyncio.CancelledError:
             raise
         except (
             Exception
         ):  # Erkennung oder Ausgabe gescheitert: nicht in DENKT/SPRICHT hängen bleiben
+            if cuts != self._cuts:
+                return  # inzwischen unterbrochen: der Zustand gehört schon etwas Neuem
             if self._answer is not None and not self._answer.done():
                 self._answer.set_result(None)
             self._to_waiting()
 
-    async def _recognize_and_answer(self, pcm: bytes, dictation: bool = False) -> None:
+    async def _recognize_and_answer(self, pcm: bytes, cuts: int, dictation: bool) -> None:
+        """`cuts`: Stand der Unterbrechungen, als die Äußerung zu Ende war."""
         transcript = await self.parts.stt.transcribe(pcm)
         if self._turn is not None:
             self._turn.transcribed = self.clock()
@@ -645,6 +652,10 @@ class VoiceSession:
         # Das Urteil rechnet das Modell: nicht in der Event-Loop, sonst steht alles still.
         if text and speaker is not None and not await asyncio.to_thread(speaker.verify, pcm):
             text = ""
+        if cuts != self._cuts:  # Strg+Alt+X, während die Erkennung lief: die Äußerung entfällt
+            if parse_command(text) is Command.EMERGENCY:  # nur der Not-Aus gilt immer
+                await self.parts.core.stop()
+            return
         if self._answer is not None and not self._answer.done():
             self._resolve_answer(text)
             return
@@ -1018,13 +1029,19 @@ class VoiceSession:
             self._to_waiting()
 
     async def _cut_off(self, emergency: bool = False) -> None:
+        self._hush()
+        if emergency:
+            await self.parts.core.stop()
+
+    def _hush(self) -> None:
+        """Verstummen und alles Laufende verwerfen, auch eine offene Rückfrage."""
         self._cuts += 1
         self.parts.sink.stop()
         reply = self._reply
         if reply is not None and not reply.done() and reply is not asyncio.current_task():
             reply.cancel()
-        if emergency:
-            await self.parts.core.stop()
+        if self._answer is not None and not self._answer.done():
+            self._answer.set_result(None)  # sonst gälte der nächste Satz als Antwort darauf
         self._speech_frames = 0
 
     def sleep(self) -> None:

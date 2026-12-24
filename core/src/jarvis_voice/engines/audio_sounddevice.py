@@ -280,6 +280,13 @@ class SoundDeviceSink:
                     time.sleep(ROOM_SECONDS)
 
     async def play(self, pcm: bytes, sample_rate: int) -> None:
+        try:
+            await self._play(pcm, sample_rate)
+        except Exception:
+            self.lost = True  # die Quelle liest dann die Geräte neu ein, sonst bliebe er stumm
+            raise
+
+    async def _play(self, pcm: bytes, sample_rate: int) -> None:
         generation = self._generation
         stream = self._stream(sample_rate)
         await asyncio.to_thread(self._write, stream, pcm, generation)
@@ -319,5 +326,7 @@ class SoundDeviceSink:
         task.add_done_callback(self._beeps.discard)
 
     async def _quiet_play(self, pcm: bytes) -> None:
-        with contextlib.suppress(Exception):  # ein misslungener Hinweiston darf nichts stören
-            await self.play(pcm, SAMPLE_RATE)
+        # Ein misslungener Hinweiston darf nichts stören: Er meldet auch den Lautsprecher nicht als
+        # verloren, das risse beim Wecken die Frage ab. Das übernimmt der nächste gesprochene Satz.
+        with contextlib.suppress(Exception):
+            await self._play(pcm, SAMPLE_RATE)

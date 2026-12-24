@@ -825,6 +825,25 @@ def test_long_note_is_marked_in_the_preview(fake_icloud: FakeICloud) -> None:
 
 
 # --------------------------------------------------------------------------- Runde 10
+def test_a_shortened_place_or_note_is_said_before_and_after(fake_icloud: FakeICloud) -> None:
+    """Gekürzt wird weiter, aber Master erfährt es, und die Antwort nennt nur, was wirklich im
+    Kalender steht."""
+    place, note = "o" * 201, "n" * 2001
+    said = "Ort auf 200 und Notiz auf 2000 Zeichen gekürzt"
+    event = ("Zahnarzt", "2026-11-10T15:00", None, place, note)
+    created = server.create_event_data(*event)["angelegt"]
+    for text in (server.preview_event_data(*event, now=NOW)["vorschau"], created):
+        assert said in text and place not in text and "o" * 200 in text
+    change = {"ort": place, "notiz": note}
+    changed = server.update_data(DENTIST, **change)["geaendert"]
+    for text in (server.preview_update_data(DENTIST, **change, now=NOW)["vorschau"], changed):
+        assert said in text and place not in text and "o" * 200 in text
+    only = server.create_event_data("Zahnarzt", "2026-11-10T15:00", None, place, "kurz")
+    assert "Ort auf 200 Zeichen gekürzt" in only["angelegt"] and "Notiz auf" not in only["angelegt"]
+    fits = server.create_event_data("Zahnarzt", "2026-11-10T15:00", None, "o" * 200, "n" * 2000)
+    assert "Zeichen gekürzt" not in fits["angelegt"]
+
+
 def test_created_event_names_the_calendar(fake_icloud: FakeICloud) -> None:
     result = server.create_event_data("Zahnarzt", "2026-11-10T15:00", None, None, None)
     assert result["angelegt"].endswith("Kalender: Privat")

@@ -19,6 +19,7 @@ PERMISSION = (
     "Dafür braucht JARVIS die Freigabe „Bedienungshilfen“ (Systemeinstellungen → Datenschutz & "
     "Sicherheit → Bedienungshilfen) für das Terminal, aus dem JARVIS läuft."
 )
+MOVED_AWAY = "Eine andere App kam nach vorne: Der Text ist vielleicht nicht ganz angekommen."
 CMD = 0x100  # eigener Code für die Befehlstaste (Windows hat keine; server.py kennt ihn nur am Mac)
 MAX_NODES = 1500
 MAX_CONTROLS = 120
@@ -241,18 +242,31 @@ class MacInput:
         self._api.post_mouse("move", x, y, 1)
         self._api.post_scroll(notches)
 
-    def type_text(self, text: str) -> None:
+    def _in_front(self) -> bool:
+        return self._target is not None and self._front_pid() == self._target
+
+    def _keys_to_target(self) -> None:
+        """Tasten gehen an die App, die gerade vorne ist: nie an eine andere als die gemeinte."""
         self._check()
-        for char in text.replace("\r\n", "\n"):
+        if not self._in_front():
+            raise InputError("Die App ist nicht mehr vorne: nichts getippt.")
+
+    def type_text(self, text: str) -> None:
+        self._keys_to_target()
+        for number, char in enumerate(text.replace("\r\n", "\n")):
+            if number and not self._in_front():  # zwischen den Tasten: nie bleibt eine gedrückt
+                raise InputError(MOVED_AWAY)
             code = {"\n": 36, "\t": 48}.get(char)
             if code is None:
                 self._api.post_char(char)
             else:
                 self._api.post_key(code, True, 0)
                 self._api.post_key(code, False, 0)
+        if not self._in_front():
+            raise InputError(MOVED_AWAY)
 
     def press(self, keys: list[int]) -> None:
-        self._check()
+        self._keys_to_target()
         layout = self._api.layout()
         codes = [mac_key(key, layout) for key in keys]
         flags = 0

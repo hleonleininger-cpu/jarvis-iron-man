@@ -193,15 +193,15 @@ class NoteStore:
         with self._connect() as conn:
             return [_row(row) for row in conn.execute(query).fetchall()]
 
-    def complete(self, note_id: int, now: datetime | None = None) -> Note | None:
-        """Markiert als erledigt. None, wenn es den Eintrag nicht gibt. Bei einer Wiederholung
-        entsteht dabei die nächste Instanz (siehe next_instance)."""
+    def complete(self, note_id: int, now: datetime | None = None) -> bool:
+        """Markiert als erledigt. False, wenn es den Eintrag nicht gibt oder er schon erledigt war:
+        Nur wer ihn wirklich abhakt, legt danach die nächste Instanz an (siehe next_instance)."""
         stamp = (now or datetime.now(UTC)).isoformat(timespec="seconds")
         with self._connect() as conn:
-            conn.execute(
+            cur = conn.execute(
                 "UPDATE notes SET done_at = ? WHERE id = ? AND done_at IS NULL", (stamp, note_id)
             )
-        return self.get(note_id)
+        return cur.rowcount > 0
 
     def next_instance(self, note: Note, today: date, now: datetime | None = None) -> Note | None:
         """Legt die nächste Instanz einer wiederkehrenden Aufgabe an: Fälligkeit (sonst Tag der

@@ -339,7 +339,8 @@ def complete_data(id: int, now: datetime | None = None) -> dict[str, Any]:
     found = _find(id)
     if isinstance(found, dict):
         return found
-    store().complete(id)
+    if not store().complete(id):  # ein zweiter Aufruf war schneller
+        return _fail(f"Eintrag {id} ist schon erledigt.", "already_done")
     result: dict[str, Any] = {"ok": True, "erledigt": found.text, "id": id}
     today = (now or datetime.now(TZ)).astimezone(TZ).date()
     following = store().next_instance(found, today)

@@ -447,6 +447,9 @@ def test_nothing_is_clicked_before_a_window_was_brought_forward() -> None:
 def test_typing_and_shortcuts() -> None:
     api = ApiFake()
     device = mac.MacInput(api)
+    device.windows()
+    device.activate(7)
+    api.events.clear()
     device.type_text("a\nß")
     assert api.events == [
         ("char", "a"),
@@ -464,6 +467,42 @@ def test_typing_and_shortcuts() -> None:
         ("key", 55, False, 0),
     ]
     assert device.escape_down() is True
+
+
+def test_keys_go_only_to_the_app_that_was_brought_forward() -> None:
+    """Zwischen der Prüfung und dem Tippen kann eine andere App nach vorne kommen."""
+
+    class Switching(ApiFake):
+        front: int | None = 10
+        leaves = False  # nach dem ersten Zeichen kommt Safari nach vorne
+
+        def focused_app_pid(self) -> int | None:
+            return self.front
+
+        def post_char(self, char: str) -> None:
+            super().post_char(char)
+            self.front = 20 if self.leaves else self.front
+
+    api = Switching()
+    device = mac.MacInput(api)
+    with pytest.raises(InputError):  # noch kein Fenster nach vorne geholt
+        device.type_text("a")
+    device.windows()
+    device.activate(7)
+    for front in (20, None):
+        api.front = front
+        api.events.clear()
+        with pytest.raises(InputError, match="nichts getippt"):
+            device.type_text("a")
+        with pytest.raises(InputError, match="nichts getippt"):
+            device.press([CMD, 0x53])
+        assert api.events == []
+    for text in ("ab", "a"):  # mittendrin und nach dem letzten Zeichen
+        api.front, api.leaves = 10, True
+        api.events.clear()
+        with pytest.raises(InputError, match="vielleicht nicht ganz angekommen"):
+            device.type_text(text)
+        assert api.events == [("char", "a")]  # der Rest geht nicht an Safari
 
 
 def test_the_field_is_known_even_if_macos_does_not_name_the_front_app() -> None:

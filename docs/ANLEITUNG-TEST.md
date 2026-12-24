@@ -163,7 +163,9 @@ uv run jarvis voice run
 
    - "Hey Jarvis" sagen, Ton abwarten, fragen ("Wie spät ist es?"). Danach ohne Wake Word
      nachfragen ("Und morgen?"), solange das Mikrofon noch offen ist.
-   - "Stopp" beendet das Sprechen. "Not-Aus" löst den Not-Aus des Cores aus.
+   - Solange er spricht oder denkt, hört er nicht zu: unterbrechen mit **Strg+Alt+X**, alles stoppen
+     mit dem Not-Aus-Kürzel im HUD. Gesprochen wirken "Stopp" und "Not-Aus" nur, während er zuhört
+     (oder immer mit `barge_in = "voice"`, das ist am PC aus).
    - "Gute Nacht, Jarvis" schließt das Mikrofon. Wecken mit **Strg+Alt+J**.
 5. Tastenkürzel (laufen, solange `voice run` läuft):
    - **Strg+Alt+J** sofort zuhören, **Strg+Alt+S** Mikrofon zu/auf (neu, vorher Strg+Alt+M),
@@ -1243,7 +1245,7 @@ Sekunden bis zur Antwort und was das Protokoll des Core zeigt (nur Namen der Wer
 | **4** | **Bildschirm und Pilot (8 Min.)** | | | |
 | 4.1 | Erst nach 4.3, solange TextEdit neben dem HUD steht (liegt das HUD als Vollbild vorne, beschreibt er sonst nur sich selbst): "Bildschirm lesen an", dann "Was ist auf meinem Bildschirm?" | er beschreibt TextEdit und den Text darin, in 15 bis 30 Sekunden | M17.3 | |
 | 4.2 | TextEdit vorher nicht selbst öffnen. "Öffne TextEdit am Mac", dann gleich "Neues Dokument" anklicken | TextEdit geht am Mac auf, nicht am PC | M17.21 | |
-| 4.3 | "Schreib in TextEdit: Hallo, das ist ein Test" (kurze Pause nach TextEdit) | ein blauer Pfeil fährt ins Dokument, dann steht der Satz da, "Steht in TextEdit." | M17.7 | |
+| 4.3 | "Schreib in TextEdit: Hallo, das ist ein Test" (kurze Pause nach TextEdit) | ein blauer Pfeil fährt ins Dokument, dann steht der Satz da, "Steht in TextEdit." Fragt er stattdessen am Bildschirm nach, hat er das Textfeld nicht erkannt (J-021): Ja klicken und hier eintragen. Sagt er "steht", und es steht nichts da: auch eintragen | M17.7 | |
 | 4.4 | Dasselbe mit einem langen Satz, beim Tippen zweimal schnell Esc | er hört sofort auf | M17.7 | |
 | 4.5 | Dasselbe, und die Maus kräftig bewegen, solange der Pfeil unterwegs ist | es wird nichts getippt | M17.7 | |
 | **5** | **Mac und PC (5 Min., der PC muss an sein)** | | | |
@@ -1313,6 +1315,13 @@ Wird vor dem Test doch ein neuer Stand eingespielt, gilt diese Liste nicht mehr.
 - Im Browser eine Seite öffnen, in kein Feld klicken, den Piloten etwas tippen lassen. Erwartet: er fragt
   vorher am Bildschirm.
 - Im Browser in ein Suchfeld klicken, dann tippen lassen. Erwartet: keine Rückfrage.
+- Ein Dialog mit "OK": den Piloten darauf klicken lassen. Erwartet: er fragt vorher (auch bei "Ja, ..."
+  und "Fortfahren"; "Weiter" und "Speichern" klickt er wie bisher).
+
+**Nach demselben Einspielen, je einmal am PC mit Stimme:**
+- Eine Frage stellen und sofort nach dem Hinweiston Strg+Alt+X drücken. Erwartet: keine Antwort.
+- Lautsprecher (AirPods) während einer Antwort trennen, wieder verbinden, noch einmal fragen.
+  Erwartet: Spätestens die zweite Antwort ist wieder zu hören, ohne Neustart.
 
 **Zu 1.** Am PC zwei Sätze weglassen, dort fehlt der Zugang: "Trag ein Glas Wasser ein"
 (Disziplin-App) und "Habe ich Post?" (Mail). "Frag das Team" und das Verschieben einer Aufgabe laufen

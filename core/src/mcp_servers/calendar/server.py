@@ -251,9 +251,19 @@ def _note_preview(notiz: str) -> str:
 
 
 def _clean(value: str | None, limit: int) -> str | None:
-    """Leere Angaben werden zu None; überlange werden gekürzt statt den Termin abzulehnen."""
+    """Leere Angaben werden zu None; überlange werden gekürzt statt den Termin abzulehnen
+    (`_shortened` sagt es dazu)."""
     text = (value or "").strip()
     return text[:limit] or None
+
+
+def _shortened(ort: str | None, notiz: str | None) -> str:
+    """Hinweis für Vorschau und Antwort, wenn Ort oder Notiz nicht ganz in den Termin kommt."""
+    fields = (("Ort", ort, MAX_TITLE_LENGTH), ("Notiz", notiz, MAX_NOTE_LENGTH))
+    cut = [
+        f"{name} auf {limit}" for name, text, limit in fields if len((text or "").strip()) > limit
+    ]
+    return f" ({' und '.join(cut)} Zeichen gekürzt)" if cut else ""
 
 
 def _is_past(finish: datetime | date, now: datetime) -> bool:
@@ -279,7 +289,9 @@ def preview_event_data(
         target = make_client().target_calendar_name()
     except CalDavError as exc:
         return _fail(exc)
-    preview = f"{describe_event(title, begin, finish, ort, notiz)}, Kalender: {target}"
+    place, note = _clean(ort, MAX_TITLE_LENGTH), _clean(notiz, MAX_NOTE_LENGTH)
+    preview = f"{describe_event(title, begin, finish, place, note)}, Kalender: {target}"
+    preview += _shortened(ort, notiz)
     if _is_past(finish, now or datetime.now(TZ)):
         preview += f" ({PAST_WARNING})"
     return {"ok": True, "vorschau": preview, "frage": "Anlegen?"}
@@ -290,14 +302,14 @@ def create_event_data(
 ) -> dict[str, Any]:
     try:
         title, begin, finish = _parse_new_event(titel, start, ende)
+        place, note = _clean(ort, MAX_TITLE_LENGTH), _clean(notiz, MAX_NOTE_LENGTH)
         target = make_client().create_event(
-            f"{uuid.uuid4()}@jarvis", title, begin, finish, _clean(ort, MAX_TITLE_LENGTH),
-            _clean(notiz, MAX_NOTE_LENGTH),
-        )  # fmt: skip
+            f"{uuid.uuid4()}@jarvis", title, begin, finish, place, note
+        )
     except (CalDavError, ValueError) as exc:
         return _fail(exc)
-    created = describe_event(title, begin, finish, ort, notiz)
-    return {"ok": True, "angelegt": f"{created}, Kalender: {target}"}
+    created = describe_event(title, begin, finish, place, note)
+    return {"ok": True, "angelegt": f"{created}, Kalender: {target}{_shortened(ort, notiz)}"}
 
 
 def _summary(title: str, begin: datetime | date, finish: datetime | date, ort: str | None) -> str:
@@ -442,7 +454,7 @@ def preview_update_data(
         change = _plan_change(event, titel, start, ende, ort, notiz)
     except (CalDavError, ValueError) as exc:
         return _fail(exc)
-    text = _change_text(event, change)
+    text = _change_text(event, change) + _shortened(ort, notiz)
     if _is_past(change.finish, now or datetime.now(TZ)):
         text += f" ({PAST_WARNING})"
     return {"ok": True, "vorschau": text, "frage": "Ändern?"}
@@ -469,7 +481,8 @@ def update_data(
         client.replace_event(id, updated, etag)
     except (CalDavError, ValueError) as exc:
         return _fail(exc)
-    return {"ok": True, "geaendert": _change_text(event, change).removeprefix("Termin ändern: ")}
+    changed = _change_text(event, change).removeprefix("Termin ändern: ")
+    return {"ok": True, "geaendert": changed + _shortened(ort, notiz)}
 
 
 def _delete_text(event: Event) -> str:
