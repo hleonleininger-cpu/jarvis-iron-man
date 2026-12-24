@@ -972,6 +972,24 @@ async def test_interrupt_while_recognizing_asks_nothing(listen_again: bool) -> N
     assert rig.session.state is after  # öffnet auch kein neues Fenster und schließt keines
 
 
+@pytest.mark.parametrize("listen_again", [False, True])
+@pytest.mark.parametrize(("master", "stops"), [(True, 1), (False, 0)])
+async def test_a_spoken_emergency_stop_survives_an_interrupt(
+    listen_again: bool, master: bool, stops: int
+) -> None:
+    """Strg+Alt+X beendet nur die eigene Anfrage, "Not-Aus" alle auf allen Geräten."""
+    stt = _SlowStt(("Not-Aus", "de"))
+    rig = Rig(stt=stt, speaker=Speaker(master))
+    await rig.frames(WAKE)
+    await rig.frames(*([SPEECH] * 5 + [QUIET] * 8))
+    await rig.session.interrupt(listen_again=listen_again)
+    after = rig.session.state
+    stt.gate.set()
+    await rig.session.wait_idle()
+    assert rig.core.stops == stops and rig.core.asked == []
+    assert rig.session.state is after
+
+
 async def test_interrupt_during_the_speaker_check_asks_nothing() -> None:
     gate = threading.Event()
 
