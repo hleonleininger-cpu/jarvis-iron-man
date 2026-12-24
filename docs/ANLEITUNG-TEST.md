@@ -1206,6 +1206,7 @@ dass Core, Stimme und HUD laufen. Mikrofon, Handstopp, Kamera und Pilot sind sch
 **Vorher, nur du:**
 - Beim ersten Foto fragt macOS, ob das Terminal die Kamera benutzen darf. Diese Frage beantwortest du.
 - Ein bedrucktes Blatt und einen Gegenstand (Stift, Tasse) bereitlegen.
+- Den Mac entsperrt lassen: Bei gesperrtem Bildschirm sieht der Pilot kein Fenster und tippt nichts.
 - Sonst nichts Wichtiges offen lassen. Nichts abschicken, nichts kaufen.
 
 Du sagst nach jedem Satz nur "ging" oder was falsch war. Die Mac-Sitzung trägt es ein, dazu die
@@ -1238,7 +1239,7 @@ Sekunden bis zur Antwort und was das Protokoll des Core zeigt (nur Namen der Wer
 | **5** | **Mac und PC (5 Min., der PC muss an sein)** | | | |
 | 5.1 | "Öffne Spotify" | geht am PC auf | M17.5 | |
 | 5.2 | "Schreib in den Editor am PC: Hallo vom Mac" (Editor am PC offen) | steht am PC im Editor | M17.5, M17.6 | |
-| 5.3 | PC-JARVIS aus, dann "Öffne Spotify am PC" | er sagt, dass der PC nicht erreichbar ist, und hängt nicht | M17.5 | |
+| 5.3 | Du sagst der PC-Sitzung selbst, dass sie den PC-JARVIS kurz anhält, dann "Öffne Spotify am PC" | er sagt, dass der PC nicht erreichbar ist, und hängt nicht | M17.5 | |
 
 **Nur wenn du willst, 5 Minuten:** Stimmprüfung, danach kann er deine Stimme von anderen unterscheiden.
 Dafür wird ein Modell geladen. Im Ordner `core`:
@@ -1251,10 +1252,12 @@ uv run jarvis voice setup --nur speaker_titanet
 uv run jarvis voice anlernen
 ```
 
-**Was vorab schon geprüft ist (24.12., ohne Mikrofon, Kamera und Maus):** Die Sätze aus 2.2, 2.4, 3, 4.2
-und 4.3 mit zwei künstlichen Stimmen durch die echte Spracherkennung, 28 von 28 richtig. Das lokale
-Bildmodell mit Fotos in Kameragröße: 10 bis 17 Sekunden. Der Zeiger am Mac mit einem fast unsichtbaren
-echten Fenster: Klicks gehen durch ihn hindurch. **Noch nie mit echten Geräten gelaufen:** Foto, Scan,
+**Was vorab schon geprüft ist (24.12., ohne Mikrofon, Kamera und Maus):** 14 Testsätze mit künstlichen
+Stimmen durch die echte Spracherkennung: zwei deutliche Stimmen 28 von 28 richtig, eine undeutliche nur 6
+von 14 ("Milch" wurde "mich", "Teammeeting" wurde "Termitee"). Klappt ein Satz nicht, erst langsamer
+wiederholen und beide Versuche eintragen. "Schreib in TextEdit" mit nachgemachtem TextEdit: 3 Sekunden.
+Das lokale Bildmodell mit Fotos in Kameragröße: 10 bis 17 Sekunden. Der Zeiger am Mac mit einem fast
+unsichtbaren echten Fenster: Klicks gehen durch ihn hindurch. **Noch nie mit echten Geräten gelaufen:** Foto, Scan,
 Handstopp und "Schreib in TextEdit" im Ganzen.
 
 ## T24 Testtag mit Master (geplant für den 25.12., zusammen etwa 70 Minuten)
