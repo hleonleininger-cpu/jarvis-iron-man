@@ -73,6 +73,7 @@ async def _say(
     window: str = "Editor",
     channel: str = "voice",
     approve: bool = False,
+    field: bool = True,
 ) -> tuple[str, list[str], list[str], list[tuple[str, str]]]:
     """(Antwort, Rückfragen, ausgeführte Schritte, Audit) mit dem echten Pilot-Server und
     nachgemachter Tastatur."""
@@ -82,9 +83,10 @@ async def _say(
 
     monkeypatch.setattr(befehle, "typing_window", typing_window)
     log = tmp_path / "schritte.txt"
+    fake = str(Path(__file__).parent / "fake_input_server.py")
     pilot = McpServerConfig(
         command="python",
-        args=[str(Path(__file__).parent / "fake_input_server.py"), str(log), str(tmp_path / "aus")],
+        args=[fake, str(log), str(tmp_path / "aus"), *([] if field else ["ohne-feld"])],
         tools={
             "read_controls": RiskClass.READ,
             "pilot_steps": RiskClass.WRITE_LOCAL,
@@ -121,6 +123,26 @@ async def test_it_types_without_the_model_and_without_a_question(
     )
     assert text == "Steht in Editor." and asked == [] and steps == ["tippen"]
     assert ("pilot_steps", "ok") in rows
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("approve", "answer", "done"),
+    [(True, "Steht in Editor.", ["tippen"]), (False, "Gut, ich schreibe nichts.", [])],
+)
+async def test_an_unknown_field_is_asked_about_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, approve: bool, answer: str, done: list[str]
+) -> None:
+    """J-021: Er weiß nicht, wo die Schreibmarke steht, also entscheidet Master."""
+    text, asked, steps, _ = await _say(
+        tmp_path,
+        monkeypatch,
+        "Schreib in den Editor: Geheimtext eins",
+        approve=approve,
+        field=False,
+    )
+    assert text == answer and len(asked) == 1 and steps == done
+    assert "Editor" in asked[0] and "Geheimtext" not in asked[0]
 
 
 @pytest.mark.anyio

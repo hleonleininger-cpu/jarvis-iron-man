@@ -1,6 +1,7 @@
 """Server `input` mit Attrappe statt Windows, als echter Prozess (Not-Aus-Test, M4.7).
 
-argv[1]: Protokolldatei (eine Zeile je ausgeführtem Schritt), argv[2]: Not-Aus-Marke.
+argv[1]: Protokolldatei (eine Zeile je ausgeführtem Schritt), argv[2]: Not-Aus-Marke,
+argv[3] "ohne-feld": meldet kein Eingabefeld mit der Schreibmarke.
 Jeder Schritt dauert 0,3 s, damit der Test mitten in der Folge stoppen kann.
 """
 
@@ -53,7 +54,7 @@ class SlowInput:
         return []
 
     def focused(self) -> Control | None:
-        return None
+        return None if "ohne-feld" in sys.argv else Control("Text-Editor", "Feld", 500, 400)
 
     def escape_down(self) -> bool:
         return False
