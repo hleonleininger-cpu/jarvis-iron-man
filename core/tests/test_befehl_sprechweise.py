@@ -294,7 +294,13 @@ def test_misheard_end_of_the_focus_mode(heard: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "heard", ["Öffne TextEdit an Mark.", "Öffne Text-Edit amick.", "Öffne TextEdit am Mack."]
+    "heard",
+    [
+        "Öffne TextEdit an Mark.",
+        "Öffne Text-Edit amick.",
+        "Öffne TextEdit am Mack.",
+        "Öffnis TextEdit an Mark.",
+    ],
 )
 def test_misheard_mac_stays_on_the_mac(heard: str) -> None:
     assert befehle.pc_default(heard) is None
@@ -307,4 +313,32 @@ def test_misheard_mac_stays_on_the_mac(heard: str) -> None:
     ["Startet der Zug pünktlich?", "Schick das Bild an Mark", "Streichen wir das von der Liste"],
 )
 def test_the_corrections_leave_normal_sentences_alone(said: str) -> None:
+    assert heard_as_said(said) == said
+
+
+@pytest.mark.parametrize("heard", ["Öffnes Spotify.", "Öffnis Spotify."])
+def test_misheard_open_goes_to_the_pc_like_the_real_word(heard: str) -> None:
+    order = befehle.pc_default(heard)
+    assert order is not None
+    found = parse_befehl(order)
+    assert found is not None and (found.befehl, found.text) == (Befehl.OPEN_APP, "Spotify")
+
+
+@pytest.mark.parametrize(
+    ("heard", "kind"),
+    [
+        ("Öffnes Spotify am PC.", Befehl.OPEN_ON_PC),
+        ("Öffne Spotify an PC.", Befehl.OPEN_ON_PC),
+        ("Schließ Spotify an PC.", Befehl.CLOSE_APP),
+    ],
+)
+def test_misheard_place_still_means_the_pc(heard: str, kind: Befehl) -> None:
+    found = parse_befehl(befehle.pc_order(heard) or heard)
+    assert found is not None and (found.befehl, found.text.casefold()) == (kind, "spotify")
+
+
+@pytest.mark.parametrize(
+    "said", ["Schließ den Drucker an PC und Router an", "Wann öffnet Spotify an PCs die Werbung?"]
+)
+def test_the_pc_correction_only_counts_at_the_end_of_an_order(said: str) -> None:
     assert heard_as_said(said) == said

@@ -1232,13 +1232,13 @@ Sekunden bis zur Antwort und was das Protokoll des Core zeigt (nur Namen der Wer
 | 3.5 | Eine Minute nichts sagen | grünes Licht bleibt aus, im HUD steht nicht "Kamera an" | M17.10 | |
 | **4** | **Bildschirm und Pilot (8 Min.)** | | | |
 | 4.1 | "Bildschirm lesen an", dann "Was ist auf meinem Bildschirm?" | eine passende Beschreibung in 15 bis 30 Sekunden | M17.3 | |
-| 4.2 | "Öffne TextEdit am Mac", dann ein neues leeres Dokument öffnen | TextEdit geht am Mac auf, nicht am PC | M17.21 | |
+| 4.2 | TextEdit vorher nicht selbst öffnen. "Öffne TextEdit am Mac", dann gleich "Neues Dokument" anklicken | TextEdit geht am Mac auf, nicht am PC | M17.21 | |
 | 4.3 | "Schreib in TextEdit: Hallo, das ist ein Test" (kurze Pause nach TextEdit) | ein blauer Pfeil fährt ins Dokument, dann steht der Satz da, "Steht in TextEdit." | M17.7 | |
 | 4.4 | Dasselbe mit einem langen Satz, beim Tippen zweimal schnell Esc | er hört sofort auf | M17.7 | |
 | 4.5 | Dasselbe, und die Maus kräftig bewegen, solange der Pfeil unterwegs ist | es wird nichts getippt | M17.7 | |
 | **5** | **Mac und PC (5 Min., der PC muss an sein)** | | | |
 | 5.1 | "Öffne Spotify" | geht am PC auf | M17.5 | |
-| 5.2 | "Schreib in den Editor am PC: Hallo vom Mac" (Editor am PC offen) | steht am PC im Editor | M17.5, M17.6 | |
+| 5.2 | "Schreib in den Editor am PC: Das ist ein Test" (Editor am PC offen) | steht am PC im Editor | M17.5, M17.6 | |
 | 5.3 | Du sagst der PC-Sitzung selbst, dass sie den PC-JARVIS kurz anhält, dann "Öffne Spotify am PC" | er sagt, dass der PC nicht erreichbar ist, und hängt nicht | M17.5 | |
 
 **Nur wenn du willst, 5 Minuten:** Stimmprüfung, danach kann er deine Stimme von anderen unterscheiden.

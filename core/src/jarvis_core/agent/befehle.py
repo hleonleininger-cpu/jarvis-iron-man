@@ -2802,10 +2802,12 @@ _HEARD: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"^\s*streich(?=(?!en? )\w{3,} von (?:der|meiner) einkaufsliste\b)", "Streich "),
         (r"^\s*(?:skin|stern)(?= (?:das|den) (?:blatt|zettel|brief)\b)", "Scann"),
         (r"\bund fass ist zusammen\b", "und fass es zusammen"),
+        (r"^(\s*)öffn[ei]s\b", r"\1Öffne"),
         (
             r"^(\s*(?:öffne|starte|schließe?)\b.*) (?:a[nm] mark|am mack|amick)(?=\W*$)",
             r"\1 am Mac",
         ),
+        (r"^(\s*(?:öffne|starte|schließe?|beende)\b.*) an pc(?=\W*$)", r"\1 am PC"),
     )
 )
 
@@ -2861,6 +2863,7 @@ def pc_order(message: str) -> str | None:
     if typed is not None:  # nur der Ort vor dem Text zählt
         start, end = typed.span("pc")
         return said[:start] + said[end:] if typed["pc"] else None
+    message = heard_as_said(message)
     prefix = _PC_PREFIX.match(message)
     if prefix is not None:
         rest = prefix.group(1) + message[prefix.end() :]

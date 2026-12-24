@@ -206,6 +206,58 @@ def test_wake_detector_buffers_frames_into_80ms_chunks(monkeypatch: pytest.Monke
 
 
 # ----------------------------------------------- "Hey Ultron": kleines vor großem Modell
+def small_whisper(
+    monkeypatch: pytest.MonkeyPatch, module: Any, heard: str, logprob: float
+) -> tuple[Any, dict[str, Any]]:
+    """Kleines Modell als Attrappe: hört `heard` mit dieser Sicherheit."""
+    seen: dict[str, Any] = {}
+
+    class FakeModel:
+        def __init__(self, path: str, **kwargs: Any) -> None:
+            seen.update(kwargs)
+            self.hf_tokenizer = "wörter"
+            self.model = types.SimpleNamespace(is_multilingual=True, generate=self.generate)
+
+        def feature_extractor(self, audio: Any) -> Any:
+            return np.zeros((80, len(audio) // 160 + 1), dtype=np.float32)
+
+        def encode(self, features: Any) -> str:
+            seen["frames"] = features.shape[1]
+            return "gehört"
+
+        def get_prompt(self, tokenizer: Any, before: list[str], without_timestamps: bool) -> Any:
+            return ["vorher", *before, "ohne Zeiten" if without_timestamps else "mit Zeiten"]
+
+        def generate(self, encoded: str, prompts: list[Any], **kwargs: Any) -> Any:
+            assert encoded == "gehört" and kwargs["beam_size"] == 1 and kwargs["return_scores"]
+            seen.update(prompt=prompts[0], max_length=kwargs["max_length"])
+            tokens = [1, 2, 3, 4] if heard else []
+            score = logprob * (len(tokens) + 1) / max(len(tokens), 1)
+            return [types.SimpleNamespace(sequences_ids=[tokens], scores=[score])]
+
+    class FakeTokenizer:
+        def __init__(self, words: str, multilingual: bool, task: str, language: str) -> None:
+            assert (words, multilingual, task, language) == ("wörter", True, "transcribe", "de")
+
+        def encode(self, text: str) -> list[str]:
+            return [text]
+
+        def decode(self, tokens: list[int]) -> str:
+            return heard if tokens else ""
+
+    fakes = {
+        "faster_whisper": types.SimpleNamespace(WhisperModel=FakeModel),
+        "faster_whisper.tokenizer": types.SimpleNamespace(Tokenizer=FakeTokenizer),
+    }
+    real_need = engines.need
+
+    def need(name: str, why: str) -> Any:
+        return fakes.get(name) or real_need(name, why)
+
+    monkeypatch.setattr(module, "need", need)
+    return module.FasterWhisperStt(Path("x"), language="de", threads=1), seen
+
+
 @pytest.mark.parametrize(
     ("heard", "asks"),
     [
@@ -267,28 +319,23 @@ def test_the_small_model_asks_when_it_only_guesses(
 ) -> None:
     from jarvis_voice.engines import whisper as module
 
-    seen: list[dict[str, Any]] = []
-
-    class FakeModel:
-        def __init__(self, path: str, **kwargs: Any) -> None:
-            seen.append(kwargs)
-
-        def transcribe(self, audio: Any, **kwargs: Any) -> Any:
-            seen.append(kwargs)
-            found = [types.SimpleNamespace(text=heard, avg_logprob=logprob)] if heard else []
-            return iter(found), types.SimpleNamespace(language="de")
-
-    real_need = engines.need
-    fake = types.SimpleNamespace(WhisperModel=FakeModel)
-
-    def need(name: str, why: str) -> Any:
-        return fake if name == "faster_whisper" else real_need(name, why)
-
-    monkeypatch.setattr(module, "need", need)
-    stt = module.FasterWhisperStt(Path("x"), language="de", threads=1)
+    stt, seen = small_whisper(monkeypatch, module, heard or "", logprob)
     assert stt.may_hear_name(bytes(3200), "Hey Ultron.") is possible
-    assert seen[0]["cpu_threads"] == 1  # ein Faden: halb so viel Rechenzeit wie vier
-    assert seen[1]["max_new_tokens"] == 16 and seen[1]["initial_prompt"] == "Hey Ultron."
+    assert seen["cpu_threads"] == 1  # ein Faden: halb so viel Rechenzeit wie vier
+    assert seen["prompt"] == ["vorher", " Hey Ultron.", "ohne Zeiten"]
+    assert seen["max_length"] == 3 + 16  # nur der Anfang
+
+
+@pytest.mark.parametrize(("seconds", "frames"), [(0.1, 210), (3.0, 500), (6.0, 800), (40.0, 3000)])
+def test_the_small_model_computes_only_the_real_sound(
+    monkeypatch: pytest.MonkeyPatch, seconds: float, frames: int
+) -> None:
+    """Whisper füllt sonst jeden Fetzen auf 30 s auf: am M1 780 statt 140 ms Rechenzeit."""
+    from jarvis_voice.engines import whisper as module
+
+    stt, seen = small_whisper(monkeypatch, module, "Das Spiel gestern war gut.", -0.3)
+    assert stt.may_hear_name(bytes(int(seconds * 16_000) * 2), "Hey Ultron.") is False
+    assert seen["frames"] == frames  # je 10 ms, mit zwei Sekunden Ruhe dahinter, höchstens 30 s
 
 
 @pytest.mark.parametrize(
@@ -447,7 +494,10 @@ async def test_tts_speaks_both_languages_and_whisper_is_quieter(parts: Any) -> N
 
 
 @needs_models
-async def test_stt_recognizes_own_voice_and_the_language(parts: Any) -> None:
+async def test_stt_recognizes_own_voice_and_the_language(
+    parts: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(parts.stt, "language", None)  # "auto"; voreingestellt ist Deutsch
     german = await parts.stt.transcribe(
         await _speech(parts, "Wie wird das Wetter morgen in Dortmund?", "de")
     )
@@ -456,6 +506,22 @@ async def test_stt_recognizes_own_voice_and_the_language(parts: Any) -> None:
     )
     assert "morgen" in german.text.casefold() and german.language == "de"
     assert "tomorrow" in english.text.casefold() and english.language == "en"
+
+
+@needs_models
+@pytest.mark.parametrize(
+    ("said", "possible"),
+    [("Hey Ultron, wie spät ist es?", True), ("Wir müssen morgen noch einkaufen gehen.", False)],
+)
+async def test_the_small_model_sorts_real_sound(parts: Any, said: str, possible: bool) -> None:
+    from jarvis_voice.engines.whisper import FasterWhisperStt
+    from jarvis_voice.run import NAME_HINT
+
+    small = Path(MODELS or ".") / "whisper-base"
+    if not small.is_dir():
+        pytest.skip("whisper-base fehlt")
+    stt = FasterWhisperStt(small, language="de", threads=1)
+    assert stt.may_hear_name(await _speech(parts, said, "de"), NAME_HINT) is possible
 
 
 @needs_models
