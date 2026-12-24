@@ -28,6 +28,9 @@ from jarvis_core.status import FIELDS, StatusBus, StatusError, Value
 log = structlog.get_logger("jarvis.spiegel")
 SECRET: Final = "mac_spiegel"
 MIRRORED: Final = frozenset({"state", "mic", "level", "thinking", "heartbeat", "view", "agent"})
+# So lange kein Zeichen (der Core schickt alle 15 s eins): Der andere Rechner schläft, startet neu
+# oder ist vom Netz. Die Verbindung schließt dann niemand.
+SILENT_SECONDS: Final = 45.0
 RETRY_MIN_SECONDS: Final = 2.0
 RETRY_MAX_SECONDS: Final = 30.0
 CONFIG_RETRY_SECONDS: Final = 60.0
@@ -47,7 +50,7 @@ def load_access() -> tuple[str, str] | None:
 
 async def http_lines(url: str, token: str) -> AsyncIterator[str]:
     """Zeilen von `/v1/events` des anderen Cores; endet bei Abbruch, Fehlerstatus wirft."""
-    timeout = httpx2.Timeout(None, connect=5.0)  # Dauerstrom mit Lebenszeichen
+    timeout = httpx2.Timeout(SILENT_SECONDS, connect=5.0)  # Dauerstrom mit Lebenszeichen
     async with (
         httpx2.AsyncClient(timeout=timeout, trust_env=False) as client,
         client.stream(
