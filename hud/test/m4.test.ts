@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ServerEvent } from "../src/api/sse";
 import { createSounds } from "../src/sound";
-import { initialState, reducer } from "../src/state";
+import { cameraOn, initialState, reducer, type HudState } from "../src/state";
 import { parseTiles } from "../src/tiles";
 
 describe("M4.10 Warnungen auf der System-Kachel", () => {
@@ -65,6 +65,27 @@ describe("M4.7 Maus und Tastatur", () => {
     expect(state.inputActive).toBe(true);
     state = reducer(state, { type: "server", event: { event: "input_active", data: { on: false } } as ServerEvent, now: 4 });
     expect(state.inputActive).toBe(false);
+  });
+});
+
+describe("Kamera-Anzeige (ADR-041)", () => {
+  const send = (state: HudState, event: string, data: Record<string, unknown>, now: number) =>
+    reducer(state, { type: "server", event: { event, data } as ServerEvent, now });
+
+  it("zeigt ein Foto und den Handstopp, auch aus dem Snapshot", () => {
+    let state = send(initialState, "snapshot", { camera: { on: true } }, 1);
+    expect(cameraOn(state, 1)).toBe(true);
+    state = send(state, "camera", { on: false }, 2);
+    expect(cameraOn(state, 2)).toBe(false);
+    state = send(state, "hand_watch", { on: true }, 3);
+    expect(cameraOn(state, 3)).toBe(true);
+    state = send(state, "hand_watch", { on: false }, 4);
+    expect(cameraOn(state, 4)).toBe(false);
+  });
+
+  it("bleibt nach einem Absturz des Sprachclients nicht stehen", () => {
+    const state = send(initialState, "hand_watch", { on: true }, 1);
+    expect(cameraOn(state, 10 * 60_000)).toBe(false);
   });
 });
 

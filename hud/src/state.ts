@@ -41,6 +41,9 @@ export interface HudState {
   inputActive: boolean;
   /** Vormachen-Aufnahme läuft (M4.14). */
   recording: boolean;
+  /** Foto oder Scan läuft; `handWatch`: Kamera an für den Handstopp (ADR-041). */
+  camera: boolean;
+  handWatch: boolean;
   /** Hardware-Profil des Core (S/M/L), z. B. für die 3D-Ansicht (M3.10). */
   profile: string | null;
   /** Wie sich der Assistent nennt (M17.13). */
@@ -77,6 +80,8 @@ export const initialState: HudState = {
   level: null,
   inputActive: false,
   recording: false,
+  camera: false,
+  handWatch: false,
   profile: null,
   assistant: "Jarvis",
   mode: "normal",
@@ -144,6 +149,8 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
       const thinking = data.thinking as Record<string, unknown> | undefined;
       const input = data.input_active as Record<string, unknown> | undefined;
       const recording = data.recording as Record<string, unknown> | undefined;
+      const camera = data.camera as Record<string, unknown> | undefined;
+      const hand = data.hand_watch as Record<string, unknown> | undefined;
       const profile = data.profile as Record<string, unknown> | undefined;
       const mode = data.mode as Record<string, unknown> | undefined;
       const assistant = data.assistant as Record<string, unknown> | undefined;
@@ -158,6 +165,8 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
         thinking: thinking?.active === true,
         inputActive: input?.on === true,
         recording: recording?.on === true,
+        camera: camera?.on === true,
+        handWatch: hand?.on === true,
         profile: profile ? str(profile.name) || null : state.profile,
         assistant: (assistant && str(assistant.name)) || "Jarvis",
         mode: mode ? str(mode.name) || "normal" : "normal",
@@ -184,6 +193,10 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
       return { ...state, inputActive: data.on === true };
     case "recording":
       return { ...state, recording: data.on === true };
+    case "camera":
+      return { ...state, camera: data.on === true };
+    case "hand_watch":
+      return { ...state, handWatch: data.on === true, voiceSeenAt: now };
     case "profile":
       return { ...state, profile: str(data.name) || null };
     case "assistant":
@@ -380,6 +393,11 @@ export const RING_LABELS: Record<Ring, string> = {
 };
 
 /** Mikrofon-Anzeige: an, aus oder unbekannt (Sprachclient läuft nicht oder ist abgestürzt). */
+/** Den Handstopp meldet der Sprachclient: ist er abgestürzt, ist auch seine Kamera aus. */
+export function cameraOn(state: HudState, now: number): boolean {
+  return state.camera || (state.handWatch && voiceAlive(state, now));
+}
+
 export function micOf(state: HudState, now: number): "an" | "aus" | "unbekannt" {
   if (!voiceAlive(state, now) || state.mic === null) return "unbekannt";
   return state.mic ? "an" : "aus";

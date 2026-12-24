@@ -19,7 +19,7 @@ import { FloatingBall } from "./components/FloatingBall";
 import type { HitRect } from "./floating";
 import { focusOf, overlayPanels } from "./situation";
 import { isScheme, nextScheme, showFull, THEME_KEYS, themeVars } from "./orb";
-import { initialState, micOf, reducer, ringOf, type Ring } from "./state";
+import { cameraOn, initialState, micOf, reducer, ringOf, type Ring } from "./state";
 import { parseTiles, type Tiles } from "./tiles";
 import { agentScheme, inMeeting } from "./team";
 
@@ -295,6 +295,11 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
         {state.recording ? (
           <span className="eye" role="status" title={keys("Vormachen: Strg+Alt+R beendet die Aufnahme")}>
             ● Aufnahme läuft
+          </span>
+        ) : null}
+        {cameraOn(state, current) ? (
+          <span className="eye" role="status" title="Bilder bleiben auf diesem Rechner und werden nicht gespeichert.">
+            ● Kamera an
           </span>
         ) : null}
         {state.inputActive ? (

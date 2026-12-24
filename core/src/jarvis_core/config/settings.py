@@ -217,6 +217,9 @@ class McpServerConfig(BaseModel):
     # Bedient dieser Server Maus und Tastatur (M4.7)? Dann meldet der Hub `input_active` ans HUD
     # (Rahmen), und der Not-Aus legt die Marke an, die der Server vor jedem Schritt prüft.
     eingabe: bool = False
+    # Ohne Rückfrage, wenn Master es im Sprachgespräch am selben Rechner selbst sagt (ADR-041).
+    # Nur das Foto ist möglich; das Modell von sich aus und jeder andere Weg fragen weiter.
+    im_gespraech_frei: list[Literal["look_at_camera"]] = []
 
     @property
     def internal_tools(self) -> list[str]:
@@ -232,6 +235,9 @@ class McpServerConfig(BaseModel):
         for tool in self.voice_confirm:
             if tool not in self.tools:
                 raise ValueError(f"voice_confirm: '{tool}' ist nicht in tools deklariert")
+        for tool in self.im_gespraech_frei:
+            if tool not in self.tools:
+                raise ValueError(f"im_gespraech_frei: '{tool}' ist nicht in tools deklariert")
         # Ein Netz-Server (seiten) liest selbst keine Mail, darf sich danach aber auch sperren.
         lock_alone = self.netz and not self.mailinhalt
         if bool(self.mailinhalt) != bool(self.sperre_nach_mail) and not lock_alone:

@@ -31,6 +31,8 @@ FIELDS: Final[dict[str, frozenset[str]]] = {
     "screen_read": frozenset({"on"}),  # Bildschirm wird gelesen (Vertrag für M4.6/M4.8)
     "screen_switch": frozenset({"on"}),  # Bildschirm-Schalter an/aus (M4.8), dauerhaft im HUD
     "input_active": frozenset({"on"}),  # Maus und Tastatur werden bedient (M4.7), Rahmen im HUD
+    "camera": frozenset({"on"}),  # Foto oder Scan läuft (ADR-041)
+    "hand_watch": frozenset({"on"}),  # Kamera an für den Handstopp, vom Sprachclient
     "recording": frozenset({"on"}),  # Vormachen: Aufnahme läuft (M4.14)
     "profile": frozenset({"name"}),  # Hardware-Profil S/M/L (z. B. 3D-Ansicht nur ab M)
     "assistant": frozenset({"name"}),  # anderer Name als JARVIS (M17.13)
@@ -44,6 +46,7 @@ FIELDS: Final[dict[str, frozenset[str]]] = {
 # Arten, deren letzter Stand im Snapshot steht.
 SNAPSHOT_KINDS: Final = (
     "state", "mic", "thinking", "screen_read", "screen_switch", "input_active", "recording",
+    "camera", "hand_watch",
     "profile", "mode", "model", "assistant",
 )  # fmt: skip
 # Bei vollem Puffer werden zuerst diese Arten verworfen (häufig und ohne bleibende Wirkung).

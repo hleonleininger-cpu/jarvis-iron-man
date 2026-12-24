@@ -178,6 +178,31 @@ async def test_the_camera_is_only_on_while_he_speaks() -> None:
     assert rig.session.state is State.LISTENING and not hands.on  # Folgefrage: Kamera ist aus
 
 
+async def test_a_reminder_never_opens_the_camera() -> None:
+    """Die Kamera geht erst nach "Hey Jarvis" an (ADR-041), nicht, wenn er von sich aus spricht."""
+    rig, hands, _ = rig_with_hands(FakeCore(answer("Das ist die Antwort.")), slow=False)
+    await rig.session.announce("Zahnarzt um drei")
+    assert rig.sink.played and hands.starts == 0
+    await rig.say_something()
+    assert hands.starts == 1  # im Gespräch wie bisher
+
+
+async def test_the_hud_hears_when_the_hand_camera_runs() -> None:
+    rig, _, _ = rig_with_hands(FakeCore(answer("Das ist die Antwort.")), slow=False)
+    seen: list[dict[str, object]] = []
+    report = rig.session._report  # pyright: ignore[reportPrivateUsage]
+
+    def spy(event: str, **fields: str | bool | int) -> None:
+        if event == "camera":
+            seen.append(dict(fields))
+        report(event, **fields)
+
+    rig.session._report = spy  # pyright: ignore[reportPrivateUsage]
+    await rig.say_something()
+    rig.session._close_hand()  # pyright: ignore[reportPrivateUsage]
+    assert seen == [{"on": True}, {"on": False}]
+
+
 async def test_a_late_hand_after_speaking_does_nothing() -> None:
     rig, hands, _ = rig_with_hands(FakeCore(answer("Das ist die Antwort.")), slow=False)
     await rig.say_something()
@@ -248,7 +273,7 @@ async def test_a_broken_camera_never_breaks_the_answer() -> None:
 
 
 async def test_interrupting_an_announcement_also_drops_its_remaining_sentences() -> None:
-    rig, hands, sink = rig_with_hands()
+    rig, _, sink = rig_with_hands()
 
     class ManySentences:
         metallic = False
@@ -262,7 +287,7 @@ async def test_interrupting_an_announcement_also_drops_its_remaining_sentences()
     rig.session.parts.tts = ManySentences()
     task = asyncio.create_task(rig.session.announce("Guten Morgen"))
     await asyncio.wait_for(sink.playing.wait(), 5)
-    hands.raise_hand()
+    rig.session.request_interrupt()
     await asyncio.wait_for(task, 5)
     await rig.session.wait_idle()
     assert len(sink.played) == 1 and rig.session.state is State.WAITING
