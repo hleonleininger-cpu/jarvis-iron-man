@@ -12,8 +12,10 @@ import os
 import re
 import subprocess
 import time
+from collections.abc import Callable
 from ctypes import wintypes
 from datetime import datetime
+from typing import Any
 
 import psutil
 
@@ -267,6 +269,9 @@ class WindowsAdapter:
             raise PcError("Das Fenster ließ sich nicht verschieben (eventuell ein Admin-Fenster).")
 
     def volume(self, action: Volume, steps: int) -> None:
+        if action in ("an", "aus"):
+            self._endpoint(lambda speakers: speakers.SetMute(int(action == "aus"), None))
+            return
         key = VK_VOLUME[action]
         for _ in range(1 if action == "stumm" else steps):
             _user32.keybd_event(key, 0, 0, 0)
@@ -290,6 +295,14 @@ class WindowsAdapter:
             raise PcError("Das Video hat nicht reagiert.")
 
     def set_volume_percent(self, percent: int) -> None:
+        def change(speakers: Any) -> None:
+            speakers.SetMute(0, None)
+            speakers.SetMasterVolumeLevelScalar(percent / 100, None)
+
+        self._endpoint(change)
+
+    def _endpoint(self, change: Callable[[Any], object]) -> None:
+        """Hauptlautstärke des Standard-Ausgabegeräts ändern."""
         try:
             import comtypes  # Teil von pycaw; nur unter Windows installiert
             from pycaw.pycaw import AudioUtilities
@@ -302,9 +315,7 @@ class WindowsAdapter:
             speakers = AudioUtilities.GetSpeakers()
             if speakers is None:  # pycaw: kein Standard-Ausgabegerät
                 raise OSError
-            endpoint = speakers.EndpointVolume
-            endpoint.SetMute(0, None)
-            endpoint.SetMasterVolumeLevelScalar(percent / 100, None)
+            change(speakers.EndpointVolume)
         except Exception:  # COMError ist kein OSError
             raise PcError("Die Lautstärke ließ sich nicht setzen (kein Ausgabegerät?).") from None
 

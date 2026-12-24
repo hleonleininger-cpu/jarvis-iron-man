@@ -69,6 +69,6 @@ export default defineConfig({
   build: { outDir: "dist", sourcemap: false },
   test: {
     environment: "jsdom",
-    include: ["test/**/*.test.{ts,tsx}"],
+    include: ["test/**/*.test.{js,ts,tsx}"],
   },
 });

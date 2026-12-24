@@ -21,6 +21,7 @@ from mcp_servers.spotify import server
 from mcp_servers.spotify.client import (
     ALLOWED_REQUESTS,
     Hit,
+    NowPlaying,
     Response,
     SpotifyClient,
     SpotifyError,
@@ -49,6 +50,7 @@ def fake_spotify(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     client, player = make()
     monkeypatch.setattr(server, "make_client", lambda: client)
     server._previewed.clear()  # pyright: ignore[reportPrivateUsage]
+    server._previewed_add.clear()  # pyright: ignore[reportPrivateUsage]
     return player
 
 
@@ -384,6 +386,26 @@ def test_play_uses_the_previewed_hit_even_if_results_change(
     result = server.play_data("brightside", "track")
     assert result["spielt"]["name"] == "Mr. Brightside"
     assert fake_spotify["last_play"] == {"uris": ["spotify:track:1"]}
+
+
+def test_playlist_gets_the_previewed_song_even_if_the_next_one_started(
+    monkeypatch: pytest.MonkeyPatch, fake_spotify: dict[str, Any]
+) -> None:
+    client = server.make_client()
+    songs = [NowPlaying("Erstes", "A", True, "spotify:track:1")]
+    added: list[str] = []
+
+    def add(name: str, uri: str) -> str:
+        added.append(uri)
+        return name
+
+    monkeypatch.setattr(client, "now_playing", lambda: songs[-1])
+    monkeypatch.setattr(client, "add_to_playlist", add)
+    assert "Erstes" in server.preview_add_data("JARVIS")["vorschau"]
+    songs.append(NowPlaying("Zweites", "B", True, "spotify:track:2"))
+    assert server.add_data("JARVIS")["titel"] == "Erstes"
+    assert server.add_data("JARVIS")["titel"] == "Zweites"  # ohne neue Vorschau: was läuft
+    assert added == ["spotify:track:1", "spotify:track:2"]
 
 
 def test_example_spotify_section_is_valid_once_uncommented(

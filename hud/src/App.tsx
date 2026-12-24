@@ -345,7 +345,7 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
           </div>
         </div>
         {shown.activity ? <ActivityList activities={state.activities} focused={focus === "activity"} /> : null}
-        {overlay || (brain && !typing) ? null : <ChatPanel messages={state.messages} busy={state.chatting} onSend={send} />}
+        {overlay || (brain && !typing) ? null : <ChatPanel messages={state.messages} busy={state.chatting} name={state.assistant} onSend={send} />}
       </main>
       {brain ? (
         <button type="button" className="keyboard" aria-pressed={typing} onClick={() => setTyping((open) => !open)}>

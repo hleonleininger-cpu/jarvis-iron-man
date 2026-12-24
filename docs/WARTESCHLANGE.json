@@ -294,11 +294,11 @@
       ],
       "abhaengig_von": [],
       "worker": null,
-      "status": "QUEUED",
+      "status": "TESTING",
       "gestartet": null,
-      "checkpoint": null,
-      "tests": null,
-      "naechster_schritt": "Ausfallfälle mit Tests abdecken",
+      "checkpoint": "24.12.: Bleibt bei festen Befehlen die Antwort aus oder startet ein Server nicht, kommt eine klare Meldung; das Modell wiederholt die Aktion nicht mehr",
+      "tests": "core/tests/test_ausfaelle.py",
+      "naechster_schritt": "Am PC prüfen: Netz trennen, dann Termin und Erinnerung ansagen",
       "freigabe_master": null
     },
     {
@@ -356,7 +356,7 @@
       "gestartet": "2026-12-22T16:00",
       "checkpoint": "Erinnerung, Lautstärke, 'Merk dir' fest (4 bis 5 s statt 24 bis 35 s)",
       "tests": "Unit-Tests und live per Text",
-      "naechster_schritt": "Notizen, Akku/Systemfragen, weitere Formulierungen messen",
+      "naechster_schritt": "Am 24.12. über 40 weitere Sätze ohne Modell (siehe STAND.md, Test T22). Live am PC messen",
       "freigabe_master": null
     }
   ]

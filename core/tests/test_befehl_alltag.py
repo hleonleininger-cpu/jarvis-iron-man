@@ -1,8 +1,10 @@
 """M17.3: Alltagssätze, die bisher unnötig beim langsamen Modell landeten."""
 
+from datetime import datetime
+
 import pytest
 
-from jarvis_core.agent.befehle import Befehl, parse_befehl
+from jarvis_core.agent.befehle import Befehl, parse_befehl, quick_answer
 
 
 @pytest.mark.parametrize(
@@ -65,3 +67,46 @@ def test_app_names_that_merely_start_like_other_things(said: str, app: str) -> N
 def test_views_of_jarvis_are_still_not_apps(said: str) -> None:
     request = parse_befehl(said)
     assert request is None or request.befehl is not Befehl.CLOSE_APP
+
+
+@pytest.mark.parametrize(
+    ("said", "kind"),
+    [
+        ("Hab ich Hausaufgaben?", Befehl.HOMEWORK),
+        ("Habe ich noch Hausaufgaben?", Befehl.HOMEWORK),
+        ("Wie viele Mails habe ich?", Befehl.MAILS),
+        ("Lies mir die Nachrichten vor", Befehl.NEWS),
+        ("Was läuft gerade für ein Lied?", Befehl.NOW_PLAYING),
+        ("Was ist das für ein Lied?", Befehl.NOW_PLAYING),
+        ("Was muss ich noch machen?", Befehl.TASKS_OPEN),
+        ("Was habe ich mir notiert?", Befehl.TASKS_OPEN),
+        ("Zeig meine Notizen", Befehl.TASKS_OPEN),
+        ("Was mache ich am Freitag?", Befehl.CALENDAR_LIST),
+    ],
+)
+def test_everyday_phrasings_need_no_model(said: str, kind: Befehl) -> None:
+    request = parse_befehl(said)
+    assert request is not None and request.befehl is kind
+
+
+def test_focus_mode_with_a_length() -> None:
+    request = parse_befehl("Starte den Fokusmodus für 40 Minuten")
+    assert request is not None and (request.befehl, request.minutes) == (Befehl.FOCUS, 40)
+
+
+def test_coin_dice_good_night_and_tomorrows_date() -> None:
+    def said(text: str) -> str:
+        request = quick_answer(text, datetime(2026, 12, 31, 22, 0))
+        assert request is not None and request.befehl is Befehl.DIRECT
+        return request.text
+
+    assert {said("Wirf eine Münze") for _ in range(60)} == {"Kopf.", "Zahl."}
+    assert {said("Würfel mal") for _ in range(200)} == {f"Eine {n}." for n in range(1, 7)}
+    assert said("Gute Nacht") == "Gute Nacht."
+    assert said("Welcher Tag ist morgen?") == "Morgen ist Freitag, der 01.01.2027."
+
+
+def test_similar_sentences_still_go_to_the_model() -> None:
+    for text in ("Was muss ich noch machen, bevor ich fliege?", "Wie viele Mails sind normal?",
+                 "Was mache ich am Freitag mit Paul?", "Lies mir die Nachrichten von Mama vor"):  # fmt: skip
+        assert parse_befehl(text) is None, text

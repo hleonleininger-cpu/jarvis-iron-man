@@ -1,5 +1,6 @@
 """Mail-Server (M6.4) gegen die IMAP/SMTP-Attrappe: nur Text, Entwürfe, Senden nur nach Vorschau."""
 
+import smtplib
 import ssl
 from collections.abc import Iterator
 from typing import Any
@@ -18,7 +19,6 @@ def store(monkeypatch: pytest.MonkeyPatch) -> Iterator[Store]:
     client, box = make_double_client()
     monkeypatch.setattr(server, "make_client", lambda: client)
     server._previewed.clear()  # pyright: ignore[reportPrivateUsage]
-    server._attempted.clear()  # pyright: ignore[reportPrivateUsage]
     yield box
 
 
@@ -167,7 +167,6 @@ def test_only_plain_ascii_addresses_are_accepted(store: Store, address: str) -> 
 
 def test_unclear_send_blocks_a_second_send_but_a_clean_failure_does_not(store: Store) -> None:
     draft_id = _put_draft(store)
-    server._attempted.clear()  # pyright: ignore[reportPrivateUsage]
     server.preview_send_data(draft_id)
     store.fail_smtp_before_data = True
     assert server.send_mail_data(draft_id)["grund"] == "send_failed"
@@ -178,6 +177,23 @@ def test_unclear_send_blocks_a_second_send_but_a_clean_failure_does_not(store: S
     again = server.preview_send_data(draft_id)
     assert again["grund"] == "already_attempted" and "Gesendet" in again["fehler"]
     assert store.smtp_sent == []
+
+
+def test_the_block_survives_a_restart_of_the_server(store: Store) -> None:
+    """Der Hub startet den Server für jede Anfrage neu: was nur im Prozess steht, ist dann weg."""
+    draft_id = _put_draft(store)
+    server.preview_send_data(draft_id)
+    store.fail_smtp = True
+    assert server.send_mail_data(draft_id)["grund"] == "send_unclear"
+    store.fail_smtp = False
+    assert server.preview_send_data(draft_id)["grund"] == "already_attempted"
+
+
+def test_nothing_is_sent_when_the_attempt_cannot_be_marked(store: Store) -> None:
+    draft_id = _put_draft(store)
+    server.preview_send_data(draft_id)
+    store.read_only = True
+    assert server.send_mail_data(draft_id)["ok"] is False and store.smtp_sent == []
 
 
 def test_refused_recipients_are_reported(store: Store) -> None:
@@ -309,3 +325,66 @@ def test_draft_to_me_goes_to_the_own_address(store: Store) -> None:
 def test_draft_to_me_without_text_uses_the_subject(store: Store) -> None:
     assert server.create_draft_data("mich", "Einkauf", "")["ok"]
     assert server.create_draft_data("lena@beispiel.example", "Einkauf", "")["ok"] is False
+
+
+def test_folders_with_umlauts_are_spoken_names(store: Store) -> None:
+    """IMAP überträgt "Büro & Co" als "B&APw-ro &- Co" (RFC 3501, 5.1.3)."""
+    store.folders["B&APw-ro &- Co"] = set()
+    store.boxes["B&APw-ro &- Co"] = {}
+    assert "Büro & Co" in server.list_folders_data()["ordner"]
+    assert server.move_mail_data("INBOX:100", "Büro & Co")["ok"]
+    listed = server.list_mails_data("Büro & Co", False, 5)["mails"]
+    assert [m["id"].rpartition(":")[0] for m in listed] == ["Büro & Co"]
+    assert "kommst du am Freitag" in server.read_mail_data(listed[0]["id"])["text"]
+
+
+def test_a_german_trash_folder_is_no_target_without_flags(store: Store) -> None:
+    store.no_special_use = True
+    store.folders["Gel&APY-schte Elemente"] = set()
+    store.boxes["Gel&APY-schte Elemente"] = {}
+    for name in ("Gelöschte Elemente", "Gel&APY-schte Elemente"):
+        assert server.move_mail_data("INBOX:100", name)["ok"] is False
+    assert 100 in store.boxes["INBOX"]
+
+
+def test_html_without_closing_head_is_still_readable() -> None:
+    """`</head>` darf in HTML fehlen; der Text dahinter ging sonst verloren."""
+    assert html_to_text("<html><head><meta charset=utf-8><body><p>Hallo Nils</p>") == "Hallo Nils"
+    assert html_to_text("<head><title>Titel</title><style>a{}</style><p>Hallo</p>") == "Hallo"
+
+
+@pytest.mark.parametrize(
+    "sender",
+    [b"", b"\xc3\xa4 @", b"undisclosed-recipients:;(", b"=?utf-8?q?", b"\xc3\xa4@[*0*==E4"],
+)
+def test_one_broken_sender_does_not_hide_the_other_mails(store: Store, sender: bytes) -> None:
+    uid = store.add(
+        "INBOX", b"From: " + sender + b"\r\nSubject: Kaputt\r\nDate: ,\r\n\r\nText hier\r\n"
+    )
+    listed = server.list_mails_data("INBOX", False, 10)
+    assert listed["ok"] and [m["betreff"] for m in listed["mails"]][0] == "Kaputt"
+    assert len(listed["mails"]) == 4
+    assert server.read_mail_data(f"INBOX:{uid}")["text"] == "Text hier"
+
+
+def test_a_half_typed_draft_does_not_hide_the_others(store: Store) -> None:
+    server.create_draft_data("lena@beispiel.example", "Fertig", "Text")
+    store.add("Drafts", draft_bytes("max", "Halb", "Te"))
+    drafts = server.list_drafts_data(10)
+    assert drafts["ok"]
+    assert [d["an"] for d in drafts["entwuerfe"]] == [[], ["lena@beispiel.example"]]
+
+
+def test_a_refused_address_is_surely_not_sent(
+    store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lehnt der Server alle Empfänger ab, ist nichts raus: ein neuer Versuch bleibt erlaubt."""
+    draft_id = _put_draft(store)
+    server.preview_send_data(draft_id)
+
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise smtplib.SMTPRecipientsRefused({"a@x.example": (550, b"unknown")})
+
+    monkeypatch.setattr(double.FakeSmtp, "send_message", refuse)
+    assert server.send_mail_data(draft_id)["grund"] == "send_failed"
+    assert server.preview_send_data(draft_id)["ok"]

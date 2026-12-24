@@ -22,6 +22,7 @@ from urllib.parse import urljoin, urlsplit
 
 from mcp_servers.calendar.ics import Event, build_vevent, parse_events
 from mcp_servers.calendar.timeutil import TZ, start_of_day
+from mcp_servers.redirect import UNCLEAR, UNCLEAR_STATUS
 
 AddrInfo = tuple[socket.AddressFamily, socket.SocketKind, int, str, tuple[object, ...]]
 CALDAV_ENTRY_URL = "https://caldav.icloud.com/"
@@ -46,6 +47,7 @@ ERROR_TEXTS: dict[str, str] = {
         "Bitte 'jarvis secrets set apple_caldav' erneut ausführen."
     ),
     "rate_limited": "iCloud begrenzt gerade die Anfragen. Bitte später erneut versuchen.",
+    "write_unclear": f"iCloud hat nicht geantwortet. {UNCLEAR}",
     "unavailable": "iCloud ist gerade nicht erreichbar.",
     "invalid_response": "iCloud lieferte eine unerwartete Antwort.",
     "calendar_not_found": "Es wurde kein passender Kalender gefunden.",
@@ -62,6 +64,11 @@ ERROR_TEXTS: dict[str, str] = {
         "Dieser Kalender lässt keine Änderungen zu (z. B. ein abonnierter oder nur zum Lesen "
         "freigegebener Kalender)."
     ),
+    "google_address": (
+        "Die hinterlegte Google-Adresse gilt nicht (mehr). Bitte 'jarvis secrets set "
+        "google_kalender' mit der Privatadresse im iCal-Format ausführen."
+    ),
+    "google_unavailable": "Der Google-Kalender ist gerade nicht erreichbar.",
     "recurring": "Serientermine können (noch) nicht geändert oder gelöscht werden.",
 }
 
@@ -305,9 +312,10 @@ class CalDavClient:
             raise CalDavError("unavailable")
         try:
             response = self._transport(method, url, headers, body.encode() if body else None)
-        except (OSError, TimeoutError) as exc:
+        except (OSError, http.client.HTTPException) as exc:
             log_error(step, None, f"network_error:{type(exc).__name__}")
-            raise CalDavError("unavailable") from None
+            sent = method in ("PUT", "DELETE") and not isinstance(exc, urllib.error.URLError)
+            raise CalDavError("write_unclear" if sent else "unavailable") from None
         if response.status == 403 and method in ("PUT", "DELETE"):
             # Die Anmeldung hat beim Lesen eben noch funktioniert: Kalender schreibgeschützt.
             log_error(step, response.status, "read_only")
@@ -330,6 +338,8 @@ class CalDavClient:
             raise CalDavError("changed_meanwhile")
         if response.status not in ok_statuses:
             reason = "write_failed" if method == "PUT" else "unavailable"
+            if method in ("PUT", "DELETE") and response.status in UNCLEAR_STATUS:
+                reason = "write_unclear"
             log_error(step, response.status, reason)
             raise CalDavError(reason)
         return response
@@ -420,7 +430,7 @@ class CalDavClient:
                 self.unreadable.append(calendar.display_name or "ohne Namen")
         if first_error is not None and len(self.unreadable) == len(calendars):
             raise first_error
-        events.sort(key=lambda e: _sort_key(e))
+        events.sort(key=lambda e: sort_key(e))
         return events
 
     def _events_of(self, calendar: Calendar, time_min: datetime, time_max: datetime) -> list[Event]:
@@ -442,7 +452,7 @@ class CalDavClient:
             event_id = _event_id(calendar, urljoin(resp.url, hrefs[0])) if hrefs else None
             blocks = [el.text for el in _find_all(response, "calendar-data") if el.text]
             for event in parse_events(blocks):
-                if _overlaps(event, time_min, time_max):
+                if overlaps(event, time_min, time_max):
                     events.append(
                         dataclasses.replace(
                             event, calendar=calendar.display_name, event_id=event_id
@@ -545,11 +555,11 @@ def _instant(value: datetime | date) -> datetime:
     return value if isinstance(value, datetime) else start_of_day(value)
 
 
-def _sort_key(event: Event) -> datetime:
+def sort_key(event: Event) -> datetime:
     return _instant(event.start)
 
 
-def _overlaps(event: Event, time_min: datetime, time_max: datetime) -> bool:
+def overlaps(event: Event, time_min: datetime, time_max: datetime) -> bool:
     if event.unexpanded:
         # Serie nicht aufgelöst: ob eine Wiederholung ins Fenster fällt, ist unbekannt. Behalten
         # (der Aufrufer weist darauf hin), statt den Termin still zu verlieren.

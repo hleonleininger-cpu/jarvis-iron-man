@@ -14,6 +14,7 @@ ollama_base_url = "http://127.0.0.1:11434/v1"
 # model_fallback = "qwen3.5:4b-16k"
 # model = "qwen3.5:4b"       # ohne Eintrag gilt die Empfehlung von `jarvis doctor`
 data_dir = "data"
+# name = "JARVIS"    # oder "Ultron": so nennt und zeigt er sich (Hören: wake_ultron)
 # anrede = "Master"  # wie JARVIS dich anspricht (Standard: Master)
 # Werkzeugauswahl: nur die N passendsten Werkzeuge je Anfrage ans Modell geben (spart Kontext).
 # 0 = alle. Braucht "ollama pull nomic-embed-text"; ohne das Modell werden alle angeboten.
@@ -65,6 +66,13 @@ context_tokens = 8192
 # [telegram]
 # chat_id = 123456789
 # server = ["weather", "notes"]   # nur diese Werkzeug-Server, nie Mail, Bildschirm oder Eingabe
+
+# Discord (M17.15, ADR-039): wie Telegram. Bot im Entwicklerbereich von Discord anlegen, auf einen
+# eigenen Server einladen, `jarvis secrets set discord_token` selbst eingeben, dann
+# `jarvis discord run`. user_id: Entwicklermodus an, Rechtsklick auf dich, "Nutzer-ID kopieren".
+# [discord]
+# user_id = 123456789012345678
+# server = ["weather", "notes"]
 
 # Sprachclient (M2, ADR-023; Befehl `jarvis voice ...`, Pakete mit `uv sync --extra voice`).
 # Standardmäßig aus. Unterbrechen per Stimme ("voice") nur mit Kopfhörern sinnvoll.
@@ -140,6 +148,8 @@ open_preview = "READ"
 # `previews` nennt das Vorschau-Werkzeug (schreibt nichts, wird dem Modell nicht angeboten).
 # Gelesen werden alle Kalender, neue Termine landen im ersten. Mit
 # args = [..., "--kalender", "Privat"] wird nur dieser eine gelesen und beschrieben.
+# Google-Kalender dazu, nur lesend (ADR-040): `jarvis secrets set google_kalender` mit der
+# "Privatadresse im iCal-Format" aus den Google-Einstellungen. Mehr ist nicht nötig.
 [mcp_servers.calendar]
 command = "python"
 args = ["-m", "mcp_servers.calendar"]
@@ -489,8 +499,8 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 # browser_type = "WRITE_REVERSIBLE"
 # browser_close = "WRITE_LOCAL"
 
-# Automatische Backups (M13.3): Gedächtnis, Notizen, Projekte, Journal, Audit-Log und jarvis.toml
-# (ohne Zugangsdaten) als Zip mit Prüfsummen, nur lokal. Nach jedem Backup läuft ein
+# Automatische Backups (M13.3): Gedächtnis, Notizen, Projekte, Lernzettel, Kunden, Vinted, Abläufe,
+# gescannte Blätter, Journal, Audit-Log und jarvis.toml (ohne Zugangsdaten) als Zip mit Prüfsummen, nur lokal. Nach jedem Backup läuft ein
 # Wiederherstellungstest. Von Hand: `jarvis backup jetzt|liste|pruefen|wiederherstellen`.
 # [backup]
 # aktiv = true

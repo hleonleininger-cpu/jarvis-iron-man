@@ -1,7 +1,8 @@
 """MCP-Server `calendar`: Termine lesen, anlegen, ändern und löschen (ADR-005, ADR-014).
 
 Läuft als eigener Prozess (stdio) und importiert nichts aus jarvis_core. Zugangsdaten liest er
-selbst aus dem OS-Schlüsselbund (Dienst "jarvis", Eintrag "apple_caldav", JSON).
+selbst aus dem OS-Schlüsselbund (Dienst "jarvis", Eintrag "apple_caldav", JSON). Ist zusätzlich
+"google_kalender" hinterlegt, liest list_events den Google-Kalender mit (nur lesen, ADR-040).
 Die Schreibwerkzeuge schreiben sofort; die Bestätigung durch den Nutzer erzwingt der Core
 (Policy) und zeigt dabei die Vorschau aus den preview_*-Werkzeugen.
 """
@@ -17,7 +18,8 @@ import keyring
 from keyring.errors import KeyringError
 from mcp.server.mcpserver import MCPServer
 
-from mcp_servers.calendar.caldav import CalDavClient, CalDavError, Credentials
+from mcp_servers.calendar.caldav import CalDavClient, CalDavError, Credentials, sort_key
+from mcp_servers.calendar.google import GoogleCalendar
 from mcp_servers.calendar.ics import Event, default_end, modify_vevent
 from mcp_servers.calendar.timeutil import (
     TZ,
@@ -29,6 +31,7 @@ from mcp_servers.calendar.timeutil import (
 
 KEYRING_SERVICE = "jarvis"
 KEYRING_ENTRY = "apple_caldav"
+GOOGLE_ENTRY = "google_kalender"
 MAX_EVENTS = 25
 MAX_TITLE_LENGTH = 200
 MAX_NOTE_LENGTH = 2000
@@ -56,6 +59,51 @@ def load_credentials() -> Credentials:
 def make_client() -> CalDavClient:
     """Wird in Tests ersetzt (CalDAV-Attrappe statt echtem iCloud)."""
     return CalDavClient(load_credentials(), calendar_name=_calendar_name)
+
+
+def make_google() -> GoogleCalendar | None:
+    """Google-Kalender (nur lesen, ADR-040); None, wenn keine Adresse hinterlegt ist."""
+    try:
+        raw = keyring.get_password(KEYRING_SERVICE, GOOGLE_ENTRY)
+    except KeyringError:
+        return None  # dass der Schlüsselbund fehlt, meldet schon load_credentials
+    if not raw:
+        return None
+    try:
+        return GoogleCalendar(str(json.loads(raw)["url"]).split())
+    except (ValueError, KeyError, TypeError):
+        return GoogleCalendar([])  # meldet beim Lesen, dass die Adresse nicht gilt
+
+
+def _read_all(time_min: datetime, time_max: datetime) -> tuple[list[Event], list[str]]:
+    """Termine aus iCloud und Google samt Namen der nicht lesbaren Kalender. Fällt eine Seite aus,
+    bleibt die andere lesbar; erst wenn beide fehlen, gilt der Fehler."""
+    google = None if _calendar_name else make_google()
+    events: list[Event] = []
+    unreadable: list[str] = []
+    error: CalDavError | None = None
+    try:
+        client = make_client()
+        events = client.list_events(time_min, time_max)
+        unreadable = list(client.unreadable)
+    except CalDavError as exc:
+        if google is None:
+            raise
+        error = exc
+    if google is None:
+        return events, unreadable
+    without_icloud = error is not None and error.reason == "not_configured"
+    if error is not None and not without_icloud:
+        unreadable.append("iCloud")
+    try:
+        found = google.list_events(time_min, time_max)
+    except CalDavError as exc:
+        if error is not None:
+            raise (exc if without_icloud else error) from None
+        return events, [*unreadable, "Google"]
+    known = {(e.summary, e.start, e.end) for e in events}
+    events += [e for e in found if (e.summary, e.start, e.end) not in known]
+    return sorted(events, key=sort_key), unreadable
 
 
 def _fail(error: CalDavError | ValueError) -> dict[str, Any]:
@@ -98,8 +146,7 @@ def _event_dict(event: Event) -> dict[str, Any]:
 def list_events_data(zeitraum: str, now: datetime | None = None) -> dict[str, Any]:
     try:
         time_min, time_max, label = resolve_window(zeitraum, now or datetime.now(TZ))
-        client = make_client()
-        events = client.list_events(time_min, time_max)
+        events, unreadable = _read_all(time_min, time_max)
     except (CalDavError, ValueError) as exc:
         return _fail(exc)
     result: dict[str, Any] = {
@@ -118,8 +165,8 @@ def list_events_data(zeitraum: str, now: datetime | None = None) -> dict[str, An
             "Wiederkehrende Termine ohne aufgelöste Einzeltermine (Datum unsicher, ggf. im "
             f"Kalender prüfen): {', '.join(series)}."
         )
-    if client.unreadable:
-        hints.append(f"Nicht lesbare Kalender: {', '.join(client.unreadable)}.")
+    if unreadable:
+        hints.append(f"Nicht lesbare Kalender: {', '.join(unreadable)}.")
     if hints:
         result["hinweis"] = " ".join(hints)
     return result
@@ -270,7 +317,10 @@ def _find_id(suche: str, zeitraum: str) -> str:
         if needle in e.summary.casefold() and e.event_id and not e.recurring
     ]
     if not found:
-        raise ValueError(f"Im Zeitraum gibt es keinen Termin mit „{suche.strip()}“ im Titel.")
+        only_read = " Google-Termine kann ich nur lesen." if make_google() is not None else ""
+        raise ValueError(
+            f"Im Zeitraum gibt es keinen Termin mit „{suche.strip()}“ im Titel.{only_read}"
+        )
     if len(found) > 1:
         names = "; ".join(f"{e.summary} ({_iso(e.start)})" for e in found[:5])
         raise ValueError(f"Mehrere Termine passen: {names}. Frage den Nutzer, welcher gemeint ist.")
@@ -446,7 +496,7 @@ def delete_data(id: str = "", suche: str = "", zeitraum: str = "") -> dict[str, 
 
 @mcp.tool()
 def list_events(zeitraum: str) -> dict[str, Any]:
-    """Liest Termine aus allen Apple-Kalendern (iCloud) des Nutzers. zeitraum: 'heute',
+    """Liest Termine aus allen Kalendern (iCloud, Google) des Nutzers. zeitraum: 'heute',
     'morgen', 'übermorgen', 'woche' (Rest der Woche bis Sonntag), 'nächste woche', ein Datum
     'JJJJ-MM-TT' oder 'JJJJ-MM-TT/JJJJ-MM-TT'. Bei ganztägigen Terminen ist 'ende' der letzte
     Tag. 'id' braucht man für update_event und delete_event; 'serie' markiert Serientermine."""

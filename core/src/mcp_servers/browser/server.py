@@ -29,6 +29,7 @@ from mcp_servers.browser.driver import (
     PlaywrightDriver,
     Snapshot,
 )
+from mcp_servers.input.pilot import has_card_number, is_payment
 from mcp_servers.web.netguard import NetError, check_url
 
 MAX_TYPED = 500
@@ -160,12 +161,14 @@ def _describe(listing: Snapshot, element: Element) -> str:
     return f"{kind} '{element.label}'{target} auf {_host(listing.url)}"
 
 
-@_locked
 def _is_payment(element: Element) -> bool:
     target = urlsplit(element.href)
-    return bool(PAYMENT_WORDS.search(f"{element.label} {target.path} {target.query}"))
+    return is_payment(element.label) or bool(
+        PAYMENT_WORDS.search(f"{element.label} {target.path} {target.query}")
+    )
 
 
+@_locked
 def preview_click_data(nummer: int) -> dict[str, Any]:
     found = _element(nummer)
     if isinstance(found, dict):
@@ -200,6 +203,8 @@ def _check_field(nummer: int, text: str) -> tuple[Snapshot, Element] | dict[str,
         return _fail("In Passwortfelder tippe ich nichts ein. Das machst du selbst.", "password")
     if not element.is_field:
         return _fail("In dieses Element lässt sich nichts eintippen.")
+    if has_card_number(text):
+        return _fail(PAYMENT_MESSAGE, "payment")
     if len(text) > MAX_TYPED:
         return _fail(f"Der Text ist zu lang (höchstens {MAX_TYPED} Zeichen).")
     return listing, element

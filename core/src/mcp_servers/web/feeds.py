@@ -57,6 +57,8 @@ def _date(raw: str) -> datetime | None:
             value = datetime.fromisoformat(raw.replace("Z", "+00:00"))
         except ValueError:
             return None
+    if not 1990 <= value.year <= 2100:  # Platzhalter wie 0001-01-01 oder 9999-12-31
+        return None
     return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
@@ -67,11 +69,13 @@ def _plain(raw: str, limit: int) -> str:
 
 
 def parse_feed(body: bytes, source: str) -> list[Item]:
+    if b"\x00" in body[:200]:  # UTF-16 und -32: darin fände die Prüfung nichts
+        raise FeedError("Der Feed hat einen ungewohnten Zeichensatz.")
     if b"<!DOCTYPE" in body[:4096].upper() or b"<!ENTITY" in body.upper():
         raise FeedError("Der Feed enthält unerlaubte Bausteine (DTD).")
     try:
         root = ElementTree.fromstring(body)
-    except ElementTree.ParseError:
+    except (ElementTree.ParseError, LookupError, ValueError):
         raise FeedError("Das ist kein lesbarer RSS- oder Atom-Feed.") from None
     items: list[Item] = []
     for node in root.iter():
@@ -84,7 +88,9 @@ def parse_feed(body: bytes, source: str) -> list[Item]:
             when = _date(_text(node, "pubDate") or _text(node, "date"))
             summary = _text(node, "description")
         else:
-            link_node = _child(node, "link")
+            links = [c for c in node if _local(c.tag) == "link"]
+            articles = [c for c in links if c.get("rel", "alternate") == "alternate"]
+            link_node = next(iter(articles or links), None)
             link = (link_node.get("href") or "") if link_node is not None else ""
             when = _date(_text(node, "updated") or _text(node, "published"))
             summary = _text(node, "summary") or _text(node, "content")

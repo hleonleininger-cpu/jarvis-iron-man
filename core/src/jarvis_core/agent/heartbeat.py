@@ -85,6 +85,8 @@ def collisions(data: Data) -> list[Finding]:
         for second in timed[index + 1 :]:
             if second[1] >= first[2]:
                 break
+            if second[:3] == first[:3]:  # derselbe Termin in zwei Kalendern
+                continue
             when = "heute" if first[1].date() == data.now.date() else f"am {first[1]:%d.%m.}"
             found.append(
                 Finding(
@@ -152,16 +154,18 @@ def homework(data: Data) -> list[Finding]:
     return found
 
 
-def _severe(weather: dict[str, Any]) -> str | None:
+def _severe(weather: dict[str, Any]) -> tuple[str, str] | None:
+    """(Art, Text). Die Art bleibt gleich, wenn sich nur Grad oder km/h ändern: sonst käme
+    dieselbe Warnung den ganzen Tag neu."""
     condition = str(weather.get("zustand") or "").lower()
     if any(word in condition for word in STORM_WORDS):
-        return _clean(weather.get("zustand"))
+        return condition, _clean(weather.get("zustand"))
     wind = weather.get("wind_kmh")
     if isinstance(wind, int | float) and wind >= WIND_KMH:
-        return f"Wind mit {wind:.0f} km/h"
+        return "wind", f"Wind mit {wind:.0f} km/h"
     temp = weather.get("temperatur_c")
     if isinstance(temp, int | float) and (temp <= COLD_C or temp >= HOT_C):
-        return f"{temp:.0f} Grad"
+        return "kälte" if temp <= COLD_C else "hitze", f"{temp:.0f} Grad"
     return None
 
 
@@ -169,13 +173,14 @@ def weather_warnings(data: Data) -> list[Finding]:
     weather = data.weather
     if weather is None or weather.get("ok") is not True:
         return []
-    reason = _severe(weather)
-    if reason is None:
+    severe = _severe(weather)
+    if severe is None:
         return []
+    kind, reason = severe
     place = f" in {data.home}" if data.home else ""
     return [
         Finding(
-            f"wetter:{data.now.date().isoformat()}:{reason}",
+            f"wetter:{data.now.date().isoformat()}:{kind}",
             f"Warnung: Wetter{place}: {reason}.",
         )
     ]
@@ -193,8 +198,9 @@ def nudge(data: Data, idle_hours: int, last_activity: datetime | None) -> Findin
     count = len(pending)
     return Finding(
         f"anstupser:{data.now.date().isoformat()}",
-        f"Kurze Erinnerung: {count} fällige Aufgabe{'n' if count != 1 else ''} "
-        f"wartet seit {idle_hours} Stunden ohne Anfrage.",
+        f"Kurze Erinnerung: {count} fällige "
+        f"{'Aufgaben warten' if count != 1 else 'Aufgabe wartet'} seit {idle_hours} Stunden "
+        "ohne Anfrage.",
     )
 
 
@@ -290,9 +296,10 @@ class Heartbeat:
         pushed = nudge(data, cfg.anstupsen_stunden, self._last_activity())
         if pushed is not None:
             findings.append(pushed)
+        patterns: list[Finding] | None = None
         if cfg.muster and self._patterns is not None and self._patterns_day != data.now.date():
-            self._patterns_day = data.now.date()  # einmal am Tag genügt
-            findings += self._patterns(data.now)
+            patterns = self._patterns(data.now)
+            findings += patterns
         sent = 0
         for finding in findings:
             if self._state.seen(finding.key):
@@ -306,4 +313,6 @@ class Heartbeat:
             self._state.add(finding.key, data.now)
             sent += 1
             log.info("heartbeat_warned", art=finding.key.split(":", 1)[0])
+        if patterns is not None and all(self._state.seen(p.key) for p in patterns):
+            self._patterns_day = data.now.date()  # einmal am Tag genügt
         return sent

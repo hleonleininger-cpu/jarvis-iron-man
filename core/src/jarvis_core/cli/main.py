@@ -34,7 +34,9 @@ from jarvis_core.agent import (
     ReminderWatcher,
     TextDelta,
     ToolUsed,
+    befehle,
     build_service,
+    cloud,
     diagnose,
     resolve_model_name,
 )
@@ -108,6 +110,8 @@ voice_app = typer.Typer(help="Sprachsteuerung (M2)", no_args_is_help=True)
 app.add_typer(voice_app, name="voice")
 telegram_app = typer.Typer(help="Telegram-Kanal (M17.9, ADR-038)", no_args_is_help=True)
 app.add_typer(telegram_app, name="telegram")
+discord_app = typer.Typer(help="Discord-Kanal (M17.15, ADR-039)", no_args_is_help=True)
+app.add_typer(discord_app, name="discord")
 notion_app = typer.Typer(help="Notion einrichten (nur Lesen)", no_args_is_help=True)
 app.add_typer(notion_app, name="notion")
 app.add_typer(selfcare_cli.backup_app, name="backup")
@@ -159,6 +163,14 @@ def telegram_run() -> None:
     from jarvis_telegram import run as telegram_run_module
 
     telegram_run_module.main(_settings(INTERACTIVE_LOG_LEVEL))
+
+
+@discord_app.command("run")
+def discord_run() -> None:
+    """Beantwortet deine Direktnachrichten bei Discord, solange es läuft (Strg+C beendet)."""
+    from jarvis_telegram import run as telegram_run_module
+
+    telegram_run_module.main_discord(_settings(INTERACTIVE_LOG_LEVEL))
 
 
 @voice_app.command("run")
@@ -699,6 +711,15 @@ def _dialog(
             stop_reminders()
 
 
+def _known_command(text: str) -> bool:
+    """Kurzbefehle wie "/heute" oder "/diagnose", die der Core selbst versteht."""
+    return (
+        befehle.parse_befehl(text) is not None
+        or diagnose.is_diagnose_request(text)
+        or cloud.parse_cloud_request(text) is not None
+    )
+
+
 def _dialog_loop(service: ChatService) -> None:
     session_id = service.sessions.new_id()
     typer.echo(
@@ -719,7 +740,7 @@ def _dialog_loop(service: ChatService) -> None:
             service.sessions.clear(session_id)
             typer.echo("Neues Gespräch.")
             continue
-        if text.startswith("/") and " " not in text:
+        if text.startswith("/") and " " not in text and not _known_command(text):
             # Ein vertippter Befehl soll nicht als Frage ans Modell gehen.
             typer.echo(f"Unbekannter Befehl '{text}'. Es gibt /neu und /ende.")
             continue

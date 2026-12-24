@@ -324,9 +324,9 @@ def test_cli_single_message_stays_stateless(
 ) -> None:
     recorder = _Recorder()
     prompts = _patch_cli(monkeypatch, settings, recorder, [])
-    cli_main.chat("Wer bist du?")
+    cli_main.chat("Erzähl mir etwas")
     assert "Antwort 1" in capfd.readouterr().out
-    assert prompts == [] and recorder.calls == [["Wer bist du?"]]
+    assert prompts == [] and recorder.calls == [["Erzähl mir etwas"]]
 
 
 def test_cli_dialog_does_not_send_mistyped_commands_to_the_model(
@@ -338,6 +338,16 @@ def test_cli_dialog_does_not_send_mistyped_commands_to_the_model(
     out = capfd.readouterr().out
     assert "Unbekannter Befehl '/hilfe'" in out and "Neues Gespräch." in out
     assert recorder.calls == [["Was ist 3/4 als Dezimalzahl?"]]
+
+
+def test_cli_dialog_passes_known_slash_commands_on(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    recorder = _Recorder()
+    _patch_cli(monkeypatch, settings, recorder, ["/diagnose", "/heute", "/status", "/hilfe"])
+    cli_main.chat(None)
+    out = capfd.readouterr().out
+    assert out.count("Unbekannter Befehl") == 1 and "Unbekannter Befehl '/hilfe'" in out
 
 
 def test_cli_strips_terminal_control_sequences(

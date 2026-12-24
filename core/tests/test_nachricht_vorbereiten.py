@@ -41,8 +41,9 @@ def test_whatsapp_uses_the_app_and_falls_back_to_the_web(opened: list[str]) -> N
 
 
 def test_a_dictated_number_is_made_international(opened: list[str]) -> None:
-    prepare_message_data("whatsapp", "Hallo", nummer="0171 234-5678")
-    assert parse_qs(urlsplit(opened[-1]).query)["phone"] == ["491712345678"]
+    for said in ("0171 234-5678", "+49 (0)171 2345678", "0049 171.234.5678", "+49 0171 2345678"):
+        prepare_message_data("whatsapp", "Hallo", nummer=said)
+        assert parse_qs(urlsplit(opened[-1]).query)["phone"] == ["491712345678"]
     assert prepare_message_data("whatsapp", "Hallo", nummer="ruf mich an")["ok"] is False
 
 

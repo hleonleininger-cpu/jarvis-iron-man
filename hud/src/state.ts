@@ -43,6 +43,8 @@ export interface HudState {
   recording: boolean;
   /** Hardware-Profil des Core (S/M/L), z. B. für die 3D-Ansicht (M3.10). */
   profile: string | null;
+  /** Wie sich der Assistent nennt (M17.13). */
+  assistant: string;
   mode: string;
   /** Ansicht per Sprache ("analysiere meinen Computer"): welche Kachel vorn steht, seit wann. */
   view: { name: string; at: number } | null;
@@ -76,6 +78,7 @@ export const initialState: HudState = {
   inputActive: false,
   recording: false,
   profile: null,
+  assistant: "Jarvis",
   mode: "normal",
   view: null,
   agent: null,
@@ -143,6 +146,7 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
       const recording = data.recording as Record<string, unknown> | undefined;
       const profile = data.profile as Record<string, unknown> | undefined;
       const mode = data.mode as Record<string, unknown> | undefined;
+      const assistant = data.assistant as Record<string, unknown> | undefined;
       const model = data.model as Record<string, unknown> | undefined;
       return {
         ...state,
@@ -155,6 +159,7 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
         inputActive: input?.on === true,
         recording: recording?.on === true,
         profile: profile ? str(profile.name) || null : state.profile,
+        assistant: (assistant && str(assistant.name)) || "Jarvis",
         mode: mode ? str(mode.name) || "normal" : "normal",
         level: null,
         view: null,
@@ -181,6 +186,8 @@ function applyServer(state: HudState, { event, data }: ServerEvent, now: number)
       return { ...state, recording: data.on === true };
     case "profile":
       return { ...state, profile: str(data.name) || null };
+    case "assistant":
+      return { ...state, assistant: str(data.name) || "Jarvis" };
     case "mode":
       return { ...state, mode: str(data.name) || "normal" };
     case "view": {
@@ -268,7 +275,7 @@ function applyChat(state: HudState, { event, data }: ServerEvent, now: number | 
       const messages = forgotten
         ? addMessage(state.messages, {
             role: "info",
-            text: "JARVIS kannte das bisherige Gespräch nicht mehr (z. B. nach einem Neustart).",
+            text: "Ich kannte das bisherige Gespräch nicht mehr (z. B. nach einem Neustart).",
           })
         : state.messages;
       return { ...state, sessionId: id, messages, model: str(data.model) || state.model };

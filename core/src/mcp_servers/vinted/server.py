@@ -142,9 +142,12 @@ def update_data(artikel: str, stand: str, preis: float | None, today: date) -> d
         row = _find(db, artikel)
         if isinstance(row, dict):
             return row
+        # Ein nachträglich korrigierter Preis verschiebt den Verkauf nicht in ein anderes Jahr.
+        sold_before = row["stand"] == "verkauft" and state in ("", "verkauft")
+        since = row["seit"] if sold_before else today.isoformat()
         db.execute(
             "UPDATE artikel SET stand = ?, cent = ?, seit = ? WHERE id = ?",
-            (state or row["stand"], cents or row["cent"], today.isoformat(), row["id"]),
+            (state or row["stand"], cents or row["cent"], since, row["id"]),
         )
     changed = [f"Stand {state}"] if state else []
     changed += [f"Preis {euros(cents)}"] if cents else []
@@ -181,13 +184,18 @@ def tasks_data(today: date) -> dict[str, Any]:
     return result
 
 
+def _reduced(cents: int, factor: float) -> int:
+    """Auf halbe Euro gerundet, mindestens 1 Euro, nie über dem Preis selbst."""
+    return min(cents, max(100, round(cents * factor / 50) * 50))
+
+
 def listing_text(row: sqlite3.Row) -> str:
     """Inserat nur aus dem, was im Bestand steht: nichts dazuerfunden."""
     title = " ".join(p for p in (row["marke"], row["titel"], row["groesse"]) if p)
     words = [w for w in re.findall(r"\w+", f"{row['marke']} {row['titel']}".casefold()) if w]
     facts = [f"Marke: {row['marke']}" if row["marke"] else "", f"Zustand: {row['zustand']}"]
     facts.insert(1, f"Größe: {row['groesse']}" if row["groesse"] else "")
-    lowest = max(100, round(row["cent"] * 0.8 / 50) * 50)
+    lowest = _reduced(row["cent"], 0.8)
     return "\n".join(
         [
             f"Titel: {title}", "", "Beschreibung:",
@@ -224,7 +232,7 @@ def reply_data(artikel: str, anlass: str) -> dict[str, Any]:
     if isinstance(row, dict):
         return row
     price = euros(row["cent"])
-    lower = euros(max(100, round(row["cent"] * 0.9 / 50) * 50))
+    lower = euros(_reduced(row["cent"], 0.9))
     templates = {
         "verfuegbar": f"Hi, ja, {row['titel']} ist noch da. Der Preis ist {price}.",
         "preis": f"Hi, danke für dein Angebot. Für {lower} gehört es dir.",
@@ -254,7 +262,10 @@ def vinted_list(stand: str = "") -> dict[str, Any]:
     with _db() as db:
         rows = db.execute("SELECT * FROM artikel ORDER BY id").fetchall()
     found = [_entry(row) for row in rows if not stand or row["stand"] == stand]
-    return {"ok": True, "anzahl": len(found), "artikel": found[:MAX_LISTED]}
+    result: dict[str, Any] = {"ok": True, "anzahl": len(found), "artikel": found[-MAX_LISTED:]}
+    if len(found) > MAX_LISTED:
+        result["hinweis"] = f"Nur die neuesten {MAX_LISTED} von {len(found)} gezeigt."
+    return result
 
 
 @mcp.tool()

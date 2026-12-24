@@ -6,6 +6,7 @@ Senden verschickt ausschließlich einen vorhandenen Entwurf aus dem Entwurfsordn
 enthalten nie Zugangsdaten oder Mailinhalte.
 """
 
+import base64
 import imaplib
 import re
 import smtplib
@@ -56,6 +57,9 @@ _UID = re.compile(r"^\d{1,10}$")
 _LIST_LINE = re.compile(rb'^\((?P<flags>[^)]*)\) (?:"[^"]*"|NIL) (?P<name>.+)$')
 _APPEND_UID = re.compile(rb"APPENDUID \d+ (\d+)")
 _UID_IN = re.compile(rb"UID (\d+)")
+# Merker am Entwurf vor dem Senden. Ein Standardmerker, den jeder Server kennt und der bei
+# Entwürfen sonst nichts bedeutet; er übersteht den Neustart des Servers je Anfrage.
+SEND_TRIED = "\\Answered"
 _FLAGS_IN = re.compile(rb"FLAGS \(([^)]*)\)")
 
 _TEXTS = {
@@ -126,6 +130,7 @@ class Draft:
     antwort_an: tuple[str, ...]
     betreff: str
     text: str
+    versucht: bool = False  # Senden wurde schon einmal begonnen (Merker auf dem Mailserver)
 
     @property
     def recipients(self) -> tuple[str, ...]:
@@ -186,7 +191,31 @@ def split_id(mail_id: str) -> tuple[str, str]:
     return folder, uid
 
 
+def _decode_folder(name: str) -> str:
+    """Ordnername vom Server: "Gel&APY-scht" -> "Gelöscht" (modifiziertes UTF-7, RFC 3501)."""
+
+    def plain(match: re.Match[str]) -> str:
+        code = match[1].replace(",", "/")
+        if not code:
+            return "&"
+        try:
+            return base64.b64decode(code + "=" * (-len(code) % 4)).decode("utf-16-be")
+        except ValueError:  # kein gültiges UTF-7: unverändert lassen
+            return match[0]
+
+    return re.sub(r"&([A-Za-z0-9+,]*)-", plain, name)
+
+
+def _encode_folder(name: str) -> str:
+    def coded(match: re.Match[str]) -> str:
+        raw = base64.b64encode(match[0].encode("utf-16-be")).decode("ascii")
+        return "&" + raw.rstrip("=").replace("/", ",") + "-"
+
+    return re.sub(r"[^\x20-\x7e]+", coded, name.replace("&", "&-"))
+
+
 def _quote(folder: str) -> str:
+    folder = _encode_folder(folder)
     return '"' + folder.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
@@ -248,7 +277,7 @@ class MailClient:
                 name = name[1:-1].replace('\\"', '"').replace("\\\\", "\\")
             flags = {f.lower() for f in match["flags"].decode("ascii", "replace").split()}
             if "\\noselect" not in flags:
-                folders[name] = flags
+                folders[_decode_folder(name)] = flags
         return folders
 
     @staticmethod
@@ -310,15 +339,15 @@ class MailClient:
 
     @staticmethod
     def _header(mail_id: str, msg: EmailMessage, seen: bool) -> Header:
-        date = str(msg.get("Date", ""))
+        date = _head(msg, "Date")
         try:
             date = f"{parsedate_to_datetime(date).astimezone():%Y-%m-%d %H:%M}"
         except (TypeError, ValueError, IndexError):
             date = one_line(date, 40)
         return Header(
             id=mail_id,
-            absender=one_line(str(msg.get("From", "")), 120),
-            betreff=one_line(str(msg.get("Subject", "")), 200),
+            absender=one_line(_head(msg, "From"), 120),
+            betreff=one_line(_head(msg, "Subject"), 200),
             datum=date,
             gelesen=seen,
         )
@@ -350,7 +379,16 @@ class MailClient:
         if drafts is None:
             raise MailError("no_drafts_folder")
         found = self.list_messages(drafts, unread_only=False, limit=limit)
-        return [(header, self.load_draft(header.id).an) for header in found]
+        return [(header, self._recipients_of(header.id)) for header in found]
+
+    def _recipients_of(self, draft_id: str) -> tuple[str, ...]:
+        """Leer, wenn eine Adresse noch nicht fertig getippt ist: die Liste soll trotzdem kommen."""
+        try:
+            return self.load_draft(draft_id).an
+        except MailError as exc:
+            if exc.reason not in ("bad_address", "not_found"):
+                raise
+            return ()
 
     def read(self, mail_id: str) -> Mail:
         folder, uid = split_id(mail_id)
@@ -473,6 +511,11 @@ class MailClient:
             if folder != self._special(folders, "\\drafts", "Drafts"):
                 raise MailError("not_a_draft")
             msg = self._fetch(conn, folder, uid)
+            typ, rows = conn.uid("FETCH", uid, "(FLAGS)")
+            if typ != "OK":
+                raise MailError("connection")
+            found: list[Any] = list(rows or [])
+            tried = any(SEND_TRIED.lower().encode() in _bytes(row).lower() for row in found)
         return Draft(
             id=draft_id,
             absender=_addresses(msg, "From")[0] if _addresses(msg, "From") else "",
@@ -480,9 +523,19 @@ class MailClient:
             cc=tuple(_addresses(msg, "Cc")),
             bcc=tuple(_addresses(msg, "Bcc")),
             antwort_an=tuple(_addresses(msg, "Reply-To")),
-            betreff=one_line(str(msg.get("Subject", "")), 200),
+            betreff=one_line(_head(msg, "Subject"), 200),
             text=_body_text(msg),
+            versucht=tried,
         )
+
+    def _mark_tried(self, draft_id: str, on: bool) -> None:
+        folder, uid = split_id(draft_id)
+        with self._imap() as conn:
+            if conn.select(_quote(folder))[0] != "OK":
+                raise MailError("connection")
+            change = "+FLAGS.SILENT" if on else "-FLAGS.SILENT"
+            if conn.uid("STORE", uid, change, f"({SEND_TRIED})")[0] != "OK":
+                raise MailError("connection")
 
     def send(self, draft: Draft) -> tuple[int, str | None]:
         """Verschickt genau diesen (zuvor geladenen und geprüften) Entwurf. Gibt die Zahl der
@@ -505,6 +558,7 @@ class MailClient:
         msg["Date"] = formatdate(localtime=True)
         msg["Message-ID"] = make_msgid(domain="jarvis.local")
         msg.set_content(draft.text)
+        self._mark_tried(draft.id, True)  # geht das nicht, wird auch nichts gesendet
         started = False  # ab dem Übertragen der Nachricht ist der Ausgang bei einem Abbruch unklar
         try:
             smtp = self._smtp_factory()
@@ -517,8 +571,15 @@ class MailClient:
                 with suppress(Exception):
                     smtp.quit()
         except smtplib.SMTPAuthenticationError:
+            with suppress(MailError):
+                self._mark_tried(draft.id, False)
             raise MailError("login_failed") from None
-        except (smtplib.SMTPException, OSError):
+        except (smtplib.SMTPException, OSError) as exc:
+            if isinstance(exc, smtplib.SMTPRecipientsRefused | smtplib.SMTPSenderRefused):
+                started = False  # abgelehnt, bevor der Text übertragen wurde
+            if not started:  # sicher nicht gesendet: ein neuer Versuch ist erlaubt
+                with suppress(MailError):
+                    self._mark_tried(draft.id, False)
             raise MailError("send_unclear" if started else "send_failed") from None
         rejected = len(cast("dict[str, Any]", refused)) if isinstance(refused, dict) else 0
         accepted = len(draft.recipients) - rejected
@@ -554,6 +615,16 @@ def _parse(raw: bytes, headers_only: bool = False) -> EmailMessage:
     return parsed
 
 
+def _head(msg: EmailMessage, name: str) -> str:
+    """Eine Kopfzeile als Text. An kaputten Kopfzeilen (oft Spam) scheitert die Standardbibliothek
+    mit beliebigen Fehlern; dann gilt die rohe Zeile, damit die übrigen Mails lesbar bleiben."""
+    try:
+        return str(msg.get(name, ""))
+    except Exception:
+        raw = next((v for k, v in msg.raw_items() if k.lower() == name.lower()), "")
+        return str(raw).encode("utf-8", "replace").decode()
+
+
 def _name(part: Any) -> str:
     return one_line(str(part.get_filename() or "ohne Namen"), 120)
 
@@ -561,7 +632,11 @@ def _name(part: Any) -> str:
 def _addresses(msg: EmailMessage, name: str) -> list[str]:
     """Alle Adressen eines Kopffelds. Eine, die sich nicht sicher prüfen lässt, macht den ganzen
     Entwurf unsendbar, statt still wegzufallen (sonst ginge die Mail an weniger Leute)."""
-    found = [a for _, a in getaddresses([str(v) for v in msg.get_all(name, [])]) if a]
+    try:
+        lines = [str(v) for v in msg.get_all(name, [])]
+    except Exception:  # kaputte Kopfzeile, siehe _head
+        raise MailError("bad_address") from None
+    found = [a for _, a in getaddresses(lines) if a]
     if not all(_ADDRESS.match(a) for a in found):
         raise MailError("bad_address")
     return found

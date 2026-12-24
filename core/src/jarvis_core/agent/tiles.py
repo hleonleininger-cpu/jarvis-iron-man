@@ -27,6 +27,7 @@ log = structlog.get_logger("jarvis.tiles")
 
 TZ = ZoneInfo("Europe/Berlin")
 TOOL_SECONDS = 300.0  # Termine und Aufgaben höchstens alle fünf Minuten
+KEEP_SECONDS = 3600.0  # so lange gilt der letzte gute Stand, wenn eine Quelle ausfällt
 RETRY_SECONDS = 60.0  # nach einem Fehler frühestens so bald wieder
 CANCEL_RETRY_SECONDS = (
     10.0  # nach Abbruch (eine Anfrage hatte Vorrang): bald, sonst fehlen die Kacheln
@@ -190,7 +191,7 @@ def tasks_tile(data: object) -> Tile:
     }
 
 
-def widget_lines(tiles: dict[str, Any]) -> list[str]:
+def widget_lines(tiles: dict[str, Any], today: date) -> list[str]:
     """Kurzfassung der Kacheln für ein Widget auf dem Home-Bildschirm (M8.6): wenige Zeilen
     Klartext, damit ein Kurzbefehl oder Scriptable sie ohne weiteres Umbauen anzeigen kann."""
     lines: list[str] = []
@@ -203,9 +204,11 @@ def widget_lines(tiles: dict[str, Any]) -> list[str]:
             clock = (
                 "" if first.get("ganztaegig") else f" {start[11:16]}" if len(start) >= 16 else ""
             )
-            lines.append(f"Termin:{clock} {_short(first.get('titel'))}")
+            left = (date.fromisoformat(start[:10]) - today).days if len(start) >= 10 else 0
+            day = "" if left <= 0 else " morgen" if left == 1 else f" {start[8:10]}.{start[5:7]}."
+            lines.append(f"Termin:{day}{clock} {_short(first.get('titel'))}")
         else:
-            lines.append("Keine Termine heute.")
+            lines.append("Keine Termine in den nächsten 7 Tagen.")
     tasks = _as_dict(tiles.get("missionen")) or {}
     if tasks.get("ok"):
         count = tasks.get("anzahl")
@@ -231,6 +234,7 @@ class TileService:
         self._now = now
         self._tools: dict[str, Tile] | None = None
         self._tools_at: float | None = None
+        self._good_at: dict[str, float] = {}  # Kachel -> zuletzt wirklich gelesen
         self._stand: str | None = None
         self._loading: asyncio.Task[None] | None = None
         psutil.cpu_percent(interval=None)  # der erste Wert ist immer 0: einmal vorab messen
@@ -305,8 +309,13 @@ class TileService:
                     tiles["missionen"] = _none("Keine Aufgabenliste eingerichtet.")
                 # Konnte eine Quelle diesmal nicht gelesen werden, gilt ihr letzter guter Stand.
                 old = self._tools or {}
+                clock = self._clock()
                 for name, tile in tiles.items():
-                    if not tile.get("ok") and old.get(name, {}).get("ok"):
+                    if tile.get("ok"):
+                        self._good_at[name] = clock
+                    elif old.get(name, {}).get("ok") and (
+                        clock - self._good_at.get(name, clock) < KEEP_SECONDS
+                    ):
                         tiles[name] = old[name]
                 self._tools = tiles
                 self._tools_at = self._clock()

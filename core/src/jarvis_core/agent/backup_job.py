@@ -35,6 +35,7 @@ class BackupJob:
         self._record = record  # Audit: nur "ok" oder "failed"
         self._announce = announce
         self._now = now
+        self._loop: asyncio.AbstractEventLoop | None = None
         self._failed_day: str | None = None  # Fehler höchstens einmal am Tag melden
 
     @property
@@ -42,6 +43,7 @@ class BackupJob:
         return self._config.aktiv
 
     async def run(self) -> None:
+        self._loop = asyncio.get_running_loop()
         while True:
             try:
                 await asyncio.to_thread(self.tick)
@@ -80,4 +82,8 @@ class BackupJob:
         today = f"{self._now():%Y-%m-%d}"
         if self._failed_day != today:
             self._failed_day = today
-            self._announce(f"Warnung: Das automatische Backup ist fehlgeschlagen. {reason}")
+            text = f"Warnung: Das automatische Backup ist fehlgeschlagen. {reason}"
+            if self._loop is None:
+                self._announce(text)
+            else:  # tick läuft in einem Nebenthread, die Zuhörer hängen an der Schleife
+                self._loop.call_soon_threadsafe(self._announce, text)

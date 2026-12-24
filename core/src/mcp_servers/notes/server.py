@@ -8,17 +8,15 @@ add_note und complete_note schreiben sofort; die Bestätigung erzwingt der Core 
 import argparse
 import re
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from mcp.server.mcpserver import MCPServer
 
-from mcp_servers.calendar.timeutil import normalize_when
+from mcp_servers.calendar.timeutil import TZ, normalize_when
 from mcp_servers.notes.store import NORMAL_PRIORITY, TIMER, Habit, Note, NoteStore
 
-TZ = ZoneInfo("Europe/Berlin")
 DEFAULT_FILE = Path.home() / ".jarvis" / "notizen.sqlite3"
 MAX_TEXT_LENGTH = 1000
 MAX_LISTED = 50
@@ -77,9 +75,11 @@ def _relative_due(text: str, today: date) -> date | None:
         return today
     if word in ("morgen", "uebermorgen"):
         return today + timedelta(days=1 if word == "morgen" else 2)
+    if word in ("gestern", "vorgestern"):  # Gewohnheit nachtragen
+        return today - timedelta(days=1 if word == "gestern" else 2)
     if word in WEEKDAY_NAMES:
         return today + timedelta(days=(WEEKDAY_NAMES[word] - today.weekday() - 1) % 7 + 1)
-    match = re.fullmatch(r"in (\d{1,3}) tagen?", word)
+    match = re.fullmatch(r"in (\d{1,3}) tag(?:en?)?", word)
     if match and 0 < int(match.group(1)) <= MAX_DAYS_AHEAD:
         return today + timedelta(days=int(match.group(1)))
     return None
@@ -386,6 +386,15 @@ def _parse_update(
     return found, due, priority, category
 
 
+def _moved_reminder(note: Note, due: date | None, now: datetime) -> datetime | None:
+    """Wird eine Aufgabe verschoben, wandert ihre offene Erinnerung um dieselbe Zahl Tage mit. None,
+    wenn es nichts zu verschieben gibt oder sie dann in der Vergangenheit läge."""
+    if due is None or note.due is None or note.remind_at is None or note.reminded_at is not None:
+        return None
+    moved = note.remind_at.astimezone(TZ) + (due - note.due)
+    return moved if due != note.due and moved > now else None
+
+
 def preview_update_data(
     id: int | None = None,
     faellig: str | None = None,
@@ -401,6 +410,8 @@ def preview_update_data(
     parts: list[str] = []
     if due:
         parts.append(f"fällig {due:%d.%m.%Y}")
+    if remind := _moved_reminder(found, due, now or datetime.now(TZ)):
+        parts.append(f"Erinnerung {remind:%d.%m.%Y %H:%M}")
     if priority:
         parts.append(f"Priorität {PRIORITY_NAMES[priority]}")
     if kategorie is not None:
@@ -424,7 +435,8 @@ def update_data(
     if isinstance(parsed, dict):
         return parsed
     found, due, priority, category = parsed
-    changed = store().update(found.id, due, priority, category)
+    remind = _moved_reminder(found, due, now or datetime.now(TZ))
+    changed = store().update(found.id, due, priority, category, remind)
     assert changed is not None
     return {
         "ok": True,
@@ -472,7 +484,7 @@ def check_habit_data(
     if habit is None:
         return _fail(f"Es gibt keine Gewohnheit mit der Nummer {id}.", "not_found")
     try:
-        day = _parse_due(datum) or today
+        day = _parse_due(datum, today) or today
     except ValueError as exc:
         return _fail(str(exc))
     if day > today:
@@ -556,7 +568,7 @@ def timer_data(
     label = (text or "").strip()[
         :MAX_TEXT_LENGTH
     ] or f"Timer ({_duration(int(length.total_seconds()))})"
-    return _start_timer(label, current + length, current)
+    return _start_timer(label, (current.astimezone(UTC) + length).astimezone(TZ), current)
 
 
 def alarm_data(
@@ -564,7 +576,8 @@ def alarm_data(
 ) -> dict[str, Any]:
     current = (now or datetime.now(TZ)).astimezone(TZ)
     try:
-        clock = time.fromisoformat(uhrzeit.strip().replace(".", ":"))
+        said = uhrzeit.strip().replace(".", ":")
+        clock = time.fromisoformat(f"0{said}" if said[1:2] == ":" else said)  # "7:30"
     except ValueError:
         return _fail(f"Ungültige Uhrzeit '{uhrzeit}'. Erwartet HH:MM.")
     if datum and datum.strip():
@@ -641,8 +654,9 @@ def add_habit(name: str) -> dict[str, Any]:
 
 @mcp.tool()
 def check_habit(id: int, datum: str | None = None) -> dict[str, Any]:
-    """Hakt eine Gewohnheit für heute ab (id aus list_habits); datum 'JJJJ-MM-TT' trägt einen
-    früheren Tag nach (höchstens 30 Tage). Meldet Serie und ob der Nutzer wieder angefangen hat."""
+    """Hakt eine Gewohnheit für heute ab (id aus list_habits); datum 'gestern' oder 'JJJJ-MM-TT'
+    trägt einen früheren Tag nach (höchstens 30 Tage). Meldet Serie und ob der
+    Nutzer wieder angefangen hat."""
     return check_habit_data(id, datum)
 
 
@@ -703,10 +717,11 @@ def update_note(
     kategorie: str | None = None,
     suche: str | None = None,
 ) -> dict[str, Any]:
-    """Verschiebt eine Aufgabe (neues faellig: 'JJJJ-MM-TT', 'morgen' oder ein Wochentag wie
-    'Freitag') oder ändert Priorität ('niedrig', 'normal', 'hoch') bzw. Kategorie (leer = keine).
-    Die Aufgabe nennst du entweder mit suche (Text der Aufgabe, z. B. 'Zahnarzt') oder mit id aus
-    list_notes. Direkt aufrufen: die Bestätigung holt das System selbst beim Nutzer ein."""
+    """Verschiebt eine Aufgabe samt offener Erinnerung (neues faellig: 'JJJJ-MM-TT', 'morgen' oder
+    ein Wochentag wie 'Freitag') oder ändert Priorität ('niedrig', 'normal', 'hoch') bzw. Kategorie
+    (leer = keine). Die Aufgabe nennst du entweder mit suche (Text der Aufgabe, z. B. 'Zahnarzt')
+    oder mit id aus list_notes. Direkt aufrufen: die Bestätigung holt das System selbst beim Nutzer
+    ein."""
     return update_data(id, faellig, prioritaet, kategorie, suche)
 
 
@@ -719,10 +734,15 @@ def complete_note(id: int) -> dict[str, Any]:
 
 @mcp.tool()
 def preview_add_note(
-    text: str, faellig: str | None = None, erinnern_um: str | None = None
+    text: str,
+    faellig: str | None = None,
+    erinnern_um: str | None = None,
+    prioritaet: str | None = None,
+    kategorie: str | None = None,
+    wiederholung: str | None = None,
 ) -> dict[str, Any]:
     """Interne Vorschau für add_note (schreibt nichts)."""
-    return preview_add_data(text, faellig, erinnern_um)
+    return preview_add_data(text, faellig, erinnern_um, None, prioritaet, kategorie, wiederholung)
 
 
 @mcp.tool()

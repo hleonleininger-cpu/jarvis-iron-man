@@ -205,3 +205,52 @@ async def test_emergency_stop_halts_the_night_shift_until_morning(tmp_path: Path
     await h.shift.tick()
     h.now = NIGHT
     assert await h.shift.tick() is True and h.ran == ["A", "B"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(("night", "opened"), [(frozenset[str](), False), ({"pc"}, True)])
+async def test_a_fixed_command_at_night_obeys_the_same_limit(
+    tmp_path: Path, night: frozenset[str], opened: bool
+) -> None:
+    """ "Nachtschicht: Öffne Spotify" ging ohne Modell an der Grenze für die Nacht vorbei."""
+    from jarvis_core.config.settings import McpServerConfig
+    from jarvis_core.mcp_hub import current_channel
+    from jarvis_core.policy import RiskClass
+
+    pc = McpServerConfig(
+        command="python",
+        args=[str(Path(__file__).parent / "fake_mcp_server.py")],
+        tools={"open_app": RiskClass.WRITE_LOCAL, "app_usage": RiskClass.READ},
+    )
+    settings = Settings(data_dir=tmp_path / "data", mcp_servers={"pc": pc})
+    service = build_service(settings, AuditLog(settings.audit_db_path), TestModel(), "test")
+    hub = service.hub
+    hub.night_servers = frozenset(night)
+    async with hub:
+        token = current_channel.set("nacht")
+        try:
+            done = await hub.call_internal_args("open_app", {"name": "Spotify"})
+            read = await hub.read_tool("app_usage", {})
+        finally:
+            current_channel.reset(token)
+        assert (done is not None, read is not None) == (opened, opened)
+        assert await hub.call_internal_args("open_app", {"name": "Spotify"}) is not None
+
+
+@pytest.mark.anyio
+async def test_the_screen_switch_also_counts_for_fixed_commands(tmp_path: Path) -> None:
+    from jarvis_core.config.settings import McpServerConfig
+    from jarvis_core.policy import RiskClass
+
+    screen = McpServerConfig(
+        command="python",
+        args=[str(Path(__file__).parent / "fake_mcp_server.py")],
+        tools={"app_usage": RiskClass.READ},
+        requires="screen",
+    )
+    settings = Settings(data_dir=tmp_path / "data", mcp_servers={"screen": screen})
+    hub = build_service(settings, AuditLog(settings.audit_db_path), TestModel(), "test").hub
+    async with hub:
+        assert await hub.call_internal_args("app_usage", {}) is None
+        hub.screen_enabled = True
+        assert await hub.call_internal_args("app_usage", {}) is not None

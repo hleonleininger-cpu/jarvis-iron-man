@@ -72,7 +72,7 @@ async def test_chat_without_tool_need_uses_no_tool(tmp_path: Path) -> None:
     settings = _settings(tmp_path)
     model = TestModel(call_tools=[], custom_output_text="Ich bin JARVIS.")
     service = build_service(settings, AuditLog(settings.audit_db_path), model, "test")
-    events = await _collect(service, "Wer bist du?")
+    events = await _collect(service, "Erzähl mir etwas")
     assert not any(isinstance(e, ToolUsed) for e in events)
     assert "".join(e.text for e in events if isinstance(e, TextDelta)) == "Ich bin JARVIS."
     assert _tool_rows(settings) == []

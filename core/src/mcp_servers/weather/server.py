@@ -104,6 +104,8 @@ class _Daily(BaseModel):
     temperature_2m_min: list[float | None] = []
     temperature_2m_max: list[float | None] = []
     precipitation_probability_max: list[float | None] = []
+    sunrise: list[str | None] = []
+    sunset: list[str | None] = []
 
 
 class _Forecast(BaseModel):
@@ -119,6 +121,11 @@ def _at[T](values: list[T], index: int) -> T | None:
     return values[index] if index < len(values) else None
 
 
+def _clock(moment: str | None) -> str | None:
+    """'2026-12-24T16:25' -> '16:25' (Ortszeit)."""
+    return moment[11:16] if moment and len(moment) >= 16 else None
+
+
 def _daily_forecast(daily: _Daily | None) -> list[dict[str, Any]]:
     """Je Tag Datum, Tiefst-/Höchstwert, Zustand, Regenwahrscheinlichkeit; fehlende Werte None."""
     if daily is None:
@@ -130,6 +137,8 @@ def _daily_forecast(daily: _Daily | None) -> list[dict[str, Any]]:
             "max_c": _at(daily.temperature_2m_max, index),
             "zustand": _condition(_at(daily.weather_code, index)),
             "regen_prozent": _at(daily.precipitation_probability_max, index),
+            "sonnenaufgang": _clock(_at(daily.sunrise, index)),
+            "sonnenuntergang": _clock(_at(daily.sunset, index)),
         }
         for index, day in enumerate(daily.time[:FORECAST_DAYS])
     ]
@@ -196,7 +205,7 @@ def get_weather_data(ort: str) -> dict[str, Any]:
                 "current": "temperature_2m,apparent_temperature,weather_code,wind_speed_10m",
                 "daily": (
                     "weather_code,temperature_2m_min,temperature_2m_max,"
-                    "precipitation_probability_max"
+                    "precipitation_probability_max,sunrise,sunset"
                 ),
                 "forecast_days": str(FORECAST_DAYS),
                 "wind_speed_unit": "kmh",
@@ -214,8 +223,8 @@ mcp = MCPServer("weather", log_level="WARNING")
 @mcp.tool()
 def get_weather(ort: str) -> dict[str, Any]:
     """Wetter für einen Ort, z. B. "Dortmund": aktuelle Werte (Temperatur, Zustand, Wind) und
-    unter `vorhersage` je Tag Tiefst-/Höchstwert, Zustand und Regenwahrscheinlichkeit für heute
-    und die nächsten 3 Tage."""
+    unter `vorhersage` je Tag Tiefst-/Höchstwert, Zustand, Regenwahrscheinlichkeit, Sonnenauf-
+    und Sonnenuntergang für heute und die nächsten 3 Tage."""
     return get_weather_data(ort)
 
 

@@ -12,8 +12,10 @@ Läuft als eigener Prozess (stdio) und importiert nichts aus jarvis_core. Nachri
 kommen nie in Logs; Fehler nennen weder Token noch Adresse.
 """
 
+import http.client
 import ipaddress
 import json
+import socket
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -24,6 +26,8 @@ import keyring
 from keyring.errors import KeyringError
 from mcp.server.mcpserver import MCPServer
 
+from mcp_servers.redirect import UNCLEAR, UNCLEAR_STATUS, NoRedirect
+
 KEYRING_SERVICE = "jarvis"
 KEYRING_ENTRY = "pc_knoten"
 TIMEOUT_SECONDS = 80  # der Hub bricht Werkzeugaufrufe nach 90 s ab
@@ -32,10 +36,14 @@ SHOW_TIMEOUT_SECONDS = 20  # Spotify darf am PC erst starten
 MAX_BYTES = 200_000
 MAX_TEXT = 2_000
 SESSION_ID = "mac-zentrale"
+ORDER_PATH = "/v1/ask"
 PRIVATE_SUFFIXES = (".local", ".lan", ".home.arpa", ".internal", ".ts.net")
 TAILNET = ipaddress.ip_network("100.64.0.0/10")
 
 mcp = MCPServer("pcnode", log_level="WARNING")
+
+# Auch nie über einen System-Proxy: das Token bleibt im Heimnetz oder Tailnet.
+_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
 
 Send = Callable[[str, str, str, dict[str, Any] | None, float], bytes]
 
@@ -44,12 +52,20 @@ def _fail(message: str, reason: str) -> dict[str, Any]:
     return {"ok": False, "fehler": message, "grund": reason}
 
 
+def _dotted(name: str) -> str:
+    """ "134744072" und "0x08080808" sind für Betriebssysteme 8.8.8.8, kein Rechnername."""
+    try:
+        return socket.inet_ntoa(socket.inet_aton(name))
+    except (OSError, UnicodeError):
+        return name
+
+
 def is_private_host(host: str) -> bool:
     name = host.strip("[]").lower().rstrip(".")
     if not name:
         return False
     try:
-        ip = ipaddress.ip_address(name)
+        ip = ipaddress.ip_address(_dotted(name))
     except ValueError:
         return name == "localhost" or "." not in name or name.endswith(PRIVATE_SUFFIXES)
     return ip.is_loopback or ip.is_private or ip in TAILNET
@@ -73,7 +89,7 @@ def http_send(
         headers={"authorization": f"Bearer {token}", "content-type": "application/json"},
         method=method,
     )
-    with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
+    with _OPENER.open(request, timeout=timeout) as response:  # noqa: S310
         return response.read(MAX_BYTES)
 
 
@@ -95,10 +111,17 @@ def _call(
     try:
         data: Any = json.loads(send(method, url + path, token, body, timeout))
     except urllib.error.HTTPError as exc:
+        if path == ORDER_PATH and exc.code in UNCLEAR_STATUS:
+            return _fail(f"Der PC antwortet mit Status {exc.code}. {UNCLEAR}", "unklar")
         reason = "forbidden" if exc.code in (401, 403) else "http_error"
         return _fail(f"Der PC antwortet mit Status {exc.code}.", reason)
-    except TimeoutError:
-        return _fail("Der PC hat nicht rechtzeitig geantwortet.", "timeout")
+    except (
+        TimeoutError,
+        ConnectionError,
+        http.client.HTTPException,
+    ):  # abgeschickt, aber keine Antwort
+        hint = f" {UNCLEAR}" if path == ORDER_PATH else ""
+        return _fail(f"Der PC hat nicht rechtzeitig geantwortet.{hint}", "timeout")
     except (OSError, ValueError):
         return _fail(
             "Der PC ist nicht erreichbar (läuft sein Core, ist er im Tailnet?).", "unreachable"
@@ -112,7 +135,9 @@ def order_data(text: str, send: Send = http_send) -> dict[str, Any]:
     text = text.strip()
     if not text or len(text) > MAX_TEXT:
         return _fail(f"Der Auftrag muss 1 bis {MAX_TEXT} Zeichen lang sein.", "invalid_input")
-    data = _call("POST", "/v1/ask", {"text": text, "session_id": SESSION_ID}, send, TIMEOUT_SECONDS)
+    data = _call(
+        "POST", ORDER_PATH, {"text": text, "session_id": SESSION_ID}, send, TIMEOUT_SECONDS
+    )
     if data.get("ok") is False:
         return data
     return {

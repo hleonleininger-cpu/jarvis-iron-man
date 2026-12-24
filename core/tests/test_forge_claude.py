@@ -143,6 +143,18 @@ def test_stop_ends_claude_and_its_children(
     assert server.claude_stop(task_id)["grund"] == "not_running"
 
 
+def test_a_task_can_be_stopped_right_after_its_start(
+    setup: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Der Läufer trägt seine Prozessnummer erst nach dem Hochfahren ein."""
+    slow = tmp_path / "slow.py"
+    slow.write_text("import time\ntime.sleep(60)\n", encoding="utf-8")
+    monkeypatch.setattr(server, "_claude_command", [sys.executable, str(slow)])
+    task_id = server.claude_task("proj", "HUD ändern")["auftrag_id"]
+    assert server.claude_stop(task_id) == {"ok": True, "gestoppt": task_id}
+    assert server.claude_list()["laufend"] == 0
+
+
 def test_one_task_per_area_and_the_list_shows_what_runs(
     setup: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

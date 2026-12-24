@@ -1,7 +1,9 @@
 """Konfiguration: jarvis.toml + Umgebungsvariablen (Präfix JARVIS_)."""
 
+import contextlib
 import ipaddress
 import os
+import socket
 from pathlib import Path
 from typing import Any, Literal, Self
 from urllib.parse import urlsplit
@@ -45,13 +47,21 @@ PRIVATE_SUFFIXES = (".local", ".lan", ".home.arpa", ".internal", ".ts.net")
 TAILNET = ipaddress.ip_network("100.64.0.0/10")
 
 
+def _dotted(name: str) -> str:
+    """ "134744072" und "0x08080808" sind für Betriebssysteme 8.8.8.8, kein Rechnername."""
+    try:
+        return socket.inet_ntoa(socket.inet_aton(name))
+    except (OSError, UnicodeError):
+        return name
+
+
 def is_private_host(host: str) -> bool:
     """localhost, private/Loopback-/Tailnet-Adressen oder Rechnernamen ohne öffentliche Domain."""
     name = host.strip("[]").lower().rstrip(".")
     if not name:
         return False
     try:
-        ip = ipaddress.ip_address(name)
+        ip = ipaddress.ip_address(_dotted(name))
     except ValueError:
         return name == "localhost" or "." not in name or name.endswith(PRIVATE_SUFFIXES)
     return ip.is_loopback or ip.is_private or ip in TAILNET
@@ -281,6 +291,17 @@ class TelegramConfig(BaseModel):
     server: list[str] = ["weather", "notes"]
 
 
+class DiscordConfig(BaseModel):
+    """Abschnitt `[discord]` (M17.15, ADR-039). Ohne `user_id` startet der Kanal nicht."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # Nur die Direktnachrichten dieses Kontos werden beantwortet.
+    user_id: int | None = None
+    # Wie bei Telegram: nur diese Server, dort nur Lesen und lokales Schreiben ohne Rückfrage.
+    server: list[str] = ["weather", "notes"]
+
+
 class VoiceConfig(BaseModel):
     """Abschnitt `[voice]` in jarvis.toml (M2, ADR-023). Der Sprachclient ist standardmäßig aus."""
 
@@ -445,6 +466,8 @@ class Settings(BaseSettings):
     embed_model: str = Field(default="nomic-embed-text", min_length=1, max_length=80)
     # Wohnort für Fragen ohne Ortsangabe (z. B. "Wie ist das Wetter?"), etwa "Dortmund".
     home_location: str | None = Field(default=None, max_length=80)
+    # Wie sich der Assistent nennt und zeigt (M17.13). Hören auf "Hey Ultron": voice.wake_ultron.
+    name: Literal["JARVIS", "Ultron"] = "JARVIS"
     # Wie JARVIS den Nutzer anspricht (Masterauftrag: "Master").
     anrede: str = Field(default="Master", min_length=1, max_length=40)
     # Geplante Routinen (M7): Morgenbriefing, Abendrückblick, Wochen-/Monats-/Jahresrückblick.
@@ -466,6 +489,7 @@ class Settings(BaseSettings):
     # Sprachclient (M2, ADR-023): standardmäßig aus.
     voice: VoiceConfig = VoiceConfig()
     telegram: TelegramConfig = TelegramConfig()
+    discord: DiscordConfig = DiscordConfig()
     # Zugangstoken für /v1/* (ADR-011). None = automatisch: Pflicht, sobald host nicht lokal ist.
     require_api_token: bool | None = None
     # Zweite Adresse nur fürs Handy (Tailnet-IP dieses Rechners). Lokal geht weiter alles ohne
@@ -501,12 +525,16 @@ class Settings(BaseSettings):
     @field_validator("host")
     @classmethod
     def _reject_wildcard_host(cls, value: str) -> str:
-        if value.strip() in FORBIDDEN_HOSTS:
+        host = value.strip()
+        everywhere = host in FORBIDDEN_HOSTS or not is_private_host(host)
+        with contextlib.suppress(ValueError):  # auch "0" und "0:0:0:0:0:0:0:0" heißen: überall
+            everywhere = everywhere or ipaddress.ip_address(_dotted(host)).is_unspecified
+        if everywhere:
             raise ValueError(
                 "Bindung an alle Netzwerkschnittstellen (0.0.0.0) ist nicht erlaubt; "
                 "erlaubt sind 127.0.0.1 oder eine konkrete Tailnet-Adresse."
             )
-        return value.strip()
+        return host
 
     @field_validator("routinen")
     @classmethod

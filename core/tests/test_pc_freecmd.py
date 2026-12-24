@@ -87,7 +87,7 @@ def test_execute_runs_through_zsh_and_clips_output() -> None:
         return 0, "x" * (freecmd.MAX_OUTPUT_CHARS + 50)
 
     result = freecmd.execute("ls ~/Downloads", runner)
-    assert calls == [["/bin/zsh", "-c", "ls ~/Downloads"]]
+    assert calls == [["/bin/zsh", "-o", "noclobber", "-o", "appendcreate", "-c", "ls ~/Downloads"]]
     assert result["ok"] is True and result["gekuerzt"] is True
     assert len(str(result["ausgabe"])) == freecmd.MAX_OUTPUT_CHARS
 

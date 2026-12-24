@@ -16,7 +16,7 @@ from jarvis_core.secrets.store import SecretsError, read_secret_field
 
 log = structlog.get_logger("jarvis.push")
 
-NEUTRAL_TEXT = "JARVIS hat etwas für dich."
+NEUTRAL_TEXT = "{name} hat etwas für dich."
 TIMEOUT_SECONDS = 10.0
 
 
@@ -25,9 +25,11 @@ class Pusher:
         self,
         config: PushConfig,
         topic: Callable[[], str | None] = lambda: read_secret_field("ntfy", "token"),
+        name: str = "JARVIS",
     ) -> None:
         self._config = config
         self._topic = topic
+        self._name = name
 
     @property
     def enabled(self) -> bool:
@@ -42,14 +44,14 @@ class Pusher:
         if not topic:
             log.warning("push_no_topic")
             return False
-        headers = {"Title": "JARVIS", "Priority": "high"}
+        headers = {"Title": self._name, "Priority": "high"}
         if self._config.klick:
             headers["Click"] = self._config.klick
         try:
             async with httpx2.AsyncClient(timeout=TIMEOUT_SECONDS, trust_env=False) as client:
                 reply = await client.post(
                     f"{self._config.server.rstrip('/')}/{topic}",
-                    content=NEUTRAL_TEXT.encode(),
+                    content=NEUTRAL_TEXT.format(name=self._name).encode(),
                     headers=headers,
                 )
             reply.raise_for_status()

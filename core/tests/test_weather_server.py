@@ -106,6 +106,8 @@ def test_forecast_days_are_returned(monkeypatch: pytest.MonkeyPatch) -> None:
     assert days[1] == {
         "datum": "2026-11-10", "min_c": 6.0, "max_c": 9.5, "zustand": "leichter Regen",
         "regen_prozent": 85,
+        "sonnenaufgang": None,
+        "sonnenuntergang": None,
     }  # fmt: skip
     assert days[2]["zustand"] is None  # fehlender Wert wird nicht geraten
     assert days[3]["zustand"] == "Wettercode 1234" and days[3]["regen_prozent"] is None
@@ -169,3 +171,23 @@ def test_network_error_is_not_retried_with_the_short_name(monkeypatch: pytest.Mo
     monkeypatch.setattr(server, "fetch", down)
     assert "nicht erreichbar" in get_weather_data("Dortmund, Deutschland")["fehler"]
     assert calls == ["Dortmund, Deutschland"]
+
+
+def test_sunrise_and_sunset_come_with_the_forecast(monkeypatch: pytest.MonkeyPatch) -> None:
+    daily = {
+        "time": ["2026-12-24", "2026-12-25"],
+        "sunrise": ["2026-12-24T08:36", "2026-12-25T08:36"],
+        "sunset": ["2026-12-24T16:25", None],
+    }
+    asked: dict[str, str] = {}
+
+    def fake_fetch(url: str, params: dict[str, str]) -> bytes:
+        asked.update(params)
+        body = GEO if url == server.GEOCODING_URL else {**FORECAST, "daily": daily}
+        return json.dumps(body).encode()
+
+    monkeypatch.setattr(server, "fetch", fake_fetch)
+    today, tomorrow = get_weather_data("Dortmund")["vorhersage"]
+    assert (today["sonnenaufgang"], today["sonnenuntergang"]) == ("08:36", "16:25")
+    assert tomorrow["sonnenuntergang"] is None
+    assert "sunrise" in asked["daily"] and "sunset" in asked["daily"]

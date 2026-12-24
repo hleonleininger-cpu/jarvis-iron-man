@@ -30,7 +30,7 @@ from jarvis_core.agent.subagents import (
 )
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings
-from jarvis_core.config.settings import McpServerConfig
+from jarvis_core.config.settings import McpServerConfig, RoleConfig
 from jarvis_core.mcp_hub.select import ToolSelector
 from jarvis_core.policy import RiskClass
 
@@ -47,6 +47,23 @@ def test_parse_team_request() -> None:
     assert parse_team_request("/TEAM") == ""
     assert parse_team_request("/teams x") is None
     assert parse_team_request("Wetter") is None
+
+
+@pytest.mark.parametrize(
+    ("said", "task"),
+    [
+        ("Frag das Team, was diese Woche wichtig ist", "was diese Woche wichtig ist"),
+        ("Hey Jarvis, frag mal das ganze Team: Woche planen", "Woche planen"),
+        ("Gib dem Team den Auftrag, die Woche zu planen", "die Woche zu planen"),
+        ("Das Team soll morgen gewinnen", None),
+        ("Teammeeting", None),
+        ("Welches Team hat gestern gewonnen?", None),
+        ("Das Team hat gewonnen", None),
+        ("Frag das Team", None),
+    ],
+)
+def test_the_team_can_be_asked_by_voice(said: str, task: str | None) -> None:
+    assert parse_team_request(said) == task
 
 
 def test_parse_subtasks() -> None:
@@ -97,12 +114,15 @@ class Team:
         self.delay = delay
         self.sub_seen: list[str] = []  # Nutzertext + Verlauf je Sub-Agent-Lauf
         self.sub_tools: list[set[str]] = []
+        self.sub_instructions: list[str] = []
+        self.split_instructions = ""
         self.running = self.peak = 0
         self.both_running = asyncio.Event()
 
     async def _decide(self, messages: list[ModelMessage], info: AgentInfo) -> str | None:
         text = info.instructions or ""
         if "UNABHÄNGIGE" in text:
+            self.split_instructions = text
             return self.split
         if "Fasse die Berichte" in text:
             return "Zusammenfassung"
@@ -116,6 +136,7 @@ class Team:
         ):
             self.sub_seen.append(repr(messages))
             self.sub_tools.append({t.name for t in info.function_tools})
+            self.sub_instructions.append(text)
         self.running += 1
         self.peak = max(self.peak, self.running)
         if self.peak >= 2:
@@ -150,6 +171,7 @@ def _service(
     parallel: int = 1,
     selector: ToolSelector | None = None,
     risk: RiskClass = RiskClass.READ,
+    roles: dict[str, RoleConfig] | None = None,
 ) -> tuple[Settings, ChatService]:
     cfg = McpServerConfig(
         command="python",
@@ -158,7 +180,10 @@ def _service(
         previews={"create_event": "preview_create_event"},
     )
     settings = Settings(
-        data_dir=tmp_path / "data", mcp_servers={"weather": cfg}, subagent_parallel=parallel
+        data_dir=tmp_path / "data",
+        mcp_servers={"weather": cfg},
+        subagent_parallel=parallel,
+        team=roles or {},
     )
     audit = AuditLog(settings.audit_db_path)
     return settings, build_service(settings, audit, team.model(), "test", selector=selector)
@@ -287,3 +312,49 @@ async def test_local_write_confirmation_is_reset_after_team(tmp_path: Path) -> N
     _, service = _service(tmp_path, team)
     await _collect(service, "/team Wetter und Notiz")
     assert service.hub.confirm_local_writes is False
+
+
+NAMED = "1. Astra: Trends prüfen\n2. Qwen: Lernplan prüfen\n3. Wetter: Wetter prüfen"
+ROLES = {
+    "astra": RoleConfig(werkzeuge=["get_weather"]),
+    "qwen": RoleConfig(werkzeuge=["create_event"]),
+}
+
+
+@pytest.mark.parametrize("parallel", [1, 3])
+async def test_a_named_agent_works_with_its_own_job_and_tools(
+    tmp_path: Path, parallel: int
+) -> None:
+    team = Team(split=NAMED, delay=0.02)
+    _, service = _service(tmp_path, team, parallel=parallel, roles=ROLES)
+    await _collect(service, "/team Woche planen")
+    assert "Astra" in team.split_instructions and "Neon" in team.split_instructions
+    found = {
+        next((n for n in ("Astra", "Qwen") if f"antwortest als {n}" in text), ""): tools
+        for text, tools in zip(team.sub_instructions, team.sub_tools, strict=True)
+    }
+    assert found == {
+        "Astra": {"get_weather"},
+        "Qwen": {"create_event"},
+        "": {"get_weather", "create_event"},
+    }
+
+
+async def test_the_selector_only_chooses_from_the_agents_own_tools(tmp_path: Path) -> None:
+    team = Team(split="1. Astra: Termin anlegen")
+    selector = ToolSelector(fake_embed, limit=1)
+    _, service = _service(tmp_path, team, selector=selector, roles=ROLES)
+    await _collect(service, "/team Termin")
+    assert "create_event" not in team.sub_tools[0]
+
+
+async def test_parallel_agents_ask_one_question_at_a_time(tmp_path: Path) -> None:
+    team = Team()
+    _, service = _service(tmp_path, team, parallel=2, risk=RiskClass.WRITE_LOCAL)
+    open_at_once: list[int] = []
+    async for event in service.stream("/team Wetter und Notiz", channel="cli"):
+        if isinstance(event, ConfirmRequested):
+            await asyncio.sleep(0.2)  # Zeit, in der auch der zweite Agent fragen würde
+            open_at_once.append(len(service.broker.open_requests()))
+            service.broker.resolve(event.id, True)
+    assert open_at_once == [1, 1]

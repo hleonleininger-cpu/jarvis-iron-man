@@ -93,8 +93,13 @@ function confirmCard(data) {
     if (approve) button.className = "yes";
     button.addEventListener("click", async () => {
       for (const b of actions.querySelectorAll("button")) b.disabled = true;
-      const response = await call("POST", "/v1/confirm/" + encodeURIComponent(data.id), { approve });
-      button.textContent = response.ok ? label + " ✓" : label + " (zu spät)";
+      try {
+        const response = await call("POST", "/v1/confirm/" + encodeURIComponent(data.id), { approve });
+        button.textContent = response.ok ? label + " ✓" : label + " (zu spät)";
+      } catch (_) {  // Netz weg: die Rückfrage ist noch offen, also noch einmal antworten lassen
+        button.textContent = label + " (nicht gesendet, nochmal tippen)";
+        for (const b of actions.querySelectorAll("button")) b.disabled = false;
+      }
     });
     actions.appendChild(button);
   }

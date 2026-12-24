@@ -9,16 +9,20 @@ ein (Vorschau-Werkzeuge). Tagebuch und Stimmung haben mit Absicht kein Werkzeug.
 Läuft als eigener Prozess (stdio) und importiert nichts aus jarvis_core.
 """
 
+import http.client
 import json
 import re
 import urllib.error
 import urllib.request
 from collections.abc import Callable
+from datetime import date
 from typing import Any, cast
 
 import keyring
 from keyring.errors import KeyringError
 from mcp.server.mcpserver import MCPServer
+
+from mcp_servers.redirect import UNCLEAR, UNCLEAR_STATUS, NoRedirect
 
 KEYRING_SERVICE = "jarvis"
 KEYRING_ENTRY = "disziplin"
@@ -26,6 +30,8 @@ TIMEOUT_SECONDS = 10
 MAX_BYTES = 200_000
 
 mcp = MCPServer("disziplin", log_level="WARNING")
+
+_OPENER = urllib.request.build_opener(NoRedirect)
 
 Fetch = Callable[[str, str], bytes]
 Send = Callable[[str, str, dict[str, Any]], bytes]
@@ -48,7 +54,7 @@ def load_access() -> tuple[str, str] | None:
 
 def http_fetch(url: str, secret: str) -> bytes:
     request = urllib.request.Request(url, headers={"x-jarvis-secret": secret})  # noqa: S310
-    with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310
+    with _OPENER.open(request, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310
         return response.read(MAX_BYTES)
 
 
@@ -59,12 +65,19 @@ def http_post(url: str, secret: str, body: dict[str, Any]) -> bytes:
         headers={"x-jarvis-secret": secret, "content-type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310
+    with _OPENER.open(request, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310
         return response.read(MAX_BYTES)
 
 
 def _write_url(read_url: str) -> str:
     return read_url.replace("jarvis-heute", "jarvis-schreiben")
+
+
+def _no_answer(exc: Exception, dry_run: bool = False) -> dict[str, Any]:
+    refused = isinstance(exc, urllib.error.URLError) and not isinstance(exc, urllib.error.HTTPError)
+    if dry_run or refused:  # nichts geschrieben
+        return _fail("Die Disziplin-App ist nicht erreichbar.", "unreachable")
+    return _fail(f"Die Disziplin-App hat nicht geantwortet. {UNCLEAR}", "unklar")
 
 
 def _write(body: dict[str, Any], send: Send) -> dict[str, Any]:
@@ -80,10 +93,12 @@ def _write(body: dict[str, Any], send: Send) -> dict[str, Any]:
     try:
         data: Any = json.loads(send(_write_url(url), secret, body))
     except urllib.error.HTTPError as exc:
+        if exc.code in UNCLEAR_STATUS:
+            return _no_answer(exc)
         reason = "forbidden" if exc.code in (401, 403) else "http_error"
         return _fail(f"Die Disziplin-App antwortet mit Status {exc.code}.", reason)
-    except (OSError, ValueError):
-        return _fail("Die Disziplin-App ist nicht erreichbar.", "unreachable")
+    except (OSError, ValueError, http.client.HTTPException) as exc:
+        return _no_answer(exc)
     if not isinstance(data, dict) or cast("dict[str, Any]", data).get("ok") is not True:
         return _fail("Die Disziplin-App hat die Änderung nicht angenommen.", "rejected")
     return {"ok": True, "quelle": "Disziplin-App (live)", **data}
@@ -94,8 +109,11 @@ def _homework_body(fach: str, titel: str, faellig: str, minuten: int) -> dict[st
         return "Das Fach fehlt."
     if not titel.strip():
         return "Der Titel fehlt (was ist zu tun?)."
-    if faellig and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", faellig):
-        return "Fällig bitte als JJJJ-MM-TT."
+    try:
+        if faellig and f"{date.fromisoformat(faellig)}" != faellig:
+            raise ValueError
+    except ValueError:
+        return "Fällig bitte als JJJJ-MM-TT, und den Tag muss es geben."
     if not 5 <= minuten <= MAX_MINUTES:
         return f"Der Aufwand muss zwischen 5 und {MAX_MINUTES} Minuten liegen."
     return {
@@ -189,10 +207,12 @@ def _api_write(body: dict[str, Any], send: Send) -> dict[str, Any]:
         )
     except urllib.error.HTTPError as exc:
         hint = _app_reason(exc)
+        if exc.code in UNCLEAR_STATUS and not hint:
+            return _no_answer(exc, dry_run=body.get("trocken") is True)
         reason = "forbidden" if exc.code in (401, 403) else "rejected" if hint else "http_error"
         return _fail(hint or f"Die Disziplin-App antwortet mit Status {exc.code}.", reason)
-    except (OSError, ValueError):
-        return _fail("Die Disziplin-App ist nicht erreichbar.", "unreachable")
+    except (OSError, ValueError, http.client.HTTPException) as exc:
+        return _no_answer(exc, dry_run=body.get("trocken") is True)
     answer = cast("dict[str, Any]", data) if isinstance(data, dict) else {}
     values: object = answer.get("daten")
     if answer.get("ok") is not True or not isinstance(values, dict):

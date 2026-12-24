@@ -42,7 +42,7 @@ def test_health(settings: Settings) -> None:
 def test_chat_streams_deltas_then_done(settings: Settings) -> None:
     model = TestModel(custom_output_text="Ich bin JARVIS, Ihr Assistent.")
     client = TestClient(create_app(settings, model, "test"), base_url="http://127.0.0.1")
-    events = _events(client, "Wer bist du?")
+    events = _events(client, "Erzähl mir etwas")
     kinds = [kind for kind, _ in events]
     assert kinds[-1] == "done"
     assert set(kinds[:-1]) == {"delta"}

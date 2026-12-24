@@ -448,8 +448,27 @@ zeigt deine chat_id. In jarvis.toml `[telegram] chat_id = ...` eintragen, neu st
 Dann dieselbe Wetterfrage als Sprachnachricht: erst "Verstanden: ...", dann die Antwort (braucht
 `jarvis voice setup` auf diesem Rechner).
 
+**Discord** (am PC oder Mac): unter discord.com/developers einen Bot anlegen, auf einen eigenen
+Server einladen, Token selbst mit `jarvis secrets set discord_token` eingeben, in jarvis.toml
+`[discord] user_id = ...` eintragen, `jarvis discord run`. Dann dem Bot als Direktnachricht dieselben
+Sätze schreiben wie bei Telegram.
+
+**Google-Kalender** (am Mac, nur lesen): calendar.google.com im Browser, Einstellungen, den Kalender
+links anklicken, "Kalender integrieren", "Privatadresse im iCal-Format" kopieren. Dann selbst
+`jarvis secrets set google_kalender` eingeben und die Adresse einfügen (nie in einen Chat). Core neu
+starten. "Was steht diese Woche an?" nennt jetzt auch Google-Termine, auch wiederkehrende.
+
+**Frag das Team** (dauert mit dem lokalen Modell mehrere Minuten): "Frag das Team, was diese Woche
+für Schule und Clip-Kanal wichtig ist". Im HUD laufen die Teilaufgaben mit den Namen Astra, Neon
+und Qwen durch, am Ende kommt eine Zusammenfassung.
+
 **Sofortbefehle** (Antwort kommt sofort): "Wie spät haben wir es?", "Musik aus", "Starte Spotify",
 "Schließ Discord" (mit Rückfrage). "Schließ Explorer" wird abgelehnt.
+Neu am 24.12., bisher nur mit Attrappen geprüft: "Weck mich morgen um halb sieben", "Timer für eine
+halbe Stunde", "Stell einen Timer für die Pizza auf 12 Minuten", "Erinnere mich heute Abend um 8 ans
+Training", "Was habe ich am Freitag vor?", "Neuer Termin: Zahnarzt morgen um 15 Uhr", "Mute", "Wie
+viele Tage bis Weihnachten?". Am Mac sperrt "Sperr den Mac" jetzt den Mac und nicht mehr den PC.
+Bei "morgen um 3" ohne "früh" oder "Nachmittag" antwortet weiter das Modell.
 **Schwebende Kugel** (Strg+Alt+O oder Tray "Overlay"): mit der Maus verschieben, daneben klicken
 geht durch; Overlay aus und wieder an: sie bleibt an ihrer Stelle.
 
@@ -1148,6 +1167,36 @@ Modellwahl. Hier misst du nur, wie schnell die Modelle auf beiden Geräten sind.
    Aufgaben bestehen. Die Entscheidung, wo das Gehirn läuft, triffst du danach.
 
 Melde Fehler mit der Nummer (T21).
+
+## T22 Nachtarbeit vom 24.12. (ca. 15 Minuten, am PC und am Mac, nach dem Einspielen)
+
+Vorher den neuen Stand auf beiden Rechnern einspielen und JARVIS neu starten. Alles wird gesprochen.
+
+1. Ohne Modell, die Antwort kommt nach wenigen Sekunden:
+   - "Hey Jarvis, was ist mein nächster Termin?" Erwartet: "Als Nächstes: ..., morgen um 15 Uhr."
+   - "Setz Milch auf die Einkaufsliste", danach "Streich Milch von der Einkaufsliste".
+   - "Trag ein Glas Wasser ein." Erwartet: Rückfrage mit 250 ml, nach dem Ja steht es in der App.
+   - "Was muss ich noch machen?", "Starte den Fokusmodus für 40 Minuten", "Wirf eine Münze".
+   - "Wie heißt du?" Erwartet: "Ich bin JARVIS, dein Assistent."
+   - Danach "Was hast du gesagt?" Erwartet: derselbe Satz noch einmal.
+   - "Ton aus", dann zweimal "Ton an". Erwartet: der Ton bleibt nach dem zweiten Mal an.
+   - Timer und Wecker stellen, dann "Timer aus". Erwartet: der Wecker steht noch.
+   - "Habe ich Post?", "Wann geht die Sonne unter?", "Wie warm ist es in Dortmund?".
+   - Einer Aufgabe mit Erinnerung einen neuen Tag geben. Erwartet: die Rückfrage nennt auch die
+     verschobene Erinnerung.
+2. "Frag das Team, wie ich am besten für Mathe lerne." Astra, Neon und Qwen bekommen je eine
+   Teilaufgabe, am Ende kommt eine gemeinsame Antwort. Das dauert mit dem lokalen Modell.
+3. Pilot am PC: den Editor öffnen und sagen "Schreib in den Editor: Hallo, das ist ein Test".
+   Während er tippt, zweimal Esc drücken. Erwartet: er hört sofort auf. Die Sperre für
+   Bezahlknöpfe bitte nicht auf einer echten Bestellseite ausprobieren; sie ist mit
+   automatischen Tests abgedeckt.
+4. Einen Termin löschen: "Lösch den Termin Test morgen". Erwartet nach dem Ja: "Termin gelöscht:
+   Test, morgen um 15 Uhr."
+5. Nur wenn du den Namen willst: in `jarvis.toml` ganz oben `name = "Ultron"` eintragen und neu
+   starten. "Wie heißt du?" antwortet dann mit Ultron, geweckt wird weiter mit beiden Namen.
+
+Noch einzurichten, die Zugangsdaten gibst nur du ein: Discord-Bot, Telegram-Bot und die
+Google-Privatadresse (`uv run jarvis secrets set google_kalender`).
 
 ## Wenn etwas hängt
 

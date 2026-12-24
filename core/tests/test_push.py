@@ -3,7 +3,7 @@
 import httpx2
 import pytest
 
-from jarvis_core.agent.push import NEUTRAL_TEXT, Pusher
+from jarvis_core.agent.push import Pusher
 from jarvis_core.config.settings import PushConfig
 
 
@@ -35,7 +35,7 @@ async def test_sends_only_neutral_text(monkeypatch: pytest.MonkeyPatch) -> None:
     assert await Pusher(cfg, lambda: "geheimes-thema").notify() is True
     request = rec.calls[0]
     assert str(request.url) == "https://ntfy.sh/geheimes-thema"
-    assert request.content == NEUTRAL_TEXT.encode()
+    assert request.content == "JARVIS hat etwas für dich.".encode()
     assert request.headers["Click"] == "http://100.64.0.1:8765"
 
 

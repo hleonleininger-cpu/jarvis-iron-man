@@ -46,7 +46,6 @@ mcp = MCPServer("mail", log_level="WARNING")
 _sender: str | None = None
 _provider = PROVIDERS["icloud"]
 _previewed: dict[str, str] = {}
-_attempted: set[str] = set()  # Entwürfe, deren Versand begann (Ausgang womöglich unklar)
 
 
 def load_credentials() -> Credentials:
@@ -308,11 +307,12 @@ def preview_send_data(id: str) -> dict[str, Any]:
         draft = make_client().load_draft(id.strip())
     except MailError as exc:
         return _fail(exc)
-    if draft.id in _attempted:
+    if draft.versucht:
         return {
             "ok": False,
             "fehler": "Dieser Entwurf wurde schon zum Senden abgeschickt (Ergebnis kann unklar "
-            "sein). Bitte im Ordner Gesendet nachsehen, bevor er noch einmal gesendet wird.",
+            "sein). Bitte im Ordner Gesendet nachsehen, ob er ankam. "
+            "Falls nicht, einen neuen Entwurf anlegen.",
             "grund": "already_attempted",
         }
     if len(draft.text) > MAX_SEND_PREVIEW:
@@ -353,12 +353,9 @@ def send_mail_data(id: str) -> dict[str, Any]:
             "Nichts wurde gesendet.",
             "grund": "not_previewed",
         }
-    _attempted.add(draft.id)  # ab hier ist der Ausgang bei einem Abbruch nicht sicher
     try:
         accepted, note = client.send(draft)
     except MailError as exc:
-        if exc.reason != "send_unclear":
-            _attempted.discard(draft.id)  # sicher nicht gesendet: ein neuer Versuch ist erlaubt
         return _fail(exc)
     result: dict[str, Any] = {"ok": True, "gesendet": f"Mail an {accepted} Empfänger"}
     if note:

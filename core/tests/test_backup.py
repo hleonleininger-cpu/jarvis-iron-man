@@ -1,6 +1,9 @@
 """M13.3: Backups mit Wiederherstellungstest (nur Attrappen im Temp-Ordner)."""
 
+import asyncio
+import re
 import sqlite3
+import threading
 import zipfile
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -55,6 +58,31 @@ def test_backup_contains_only_allowed_files_and_scrubs_secrets(
     assert not any("screenshots" in n or "token" in n for n in names)
     assert "abc123" not in toml and "zzz" not in toml
     assert "require_api_token = true" in toml and 'SPOTIFY_CLIENT_ID = "id"' in toml
+
+
+def test_every_database_of_the_servers_is_backed_up() -> None:
+    """Eine neue Ablage unter ~/.jarvis, die im Backup fehlt, fällt hier auf."""
+    sources = (Path(__file__).parents[1] / "src" / "mcp_servers").rglob("*.py")
+    found = {
+        name
+        for path in sources
+        for name in re.findall(
+            r'Path\.home\(\) / "\.jarvis" / "(\w+\.sqlite3)"', path.read_text(encoding="utf-8")
+        )
+    }
+    assert {"notizen.sqlite3", "akademie.sqlite3"} <= found
+    assert found <= set(backup.ITEMS["home"])
+
+
+def test_what_master_made_himself_is_backed_up(roots: dict[str, Path], tmp_path: Path) -> None:
+    for folder in ("vinted", "ablaeufe", "scans", "faehigkeiten"):
+        (roots["home"] / folder).mkdir()
+        (roots["home"] / folder / "eins.txt").write_text("x", encoding="utf-8")
+    result = backup.create_backup(tmp_path / "out", roots, NOW)
+    with zipfile.ZipFile(result.path) as archive:
+        names = set(archive.namelist())
+    assert {f"home/{f}/eins.txt" for f in ("vinted", "ablaeufe", "scans")} <= names
+    assert "home/faehigkeiten/eins.txt" not in names  # Programmcode samt Freigabe: nie einspielen
 
 
 def test_restore_roundtrip_and_verify(roots: dict[str, Path], tmp_path: Path) -> None:
@@ -318,3 +346,28 @@ def test_failed_check_removes_the_new_backup(roots: dict[str, Path], tmp_path: P
     finally:
         module.backup.verify_backup = original  # type: ignore[assignment]
     assert backup.list_backups(dest) == []
+
+
+@pytest.mark.anyio
+async def test_the_failure_is_announced_in_the_main_thread(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Die Zuhörer hängen an der Ereignisschleife; aus dem Backup-Thread weckt sie nichts."""
+    heard: list[threading.Thread] = []
+    done = asyncio.Event()
+
+    def announce(_text: str) -> None:
+        heard.append(threading.current_thread())
+        done.set()
+
+    def broken(*_args: object) -> None:
+        raise backup.BackupError("Platte voll.")
+
+    monkeypatch.setattr(backup, "create_backup", broken)
+    job = BackupJob(BackupConfig(aktiv=True), tmp_path, {}, lambda _s: None, announce)
+    task = asyncio.create_task(job.run())
+    try:
+        await asyncio.wait_for(done.wait(), 5)
+    finally:
+        task.cancel()
+    assert heard == [threading.main_thread()]

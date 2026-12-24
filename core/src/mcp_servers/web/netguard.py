@@ -7,22 +7,27 @@ wird geprüft, bevor JARVIS sie abruft.
   Multicast- oder reservierten Adressen, auch nicht als IPv4 in IPv6 verpackt;
 - verbunden wird genau mit der geprüften Adresse (sonst könnte ein zweites Auflösen nach innen
   zeigen, DNS-Rebinding); TLS prüft trotzdem den echten Namen;
-- Weiterleitungen höchstens 5, jede wird neu geprüft; höchstens 3 MB und 15 s je Abruf; nur Text,
-  HTML, XML/RSS, JSON und PDF.
+- Weiterleitungen höchstens 5, jede wird neu geprüft; höchstens 3 MB und 30 s je Abruf (15 s ohne
+  ein einziges Zeichen); nur Text, HTML, XML/RSS, JSON und PDF.
 Ein Proxy wird bewusst nicht benutzt: er würde selbst auflösen, und die Prüfung liefe ins Leere.
 """
 
+import contextlib
 import http.client
 import ipaddress
 import socket
 import ssl
+import threading
 import urllib.parse
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 
 MAX_BYTES = 3_000_000
-TIMEOUT_SECONDS = 15.0
+TIMEOUT_SECONDS = 15.0  # ohne ein einziges Zeichen
+TOTAL_SECONDS = 30.0  # für die ganze Seite, auch wenn sie nur tröpfelt
+DOWNLOAD_SECONDS = 80.0  # der Core wartet höchstens 90 s auf ein Werkzeug
+URL_SAFE = "%/:=&?~#+!$,;'@()*[]"
 MAX_REDIRECTS = 5
 PORTS = {"http": 80, "https": 443}
 ALLOWED_TYPES = (
@@ -32,6 +37,8 @@ ALLOWED_TYPES = (
 ACCEPT = "text/html,application/xhtml+xml,application/xml,application/pdf,*/*;q=0.5"
 USER_AGENT = "Mozilla/5.0 (compatible; lokaler-assistent)"  # neutral, ohne Name oder Version
 TAILNET = ipaddress.ip_network("100.64.0.0/10")
+# Nur hier liegen öffentliche IPv6-Adressen; außerhalb stecken z. B. NAT64-Umwege ins Heimnetz.
+GLOBAL_IPV6 = ipaddress.ip_network("2000::/3")
 INSIDE_MESSAGE = (
     "Diese Adresse zeigt ins eigene Netz oder auf diesen Rechner. Das rufe ich nicht ab."
 )
@@ -64,6 +71,8 @@ def is_public(address: str) -> bool:
         mapped = ip.ipv4_mapped or ip.sixtofour
         if mapped is not None:
             ip = mapped
+        elif ip not in GLOBAL_IPV6:
+            return False
     if ip.is_multicast or (isinstance(ip, ipaddress.IPv4Address) and ip in TAILNET):
         return False
     return ip.is_global
@@ -107,6 +116,7 @@ def check_url(url: str, resolver: Resolver = system_resolver) -> tuple[str, str,
     if not addresses or not all(is_public(a) for a in addresses):
         raise NetError(INSIDE_MESSAGE)
     path = urllib.parse.urlunsplit(("", "", parts.path or "/", parts.query, ""))
+    path = urllib.parse.quote(path, safe=URL_SAFE)  # "/wiki/Köln": Umlaute und Leerzeichen
     return scheme, host, port, addresses[0], path
 
 
@@ -131,10 +141,29 @@ class _PinnedHTTPS(http.client.HTTPSConnection):
 
 
 def direct_open(
-    scheme: str, host: str, port: int, ip: str, path: str, limit: int = MAX_BYTES
+    scheme: str,
+    host: str,
+    port: int,
+    ip: str,
+    path: str,
+    limit: int = MAX_BYTES,
+    seconds: float = TOTAL_SECONDS,
 ) -> tuple[int, dict[str, str], bytes]:
     connection = (_PinnedHTTPS if scheme == "https" else _PinnedHTTP)(host, ip, port)
+    late = threading.Event()
+    timer: threading.Timer | None = None
     try:
+        connection.connect()
+        line = connection.sock
+
+        def cut() -> None:
+            late.set()
+            with contextlib.suppress(OSError):
+                line.shutdown(socket.SHUT_RDWR)
+
+        timer = threading.Timer(seconds, cut)
+        timer.daemon = True
+        timer.start()
         connection.request(
             "GET",
             path,
@@ -147,10 +176,17 @@ def direct_open(
         )
         response = connection.getresponse()
         headers = {k.lower(): v for k, v in response.getheaders()}
-        return response.status, headers, response.read(limit + 1)
+        body = response.read(limit + 1)
+        if late.is_set():
+            raise NetError("Die Seite ist zu langsam.")
+        return response.status, headers, body
     except (OSError, http.client.HTTPException):
+        if late.is_set():
+            raise NetError("Die Seite ist zu langsam.") from None
         raise NetError("Die Seite ist gerade nicht erreichbar.") from None
     finally:
+        if timer is not None:
+            timer.cancel()
         connection.close()
 
 
@@ -164,6 +200,8 @@ def _follow(url: str, resolver: Resolver, opener: Opener) -> tuple[str, dict[str
             location = headers.get("location", "")
             if not location:
                 raise NetError("Die Seite leitet weiter, nennt aber kein Ziel.")
+            # Kopfzeilen kommen als Latin-1 an, gemeint ist meist UTF-8.
+            location = urllib.parse.quote(location.encode("latin-1", "replace"), safe=URL_SAFE)
             current = urllib.parse.urljoin(current, location)
             continue
         if status >= 400:
@@ -192,7 +230,9 @@ def download(
 ) -> bytes:
     """Datei bis `limit` Bytes, mit denselben Adressprüfungen. Zu groß ist ein Fehler, nie eine
     abgeschnittene Datei."""
-    _, _, body = _follow(url, resolver, opener or partial(direct_open, limit=limit))
+    _, _, body = _follow(
+        url, resolver, opener or partial(direct_open, limit=limit, seconds=DOWNLOAD_SECONDS)
+    )
     if len(body) > limit:
         raise NetError(f"Die Datei ist größer als {limit // 1_000_000} MB.")
     return body

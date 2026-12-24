@@ -11,7 +11,8 @@ _BLOCK_TAGS = frozenset(
     {"p", "div", "br", "tr", "li", "ul", "ol", "table", "h1", "h2", "h3", "h4", "h5", "h6", "hr",
      "blockquote", "pre", "section", "article", "header", "footer"}
 )  # fmt: skip
-_SKIPPED = frozenset({"script", "style", "head", "title", "noscript", "template"})
+# Ohne "head": `</head>` darf fehlen, und sein sichtbarer Text steht nur in <title>.
+_SKIPPED = frozenset({"script", "style", "title", "noscript", "template"})
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f‪-‮⁦-⁩]")
 _SPACES = re.compile(r"[ \t\xa0]+")
 _BLANK_LINES = re.compile(r"\n{3,}")

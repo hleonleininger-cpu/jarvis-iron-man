@@ -22,6 +22,7 @@ from jarvis_core.agent.heartbeat import Finding
 
 log = structlog.get_logger("jarvis.heimnetz")
 LEARN = timedelta(days=3)
+MAX_PER_CHECK = 3  # der Rest kommt beim nächsten Takt und gilt bis dahin nicht als bekannt
 MAX_DEVICES = 500  # je Netz; mehr hat kein Zuhause
 _ENTRY = re.compile(
     r"\(?(?P<ip>\d{1,3}(?:\.\d{1,3}){3})\)?(?: at)?\s+"
@@ -115,11 +116,14 @@ class HomeNetwork:
         }
         if not new or len(known) >= MAX_DEVICES:
             return []
+        learning = now - since < LEARN
+        if not learning:
+            new = dict(sorted(new.items())[:MAX_PER_CHECK])
         known.update(new)
         self._save()
-        if now - since < LEARN:
+        if learning:
             return []
-        return [Finding(f"heimnetz:{mac}", describe(ip, mac)) for mac, ip in sorted(new.items())]
+        return [Finding(f"heimnetz:{mac}", describe(ip, mac)) for mac, ip in new.items()]
 
     def _save(self) -> None:
         data = {

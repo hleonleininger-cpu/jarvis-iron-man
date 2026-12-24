@@ -36,6 +36,28 @@ def test_read_logs_keeps_kinds_not_messages(tmp_path: Path) -> None:
     assert fehler.read_logs(tmp_path / "gibtsnicht") == Counter()
 
 
+def test_old_log_lines_do_not_count_for_the_period(tmp_path: Path) -> None:
+    logs = tmp_path / "logs"
+    logs.mkdir()
+
+    def line(day: str, error: str) -> str:
+        return json.dumps(
+            {"level": "error", "event": "x_failed", "error": error, "timestamp": f"{day}T10:00:00Z"}
+        )
+
+    text = [
+        line("2026-11-01", "OSError"),
+        "ValueError: alt",
+        line("2026-12-20", "KeyError"),
+        "TypeError: neu",
+    ]
+    (logs / "notes.log").write_text("\n".join(text), encoding="utf-8")
+    since = datetime.fromisoformat("2026-12-17T00:00:00+01:00")
+    assert fehler.read_logs(logs, since) == Counter(
+        {("notes", "x_failed:KeyError"): 1, ("notes", "TypeError"): 1}
+    )
+
+
 def test_audit_outcomes_and_suggestions(tmp_path: Path) -> None:
     audit = AuditLog(tmp_path / "a.sqlite3")
     for status in ["error"] * 4 + ["ok"] * 2:

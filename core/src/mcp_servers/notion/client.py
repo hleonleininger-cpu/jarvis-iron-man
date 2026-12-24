@@ -5,6 +5,7 @@ Allowlists unten sind die einzige Stelle, die Requests zulässt; alles andere wi
 verworfen. Rohantworten verlassen dieses Paket nicht (siehe normalize.py).
 """
 
+import http.client
 import json
 import re
 import sys
@@ -15,6 +16,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from mcp_servers.notion.jsonutil import as_dict, as_list
+from mcp_servers.redirect import UNCLEAR, UNCLEAR_STATUS, NoRedirect
 
 NOTION_API_URL = "https://api.notion.com/v1"
 # Die konfigurierten IDs sind Data-Source-IDs (Schema-Audit im alten Projekt jarvis-os).
@@ -53,6 +55,7 @@ ERROR_TEXTS: dict[str, str] = {
         "Notion hat die Anfrage abgelehnt (z. B. ist die ID eine Datenbank statt einer Seite)."
     ),
     "rate_limited": "Notion begrenzt gerade die Anfragen. Bitte später erneut versuchen.",
+    "write_unclear": f"Notion hat nicht geantwortet. {UNCLEAR}",
     "unavailable": "Notion ist gerade nicht erreichbar.",
     "invalid_response": "Notion lieferte eine unerwartete Antwort.",
     "forbidden_request": "Dieser Notion-Zugriff ist nicht erlaubt.",
@@ -84,12 +87,15 @@ class Response:
 Transport = Callable[[str, str, dict[str, str], bytes | None], Response]
 
 
+_OPENER = urllib.request.build_opener(NoRedirect)
+
+
 def urllib_transport(
     method: str, url: str, headers: dict[str, str], body: bytes | None
 ) -> Response:
     request = urllib.request.Request(url, data=body, headers=headers, method=method)  # noqa: S310
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as resp:  # noqa: S310
+        with _OPENER.open(request, timeout=TIMEOUT_SECONDS) as resp:  # noqa: S310
             return Response(resp.status, resp.read().decode("utf-8", "replace"))
     except urllib.error.HTTPError as err:
         return Response(err.code, err.read().decode("utf-8", "replace"))
@@ -146,9 +152,10 @@ class NotionClient:
         payload = json.dumps(body).encode() if body is not None else None
         try:
             response = self._transport(method, f"{NOTION_API_URL}{path}", headers, payload)
-        except (OSError, TimeoutError) as exc:
+        except (OSError, http.client.HTTPException) as exc:
             log_error(step, None, f"network_error:{type(exc).__name__}")
-            raise NotionError("unavailable") from None
+            sent = path == "/pages" and not isinstance(exc, urllib.error.URLError)
+            raise NotionError("write_unclear" if sent else "unavailable") from None
         if response.status == 401:
             log_error(step, 401, _error_code(response.body))
             raise NotionError("unauthorized")
@@ -165,12 +172,14 @@ class NotionClient:
             raise NotionError("rate_limited")
         if not 200 <= response.status < 300:
             log_error(step, response.status, _error_code(response.body))
-            raise NotionError("unavailable")
+            unclear = path == "/pages" and response.status in UNCLEAR_STATUS
+            raise NotionError("write_unclear" if unclear else "unavailable")
         try:
             data: Any = json.loads(response.body)
         except ValueError:
             log_error(step, response.status, "invalid_response:not_json")
-            raise NotionError("invalid_response") from None
+            created = path == "/pages"  # angenommen, nur die Antwort ist unlesbar
+            raise NotionError("write_unclear" if created else "invalid_response") from None
         result = as_dict(data)
         if not result:
             log_error(step, response.status, "invalid_response:not_object")

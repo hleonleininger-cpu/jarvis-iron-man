@@ -38,7 +38,7 @@ class _Extractor(HTMLParser):
         del attrs
         if tag in SKIP_TAGS and tag not in VOID_TAGS:
             self._skip += 1
-        elif tag == "title":
+        elif tag == "title" and not self._skip:  # nicht der Titel eines Symbols (svg)
             self._in_title = True
         if tag in BLOCK_TAGS:
             self.parts.append("\n")
@@ -75,7 +75,7 @@ def decode(body: bytes, charset: str | None) -> str:
         name = bytes(found.group(1) if found else b"utf-8").decode("ascii").lower()
     try:
         return body.decode(name, "replace")
-    except LookupError:
+    except (LookupError, ValueError):  # unbekannter oder unbrauchbarer Zeichensatz
         return body.decode("utf-8", "replace")
 
 
@@ -89,7 +89,6 @@ def html_text(body: bytes, charset: str | None = None) -> tuple[str, str]:
 
 def pdf_text(data: bytes) -> str:
     from pypdf import PdfReader
-    from pypdf.errors import PdfReadError
 
     try:
         reader = PdfReader(io.BytesIO(data))
@@ -98,7 +97,7 @@ def pdf_text(data: bytes) -> str:
         pages = [page.extract_text() or "" for page in reader.pages[:MAX_PDF_PAGES]]
     except TextError:
         raise
-    except (PdfReadError, ValueError, KeyError, OSError, TypeError):
+    except Exception:  # pypdf wirft bei kaputten Dateien alles Mögliche
         raise TextError("Das PDF ist beschädigt oder kein PDF.") from None
     text = tidy("\n\n".join(pages))
     if not text:

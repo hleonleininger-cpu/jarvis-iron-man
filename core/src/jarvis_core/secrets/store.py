@@ -35,6 +35,11 @@ SECRETS: dict[str, SecretSpec] = {
             SecretField("password", "App-spezifisches Passwort", hidden=True),
         ),
     ),
+    # Google-Kalender nur lesend (M17.8, ADR-040): wer die Adresse kennt, liest den Kalender mit.
+    "google_kalender": SecretSpec(
+        "google_kalender",
+        (SecretField("url", "Privatadresse im iCal-Format (endet auf .ics)", hidden=True),),
+    ),
     # iCloud-Mail (M6.4, IMAP/SMTP): Apple-ID und ein app-spezifisches Passwort.
     "mail": SecretSpec(
         "mail",
@@ -84,6 +89,10 @@ SECRETS: dict[str, SecretSpec] = {
     # Telegram-Bot (M17.9, ADR-038); Master legt den Bot bei @BotFather selbst an.
     "telegram_token": SecretSpec(
         "telegram_token", (SecretField("token", "Bot-Token von @BotFather", hidden=True),)
+    ),
+    # Discord-Bot (M17.15, ADR-039); Master legt ihn im Entwicklerbereich von Discord selbst an.
+    "discord_token": SecretSpec(
+        "discord_token", (SecretField("token", "Bot-Token von Discord", hidden=True),)
     ),
     # Schlüssel des Cloud-Anbieters (M1.6, ADR-021); nur nötig, wenn [cloud] eingeschaltet ist.
     "cloud_api_key": SecretSpec(

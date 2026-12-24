@@ -74,6 +74,7 @@ async def test_the_task_starts_only_after_a_yes(tmp_path: Path) -> None:
 
 
 @pytest.mark.anyio
-async def test_telegram_cannot_change_the_code(tmp_path: Path) -> None:
-    text, asked = await _say(tmp_path, approve=True, channel="telegram")
+@pytest.mark.parametrize("channel", ["telegram", "discord"])
+async def test_a_messenger_cannot_change_the_code(tmp_path: Path, channel: str) -> None:
+    text, asked = await _say(tmp_path, approve=True, channel=channel)
     assert asked == [] and text == "Das geht nur am Rechner."

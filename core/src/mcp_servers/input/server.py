@@ -147,9 +147,11 @@ def is_blocked(window: Window) -> bool:
     return any(word in title for word in _blocked) or exe in BLOCKED_EXES
 
 
-def _system_shortcut(codes: list[int]) -> bool:
-    """Mac-Kürzel, die wie die Windows-Taste aus dem Fenster hinausführen."""
+def _system_shortcut(codes: list[int], mac: bool) -> bool:
+    """Kürzel, die wie die Windows-Taste aus dem Fenster hinausführen."""
     keys = set(codes)
+    if not mac:  # Startmenü, Task-Manager, Fensterwechsel
+        return bool(keys & {0x11, 0x12} and 0x1B in keys) or {0x12, 0x09} <= keys
     if CMD in keys and keys & {0x20, 0x09}:  # Spotlight, Programmwechsel
         return True
     if 0x11 in keys and keys & {0x25, 0x26, 0x27, 0x28}:  # Mission Control, Schreibtische
@@ -173,8 +175,8 @@ def parse_keys(combo: str, mac: bool = False) -> list[int] | str:
     if unknown:
         return f"Unbekannte Taste: {unknown[0][:20]}."
     codes = [known[name] for name in names]
-    if mac and _system_shortcut(codes):
-        return "Systemtasten (Spotlight, Programmwechsel, Abmelden) drücke ich nie."
+    if _system_shortcut(codes, mac):
+        return "Systemtasten (Startmenü, Spotlight, Programmwechsel, Abmelden) drücke ich nie."
     return codes
 
 
@@ -363,7 +365,7 @@ def pilot_steps_data(fenster: str, schritte: list[Schritt]) -> dict[str, Any]:
         return _fail(str(exc), "os_error")
     if found is not None:
         return _refusal(found)
-    return run_steps_data(window.title, schritte)
+    return run_steps_data(window.title, schritte, ohne_ja=True)
 
 
 def preview_steps_data(fenster: str, schritte: list[Schritt]) -> dict[str, Any]:
@@ -432,16 +434,36 @@ def _inside(step: Schritt, rect: tuple[int, int, int, int]) -> tuple[int, int] |
     return (x, y) if left <= x < right and top <= y < bottom else None
 
 
-def _do(step: Schritt, rect: tuple[int, int, int, int], handle: int) -> str | None:
+def _verdict_now(step: Schritt, target: Control | None, last: Control | None) -> str | None:
+    """Urteil direkt vor dem Schritt: Klicks davor können das Fenster verändert haben."""
+    if step.aktion in ("klick", "doppelklick", "rechtsklick"):
+        return pilot.judge_click(target) if target else None
+    # Der gemeldete Fokus kann kurz hinterherhinken: das zuletzt bediente Feld zählt mit.
+    seen = [target] if target else [c for c in (last, adapter().focused()) if c is not None]
+    if step.aktion == "tippen":
+        verdicts = {pilot.judge_text(step.text or "", c) for c in seen or [None]}
+    elif step.aktion == "tasten":
+        codes = parse_keys(step.tasten or "", _mac())
+        combo = _key_words(codes) if isinstance(codes, list) else ""
+        verdicts = {pilot.judge_keys(combo, c, _mac()) for c in seen or [None]}
+        if not seen and combo.casefold() in ("enter", "leertaste"):
+            verdicts.add("frage")  # niemand weiß, welcher Knopf damit gedrückt wird
+    else:
+        return None
+    return "nie" if "nie" in verdicts else "frage" if "frage" in verdicts else None
+
+
+def _target(step: Schritt, handle: int) -> Control | str | None:
+    if not step.element:
+        return None
+    window = next((w for w in adapter().windows() if w.handle == handle), None)
+    if window is None:
+        return "das Fenster ist zu"
+    return _find_control(window, step.element, step.aktion == "tippen")
+
+
+def _do(step: Schritt, rect: tuple[int, int, int, int], target: Control | None) -> str | None:
     """Führt einen geprüften Schritt aus; gibt einen Abbruchgrund zurück oder None."""
-    target: Control | None = None
-    if step.element:
-        window = next((w for w in adapter().windows() if w.handle == handle), None)
-        typing = step.aktion == "tippen"
-        found = _find_control(window, step.element, typing) if window else "das Fenster ist zu"
-        if isinstance(found, str):
-            return found
-        target = found
     if step.aktion == "tippen":
         if target is not None:  # erst ins Feld klicken
             adapter().click(target.x, target.y, "links", False)
@@ -466,7 +488,8 @@ def _do(step: Schritt, rect: tuple[int, int, int, int], handle: int) -> str | No
     return None
 
 
-def run_steps_data(fenster: str, schritte: list[Schritt]) -> dict[str, Any]:
+def run_steps_data(fenster: str, schritte: list[Schritt], ohne_ja: bool = False) -> dict[str, Any]:
+    """`ohne_ja`: der Pilot; er hört auf, sobald ein Schritt Masters Ja bräuchte."""
     words = check_steps(schritte)
     if isinstance(words, dict):
         return words
@@ -495,8 +518,27 @@ def run_steps_data(fenster: str, schritte: list[Schritt]) -> dict[str, Any]:
         else:
             return _fail("Das Fenster ließ sich nicht nach vorne holen. Nichts getan.", "os_error")
         rect = adapter().rect(window.handle)
+        last: Control | None = None
         for number, step in enumerate(schritte, 1):
-            reason = _stop_reason(window, started, left_at) or _do(step, rect, window.handle)
+            reason = _stop_reason(window, started, left_at)
+            if reason is None:
+                target = _target(step, window.handle)
+                if isinstance(target, str):
+                    reason = target
+                else:
+                    verdict = _verdict_now(step, target, last)
+                    if verdict == "nie" or (verdict and ohne_ja):
+                        message = "Das Fenster hat sich verändert, " + (
+                            "und Bezahlen, Karten- und Passwortfelder bediene ich nie."
+                            if verdict == "nie"
+                            else "dieser Schritt braucht Masters Ja. Nimm dafür run_steps."
+                        )
+                        return {
+                            **_refusal((verdict, f"Abgebrochen vor Schritt {number}: {message}")),
+                            "erledigte_schritte": done,
+                        }
+                    reason = _do(step, rect, target)
+                    last = None if step.aktion == "tasten" else target or last
             left_at = adapter().cursor()
             if reason is not None:
                 return {

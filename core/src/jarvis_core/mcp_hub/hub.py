@@ -29,7 +29,7 @@ from jarvis_core.status import MAX_TEXT, StatusBus
 log = structlog.get_logger("jarvis.mcp")
 
 # Kanal der laufenden Anfrage ("cli", "api"); wird vom Agent gesetzt.
-TELEGRAM_CHANNEL = "telegram"  # kommt aus dem Internet (M17.9, ADR-038)
+REMOTE_CHANNELS = ("telegram", "discord")  # kommen aus dem Internet (ADR-038, ADR-039)
 NIGHT_CHANNEL = "nacht"  # unbeaufsichtigte Nachtschicht-Aufträge (M7.12)
 current_channel: ContextVar[str] = ContextVar("jarvis_channel", default="cli")
 # "Schick eine Mail an mich": Empfänger ist die eigene Adresse, nie die vom Modell eingesetzte.
@@ -49,6 +49,13 @@ INVALID_TOOL_NAME = "<ungültiger Name>"
 # Werkzeuge, die in Simulationen nie angeboten werden: Suchbegriffe oder Adressen gehen ins Netz.
 NO_SIMULATION = frozenset({"web_search", "research", "read_webpage", "youtube_summary_source"})
 TOOL_TIMEOUT_MESSAGE = "Das Werkzeug hat nicht rechtzeitig geantwortet. Es liegt kein Ergebnis vor."
+# Beim Ändern kann die Aktion trotzdem angekommen sein: nie von selbst wiederholen (J-016).
+WRITE_TIMEOUT_MESSAGE = (
+    "Es kam nicht rechtzeitig eine Antwort. Ob es geklappt hat, ist offen: "
+    "bitte erst nachsehen, bevor es wiederholt wird."
+)
+WRITE_ERROR_MESSAGE = "Das ist mit einem Fehler abgebrochen. Bitte nachsehen, ob es geklappt hat."
+NOT_RUNNING_MESSAGE = "Das Werkzeug dafür ist gerade nicht gestartet. Es wurde nichts geändert."
 
 
 def safe_tool_name(name: str) -> str:
@@ -192,6 +199,10 @@ def _is_failure(result: Any) -> bool:
     return mapping.get("ok") is False
 
 
+def _failed(reason: str, message: str) -> dict[str, Any]:
+    return {"ok": False, "grund": reason, "fehler": message}
+
+
 class McpHub:
     def __init__(
         self,
@@ -234,7 +245,7 @@ class McpHub:
         # Nachtschicht (M7.12): im Kanal "nacht" laufen nur lesende und lokal schreibende
         # Werkzeuge dieser Server; alles andere wird abgelehnt (nicht erst gefragt).
         self.night_servers: frozenset[str] = frozenset()
-        self.telegram_servers: frozenset[str] = frozenset()
+        self.remote_servers: dict[str, frozenset[str]] = {}  # je Boten-Kanal
 
     @property
     def has_input_servers(self) -> bool:
@@ -533,18 +544,30 @@ class McpHub:
                 ms=round((time.monotonic() - started) * 1000),
             )  # fmt: skip
 
-    def _telegram_forbids(self, server: str, tool: str, risk: RiskClass, channel: str) -> bool:
-        """Über Telegram: nur freigegebene Server, nie Mail, Bildschirm, Maus oder Tastatur, nie
-        etwas mit Rückfrage. Gilt auf allen drei Wegen zum Werkzeug."""
-        if channel != TELEGRAM_CHANNEL:
+    def _remote_forbids(self, server: str, tool: str, risk: RiskClass, channel: str) -> bool:
+        """Über Telegram und Discord: nur freigegebene Server, nie Mail, Bildschirm, Maus oder
+        Tastatur, nie etwas mit Rückfrage. Gilt auf allen drei Wegen zum Werkzeug."""
+        if channel not in REMOTE_CHANNELS:
             return False
         cfg = self._servers[server]
         return (
-            server not in self.telegram_servers
+            server not in self.remote_servers.get(channel, frozenset())
             or risk not in (RiskClass.READ, RiskClass.WRITE_LOCAL)
             or cfg.eingabe
             or bool(cfg.requires)
             or _mail_tool(cfg, tool)
+        )
+
+    def _night_forbids(self, server: str, risk: RiskClass, channel: str) -> bool:
+        """Nachtaufträge: nur lesen und lokal schreiben auf den freigegebenen Servern. Gilt wie
+        `_remote_forbids` auf allen Wegen zum Werkzeug, auch für feste Befehle."""
+        cfg = self._servers[server]
+        return channel == NIGHT_CHANNEL and (
+            server not in self.night_servers
+            or cfg.eingabe  # nachts nie Maus und Tastatur
+            or risk not in (RiskClass.READ, RiskClass.WRITE_LOCAL)
+            or cfg.netz
+            or bool(cfg.requires)
         )
 
     async def _gate(self, server: str, call_tool: CallTool, name: str, args: dict[str, Any]) -> Any:
@@ -557,16 +580,10 @@ class McpHub:
             )
             return DENY_MESSAGE
         cfg = self._servers[server]
-        if self._telegram_forbids(server, name, risk, channel):
+        if self._remote_forbids(server, name, risk, channel):
             self._record(channel, name, risk, Decision.DENY, "blocked")
             return DENY_MESSAGE
-        if channel == NIGHT_CHANNEL and (
-            server not in self.night_servers
-            or cfg.eingabe  # nachts nie Maus und Tastatur
-            or risk not in (RiskClass.READ, RiskClass.WRITE_LOCAL)
-            or cfg.netz
-            or cfg.requires
-        ):
+        if self._night_forbids(server, risk, channel):
             self._record(channel, name, risk, Decision.DENY, "blocked")
             return DENY_MESSAGE
         if cfg.requires == "screen" and not self.screen_enabled:
@@ -620,7 +637,7 @@ class McpHub:
         except TimeoutError:
             self._record(channel, name, risk, decision, "timeout")
             log.warning("tool_timeout", server=server, tool=name)
-            return TOOL_TIMEOUT_MESSAGE
+            return TOOL_TIMEOUT_MESSAGE if risk is RiskClass.READ else WRITE_TIMEOUT_MESSAGE
         except Exception:
             self._record(channel, name, risk, decision, "error")
             raise
@@ -641,7 +658,7 @@ class McpHub:
             if guard.on_mail_read is not None:
                 guard.on_mail_read()
         log.info("tool_call", server=server, tool=name, risk=str(risk))
-        remote = channel == TELEGRAM_CHANNEL or (guard is not None and guard.extern)
+        remote = channel in REMOTE_CHANNELS or (guard is not None and guard.extern)
         if private and remote:  # ein Mailfenster: nur lokal
             return MAIL_LOCAL_MESSAGE
         return result
@@ -755,7 +772,9 @@ class McpHub:
         Werkzeuge, die in jarvis.toml als READ oder WRITE_LOCAL deklariert sind, also ohne
         Rückfrage laufen; alles andere bleibt dem Modell mit Bestätigung vorbehalten. Policy und
         Audit wie bei jedem Aufruf (Kanal aus `current_channel`, nie Argumente oder Ergebnis).
-        Gibt None zurück, wenn es nicht geht."""
+        None heißt: hier nicht vorhanden oder nicht erlaubt, das Modell darf übernehmen. Ist eine
+        Änderung gescheitert oder ohne Antwort geblieben, kommt eine Fehlermeldung zurück, damit
+        das Modell sie nicht ein zweites Mal ausführt (J-016)."""
         server: str | None = None
         risk = RiskClass.READ
         for name in self._connected:
@@ -764,12 +783,21 @@ class McpHub:
                 server, risk = name, declared
                 break
         if server is None:
-            return None
+            down = any(
+                self._risk(name, tool) is RiskClass.WRITE_LOCAL
+                for name in self._servers
+                if self.only is None or name in self.only
+            )
+            return _failed("not_running", NOT_RUNNING_MESSAGE) if down else None
         channel = current_channel.get()
         decision = decide(risk, PolicyContext(channel=channel))
         if risk is RiskClass.WRITE_LOCAL and self.confirm_local_writes:
             decision = Decision.CONFIRM  # wer lokale Schreibzugriffe bestätigen will, bekommt sie
-        if self._telegram_forbids(server, tool, risk, channel):
+        if self._servers[server].requires == "screen" and not self.screen_enabled:
+            decision = Decision.DENY
+        if self._remote_forbids(server, tool, risk, channel) or self._night_forbids(
+            server, risk, channel
+        ):
             decision = Decision.DENY
         if decision is not Decision.ALLOW:
             self._record(channel, tool, risk, decision, "blocked")
@@ -780,14 +808,15 @@ class McpHub:
             )
         except TimeoutError:
             self._record(channel, tool, risk, decision, "timeout")
-            return None
+            reading = risk is RiskClass.READ
+            return None if reading else _failed("timeout", WRITE_TIMEOUT_MESSAGE)
         except Exception:
             self._record(channel, tool, risk, decision, "error")
-            return None
+            return None if risk is RiskClass.READ else _failed("error", WRITE_ERROR_MESSAGE)
         data: Any = result.data
         self._record(channel, tool, risk, decision, "error" if _is_failure(data) else "ok")
         self._announce_window(tool, data, args)
-        return None if channel == TELEGRAM_CHANNEL and _is_private(data) else data
+        return None if channel in REMOTE_CHANNELS and _is_private(data) else data
 
     @staticmethod
     def _handover_to(args: dict[str, Any]) -> tuple[str, str] | None:
@@ -842,7 +871,9 @@ class McpHub:
         decision = decide(RiskClass.READ, PolicyContext(channel=channel))
         if self._servers[server].requires == "screen" and not self.screen_enabled:
             decision = Decision.DENY  # der Server kann noch laufen, der Schalter zählt
-        if self._telegram_forbids(server, tool, RiskClass.READ, channel):
+        if self._remote_forbids(server, tool, RiskClass.READ, channel) or self._night_forbids(
+            server, RiskClass.READ, channel
+        ):
             decision = Decision.DENY
         if decision is not Decision.ALLOW:
             self._record(channel, tool, RiskClass.READ, decision, "blocked")
@@ -862,7 +893,7 @@ class McpHub:
         self._record(
             channel, tool, RiskClass.READ, decision, "error" if _is_failure(data) else "ok"
         )
-        return None if channel == TELEGRAM_CHANNEL and _is_private(data) else data
+        return None if channel in REMOTE_CHANNELS and _is_private(data) else data
 
     def record_unknown_tool(self, name: str) -> None:
         """Modell wollte ein unbekanntes Werkzeug aufrufen: abgelehnt und protokolliert."""

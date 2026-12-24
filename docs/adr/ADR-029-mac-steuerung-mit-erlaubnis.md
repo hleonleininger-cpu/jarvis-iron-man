@@ -40,3 +40,15 @@ Herunterladen und Starten anderer Programme. Die eigentliche Grenze ist eine fes
 lesender Befehle: an jeder Befehlsstelle muss einer davon stehen (anders als am Mac). Auch dieser
 Filter ist keine Sandbox. Ausgaben
 können Text aus fremden Dateien enthalten; er ist nie ein Befehl.
+
+## Nachtrag 24.12.2026 (Umgehungen geschlossen)
+Eine Durchsicht fand Befehle, die trotz Filter durchgekommen wären (nach Masters Ja). Jetzt gesperrt:
+- Mac: Weiterreichen an eine zweite Shell (`| /bin/sh`, `bash -c`), Befehlsnamen aus Variablen,
+  Leeren und Überschreiben (`truncate`, `>|`, `tee`, `cp /dev/null`, `git clean`), Löschen, Senden
+  und Tippen über AppleScript, Hochladen (`curl -T`, `scp`, `nc`), Mails, Nachrichten,
+  Browserdaten, Zwischenablage und `~/.jarvis`. Die Shell läuft mit `noclobber`: `>` überschreibt
+  keine vorhandene Datei. `mv` und `cp` können das weiterhin.
+- Windows: `% Delete` (ruft die Methode ohne Klammern auf), Zuweisungen an `$_`, Wagenrücklauf als
+  Trenner, Netzpfade (`\\rechner\x` schickt die Windows-Anmeldung mit).
+- Beide: unsichtbare Zeichen und Steuerzeichen, damit die Vorschau zeigt, was läuft.
+Beleg: core/tests/test_freecmd_umgehungen.py. Bekannte Grenze bleibt ein Skript aus einer Datei.

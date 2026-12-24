@@ -70,6 +70,8 @@ def _git(path: Path, *args: str) -> tuple[int, str]:
                 "-c",
                 "core.fsmonitor=false",
                 "-c",
+                "core.quotepath=false",  # Umlaute lesbar
+                "-c",
                 "core.hooksPath=/dev/null",
                 "-c",
                 "core.pager=cat",
@@ -103,7 +105,7 @@ def git_status_data(projekt: str) -> dict[str, Any]:
         return _fail("Git konnte den Stand nicht lesen.", "git_failed")
     lines = out.splitlines()
     branch = lines[0].removeprefix("## ") if lines else "?"
-    changed = [line[3:] for line in lines[1:]]
+    changed = [line[3:].strip('"') for line in lines[1:]]
     return {
         "ok": True,
         "zweig": branch,
@@ -180,17 +182,7 @@ def run_tests_data(projekt: str) -> dict[str, Any]:
         return _fail(f"Für '{name}' ist kein Testbefehl eingerichtet.", "not_configured")
     started = time.monotonic()
     try:
-        done = subprocess.run(  # noqa: S603 - Befehl stammt aus der Konfiguration, kein Shell
-            command,
-            cwd=repo,
-            env=skills.minimal_env(),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=TEST_SECONDS,
-            check=False,
-        )
+        done = skills.run_limited(command, repo, skills.minimal_env(), TEST_SECONDS)
         code, output = done.returncode, f"{done.stdout}\n{done.stderr}"
     except subprocess.TimeoutExpired:
         code, output = -1, f"Abgebrochen nach {TEST_SECONDS} Sekunden."

@@ -55,6 +55,7 @@ class _Session:
     turns: list[_Turn] = field(default_factory=lambda: [])
     mail_read: bool = False  # Mailinhalt steht im Verlauf (M6.4): Senden bleibt gesperrt
     mail_at: float | None = None  # letzte Frage zu Mails (ADR-035)
+    said: str = ""  # zuletzt ausgegebener Text, nur für "Was hast du gesagt?"
 
 
 class SessionStore:
@@ -177,14 +178,27 @@ class SessionStore:
         return session is not None and session.mail_read
 
     def mark_mail_read(self, session_id: str) -> None:
+        self._opened(session_id).mail_read = True
+
+    def keep_said(self, session_id: str, text: str) -> None:
+        """Merkt sich die letzte Ausgabe, auch schnelle Antworten, die nicht in den Verlauf (und so
+        an kein Modell) kommen."""
+        self._opened(session_id).said = text
+
+    def said(self, session_id: str) -> str:
+        self._expire()
+        session = self._sessions.get(session_id)
+        return session.said if session else ""
+
+    def _opened(self, session_id: str) -> _Session:
         self._expire()
         session = self._sessions.get(session_id)
         if session is None:
             session = self._sessions[session_id] = _Session(self._clock())
-        session.mail_read = True
         self._touch(session_id, session)
         while len(self._sessions) > self._max_sessions:
             self._sessions.popitem(last=False)
+        return session
 
     def clear(self, session_id: str) -> bool:
         """Vergisst die Sitzung. False, wenn es sie nicht (mehr) gab."""

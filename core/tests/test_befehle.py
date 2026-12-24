@@ -832,7 +832,7 @@ def test_every_daily_command_runs_in_the_quick_branch() -> None:
 def test_small_talk_date_and_timer_need_no_model() -> None:
     for said, kind in (
         ("Wie geht es dir?", befehle.Befehl.DIRECT),
-        ("Wie heißt du?", befehle.Befehl.DIRECT),
+        ("Wie heißt du?", befehle.Befehl.WHO),
         ("Was ist heute für ein Tag", befehle.Befehl.DATE),
         ("Wie lange noch auf dem Timer", befehle.Befehl.TIMER_LIST),
     ):
@@ -844,7 +844,7 @@ def test_small_talk_date_and_timer_need_no_model() -> None:
 
 def test_more_everyday_commands() -> None:
     for said, kind, text in (
-        ("Ton aus", befehle.Befehl.VOLUME, "stumm"),
+        ("Ton aus", befehle.Befehl.VOLUME, "aus"),
         ("Musik weiter", befehle.Befehl.RESUME, ""),
         ("Stopp den Timer", befehle.Befehl.TIMER_STOP, ""),
         ("Setz Milch auf die Einkaufsliste", befehle.Befehl.SHOPPING, "Milch kaufen"),
@@ -879,7 +879,7 @@ def test_spotify_sentences() -> None:
 
 def test_declined_spotify_answers_briefly() -> None:
     request = befehle.Request(befehle.Befehl.SONG, text="x", answers="track")
-    assert befehle.spotify_reply(request, "Der Nutzer hat abgelehnt.") == "Gut, ich lasse es."
+    assert befehle.spotify_reply(request, "nein", "nein") == "Gut, ich lasse es."
 
 
 @pytest.mark.parametrize(

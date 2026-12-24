@@ -54,6 +54,8 @@ KINDS = {
 def _control(node: Any) -> Control | None:
     kind = KINDS.get(node.ControlTypeName)
     name = " ".join((node.Name or "").split())[:80]
+    if kind == "Feld":
+        name = name or "Eingabefeld"  # auch ohne Beschriftung: es könnte ein Passwortfeld sein
     if kind is None or not name or node.IsOffscreen:
         return None
     box = node.BoundingRectangle

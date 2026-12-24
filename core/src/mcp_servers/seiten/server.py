@@ -15,11 +15,13 @@ import contextlib
 import ipaddress
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import unicodedata
 import urllib.parse
 import urllib.request
 import webbrowser
@@ -111,7 +113,7 @@ def check_url(address: str) -> str | dict[str, Any]:
         return _fail("Es werden nur Webadressen (http oder https) geöffnet.")
     if parsed.username or parsed.password:
         return _fail("Adressen mit Zugangsdaten öffne ich nicht.")
-    host = parsed.hostname.casefold()
+    host = _plain_host(parsed.hostname)
     if host == "localhost" or host.endswith((".local", ".internal", ".localhost")):
         return _fail("Adressen auf den eigenen Rechner oder das Heimnetz öffne ich nicht.")
     try:
@@ -122,6 +124,16 @@ def check_url(address: str) -> str | dict[str, Any]:
         if not ip.is_global:
             return _fail("Adressen auf den eigenen Rechner oder das Heimnetz öffne ich nicht.")
     return parsed.geturl()
+
+
+def _plain_host(name: str) -> str:
+    """Rechnername so, wie ihn der Browser versteht: "127.1", "2130706433" und "127.0.0.1." sind
+    für ihn dieselbe Adresse, `ipaddress` kennt aber nur die übliche Schreibweise."""
+    host = unicodedata.normalize("NFKC", name).replace("\u3002", ".").casefold().rstrip(".")
+    try:
+        return socket.inet_ntoa(socket.inet_aton(host))
+    except (OSError, UnicodeError):
+        return host
 
 
 def _chrome() -> str | None:
@@ -411,12 +423,13 @@ def _open_app_link(url: str) -> bool:
 
 def _international(number: str) -> str | None:
     """'0171 234-5678' -> '491712345678' (ohne Plus). None: keine Telefonnummer."""
-    digits = re.sub(r"[\s()/-]", "", number)
+    digits = re.sub(r"[\s()/.-]", "", number.replace("(0)", ""))
     if not re.fullmatch(r"\+?\d{6,15}", digits):
         return None
-    if digits.startswith("+"):
-        return digits[1:]
-    return digits[2:] if digits.startswith("00") else re.sub(r"^0", "49", digits)
+    if digits.startswith(("+", "00")):
+        # "+49 0171 ...": die Null der Vorwahl entfällt hinter der Landesvorwahl
+        return re.sub(r"^490", "49", re.sub(r"^(\+|00)", "", digits))
+    return re.sub(r"^0", "49", digits)
 
 
 def prepare_message_data(app: str, text: str, an: str = "", nummer: str = "") -> dict[str, Any]:

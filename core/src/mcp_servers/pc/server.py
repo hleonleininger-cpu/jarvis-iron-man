@@ -387,11 +387,12 @@ def volume_data(aktion: str = "", schritte: int = 5, prozent: int | None = None)
             return _fail("prozent muss zwischen 0 und 100 liegen.")
         return _os(f"Lautstärke {prozent} %.", lambda: adapter().set_volume_percent(prozent))
     if aktion not in get_args(Volume.__value__):
-        return _fail("aktion muss 'lauter', 'leiser' oder 'stumm' sein.")
+        return _fail("aktion muss 'lauter', 'leiser', 'an', 'aus' oder 'stumm' sein.")
     if not 1 <= schritte <= MAX_VOLUME_STEPS:
         return _fail(f"schritte muss zwischen 1 und {MAX_VOLUME_STEPS} liegen.")
     chosen: Volume = aktion  # pyright: ignore[reportAssignmentType]
-    done = "Ton umgeschaltet (stumm/an)." if aktion == "stumm" else f"{schritte} Stufen {aktion}."
+    fixed = {"stumm": "Ton umgeschaltet (stumm/an).", "an": "Ton ist an.", "aus": "Ton ist aus."}
+    done = fixed.get(aktion, f"{schritte} Stufen {aktion}.")
     return _os(done, lambda: adapter().volume(chosen, schritte))
 
 
@@ -656,8 +657,8 @@ def control_media(aktion: str) -> dict[str, Any]:
 @mcp.tool()
 def set_volume(aktion: str = "", schritte: int = 5, prozent: int | None = None) -> dict[str, Any]:
     """Lautstärke. Genau: prozent 0 bis 100 ("Lautstärke auf 30 Prozent" -> prozent=30).
-    Sonst aktion 'lauter', 'leiser' oder 'stumm' (schaltet um); ein Schritt sind etwa 2 %,
-    Standard 5 Schritte."""
+    Sonst aktion 'lauter', 'leiser' (ein Schritt sind etwa 2 %, Standard 5 Schritte), 'aus' (Ton
+    stumm), 'an' (Ton wieder an) oder 'stumm' (schaltet um)."""
     return volume_data(aktion, schritte, prozent)
 
 

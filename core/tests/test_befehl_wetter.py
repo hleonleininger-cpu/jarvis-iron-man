@@ -1,10 +1,17 @@
 """Fester Wetterbefehl ohne Modell: Erkennung und Text."""
 
+from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic_ai.models.test import TestModel
 
-from jarvis_core.agent import befehle
+from jarvis_core.agent import TextDelta, befehle, build_service
+from jarvis_core.agent.befehle import Befehl, parse_befehl
+from jarvis_core.audit import AuditLog
+from jarvis_core.config import Settings
+from jarvis_core.config.settings import McpServerConfig
+from jarvis_core.policy import RiskClass
 
 WEATHER: dict[str, Any] = {
     "ok": True,
@@ -126,3 +133,71 @@ def test_timer_started_text_reports_the_tool_result() -> None:
     assert befehle.timer_started_text(330, {"ok": True}) == "Timer gestellt: 5 Min 30 Sek."
     assert befehle.timer_started_text(60, {"ok": False, "fehler": "zu kurz"}) == "zu kurz"
     assert "nicht gestellt" in befehle.timer_started_text(60, {})
+
+
+@pytest.mark.parametrize(
+    ("said", "day", "which"),
+    [
+        ("Wann geht die Sonne unter?", 0, "sonnenuntergang"),
+        ("Wann geht heute die Sonne auf", 0, "sonnenaufgang"),
+        ("Wann geht die Sonne morgen auf?", 1, "sonnenaufgang"),
+        ("Wann ist Sonnenuntergang", 0, "sonnenuntergang"),
+        ("Wann wird es dunkel?", 0, "sonnenuntergang"),
+        ("Wann wird es morgen hell?", 1, "sonnenaufgang"),
+    ],
+)
+def test_sun_questions_need_no_model(said: str, day: int, which: str) -> None:
+    found = parse_befehl(said)
+    assert found is not None and found.befehl is Befehl.WEATHER
+    assert (found.day, found.answers) == (day, which)
+
+
+def test_sun_answer_names_the_time_or_leaves_it_to_the_model() -> None:
+    from jarvis_core.agent.befehle import sun_text
+
+    data = {
+        "ok": True,
+        "ort": "Dortmund",
+        "vorhersage": [{"sonnenuntergang": "16:25"}, {"sonnenuntergang": None}],
+    }
+    assert sun_text(data, 0, "sonnenuntergang") == (
+        "Die Sonne geht heute in Dortmund um 16:25 Uhr unter."
+    )
+    assert sun_text(data, 1, "sonnenuntergang") is None
+    assert sun_text(data, 0, "sonnenaufgang") is None
+    assert sun_text({"ok": False}, 0, "sonnenuntergang") is None
+
+
+@pytest.mark.parametrize("said", ["Habe ich Post?", "Hab ich neue Post", "Ist Post da?"])
+def test_post_means_mails(said: str) -> None:
+    found = parse_befehl(said)
+    assert found is not None and found.befehl is Befehl.MAILS
+
+
+def test_finishing_a_task_by_name() -> None:
+    found = parse_befehl("Erledige die Aufgabe Reifen wechseln")
+    assert found is not None and (found.befehl, found.text) == (Befehl.TICK, "Reifen wechseln")
+    # Ohne "Aufgabe" ist es ein Auftrag an JARVIS, kein Abhaken.
+    assert parse_befehl("Erledige meine Hausaufgaben") is None
+
+
+@pytest.mark.anyio
+async def test_the_sun_question_is_answered_from_the_weather_server(tmp_path: Path) -> None:
+    fake = str(Path(__file__).parent / "fake_mcp_server.py")
+    weather = McpServerConfig(command="python", args=[fake], tools={"get_weather": RiskClass.READ})
+    settings = Settings(
+        data_dir=tmp_path / "data", mcp_servers={"weather": weather}, home_location="Dortmund"
+    )
+    model = TestModel(custom_output_text="MODELL", call_tools=[])
+    service = build_service(settings, AuditLog(settings.audit_db_path), model, "t")
+
+    async def say(text: str) -> str:
+        events = [e async for e in service.stream(text, channel="cli")]
+        return "".join(e.text for e in events if isinstance(e, TextDelta))
+
+    assert await say("Wann geht die Sonne unter?") == (
+        "Die Sonne geht heute in Dortmund um 16:25 Uhr unter."
+    )
+    assert (
+        await say("Wann geht morgen die Sonne unter?") == "MODELL"
+    )  # die Attrappe kennt nur heute

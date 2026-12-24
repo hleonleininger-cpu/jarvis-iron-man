@@ -44,7 +44,7 @@ from jarvis_core.agent.push import Pusher
 from jarvis_core.agent.recording import RecordingError
 from jarvis_core.agent.routinen import Routine, RoutineScheduler, RoutineState
 from jarvis_core.agent.spiegel import PeerMirror
-from jarvis_core.agent.tiles import TileService, widget_lines
+from jarvis_core.agent.tiles import TZ, TileService, widget_lines
 from jarvis_core.agent.waechter import PcWatchdog, take_sample
 from jarvis_core.api import hud, spotify_show
 from jarvis_core.audit import AuditLog
@@ -75,6 +75,7 @@ class ChatRequest(BaseModel):
     voice: bool = False
     # Vom Telegram-Client (M17.9): Kanal "telegram" mit engen Rechten und eigenem Gespräch.
     telegram: bool = False
+    discord: bool = False  # wie Telegram (M17.15)
     # Ohne Angabe gilt das gemeinsame Gespräch "haupt" (M8.7); die ID steht im `done`-Ereignis.
     session_id: str | None = Field(default=None, pattern=SESSION_ID_PATTERN)
 
@@ -345,7 +346,9 @@ def create_app(
         watcher.announce,
         lambda: watcher.listening,
     )
-    pusher = Pusher(settings.push)
+    pusher = Pusher(settings.push, name=settings.name)
+    if settings.name != "JARVIS":
+        service.status.publish("assistant", name=settings.name)
     beat = Heartbeat(
         settings.heartbeat,
         HeartbeatState(settings.data_dir / "heartbeat.json"),
@@ -492,6 +495,8 @@ def create_app(
         channel = "voice" if request.voice else "api"
         if request.telegram:  # nie das gemeinsame Gespräch, nie als "am Gerät"
             channel, session_id, local = "telegram", "telegram", False
+        elif request.discord:
+            channel, session_id, local = "discord", "discord", False
         if request.message.strip().lower() in NEW_SESSION_WORDS:
             service.sessions.clear(session_id)
 
@@ -694,7 +699,7 @@ def create_app(
     @app.get("/v1/widget", dependencies=guarded)
     async def widget_view() -> dict[str, object]:  # pyright: ignore[reportUnusedFunction]
         """Kompakter Überblick fürs iPhone-Widget (M8.6): `zeilen` plus `text` zum Einfügen."""
-        lines = widget_lines(await tiles.tiles())
+        lines = widget_lines(await tiles.tiles(), datetime.now(TZ).date())
         return {"zeilen": lines, "text": "\n".join(lines)}
 
     @app.get("/v1/events", dependencies=guarded)

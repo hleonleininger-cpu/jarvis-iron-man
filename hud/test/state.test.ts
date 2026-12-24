@@ -20,6 +20,12 @@ const run = (...actions: Action[]): HudState => actions.reduce(reducer, initialS
 const connected: Action = { type: "connection", connected: true };
 
 describe("Status-Ereignisse", () => {
+  it("kennt den Namen des Assistenten (M17.13)", () => {
+    expect(initialState.assistant).toBe("Jarvis");
+    expect(run(server("snapshot", { assistant: { name: "Ultron" } })).assistant).toBe("Ultron");
+    expect(run(server("assistant", { name: "Ultron" }), server("snapshot", {})).assistant).toBe("Jarvis");
+  });
+
   it("führt Werkzeugaufrufe von Start bis Ende", () => {
     const state = run(
       server("tool_start", { call: 1, tool: "get_weather", risk: "READ" }),

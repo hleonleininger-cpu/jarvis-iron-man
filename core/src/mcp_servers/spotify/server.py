@@ -14,6 +14,7 @@ from mcp_servers.spotify import pc
 from mcp_servers.spotify.client import (
     SEARCH_KINDS,
     Hit,
+    NowPlaying,
     SpotifyClient,
     SpotifyError,
     load_refresh_token,
@@ -28,6 +29,7 @@ FOREIGN_NOTE = (
 mcp = MCPServer("spotify", log_level="WARNING")
 # Was die Vorschau zeigte, wird auch gespielt (kein neu gesuchter, womöglich anderer Treffer).
 _previewed: dict[tuple[str, str], Hit] = {}
+_previewed_add: dict[str, NowPlaying] = {}  # Playlist -> Lied, das die Vorschau nannte
 
 
 def make_client() -> SpotifyClient:
@@ -93,10 +95,11 @@ def add_data(playlist: str) -> dict[str, Any]:
     """Der gerade laufende Titel in eine eigene Playlist."""
     try:
         client = make_client()
-        playing = client.now_playing()
+        term = _term(playlist)
+        playing = _previewed_add.pop(term, None) or client.now_playing()
         if playing is None or not playing.uri.startswith("spotify:track:"):
             return _fail(ValueError("Gerade läuft kein Lied."))
-        name = client.add_to_playlist(_term(playlist), playing.uri)
+        name = client.add_to_playlist(term, playing.uri)
     except (SpotifyError, ValueError) as exc:
         return _fail(exc)
     return {
@@ -116,6 +119,7 @@ def preview_add_data(playlist: str) -> dict[str, Any]:
         return _fail(exc)
     if playing is None:
         return _fail(ValueError("Gerade läuft kein Lied."))
+    _previewed_add[name] = playing
     return {"ok": True, "vorschau": f"'{playing.title}' kommt in die Playlist '{name}'."}
 
 

@@ -124,6 +124,27 @@ async def test_busy_source_retries(tmp_path: Path) -> None:
     assert h.delivered == [("morgen", "Text")]
 
 
+@pytest.mark.anyio
+async def test_a_failing_routine_does_not_block_the_others(tmp_path: Path) -> None:
+    delivered: list[str] = []
+
+    async def produce(routine: Routine) -> str | None:
+        if routine.name == "kaputt":
+            raise RuntimeError("Quelle kaputt")
+        return "Guten Morgen"
+
+    scheduler = RoutineScheduler(
+        [Routine("kaputt", "morgen", "07:00"), Routine("heil", "morgen", "07:00")],
+        RoutineState(tmp_path / "r.json"),
+        produce,
+        lambda routine, _text: delivered.append(routine.name),
+        lambda: True,
+        now=lambda: at("2026-12-07 07:01"),
+    )
+    await scheduler.tick()
+    assert delivered == ["heil"]
+
+
 def data(**kw: object) -> befehle.Data:
     return befehle.Data(now=at("2026-12-07T21:00"), **kw)  # type: ignore[arg-type]
 

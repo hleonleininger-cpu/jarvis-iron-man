@@ -23,7 +23,7 @@ from typing import Any, cast
 
 import psutil
 
-from mcp_servers.forge.skills import hidden_chars, minimal_env
+from mcp_servers.forge.skills import hidden_chars, kill_tree, minimal_env
 
 MAX_TASK = 4_000
 MAX_RUN_SECONDS = 3_600
@@ -63,6 +63,8 @@ def _git(repo: Path, *args: str, timeout: int = 30) -> tuple[int, str]:
                 "core.hooksPath=/dev/null",
                 "-c",
                 "core.fsmonitor=false",
+                "-c",
+                "core.quotepath=false",
                 "-c",
                 "filter.lfs.smudge=",
                 "-c",
@@ -316,12 +318,17 @@ def _alive(state: dict[str, Any]) -> bool:
     return now is not None and abs(now - created) < 1.0
 
 
+def _starting(state: dict[str, Any]) -> bool:
+    """Gestartet, aber der Läufer hat seine Prozessnummer noch nicht eingetragen."""
+    fresh = time.time() - float(state.get("start", 0)) < STARTUP_SECONDS
+    return state.get("zustand") == "laeuft" and "pid" not in state and fresh
+
+
 def _current_state(folder: Path) -> dict[str, Any]:
     """Zustand eines Auftrags; ein Läufer, der weg ist, ohne Ergebnis zu schreiben, gilt als
     abgebrochen (und wird so vermerkt)."""
     state = _read_status(folder)
-    starting = "pid" not in state and time.time() - float(state.get("start", 0)) < STARTUP_SECONDS
-    if state.get("zustand") == "laeuft" and not starting and not _alive(state):
+    if state.get("zustand") == "laeuft" and not _starting(state) and not _alive(state):
         state = {**state, "zustand": "abgebrochen"}
         _write_status(folder, state)
     return state
@@ -514,31 +521,14 @@ def _mtime(path: Path) -> float:
     return path.stat().st_mtime
 
 
-def kill_tree(pid: int) -> None:
-    """Beendet den Prozess und alle Nachfahren (Claude, Bash, Testbefehle)."""
-    try:
-        parent = psutil.Process(pid)
-        victims = [*parent.children(recursive=True), parent]
-    except psutil.Error:
-        return
-    for proc in victims:
-        try:
-            proc.terminate()
-        except psutil.Error:
-            continue
-    _, alive = psutil.wait_procs(victims, timeout=5)
-    for proc in alive:
-        try:
-            proc.kill()
-        except psutil.Error:
-            continue
-
-
 def stop(base: Path, task_id: str) -> dict[str, Any]:
     if not ID.fullmatch(task_id):
         return _fail("Ungültige Auftragsnummer.")
     folder = base / task_id
     state = _read_status(folder)
+    while _starting(state):  # sonst liefe ein gerade gestarteter Auftrag trotz Stopp weiter
+        time.sleep(0.05)
+        state = _read_status(folder)
     if state.get("zustand") != "laeuft" or not _alive(state):
         return _fail("Dieser Auftrag läuft nicht.", "not_running")
     _write_status(folder, {**state, "zustand": "gestoppt"})

@@ -349,3 +349,61 @@ def test_list_view_accepts_umlauts_and_this_week(store: NoteStore) -> None:
         result = server.list_data(now=NOW, ansicht=name)
         assert result["ok"] and [e["text"] for e in result["eintraege"]] == ["Steuer abgeben"], name
     assert server.list_data(now=NOW, ansicht="diese Woche")["ok"]
+
+
+def test_a_habit_can_be_checked_for_yesterday(store: NoteStore) -> None:
+    habit = server.add_habit_data("Lesen")["id"]
+    assert server.check_habit_data(habit, "gestern", TODAY)["ok"] is True
+    assert server.check_habit_data(habit, "vorgestern", TODAY)["serie"] == 2
+
+
+# ------------------------------------------------------------------ Erinnerungen wandern mit
+def test_postponing_a_task_moves_its_reminder(store: NoteStore) -> None:
+    note = server.add_data("Zahnarzt anrufen", "2026-11-13", "2026-11-13T08:00", TODAY)
+    preview = server.preview_update_data(note["id"], faellig="2026-11-16", now=TODAY)
+    assert preview["vorschau"] == (
+        "Ändern: Zahnarzt anrufen → fällig 16.11.2026, Erinnerung 16.11.2026 08:00"
+    )
+    changed = server.update_data(note["id"], faellig="2026-11-16", now=TODAY)
+    assert changed["erinnern_um"] == "2026-11-16T08:00"
+    assert store.take_due_reminders(datetime(2026, 11, 14, tzinfo=UTC)) == []
+
+
+def test_a_reminder_never_moves_into_the_past_or_after_delivery(store: NoteStore) -> None:
+    note = server.add_data("Brief", "2026-11-20", "2026-11-14T08:00", TODAY)
+    changed = server.update_data(note["id"], faellig="2026-11-13", now=TODAY)
+    assert changed["erinnern_um"] == "2026-11-14T08:00"
+    assert len(store.take_due_reminders(datetime(2026, 11, 15, tzinfo=UTC))) == 1
+    later = server.update_data(note["id"], faellig="2026-11-25", now=TODAY)
+    assert later["erinnern_um"] == "2026-11-14T08:00"
+
+
+def test_next_reminder_without_a_due_date_lies_ahead(store: NoteStore) -> None:
+    """Erinnerung am 13., erst am 16. abgehakt: die nächste kommt am 17., nicht sofort."""
+    note = server.add_data("Tabletten", None, "2026-11-13T08:00", TODAY, wiederholung="taeglich")
+    done = server.complete_data(note["id"], datetime(2026, 11, 16, 12, tzinfo=UTC))
+    following = store.get(done["naechste"]["id"])
+    assert following is not None and following.remind_at is not None
+    assert following.remind_at.astimezone(server.TZ).strftime("%d.%m. %H:%M") == "17.11. 08:00"
+    assert following.due is not None and following.due.isoformat() == "2026-11-17"
+
+
+def test_the_question_names_priority_category_and_repetition(store: NoteStore) -> None:
+    shown = server.preview_add_note(
+        "Müll", prioritaet="hoch", kategorie="Haushalt", wiederholung="woechentlich"
+    )
+    assert shown["vorschau"] == (
+        "Merken: Müll (Priorität hoch, Kategorie Haushalt, wiederholt woechentlich)"
+    )
+
+
+@pytest.mark.parametrize("said", ["7:30", "07:30", "7.30"])
+def test_alarm_time_without_a_leading_zero(store: NoteStore, said: str) -> None:
+    alarm = server.alarm_data(said, now=NOW)
+    assert alarm["ok"] and alarm["gestellt"]["klingelt_um"] == "13.11.2026 07:30:00"
+
+
+def test_in_one_day_is_understood() -> None:
+    today = TODAY.date()
+    found = server._relative_due("in 1 Tag", today)  # pyright: ignore[reportPrivateUsage]
+    assert found is not None and (found - today).days == 1
