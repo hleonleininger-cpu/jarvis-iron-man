@@ -76,6 +76,9 @@ def test_missing_or_impossible_details(store: NoteStore, text: str, book: str, p
         ("Merke dir bitte diesen Satz!", "merken", ""),
         ("Merk dir den Satz: Alles fließt.", "merken", "Alles fließt."),
         ("Neuen Buchsatz speichern", "merken", ""),
+        ("Kannst du dir einen Satz merken?", "merken", ""),
+        ("Ich möchte einen Satz merken", "merken", ""),
+        ("Speichere den Satz", "merken", ""),
         ("Zeig mir meine Sätze", "buecher", ""),
         ("Aus welchen Büchern habe ich Sätze?", "buecher", ""),
         ("Sätze aus Faust", "zeigen", "Faust"),
@@ -111,7 +114,13 @@ def test_page_numbers(said: str, number: int | None) -> None:
     ("said", "title", "page"),
     [("Faust.", "Faust", None), ("Aus dem Buch „Der Prozess“", "Der Prozess", None),
      ("Aus dem Leben eines Taugenichts", "Aus dem Leben eines Taugenichts", None),
-     ("Faust, Seite 12", "Faust", 12), ("1984", "1984", None)],
+     ("Faust, Seite 12", "Faust", 12), ("1984", "1984", None),
+     ("Das Buch der Lieder", "Das Buch der Lieder", None),
+     ("Das Buch Hiob", "Das Buch Hiob", None), ("Aus aller Welt", "Aus aller Welt", None),
+     ("Im Buch der Natur", "Im Buch der Natur", None), ("In dem Buch Momo", "Momo", None),
+     ("Das Buch heißt Momo", "Momo", None), ("Buch: Momo", "Momo", None),
+     ("Die unendliche Geschichte auf Seite 12", "Die unendliche Geschichte", 12),
+     ("Momo auf der Seite zwölf", "Momo", 12), ("Auf Seite 12", "", 12)],
 )  # fmt: skip
 def test_book_titles(said: str, title: str, page: int | None) -> None:
     assert buchsaetze.book_title(said) == (title, page)
@@ -262,3 +271,37 @@ async def test_a_failed_save_keeps_the_round(
         patch.setattr(talk.service.hub, "call_internal", broken)
         assert "nicht gespeichert" in await talk.say("Seite 7")
     assert await talk.say("Seite 7") == "Gespeichert: Fragmente, Seite 7."
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("asked", ["Was hast du gesagt?", "Astra, was hast du gesagt?"])
+async def test_other_devices_never_hear_a_book_sentence_again(tmp_path: Path, asked: str) -> None:
+    """HUD, Stimme und Handy teilen sich ein Gespräch: "Was hast du gesagt?" gab den Satz weiter."""
+    talk = Talk(tmp_path)
+    await talk.say("Satz merken")
+    for message in (SENTENCE, "Faust, Seite 12", "Sätze aus Faust", "Astra, Sätze aus Faust"):
+        await talk.say(message)
+        again = await talk.say(asked, "api", local=False)
+        assert "irrt" not in again and "Faust" not in again, message
+        assert talk.service.sessions.history("s") == []
+    await talk.say("Sätze aus Faust")
+    assert SENTENCE in await talk.say("Was hast du gesagt?")  # am eigenen Gerät weiterhin
+    assert "irrt" not in await talk.say("Was hast du gesagt?", "api", local=False)
+    await talk.say("Wie spät ist es?")
+    assert "Uhr" in await talk.say("Was hast du gesagt?", "api", local=False)
+
+
+@pytest.mark.anyio
+async def test_the_event_stream_carries_no_sentence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    talk = Talk(tmp_path)
+    events: list[str] = []
+
+    def publish(*args: object, **fields: object) -> None:
+        events.append(repr((args, fields)))
+
+    monkeypatch.setattr(talk.service.status, "publish", publish)
+    for message in ("Satz merken", SENTENCE, "Faust, Seite 12", "Sätze aus Faust"):
+        await talk.say(message)
+    assert events and "irrt" not in "".join(events) and "Faust" not in "".join(events)

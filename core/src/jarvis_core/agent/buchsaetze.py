@@ -53,9 +53,13 @@ _ONE = r"(?:buch)?(?:satz|zitat)"
 _MANY = r"(?:buch)?sätze"
 _START = re.compile(
     r"^\s*(?:bitte )?(?:"
+    rf"(?:kannst|könntest) du dir(?: bitte)?(?: mal)? (?:den|diesen|einen|ein|das) {_ONE} merken"
+    rf"|ich (?:möchte|will|würde gern|würde gerne)(?: mir)? (?:den|diesen|einen|ein|das) {_ONE}"
+    r" (?:merken|speichern)"
+    rf"|speichere?(?: mir)?(?: bitte)?(?: mal)? (?:den|diesen|einen|ein|das) {_ONE}|"
     rf"merke? dir(?: bitte)?(?: mal)? (?:den|diesen|einen|das|dieses|ein)(?: neuen)? {_ONE}"
     rf"|(?:(?:den|diesen|einen|neuen|das|ein|neues) )*{_ONE} (?:merken|speichern|aufnehmen)"
-    r")(?: bitte)?(?:\s*:\s*(?P<text>\S.*?)|[\s.!]*)\s*$",
+    r")(?: bitte)?(?:\s*:\s*(?P<text>\S.*?)|[\s.!?]*)\s*$",
     re.IGNORECASE | re.DOTALL,
 )
 _BOOKS = re.compile(
@@ -86,12 +90,15 @@ _PAGE = re.compile(
     r"(?:(?:das )?(?:ist|steht) )?(?:auf )?(?:der )?(?:seite|s\.)?\s*(?P<number>\w+)",
     re.IGNORECASE,
 )
+# Nur eindeutige Einleitungen fallen weg: "Das Buch Hiob" und "Aus aller Welt" sind selbst Titel.
 _BOOK_LEAD = re.compile(
-    r"^(?:(?:aus|in|von) )?(?:(?:dem|das|im|mein|meinem) )?buch(?: heißt| ist)?[ :]+(?=\S)"
-    r"|^aus (?!dem |der |den )",
+    r"^(?:(?:aus|in|von) (?:dem|meinem) buch[ :]+|(?:das )?buch (?:heißt|heisst|ist)[ :]+"
+    r"|(?:das )?buch\s*:\s*)(?=\S)",
     re.IGNORECASE,
 )
-_WITH_PAGE = re.compile(r"^(?P<book>.*\w.*?),? (?:auf )?seite (?P<page>\w+)$", re.IGNORECASE)
+_AT_PAGE = r"(?:auf )?(?:der )?seite (?P<page>\w+)"
+_ONLY_PAGE = re.compile(rf"^{_AT_PAGE}$", re.IGNORECASE)
+_WITH_PAGE = re.compile(rf"^(?P<book>\S.*?),? {_AT_PAGE}$", re.IGNORECASE)
 _EDGE = " \t\r\n.,;:!?\"'„“”‚‘’«»"
 
 
@@ -126,9 +133,9 @@ def book_title(said: str) -> tuple[str, int | None]:
     """Der Titel ohne "aus dem Buch" und Anführungszeichen, dazu eine gleich genannte Seite."""
     title = said.strip(_EDGE)
     page = None
-    both = _WITH_PAGE.match(title)
+    both = _ONLY_PAGE.match(title) or _WITH_PAGE.match(title)
     if both is not None and (page := page_number(both["page"])) is not None:
-        title = both["book"]
+        title = both.groupdict().get("book", "")  # nur die Seite gesagt: der Titel fehlt noch
     return _BOOK_LEAD.sub("", title).strip(_EDGE), page
 
 

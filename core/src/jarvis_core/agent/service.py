@@ -1829,9 +1829,19 @@ class ChatService:
                 else:
                     assert command is not None
                     reply = await self._show_quotes(*command)
+                if session_id:
+                    self.sessions.keep_quote_said(session_id, reply)
         queue.put_nowait(TextDelta(reply))
         queue.put_nowait(None)
         return True
+
+    def _repeats_quote(self, command: befehle.Request, session_id: str | None) -> bool:
+        """Würde "Was hast du gesagt?" jetzt einen Buchsatz wiederholen?"""
+        return (
+            command.befehl is befehle.Befehl.REPEAT
+            and session_id is not None
+            and self.sessions.said_quote(session_id)
+        )
 
     async def _quote_step(self, message: str, session_id: str | None) -> str:
         if session_id is None:
@@ -2396,7 +2406,10 @@ class ChatService:
                 command = None  # keine Akademie: Frage ans Modell
             if command is not None and command.befehl in befehle.QUICK_COMMANDS:
                 async with self._turn(queue), self.hub:
-                    said = await self._daily(command, message, session_id)
+                    if not local and self._repeats_quote(command, session_id):
+                        said = buchsaetze.ONLY_HERE  # HUD, Stimme und Handy teilen das Gespräch
+                    else:
+                        said = await self._daily(command, message, session_id)
                 if said is not None:
                     queue.put_nowait(TextDelta(said))
                     queue.put_nowait(None)
