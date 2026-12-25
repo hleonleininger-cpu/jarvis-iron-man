@@ -471,9 +471,10 @@ def add_habit_data(name: str) -> dict[str, Any]:
     habits = store().habits()
     if len(habits) >= MAX_HABITS:
         return _fail(f"Es gibt schon {MAX_HABITS} Gewohnheiten.", "too_many")
-    if any(h.name.casefold() == cleaned.casefold() for h in habits):
+    known = any(h.name.casefold() == cleaned.casefold() for h in habits)
+    habit = None if known else store().add_habit(cleaned)
+    if habit is None:
         return _fail(f"Die Gewohnheit '{cleaned}' gibt es schon.", "duplicate")
-    habit = store().add_habit(cleaned)
     return {"ok": True, "angelegt": habit.name, "id": habit.id}
 
 

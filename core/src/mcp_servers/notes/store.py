@@ -298,14 +298,18 @@ class NoteStore:
             return int(conn.execute("SELECT COUNT(*) FROM notes").fetchone()[0])
 
     # ------------------------------------------------------------------ Gewohnheiten (M6.6)
-    def add_habit(self, name: str, now: datetime | None = None) -> Habit:
+    def add_habit(self, name: str, now: datetime | None = None) -> Habit | None:
+        """None, wenn es eine laufende Gewohnheit mit diesem Namen schon gibt (auch bei zwei
+        Anfragen zugleich)."""
         created = (now or datetime.now(UTC)).isoformat(timespec="seconds")
         with self._connect() as conn:
-            cur = conn.execute("INSERT INTO habits (name, created) VALUES (?, ?)", (name, created))
-            habit_id = int(cur.lastrowid or 0)
-        found = self.get_habit(habit_id)
-        assert found is not None
-        return found
+            cur = conn.execute(
+                "INSERT INTO habits (name, created) SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM"
+                " habits WHERE archived_at IS NULL AND name = ? COLLATE NOCASE)",
+                (name, created, name),
+            )
+            habit_id = int(cur.lastrowid or 0) if cur.rowcount == 1 else None
+        return self.get_habit(habit_id) if habit_id is not None else None
 
     def get_habit(self, habit_id: int) -> Habit | None:
         found = [h for h in self.habits(include_archived=True) if h.id == habit_id]

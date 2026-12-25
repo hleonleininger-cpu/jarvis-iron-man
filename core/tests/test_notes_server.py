@@ -278,6 +278,25 @@ def test_habit_streak_week_and_open_today(store: NoteStore) -> None:
     assert server.list_habits_data(TODAY)["offen_heute"] == []
 
 
+def test_two_requests_at_once_create_a_habit_only_once(
+    store: NoteStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Zwei Anfragen zugleich: Beide sehen noch keine Gewohnheit, nur die erste legt sie an."""
+    assert store.add_habit("Lesen") is not None
+    seen = store.habits
+    with monkeypatch.context() as stale:
+        stale.setattr(store, "habits", lambda include_archived=False: seen(True) * include_archived)
+        second = server.add_habit_data("lesen")
+    assert second["ok"] is False and second["grund"] == "duplicate"
+    assert [h.name for h in store.habits()] == ["Lesen"]
+
+
+def test_an_ended_habit_can_be_started_again(store: NoteStore) -> None:
+    old = server.add_habit_data("Lesen")["id"]
+    server.archive_habit_data(old)
+    assert server.add_habit_data("Lesen")["ok"] is True
+
+
 def test_habit_restart_after_a_pause_is_reported(store: NoteStore) -> None:
     habit = server.add_habit_data("Sport")["id"]
     server.check_habit_data(habit, "2026-11-05", TODAY)
