@@ -1272,12 +1272,12 @@ Das lokale Bildmodell mit Fotos in Kameragröße: 10 bis 17 Sekunden. Der Zeiger
 unsichtbaren echten Fenster: Klicks gehen durch ihn hindurch. **Noch nie mit echten Geräten gelaufen:** Foto, Scan,
 Handstopp und "Schreib in TextEdit" im Ganzen.
 
-## T24 Testtag mit Master (geplant für den 25.12., zusammen etwa 95 Minuten)
+## T24 Testtag mit Master (neuer Termin laut Zentrale: 01.01.2027, zusammen etwa 95 Minuten)
 
 Reihenfolge so, dass das Wichtigste zuerst kommt. Nach jedem Block kann Schluss sein.
 
 **Vorher brauche ich von dir:**
-- Am PC ist der neue Stand seit dem 24.12., 17:55 Uhr eingespielt, Wechselkurse und Betriebe-Suche sind
+- Am PC ist 699bade seit dem 24.12., 23:11 Uhr eingespielt, Wechselkurse und Betriebe-Suche sind
   an. Vor 14 Uhr startet JARVIS dort nicht von selbst: vorher die Aufgabe "JARVIS Start" ausführen
   (macht die PC-Sitzung, oder in PowerShell `Start-ScheduledTask 'JARVIS Start'`).
 - Die AirPods mit dem PC verbinden, bevor der Sprachclient startet: Sie sind dort als Mikrofon
@@ -1287,30 +1287,33 @@ Reihenfolge so, dass das Wichtigste zuerst kommt. Nach jedem Block kann Schluss 
   oder im Ordner `core`: `uv run jarvis voice run`, Fenster offen lassen). Erst dann hört "Hey Jarvis".
 - Fürs iPhone: Telegram installiert und angemeldet (nur für Block 4).
 
-Nicht nötig für morgen: NVIDIA-Schlüssel, Mail-Passwort, Zugang zur Disziplin-App, Notion-Token. Was
+Nicht nötig für den Test: NVIDIA-Schlüssel, Mail-Passwort, Zugang zur Disziplin-App, Notion-Token. Was
 davon fehlt, bleibt in `ABNAHME-V1.0.md` als BLOCKED stehen.
 
 | Nr. | Was | Wo | Dauer |
 |---|---|---|---|
-| 0 | Schon erledigt (24.12., 17:55 und 17:59): Am PC läuft a6352de, am Mac 5b4ed57. Die Sitzungen prüfen nur, ob alles läuft | PC, Mac | 2 Min. |
+| 0 | Auf PC (24.12., 23:11) und Mac (25.12., 19:09, Angabe der Mac-Sitzung) läuft 699bade. Die Sitzungen prüfen nur, ob alles läuft | PC, Mac | 2 Min. |
 | 1 | T22 Nr. 1, 2 und 4 sprechen, Zeiten werden mitgeschrieben | PC | 15 Min. |
 | 2 | Pilot mit eigenem Zeiger (unten) | PC | 10 Min. |
-| 3 | Zuerst "Öffne den Editor" (nur dann bleibt das HUD in der Taskleiste, sonst beschreibt er sich selbst) und einen Satz hineintippen. Dann "Bildschirm lesen an" und "Was ist auf meinem Bildschirm?". Erwartet: er beschreibt den Editor und deinen Satz | PC | 5 Min. |
+| 3 | Zuerst "Öffne den Editor" und einen Satz hineintippen. Dann "Bildschirm lesen an" und "Was ist auf meinem Bildschirm?". Erwartet: er beschreibt den Editor und deinen Satz | PC | 5 Min. |
 | 4 | Telegram einrichten (unten) | PC | 10 Min. |
 | 5 | T23: Stimme, Alltag, Kamera, Pilot, Mac und PC | Mac | 35 Min. |
 | 6 | "Wie viel sind 100 Dollar in Euro?" Erwartet: Betrag, Kurs und Datum der EZB | PC | 1 Min. |
 | 7 | "Such 5 Restaurants ohne Webseite in Dortmund", dann "Bau eine Seite für Nummer 1". Erwartet: Liste nach etwa einer Minute, danach die Fragerunde; beenden mit "Vergiss es". Sagt er "überlastet", ein paar Minuten später noch einmal | PC | 3 Min. |
 | 8 | Unterbrechen, Folgefrage, Schlafmodus, Diktat (unten) | PC | 5 Min. |
 
-**Bekannt am PC in diesem Stand, auf dem Zweig schon behoben (nicht suchen, nur kurz bestätigen):**
-- Gesprochenes "Abbrechen" beendet die Fragerunde zur Webseite nicht, "Vergiss es" schon (Punkt 7).
-- Liegt das HUD als Vollbild vorne, beschreibt er bei der Bildschirmfrage nur sich selbst (Punkt 3).
-- Trennen sich die AirPods, hört er nichts mehr, das HUD zeigt trotzdem "Mikrofon an". Dann die AirPods
-  verbinden und den Sprachclient neu starten.
+**Bekannt am PC in diesem Stand, auf `claude/pc-v1` schon behoben (nicht suchen, nur kurz bestätigen):**
+- Im Overlay lassen sich Ja und Nein nicht anklicken. Rückfragen im normalen HUD-Fenster beantworten.
+- "Bitte fahr den PC nicht herunter" erkennt er nicht sofort. "Herunterfahren abbrechen" geht.
+- Dateien sortieren meldet Erfolg, auch wenn sich keine Datei verschieben ließ.
 
-Wird vor dem Test doch ein neuer Stand eingespielt, gilt diese Liste nicht mehr.
+**Neu in diesem Stand, deshalb je einmal kurz probieren:**
+- Bildschirmfrage, während das HUD als Vollbild vorne liegt. Erwartet: Er beschreibt das Fenster dahinter.
+- In der Fragerunde zur Webseite "Abbrechen" sagen. Erwartet: Die Fragerunde ist zu Ende.
 
-**Erst nach dem Einspielen von J-021 (Pilot fragt bei unbekanntem Feld), je einmal am PC:**
+Wird vor dem Test doch ein neuer Stand eingespielt, gelten diese beiden Listen nicht mehr.
+
+**J-021 (Pilot fragt bei unbekanntem Feld), je einmal am PC:**
 - Editor offen, "Schreib in Editor: Hallo". Erwartet: er tippt wie bisher ohne Rückfrage.
 - Im Browser eine Seite öffnen, in kein Feld klicken, den Piloten etwas tippen lassen. Erwartet: er fragt
   vorher am Bildschirm.
@@ -1318,7 +1321,7 @@ Wird vor dem Test doch ein neuer Stand eingespielt, gilt diese Liste nicht mehr.
 - Ein Dialog mit "OK": den Piloten darauf klicken lassen. Erwartet: er fragt vorher (auch bei "Ja, ..."
   und "Fortfahren"; "Weiter" und "Speichern" klickt er wie bisher).
 
-**Nach demselben Einspielen, je einmal am PC mit Stimme:**
+**J-025, je einmal am PC mit Stimme:**
 - Eine Frage stellen und sofort nach dem Hinweiston Strg+Alt+X drücken. Erwartet: keine Antwort.
 - Lautsprecher (AirPods) während einer Antwort trennen, wieder verbinden, noch einmal fragen.
   Erwartet: Spätestens die zweite Antwort ist wieder zu hören, ohne Neustart.
