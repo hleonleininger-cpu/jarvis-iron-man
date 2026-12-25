@@ -6,7 +6,7 @@ läuft bis 04.01.; Limits werden nicht umgangen.
 ## Zuständig
 | Wer | Aufgabe | Verfügbar |
 |---|---|---|
-| Zentrale (Cloud) | koordinieren, integrieren, prüfen, berichten | jeden Tag |
+| Zentrale (Cloud) | koordinieren, integrieren, prüfen, berichten | sobald Master sie anschreibt; sie startet nicht von selbst |
 | Cloud-Unteragenten | getrennte Module in eigenen Zweigen | nach Bedarf, parallel |
 | Mac-Arbeiter | Gegenprüfung am Mac, Begleitung T23 | wenn der Mac an ist |
 | PC-Arbeiter | Windows-Prüfung | erst wieder, wenn der PC an ist; bis dahin CI auf Windows |
