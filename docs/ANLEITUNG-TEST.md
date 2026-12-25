@@ -1155,8 +1155,9 @@ Alles im Ordner `core`. Die Beispiele nehmen `uv run jarvis ...`.
 Teil B bis E (Team, Board, Meeting, Vinted-Entwurf) kommen mit M14.2 bis M14.8 und erst nach deiner
 Modellwahl. Hier misst du nur, wie schnell die Modelle auf beiden Geräten sind.
 
-1. Auf jedem Gerät muss Ollama laufen und im Tailnet erreichbar sein (am PC: `OLLAMA_HOST=0.0.0.0`
-   setzen und die Firewall nur fürs Tailscale-Netz öffnen; am MacBook ebenso). Die Modelle
+1. Auf jedem Gerät muss Ollama laufen und im Tailnet erreichbar sein (ADR-032: Ollama
+   bleibt auf 127.0.0.1 und wird per `tailscale serve` ins Tailnet gestellt; `OLLAMA_HOST` nie auf
+   `0.0.0.0` setzen, sonst ist es im Heimnetz ohne Anmeldung offen). Die Modelle
    `qwen3.5:4b` und `qwen2.5:7b` müssen dort geladen sein (`ollama pull ...`).
 2. Im Ordner `core` auf dem Rechner, der misst (der Mac reicht):
    `uv run jarvis evals tempo --geraet pc --url http://<Tailnet-Adresse-PC>:11434 --modell qwen3.5:4b --modell qwen2.5:7b`

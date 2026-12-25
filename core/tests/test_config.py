@@ -39,6 +39,35 @@ def test_names_and_addresses_at_home_stay_allowed(host: str) -> None:
     assert is_private_host(host)
 
 
+@pytest.mark.parametrize(
+    "host",
+    ["192.168.1.5", "10.0.0.7", "172.16.0.2", "169.254.1.1", "3232235781", "gaming-pc"]
+    + ["pc.local", "pc.lan", "pc.home.arpa", "pc.internal", "ts.net", "pc.ts.net.example.com"]
+    + ["100.63.255.255", "100.128.0.1", "fe80::1", "fd00::1", "fd7a:115c:a1e1::1"]
+    + ["::ffff:192.168.1.5", "::ffff:0.0.0.0"],
+)
+def test_server_never_listens_in_the_home_network(host: str) -> None:
+    """ADR-003: der Server lauscht nur auf localhost oder im Tailnet."""
+    with pytest.raises(ValidationError, match="host muss localhost oder eine Tailnet-Adresse"):
+        Settings(host=host)
+
+
+@pytest.mark.parametrize(
+    "host",
+    ["127.0.0.1", "localhost", "::1", "[::1]", "100.64.0.1", "100.127.255.254"]
+    + ["fd7a:115c:a1e0::1", "[fd7a:115c:a1e0::1]", "pc.tail1234.ts.net"],
+)
+def test_localhost_and_tailnet_stay_allowed_for_the_server(host: str) -> None:
+    assert Settings(host=host).host == host
+
+
+def test_a_server_in_the_tailnet_cannot_switch_the_token_off() -> None:
+    with pytest.raises(ValidationError, match="require_api_token = false"):
+        Settings(host="100.101.102.103", require_api_token=False)
+    assert Settings(require_api_token=False).require_api_token is False
+    assert Settings(host="100.101.102.103").require_api_token is None
+
+
 def test_wildcard_host_rejected_via_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("JARVIS_HOST", "0.0.0.0")
     with pytest.raises(ValidationError):

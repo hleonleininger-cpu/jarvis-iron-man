@@ -239,7 +239,16 @@ def test_phone_without_token_only_when_switched_off(settings: Settings) -> None:
         Settings(phone_host="192.168.0.5", phone_token=False)
 
 
-@pytest.mark.parametrize("value", ["0.0.0.0", "127.0.0.1", "8.8.8.8", "gamepc"])
-def test_phone_host_must_be_a_private_address(value: str) -> None:
-    with pytest.raises(ValueError):
+@pytest.mark.parametrize(
+    "value",
+    ["0.0.0.0", "127.0.0.1", "8.8.8.8", "gamepc", "192.168.0.5", "10.0.0.7", "fd00::1"],
+)
+def test_phone_host_must_be_a_tailnet_address(value: str) -> None:
+    with pytest.raises(ValueError, match="phone_host muss"):
         Settings(phone_host=value)
+
+
+@pytest.mark.parametrize("value", ["100.101.102.103", "fd7a:115c:a1e0::5"])
+def test_phone_host_in_the_tailnet_still_loads(value: str) -> None:
+    loaded = Settings(host="127.0.0.1", phone_host=value)
+    assert (loaded.host, loaded.phone_host) == ("127.0.0.1", value)

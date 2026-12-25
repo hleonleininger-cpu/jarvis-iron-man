@@ -56,7 +56,8 @@ Am PC (einmal):
 
 1. Tailscale auf PC und Mac anmelden (gleiches Konto).
 2. In der `core/jarvis.toml` des PCs `host = "<Tailnet-IP des PCs>"` setzen (Adresse mit
-   `tailscale ip -4`). Der Core nimmt nur localhost, private und Tailnet-Adressen an.
+   `tailscale ip -4`). Der Core nimmt nur localhost und Tailnet-Adressen an, keine
+   Heimnetz-Adressen.
 3. Token anlegen: `uv run jarvis secrets generate api_token`, den Core neu starten.
 4. Windows-Firewall: Port 8765 nur für das Tailscale-Netz freigeben (Windows fragt beim Start).
 
