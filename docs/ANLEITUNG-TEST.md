@@ -1367,6 +1367,18 @@ nur, solange der Befehl aus Schritt 4 läuft; ein Autostart ist noch nicht gebau
 4. Editor öffnen, hineinklicken, Strg+Alt+D, einen Satz sprechen, dann "Diktat Ende". Erwartet: Der
    Satz steht im Editor (M2.12).
 
+**Nach dem Einspielen von J-023 (Neustart nach Absturz), am PC, ca. 5 Minuten, zwischen 14:00 und 22:20 Uhr:**
+Nichts neu einrichten: Die Aufgaben "JARVIS Start" und "JARVIS Stop" bleiben, nur einmal
+`scripts\jarvis-stop-pc.ps1` und danach `Start-ScheduledTask 'JARVIS Start'` ausführen.
+1. Absturz nachstellen, in PowerShell im Ordner `core`: `Stop-Process -Force -Id (Get-Content data\jarvis.pid)`
+   (liegt `data_dir` woanders, dort nachsehen). Erwartet: Das HUD verliert kurz den Core, nach etwa
+   20 Sekunden ist er wieder da. In `%USERPROFILE%\.jarvis\logs\serve.err.log` steht "Neustart 1 von 5".
+2. `uv run jarvis stop --hart`. Erwartet: JARVIS bleibt aus, auch nach einer Minute.
+3. "JARVIS Start" noch einmal ausführen, dann `scripts\jarvis-stop-pc.ps1`. Erwartet: bleibt aus.
+   Danach "JARVIS Start" für den restlichen Testtag.
+4. Abends nach 22:30 Uhr nachsehen: JARVIS ist aus und bleibt aus.
+Nach fünf Neustarts gibt JARVIS auf und zeigt ein Fenster "Der Core ist zu oft abgestürzt und bleibt aus".
+
 ## Wenn etwas hängt
 
 - Alles stoppen: `uv run jarvis stop` (im Ordner `core`).

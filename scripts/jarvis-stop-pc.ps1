@@ -9,6 +9,10 @@ $Treffer = Get-CimInstance Win32_Process -Filter "Name like 'python%' or Name li
         (($_.CommandLine -match "\bserve\b") -or ($_.CommandLine -match "\bvoice\b" -and $_.CommandLine -match "\brun\b")) -and
         $_.CommandLine -notmatch "tester-core"
     }
+# Not-Aus-Marke zuerst: daran erkennt die Wache (jarvis wache), dass das Ende gewollt ist.
+$Marke = Join-Path $env:USERPROFILE ".jarvis\not-aus"
+New-Item -ItemType Directory -Force -Path (Split-Path $Marke) | Out-Null
+Set-Content -LiteralPath $Marke -Value "not-aus"
 foreach ($P in $Treffer) {
     & taskkill /PID $P.ProcessId /T /F 2>$null | Out-Null
     Write-Host "Beendet: $($P.ProcessId)"
