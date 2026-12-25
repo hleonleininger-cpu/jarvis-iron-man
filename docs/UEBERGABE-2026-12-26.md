@@ -15,7 +15,7 @@ Ziel laut Masterplan vom 25.12.: Version 1.0 bis 06.01.2027. 26.-30.12. nur Mac,
 | claude/pc-v1 | b308169 | Overlay, Mac-Platz, doppelte Gewohnheiten | PC, Mac, CI grün | PARTIAL |
 | claude/v1-netz | 184b121 | host/phone_host nur localhost/Tailnet | Linux, PC, Mac, CI grün | PARTIAL |
 | claude/v1-iphone-sperre | efb37e8 | Handy ohne Bildschirm/Kamera, keine freien Befehle von fern | Linux, PC, Mac, CI grün | PARTIAL |
-| claude/v1-buchsaetze | 776bc86 | J-027 Satz merken | de12a50: PC, Mac, CI grün. 776bc86: nur test_buchsaetze, ruff, pyright | PARTIAL |
+| claude/v1-buchsaetze | 776bc86 | J-027 Satz merken | de12a50: PC, Mac, CI grün. 776bc86: CI grün, keine Gegenprüfung auf PC und Mac | PARTIAL |
 | claude/v1-neustart | 02da380 | J-023 Neustart nach Absturz (Windows) | CI grün; Windows-Gegenprüfung von 02da380 nicht gemeldet; am PC nichts eingerichtet | PARTIAL |
 | claude/v1-abnahme | 466d725 | docs/ABNAHME-T23-T24.md, 58 Schritte | nur Doku | fertig |
 | claude/v1-vorlagen | 106313d | Vorlagen J-026 Schach, J-028 Alexa | nur Doku | PLANNED |
