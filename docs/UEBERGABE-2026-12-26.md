@@ -1,10 +1,11 @@
 # Übergabe der Zentrale, 26.12.2026, 00:25 Uhr
 
-Ziel laut Masterplan vom 25.12.: Version 1.0 bis 06.01.2027. 26.-30.12. Skiurlaub (nur MacBook), 01.01. PC-Test, 03.01. Integration.
+Ziel laut Masterplan vom 25.12.: Version 1.0 bis 06.01.2027. 26.-30.12. nur Mac, 01.01. PC-Test, 03.01. Integration.
 
 ## Stände auf den Geräten
 - PC: 699bade eingespielt, PC ausgeschaltet.
 - Mac: 699bade eingespielt seit 25.12., 19:09 Uhr.
+- Mac: eine Statusabfrage an den Core blieb zuletzt ohne Antwort, Ursache offen.
 - T23 und T24 sind nicht gelaufen. Es gibt keine echte Geräteabnahme.
 
 ## Zweige (keiner davon ist eingespielt oder in claude/m14-team)
