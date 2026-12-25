@@ -564,6 +564,7 @@ def find_quotes_data(buch: str) -> dict[str, Any]:
     hits = exact or [q for q in quotes if wanted in quote_key(q.book)]
     return {
         "ok": True,
+        "genau": bool(exact),
         "saetze": [{"buch": q.book, "seite": q.page, "text": q.text} for q in hits],
     }
 

@@ -143,6 +143,7 @@ VoiceState = Literal[
 ]
 # Welche Angabe zu welcher Art gehört; mehr nimmt der Core nicht an.
 _VOICE_FIELDS: dict[str, frozenset[str]] = {
+    "quote_end": frozenset(),
     "dictation_start": frozenset(),
     "dictation_end": frozenset(),
     "state": frozenset({"state"}),
@@ -160,7 +161,7 @@ class VoiceEvent(BaseModel):
 
     event: Literal[
         "dictation_start", "dictation_end", "state", "mic", "level", "heartbeat", "agent",
-        "camera",
+        "camera", "quote_end",
     ]  # fmt: skip
     state: VoiceState | None = None
     on: bool | None = None
@@ -677,6 +678,8 @@ def create_app(
         match item.event:
             case "dictation_start" | "dictation_end":
                 service.record_event("voice", f"voice_{item.event}", "WRITE_LOCAL", "ALLOW", "ok")
+            case "quote_end":  # niemand antwortet mehr auf "Satz merken" (J-027)
+                service.sessions.end_quotes()
             case "state":
                 service.record_event("voice", "voice_state", "READ", "ALLOW", "ok")
                 service.status.publish("state", state=item.state)

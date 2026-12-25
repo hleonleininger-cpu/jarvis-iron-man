@@ -283,6 +283,10 @@ class VoiceSession:
     def _set(self, state: State) -> None:
         if self.state is State.SLEEP and state is not State.SLEEP and not self._waking:
             return  # aus dem Schlaf kommt nur `run()` nach `wake()` heraus
+        if self._quote_round and state in (State.WAITING, State.SLEEP):
+            # Hier hört niemand mehr zu, der Core hielte die nächste Frage aber für die Antwort.
+            self._quote_round = False
+            self._spawn(self.parts.core.voice_event("quote_end"))
         if state is not self.state:
             self.state = state
             if state is not State.SPEAKING:
@@ -669,6 +673,10 @@ class VoiceSession:
             if self._dictating:
                 await self._dictate(text)
             return
+        if not text and self._quote_round and self.clock() < self._deadline:
+            # Beim Blättern raschelt es: in der Runde bis zur selben Frist weiter zuhören.
+            self._begin_listening(State.LISTENING, self._deadline - self.clock())
+            return
         if not text:  # nichts oder eine fremde Stimme: kein neues Folgefragen-Fenster öffnen
             self._to_waiting()
             return
@@ -726,7 +734,8 @@ class VoiceSession:
     async def _answer_with_core(self, text: str) -> None:
         self._set(State.THINKING)
         self._agent = ""
-        self._site_round = self._quote_round = False
+        self._site_round = False
+        asked_quote = False  # erst am Ende übernehmen: bricht die Antwort ab, gilt die alte Runde
         chunker = SentenceChunker()
         spoken = 0
         aborted = False
@@ -742,7 +751,7 @@ class VoiceSession:
                 if isinstance(event, CoreDelta):
                     self._site_round = self._site_round or event.text.startswith(SITE_QUESTIONS)
                     if event.text.startswith(QUOTE_QUESTIONS):
-                        self._quote_round = True
+                        self._quote_round = asked_quote = True
                     if self._turn is not None and self._turn.first_text is None:
                         self._turn.first_text = self.clock()
                     for sentence in chunker.feed(event.text):
@@ -762,6 +771,7 @@ class VoiceSession:
                 else:  # Hinweise (z. B. Kontextfenster zu klein) nicht vorlesen, aber zeigen
                     with contextlib.suppress(OSError):
                         print(f"Hinweis vom Core: {event.message}", file=sys.stderr)
+            self._quote_round = asked_quote
             if not aborted:
                 for sentence in chunker.flush():
                     spoken = self._queue_limited(sentence, spoken, lines, synthesis)

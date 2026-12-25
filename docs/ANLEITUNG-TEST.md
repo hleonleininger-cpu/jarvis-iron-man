@@ -1398,5 +1398,8 @@ einer Sekunde Stille gilt er als zu Ende.
 7. "Satz merken", dann "Abbrechen". Erwartet: "Gut, ich habe keinen Satz gespeichert." Danach "Hey Jarvis,
    wie spät ist es?" Erwartet: die Uhrzeit.
 8. "Sätze aus (Buch)" und "Meine Sätze". Erwartet: die Sätze mit Seite, dann alle Bücher mit Anzahl.
+9. "Satz merken", dann 35 Sekunden nichts sagen. Danach "Hey Jarvis, wie ist das Wetter?" Erwartet: das
+   Wetter, keine Frage nach einem Buch.
+10. "Nenn mir Sätze von Goethe." Erwartet: eine gewöhnliche Antwort, nicht deine Ablage.
 
 Mac und PC haben getrennte Ablagen: Was du am Mac speicherst, findest du nur am Mac.

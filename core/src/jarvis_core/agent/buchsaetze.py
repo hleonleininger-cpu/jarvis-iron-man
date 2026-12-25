@@ -29,6 +29,7 @@ NOT_SAVED = (
     "Satz merken: Der Satz ist noch nicht gespeichert, die Notizen antworten gerade nicht. "
     "Sag die Seite noch einmal oder: Abbrechen."
 )
+LEFT = "Der angefangene Buchsatz wurde nicht gespeichert."
 CANCELLED = "Gut, ich habe keinen Satz gespeichert."
 UNAVAILABLE = (
     "Buchsätze gehen gerade nicht: Die Notizen sind nicht eingerichtet oder antworten nicht."
@@ -75,6 +76,19 @@ _FROM = re.compile(
     r"(?P<book>\S.{0,119}?)(?: vor)?(?: gespeichert| gemerkt)?[\s.!?]*$",
     re.IGNORECASE,
 )
+_OWN_QUOTES = re.compile(
+    r"\bmeine\b|\bbuchsätze\b|\b(?:aus|von) (?:dem|meinem) buch \w"
+    r"|\b(?:gespeichert|gemerkt)[\s.!?]*$",
+    re.IGNORECASE,
+)
+# Damit beginnt in der Runde etwas Neues. Alles andere ("Öffne das Fenster") kann im Buch stehen.
+_CLEAR = frozenset(
+    {
+        befehle.Befehl.TIME, befehle.Befehl.DATE, befehle.Befehl.WEATHER, befehle.Befehl.RATE,
+        befehle.Befehl.TIMER, befehle.Befehl.TIMER_LIST, befehle.Befehl.ALARM,
+        befehle.Befehl.REMIND, befehle.Befehl.NEXT_EVENT, befehle.Befehl.CALENDAR_LIST,
+    }
+)  # fmt: skip
 _CANCEL = befehle.SITE_CANCEL | {"brich ab", "doch nicht", "abbruch bitte", "bitte abbrechen"}
 _REPEAT = frozenset({"nochmal", "noch mal", "noch einmal", "falsch", "falsch verstanden"})
 _SAME = re.compile(
@@ -107,7 +121,9 @@ def _bare(said: str) -> str:
 
 
 def parse(message: str) -> tuple[str, str] | None:
-    """("merken", Satz oder ""), ("buecher", "") oder ("zeigen", Buch), sonst None."""
+    """("merken", Satz oder ""), ("buecher", "") oder ("zeigen", Buch), sonst None. "vielleicht"
+    statt "zeigen": gilt nur, wenn es das Buch in der Ablage gibt ("Nenn mir Sätze von Goethe" ist
+    sonst eine Frage ans Modell)."""
     said = _LEAD.sub("", message)
     start = _START.match(said)
     if start is not None:
@@ -115,7 +131,10 @@ def parse(message: str) -> tuple[str, str] | None:
     if _BOOKS.match(said):
         return "buecher", ""
     wanted = _FROM.match(said)
-    return ("zeigen", wanted["book"].strip(_EDGE)) if wanted else None
+    if wanted is None:
+        return None
+    kind = "zeigen" if _OWN_QUOTES.search(said) else "vielleicht"
+    return kind, wanted["book"].strip(_EDGE)
 
 
 def page_number(said: str) -> int | None:
@@ -157,6 +176,25 @@ class Step:
     reply: str = ""
     save: bool = False
     page: int | None = None
+
+
+def leaves_round(draft: Draft, message: str) -> bool:
+    """Ist das klar ein anderer Befehl und keine Antwort? Nach der Seite gefragt gilt jeder feste
+    Befehl, sonst nur die aus _CLEAR ab drei Wörtern: "Das Wetter" kann ein Titel sein."""
+    if message.lstrip().startswith("/"):
+        return True
+    word = _bare(message).casefold()
+    if word in _CANCEL or word in _REPEAT:
+        return False
+    quotes = parse(message)
+    if quotes is not None:
+        return bool(draft.text) and quotes[0] in ("buecher", "zeigen")
+    command = befehle.parse_befehl(message)
+    if command is None:
+        return False
+    if draft.text and draft.book:
+        return page_number(message) is None and _NO_PAGE.fullmatch(word) is None
+    return command.befehl in _CLEAR and len(word.split()) >= 3
 
 
 def advance(draft: Draft, message: str) -> Step:

@@ -1816,9 +1816,19 @@ class ChatService:
         channel = current_channel.get()
         in_round = self._in_quote_round(session_id, channel, local)
         command = buchsaetze.parse(message)
+        if in_round and session_id is not None:
+            draft = self.sessions.quote(session_id)
+            if draft is not None and buchsaetze.leaves_round(draft, message):
+                self.sessions.set_quote(session_id, None)
+                queue.put_nowait(Notice(buchsaetze.LEFT))
+                in_round = False
         if not in_round and command is None:
             return False
-        if not (local and channel in _OWN_CHANNELS):
+        maybe = not in_round and command is not None and command[0] == "vielleicht"
+        here = local and channel in _OWN_CHANNELS
+        if maybe and not (here and self.hub.server_declaring("add_note") is not None):
+            return False
+        if not here:
             reply = buchsaetze.ONLY_HERE
         elif self.hub.server_declaring("add_note") is None:
             reply = buchsaetze.UNAVAILABLE
@@ -1828,7 +1838,10 @@ class ChatService:
                     reply = await self._quote_step(message, session_id)
                 else:
                     assert command is not None
-                    reply = await self._show_quotes(*command)
+                    shown = await self._show_quotes(*command)
+                    if shown is None:
+                        return False
+                    reply = shown
                 if session_id:
                     self.sessions.keep_quote_said(session_id, reply)
         queue.put_nowait(TextDelta(reply))
@@ -1866,11 +1879,14 @@ class ChatService:
         self.sessions.set_quote(session_id, draft)
         return reply
 
-    async def _show_quotes(self, kind: str, book: str) -> str:
+    async def _show_quotes(self, kind: str, book: str) -> str | None:
+        """None: Das war wohl doch keine Frage nach gespeicherten Sätzen."""
         if kind == "buecher":
             books = await self._quote_tool("list_quote_books", RiskClass.READ, {})
             return buchsaetze.UNAVAILABLE if books is None else buchsaetze.books_text(books)
         found = await self._quote_tool("find_quotes", RiskClass.READ, {"buch": book})
+        if kind == "vielleicht" and not (found and found.get("genau")):
+            return None
         if found is None:
             return buchsaetze.UNAVAILABLE
         spoken = current_channel.get() == "voice"

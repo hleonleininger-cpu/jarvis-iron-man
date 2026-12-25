@@ -221,7 +221,7 @@ class SessionStore:
         )
 
     def end_quotes(self) -> None:
-        """Not-Aus: Was danach gesagt wird, ist kein Buchsatz mehr."""
+        """Not-Aus, oder die Stimme hört nicht mehr zu: Was jetzt kommt, ist kein Buchsatz mehr."""
         for session in self._sessions.values():
             session.quote = None
 

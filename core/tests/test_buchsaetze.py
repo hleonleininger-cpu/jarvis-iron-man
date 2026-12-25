@@ -7,11 +7,14 @@ from contextlib import closing
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models.function import AgentInfo, FunctionModel
+from pydantic_ai.models.test import TestModel
 
 from jarvis_core.agent import ChatService, TextDelta, buchsaetze, build_service
 from jarvis_core.agent.sessions import SessionStore
+from jarvis_core.api import create_app
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings
 from jarvis_core.evals.runner import eval_servers
@@ -81,7 +84,10 @@ def test_missing_or_impossible_details(store: NoteStore, text: str, book: str, p
         ("Speichere den Satz", "merken", ""),
         ("Zeig mir meine Sätze", "buecher", ""),
         ("Aus welchen Büchern habe ich Sätze?", "buecher", ""),
-        ("Sätze aus Faust", "zeigen", "Faust"),
+        ("Sätze aus Faust", "vielleicht", "Faust"),
+        ("Meine Sätze aus Faust", "zeigen", "Faust"),
+        ("Buchsätze von Faust", "zeigen", "Faust"),
+        ("Nenn mir Sätze von Goethe", "vielleicht", "Goethe"),
         ("Zeig mir die Sätze aus dem Buch Der Prozess!", "zeigen", "Der Prozess"),
         ("Welche Sätze habe ich aus Faust gespeichert?", "zeigen", "Faust"),
     ],
@@ -184,7 +190,7 @@ async def test_the_whole_round(tmp_path: Path) -> None:
 
     assert SENTENCE in await talk.say("Sätze aus Faust")
     assert "Faust: 1 Satz" in await talk.say("Meine Sätze")
-    assert "keine Sätze" in await talk.say("Sätze aus Momo")
+    assert "keine Sätze" in await talk.say("Meine Sätze aus Momo")
 
     # Danach geht alles wieder normal ans Modell, und das hat den Satz nie gesehen.
     assert talk.seen == []
@@ -236,7 +242,7 @@ async def test_too_long_and_empty_sentences_are_asked_again(tmp_path: Path) -> N
 )
 async def test_only_at_the_own_device(tmp_path: Path, channel: str, local: bool) -> None:
     talk = Talk(tmp_path)
-    for message in ("Satz merken", "Sätze aus Faust"):
+    for message in ("Satz merken", "Meine Sätze aus Faust"):
         assert await talk.say(message, channel, local) == buchsaetze.ONLY_HERE
     assert talk.service.sessions.quote("s") is None and talk.seen == []
 
@@ -305,3 +311,61 @@ async def test_the_event_stream_carries_no_sentence(
     for message in ("Satz merken", SENTENCE, "Faust, Seite 12", "Sätze aus Faust"):
         await talk.say(message)
     assert events and "irrt" not in "".join(events) and "Faust" not in "".join(events)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "message",
+    ["Nenn mir Sätze von Goethe", "Welche Sätze von Einstein", "Nenn mir alle Sätze aus dem Text"],
+)
+async def test_general_questions_about_sentences_go_to_the_model(
+    tmp_path: Path, message: str
+) -> None:
+    talk = Talk(tmp_path)
+    await talk.say("Merk dir den Satz: Alles fließt.")
+    await talk.say("Gespräche mit Goethe im Kontext dem Text, Seite 3")
+    assert await talk.say(message) == "Modell"
+    assert await talk.say(message, "api", local=False) == "Modell"
+    assert "fließt" not in "".join(talk.seen)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("before", [[], ["Alles fließt."], ["Alles fließt.", "Fragmente"]])
+@pytest.mark.parametrize("message", ["Wie spät ist es?", "Stell einen Timer auf 5 Minuten"])
+async def test_a_clear_command_leaves_the_round(
+    tmp_path: Path, before: list[str], message: str
+) -> None:
+    """Im HUD endet die Runde nicht mit dem Zuhören: Aus dem Timer wurde ein Buchtitel."""
+    talk = Talk(tmp_path)
+    for said in ["Satz merken", *before]:
+        await talk.say(said, "api")
+    answer = await talk.say(message, "api")
+    assert "Uhr" in answer or "Timer" in answer
+    assert "Satz " not in answer and talk.service.sessions.quote("s") is None
+
+
+@pytest.mark.parametrize(
+    ("draft", "message", "leaves"),
+    [
+        (buchsaetze.Draft(text="A"), "Wie ist das Wetter?", True),
+        (buchsaetze.Draft(text="A"), "Das Wetter", False),  # kann ein Titel sein
+        (buchsaetze.Draft(text="A"), "Öffne das Fenster", False),
+        (buchsaetze.Draft(text="A"), "/status", True),
+        (buchsaetze.Draft(), "Öffne das Fenster", False),
+        (buchsaetze.Draft(text="A", book="B"), "Öffne Spotify", True),
+        (buchsaetze.Draft(text="A", book="B"), "Seite zwölf", False),
+        (buchsaetze.Draft(text="A", book="B"), "Nochmal", False),
+        (buchsaetze.Draft(text="A", book="B"), "Abbrechen", False),
+    ],
+)
+def test_what_ends_a_round(draft: buchsaetze.Draft, message: str, leaves: bool) -> None:
+    assert buchsaetze.leaves_round(draft, message) is leaves
+
+
+def test_the_voice_client_ends_the_round(tmp_path: Path) -> None:
+    app = create_app(Talk(tmp_path).settings, TestModel(call_tools=[]), "t")
+    service = app.state.service
+    service.sessions.set_quote("s", buchsaetze.Draft(text="Alles fließt."))
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        assert client.post("/v1/voice/event", json={"event": "quote_end"}).status_code == 200
+    assert service.sessions.quote("s") is None

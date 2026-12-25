@@ -660,6 +660,47 @@ async def test_the_book_sentence_round_reaches_the_core(word: str, sent: str) ->
     assert len(core.asked) == 2
 
 
+@pytest.mark.parametrize("end", ["ruhe", "stummschalten", "taste"])
+async def test_a_round_without_an_answer_ends_in_the_core(end: str) -> None:
+    """Der Core wartet länger, als hier zugehört wird: "Wie ist das Wetter?" wurde zum Titel."""
+    rig = Rig(core=FakeCore(answer(buchsaetze.ASK_TEXT)))
+    await rig.session.handle_text("Satz merken")
+    await rig.frames(QUIET, step=20.0)
+    assert "quote_end" not in rig.core.events
+    if end == "ruhe":
+        await rig.frames(QUIET, step=11.0)
+    elif end == "taste":
+        await rig.session.interrupt()
+    else:
+        rig.session.sleep()
+    await rig.session.wait_idle()
+    assert rig.core.events.count("quote_end") == 1
+    await rig.session.interrupt()
+    await rig.session.wait_idle()
+    assert rig.core.events.count("quote_end") == 1
+
+
+async def test_a_noise_does_not_end_the_book_sentence_round() -> None:
+    """Blättern ergibt eine leere Erkennung: weiter zuhören, aber nicht länger als vorgesehen."""
+    rig = Rig(stt=FakeStt(("", "de")), core=FakeCore(answer(buchsaetze.ASK_TEXT)))
+    await rig.session.handle_text("Satz merken")
+    until = rig.session._deadline  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+    await rig.frames(*([SPEECH] * 5 + [QUIET] * 8))
+    await rig.session.wait_idle()
+    assert rig.session.state is State.LISTENING and "quote_end" not in rig.core.events
+    now = rig.session._deadline  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+    assert now == pytest.approx(until)  # pyright: ignore[reportUnknownMemberType]
+
+
+async def test_a_finished_round_sends_no_end() -> None:
+    rig = Rig(core=FakeCore(answer(buchsaetze.ASK_TEXT), answer("Gespeichert: Faust, Seite 12.")))
+    await rig.session.handle_text("Satz merken")
+    await rig.session.handle_text("Seite 12")
+    await rig.session.interrupt()
+    await rig.session.wait_idle()
+    assert "quote_end" not in rig.core.events
+
+
 def test_every_open_question_about_a_sentence_is_recognised() -> None:
     draft = buchsaetze.Draft(text="Alles fließt.", book="Fragmente")
     for question in (
