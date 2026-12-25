@@ -63,6 +63,9 @@ Produkte und Apps, Aufträge mit Frist und Betrag samt Summen, Entwürfe als Tex
 aber im Audit-Log), `list_notes` (READ).
 Gespeichert in `~/.jarvis/notizen.sqlite3`, kein Netz. Siehe ADR-012.
 
+**Buchsätze (lokal):** "Satz merken" fragt Satz, Buch und Seite ab, "Sätze aus Faust" und "Meine
+Sätze" lesen sie vor. Sie liegen in der Notizen-Datei; kein Sprachmodell bekommt sie zu sehen.
+
 **Erinnerungen:** "Erinnere mich um 18 Uhr an …" speichert eine Notiz mit Zeitpunkt; JARVIS
 meldet sie zur Uhrzeit in der Web-Oberfläche (auf Wunsch als Systembenachrichtigung) oder im
 CLI-Dialog, solange er läuft. Siehe ADR-013.

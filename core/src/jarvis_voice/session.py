@@ -59,6 +59,9 @@ CONFIRM_SECONDS = 10.0  # Zeitfenster für "Ja, bestätigt"
 WHISPER_MAX_SENTENCES = 2
 # So beginnen die Fragen zur Webseite (befehle.SITE_MARK; der Import lüde den ganzen Core mit).
 SITE_QUESTIONS = "Fragen zur Webseite über "
+# So beginnen die offenen Fragen bei "Satz merken" (jarvis_core.agent.buchsaetze, J-027).
+QUOTE_QUESTIONS = ("Satz merken:", "Satz verstanden:", "Satz aus „")
+QUOTE_LISTEN_SECONDS = 30.0  # Zeit, um die Stelle im Buch zu finden
 MESSAGES = {
     "de": {
         "moment": "Einen Moment.",
@@ -272,6 +275,7 @@ class VoiceSession:
         self._reporter: asyncio.Task[None] | None = None
         self._agent = ""  # wer aus dem Team die nächsten Sätze spricht
         self._site_round = False  # der Core wartet auf Antworten zur Webseite
+        self._quote_round = False  # ... auf Satz, Buch oder Seite
         self._agent_shown = ""
         self.parts.indicator.show(self.state)
 
@@ -680,9 +684,12 @@ class VoiceSession:
         if language in MESSAGES:
             self._language = language or self._language
         command = parse_command(text)
-        # "Abbrechen" muss die Fragen zur Webseite im Core beenden, sonst gilt der nächste Satz
-        # als Antwort.
-        if command is not None and not (command is Command.NO and self._site_round):
+        # "Abbrechen" muss die Fragen zur Webseite oder zum Buchsatz im Core beenden, sonst gilt
+        # der nächste Satz als Antwort.
+        if command is Command.STOP and self._quote_round:
+            command, text = Command.NO, "abbrechen"
+        in_round = self._site_round or self._quote_round
+        if command is not None and not (command is Command.NO and in_round):
             await self._run_command(command)
             return
         self._reply = asyncio.ensure_future(self._answer_with_core(text))
@@ -719,7 +726,7 @@ class VoiceSession:
     async def _answer_with_core(self, text: str) -> None:
         self._set(State.THINKING)
         self._agent = ""
-        self._site_round = False
+        self._site_round = self._quote_round = False
         chunker = SentenceChunker()
         spoken = 0
         aborted = False
@@ -734,6 +741,8 @@ class VoiceSession:
                     filler.cancel()
                 if isinstance(event, CoreDelta):
                     self._site_round = self._site_round or event.text.startswith(SITE_QUESTIONS)
+                    if event.text.startswith(QUOTE_QUESTIONS):
+                        self._quote_round = True
                     if self._turn is not None and self._turn.first_text is None:
                         self._turn.first_text = self.clock()
                     for sentence in chunker.feed(event.text):
@@ -911,9 +920,12 @@ class VoiceSession:
         """Nach der Antwort: Folgefrage ohne Wake Word, sonst zurück zum Warten."""
         if self.state is State.SLEEP:
             return
-        if self.config.follow_up_seconds > 0:
+        seconds = self.config.follow_up_seconds
+        if self._quote_round:
+            seconds = max(seconds, QUOTE_LISTEN_SECONDS)
+        if seconds > 0:
             self.parts.indicator.cue("listen")
-            self._begin_listening(State.LISTENING, self.config.follow_up_seconds)
+            self._begin_listening(State.LISTENING, seconds)
         else:
             self._to_waiting()
 

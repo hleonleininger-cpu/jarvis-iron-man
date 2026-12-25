@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from jarvis_core.agent import buchsaetze
 from jarvis_core.agent.befehle import site_questions_text
 from jarvis_core.config.settings import VoiceConfig
 from jarvis_voice.audio import silence, tone
@@ -25,6 +26,7 @@ from jarvis_voice.protocols import (
 )
 from jarvis_voice.session import (
     MESSAGES,
+    QUOTE_QUESTIONS,
     FirstWake,
     Parts,
     VoiceSession,
@@ -639,6 +641,33 @@ async def test_a_spoken_no_ends_the_website_questions(word: str) -> None:
     assert "Gut, ich baue keine Webseite." in [t for t, _l, _w in rig.tts.said]
     await rig.session.handle_text(word)  # die Runde ist vorbei: ein weiteres Nein bleibt still
     assert len(core.asked) == 2
+
+
+@pytest.mark.parametrize(
+    ("word", "sent"), [("Abbrechen.", "Abbrechen."), ("Nein", "Nein"), ("Stopp", "abbrechen")]
+)
+async def test_the_book_sentence_round_reaches_the_core(word: str, sent: str) -> None:
+    """J-027: Sonst gälte der nächste Satz als Buchsatz. Zum Aufschlagen bleibt mehr Zeit."""
+    core = FakeCore(answer(buchsaetze.ASK_TEXT), answer(buchsaetze.CANCELLED))
+    rig = Rig(core=core)
+    await rig.session.handle_text("Satz merken")
+    assert rig.session.state is State.LISTENING
+    wait = rig.session._deadline - rig.session.clock()  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+    assert wait > rig.session.config.follow_up_seconds
+    await rig.session.handle_text(word)
+    assert [text for text, _session in core.asked] == ["Satz merken", sent]
+    await rig.session.handle_text(word)  # vorbei: geht nicht mehr an den Core
+    assert len(core.asked) == 2
+
+
+def test_every_open_question_about_a_sentence_is_recognised() -> None:
+    draft = buchsaetze.Draft(text="Alles fließt.", book="Fragmente")
+    for question in (
+        buchsaetze.ASK_TEXT, buchsaetze.ask_book(draft), buchsaetze.ask_page(draft),
+        buchsaetze.NO_PAGE, buchsaetze.NOT_SAVED,
+    ):  # fmt: skip
+        assert question.startswith(QUOTE_QUESTIONS)
+    assert not buchsaetze.CANCELLED.startswith(QUOTE_QUESTIONS)
 
 
 async def test_a_spoken_no_without_a_question_stays_silent() -> None:
