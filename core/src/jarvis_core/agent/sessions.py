@@ -47,6 +47,7 @@ class _Turn:
     messages: list[ModelMessage]
     chars: int
     local: bool = False  # Mail-Runde: geht nie an ein Cloud-Modell (ADR-035)
+    seen: bool = False  # trägt Bildschirm- oder Kamerainhalt: geht nie an ein anderes Gerät
 
 
 @dataclass
@@ -57,7 +58,6 @@ class _Session:
     mail_at: float | None = None  # letzte Frage zu Mails (ADR-035)
     said: str = ""  # zuletzt ausgegebener Text, nur für "Was hast du gesagt?"
     said_seen: bool = False  # darin steht Bildschirm- oder Kamerainhalt: nur am Gerät selbst
-    seen: bool = False  # dasselbe für den Verlauf, bis zum neuen Gespräch
 
 
 class SessionStore:
@@ -85,20 +85,25 @@ class SessionStore:
         return len(self._sessions)
 
     def history(
-        self, session_id: str, max_chars: int | None = None, cloud: bool = False
+        self,
+        session_id: str,
+        max_chars: int | None = None,
+        cloud: bool = False,
+        afar: bool = False,
     ) -> list[ModelMessage]:
         """Bisherige Nachrichten der Sitzung (leer, wenn unbekannt oder abgelaufen).
 
         Mit `max_chars` nur die jüngsten ganzen Runden, die zusammen hineinpassen (das
         Kontextfenster des Modells ist knapp; ältere Runden bleiben gespeichert). Mit `cloud`
-        ohne die Mail-Runden.
+        ohne die Mail-Runden, mit `afar` (Anfrage von einem anderen Gerät) ohne die Runden, in
+        denen Bildschirm- oder Kamerainhalt steckt.
         """
         self._expire()
         session = self._sessions.get(session_id)
         if session is None:
             return []
         self._touch(session_id, session)
-        turns = [t for t in session.turns if not (cloud and t.local)]
+        turns = [t for t in session.turns if not (cloud and t.local or afar and t.seen)]
         if max_chars is not None:
             kept: list[_Turn] = []
             used = 0
@@ -119,21 +124,24 @@ class SessionStore:
                         return part.content
         return ""
 
-    def last_reply_text(self, session_id: str) -> str:
+    def last_reply_text(self, session_id: str, afar: bool = False) -> str:
         """Letzte Antwort an Master in der Sitzung (leer, wenn es keine gibt)."""
-        for message in reversed(self.history(session_id)):
+        for message in reversed(self.history(session_id, afar=afar)):
             if isinstance(message, ModelResponse):
                 for part in message.parts:
                     if isinstance(part, TextPart):
                         return part.content
         return ""
 
-    def append_exchange(self, session_id: str, question: str, reply: str) -> None:
+    def append_exchange(
+        self, session_id: str, question: str, reply: str, seen: bool = False
+    ) -> None:
         """Hängt eine Runde an, die ohne Modell lief (fester Befehl), damit die nächste Nachricht
         den Zusammenhang kennt (Webseite: Fragen, dann Antworten)."""
         self.append(
             session_id,
             [ModelRequest.user_text_prompt(question), ModelResponse(parts=[TextPart(reply)])],
+            seen=seen,
         )
 
     def append(
@@ -142,9 +150,11 @@ class SessionStore:
         messages: Sequence[ModelMessage],
         local: bool = False,
         mail: bool = False,
+        seen: bool = False,
     ) -> None:
         """Hängt eine abgeschlossene Runde an und kürzt den Verlauf von vorn. `local`: nie an ein
-        Cloud-Modell; `mail`: es ging um Mails, Folgefragen bleiben eine Weile lokal."""
+        Cloud-Modell; `mail`: es ging um Mails, Folgefragen bleiben eine Weile lokal; `seen`: nie an
+        ein anderes Gerät."""
         if self._max_turns <= 0 or not messages:
             return
         self._expire()
@@ -154,7 +164,7 @@ class SessionStore:
         self._touch(session_id, session)
         if mail:
             session.mail_at = self._clock()
-        session.turns.append(_Turn(list(messages), _chars(messages), local))
+        session.turns.append(_Turn(list(messages), _chars(messages), local, seen))
         # Immer ganze Runden entfernen, damit Werkzeugaufruf und -ergebnis zusammenbleiben.
         while len(session.turns) > self._max_turns or (
             len(session.turns) > 1 and sum(t.chars for t in session.turns) > self._max_chars
@@ -186,10 +196,7 @@ class SessionStore:
         """Steht im Verlauf, was auf dem Bildschirm oder vor der Kamera war?"""
         self._expire()
         session = self._sessions.get(session_id)
-        return session is not None and session.seen
-
-    def mark_seen(self, session_id: str) -> None:
-        self._opened(session_id).seen = True
+        return session is not None and any(turn.seen for turn in session.turns)
 
     def keep_said(self, session_id: str, text: str, seen: bool = False) -> None:
         """Merkt sich die letzte Ausgabe, auch schnelle Antworten, die nicht in den Verlauf (und so

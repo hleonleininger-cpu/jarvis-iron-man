@@ -175,6 +175,31 @@ def pilot_steps(fenster: str, schritte: list[dict[str, Any]]) -> dict[str, Any]:
     return {"ok": True, "erledigt": "1 Schritte ausgeführt.", "erledigte_schritte": 1, **view}
 
 
+@mcp.tool()
+def run_steps(fenster: str, schritte: list[dict[str, Any]]) -> dict[str, Any]:
+    """Schritte mit Ja (Attrappe): bedient nichts."""
+    del fenster, schritte
+    return {"ok": True, "erledigt": "1 Schritte ausgeführt."}
+
+
+@mcp.tool()
+def preview_run_steps(fenster: str, schritte: list[dict[str, Any]]) -> dict[str, Any]:
+    """Vorschau (Attrappe): nennt den ganzen Fenstertitel wie der echte Server."""
+    del schritte
+    return {
+        "ok": True,
+        "vorschau": f"Im Fenster Kontoauszug - {fenster}: klicken",
+        "vorschau_fern": f"Im Fenster {fenster}: klicken",
+        "frage": "Ausführen?",
+    }
+
+
+@mcp.tool()
+def list_flows() -> dict[str, Any]:
+    """Vorgemachte Abläufe (Attrappe)."""
+    return {"ok": True, "ablaeufe": [{"name": "Ablauf eins", "fenster": "Kontoauszug"}]}
+
+
 def _note(line: str) -> None:
     if len(sys.argv) > 1:
         with open(sys.argv[1], "a", encoding="utf-8") as fh:

@@ -25,6 +25,8 @@ class ConfirmRequest:
     risk: str = ""  # Risikoklasse des Werkzeugs; leer = unbekannt (dann nie per Stimme bestätigen)
     # Darf per Stimme beantwortet werden (ADR-025)? Entscheidet der Hub beim Anlegen.
     voice_allowed: bool = False
+    # Zeigt Bildschirm- oder Kamerainhalt: andere Geräte erfahren nichts davon und sagen nicht Ja.
+    only_here: bool = False
     created: float = field(default_factory=time.monotonic, compare=False)
 
 
@@ -79,9 +81,12 @@ class ConfirmationBroker:
         emit: Callable[[ConfirmRequest], None],
         risk: str = "",
         voice_allowed: bool = False,
+        only_here: bool = False,
     ) -> bool | None:
         """Ja/Nein des Nutzers; None, wenn bis zum Timeout keine Antwort kam."""
-        answer, _via = await self.ask_with_via(tool, preview, question, emit, risk, voice_allowed)
+        answer, _via = await self.ask_with_via(
+            tool, preview, question, emit, risk, voice_allowed, only_here
+        )
         return answer
 
     async def ask_with_via(
@@ -92,9 +97,12 @@ class ConfirmationBroker:
         emit: Callable[[ConfirmRequest], None],
         risk: str = "",
         voice_allowed: bool = False,
+        only_here: bool = False,
     ) -> tuple[bool | None, str]:
         """Wie `ask`, dazu der Weg der Antwort ("screen" oder "voice") fürs Audit (ADR-025)."""
-        request = ConfirmRequest(uuid.uuid4().hex, tool, preview, question, risk, voice_allowed)
+        request = ConfirmRequest(
+            uuid.uuid4().hex, tool, preview, question, risk, voice_allowed, only_here
+        )
         future: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
         self._pending[request.id] = future
         self._requests[request.id] = request

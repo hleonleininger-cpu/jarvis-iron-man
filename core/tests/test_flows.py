@@ -216,3 +216,11 @@ def test_api_starts_only_on_the_pc_and_only_with_input_server(
     with TestClient(bare, base_url="http://127.0.0.1") as client:
         response = client.post("/v1/recording", json={"on": True})
         assert response.status_code == 409 and "mcp_servers.input" in response.json()["detail"]
+
+
+def test_other_devices_never_learn_the_window_title_of_a_flow(fake: FakeInput) -> None:
+    afar = server.preview_flow_data("Brief", ["Hallo"])["vorschau_fern"]
+    assert afar == "Ablauf „Brief“ mit 3 Schritten."
+    fake.wins.clear()
+    for failed in (server.preview_flow_data("Brief", ["x"]), server.play_flow_data("Brief", ["x"])):
+        assert "Editor" in failed["fehler"] and "Editor" not in failed["fehler_fern"]

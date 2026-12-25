@@ -33,8 +33,15 @@ im PC-Chat steht noch aus, bis dahin kommt es nicht in den gemeinsamen Zweig.
 - `pilot_steps` und `run_steps` gehen von dort weiter („Schreib in den Editor am PC“), melden aber
   nicht mehr, was im Fenster steht.
 - „Was hast du gesagt?“ und der gemeinsame Verlauf geben auf einem anderen Gerät nichts weiter, was
-  auf dem Bildschirm oder vor der Kamera war. Der Verlauf ist dort bis „/neu“ leer, sobald das Modell
-  am Rechner so etwas gelesen hat.
+  auf dem Bildschirm oder vor der Kamera war. Gesperrt ist jede Runde einzeln, auch jede spätere
+  Antwort am Rechner, die aus einer gesperrten Runde entstehen konnte. Die übrigen Runden bleiben.
 - Folge: Auch der Mac bekommt vom PC keine Fensterliste und keinen Bildschirminhalt mehr. Handy und Mac
   lassen sich am PC nicht sicher unterscheiden, beide kommen mit demselben Token.
-- Offen: Rückfragen (Maus und Tastatur) erscheinen weiter auf allen Geräten und nennen den Fenstertitel.
+- Rückfragen, die so etwas zeigen (Maus und Tastatur, oder nachdem am Rechner hingesehen wurde),
+  gehen in `/v1/events` nur an den Rechner selbst, und nur dort zählt das Ja. Alle anderen
+  erscheinen weiter überall. Verlangt das Handy selbst Maus oder Tastatur, nennt die Vorschau nur,
+  was es verlangt hat, nie den gefundenen Fenstertitel oder Elementnamen.
+- Offen: Was am Rechner nach dem Hinsehen gespeichert wird (Gedächtnis, Notizen, Journal, Termine,
+  gescannte Blätter), trägt keine Herkunft und ist vom Handy aus lesbar. Freie Befehle
+  (`run_windows_command`, `run_mac_command`) kann das Handy mit Rückfrage weiter auslösen, auch
+  solche, die etwa die Zwischenablage ausgeben.

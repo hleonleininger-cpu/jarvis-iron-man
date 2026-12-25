@@ -1,7 +1,10 @@
 """Bildschirm und Kamera nur am Gerät selbst, nie vom Handy oder einem anderen Gerät im Tailnet, auf
 allen Wegen: feste Befehle, Modell, Pilot, "Was hast du gesagt?" und der gemeinsame Verlauf."""
 
+import json
 import sqlite3
+import threading
+import time
 from collections.abc import AsyncIterator
 from pathlib import Path
 
@@ -9,13 +12,15 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models import Model
-from pydantic_ai.models.function import AgentInfo, FunctionModel
+from pydantic_ai.models.function import AgentInfo, DeltaToolCall, DeltaToolCalls, FunctionModel
 from pydantic_ai.models.test import TestModel
 
 from jarvis_core.agent import ChatService, ConfirmRequested, TextDelta, build_service
+from jarvis_core.agent.befehle import prospects_text
 from jarvis_core.api import create_app
 from jarvis_core.audit import AuditLog
 from jarvis_core.config.settings import McpServerConfig, Settings
+from jarvis_core.mcp_hub.hub import AWAY_MESSAGE
 from jarvis_core.policy import RiskClass
 
 SEEN = ("Kontoauszug", "Stift", "Rechnung")
@@ -40,10 +45,22 @@ def _settings(tmp_path: Path) -> Settings:
     pilot = McpServerConfig(
         command="python",
         args=[fake],
-        tools={"read_controls": RiskClass.READ, "pilot_steps": RiskClass.WRITE_LOCAL},
+        tools={
+            "read_controls": RiskClass.READ,
+            "pilot_steps": RiskClass.WRITE_LOCAL,
+            "list_flows": RiskClass.READ,
+            "run_steps": RiskClass.WRITE_REVERSIBLE,
+        },
+        previews={"run_steps": "preview_run_steps"},
         eingabe=True,
     )
-    servers = {"screen": screen, "camera": camera, "input": pilot}
+    calendar = McpServerConfig(
+        command="python",
+        args=[fake],
+        tools={"create_event": RiskClass.WRITE_REVERSIBLE},
+        previews={"create_event": "preview_create_event"},
+    )
+    servers = {"screen": screen, "camera": camera, "input": pilot, "calendar": calendar}
     return Settings(data_dir=tmp_path / "data", mcp_servers=servers)
 
 
@@ -182,3 +199,168 @@ def test_the_phone_is_refused_on_both_addresses(tmp_path: Path) -> None:
             assert ONLY_HERE in answer["antwort"] and answer["bestaetigung_noetig"] is False
         look = {"message": "Was ist auf meinem Bildschirm?"}
         assert "Kontoauszug" in here.post("/v1/chat", json=look).text
+
+
+def _script(*calls: tuple[str, dict[str, object]], answer: str = "Fertig.") -> FunctionModel:
+    """Ruft die Werkzeuge der Reihe nach auf und antwortet dann."""
+
+    async def stream(
+        messages: list[ModelMessage], info: AgentInfo
+    ) -> AsyncIterator[str | DeltaToolCalls]:
+        del info
+        done = sum(part.part_kind == "tool-return" for m in messages for part in m.parts)
+        if done < len(calls):
+            name, args = calls[done]
+            yield {0: DeltaToolCall(name, json.dumps(args), tool_call_id=f"c{done}")}
+        else:
+            yield answer
+
+    return FunctionModel(stream_function=stream)
+
+
+async def _retell(messages: list[ModelMessage], info: AgentInfo) -> AsyncIterator[str]:
+    """Erzählt nach, was im Verlauf steht."""
+    del info
+    yield "Da stand: Kontoauszug." if "Kontoauszug" in str(messages) else "Nichts bekannt."
+
+
+@pytest.mark.anyio
+async def test_an_answer_drawn_from_what_was_seen_stays_here(tmp_path: Path) -> None:
+    """Die Folgefrage am Rechner sieht selbst nicht hin, erzählt aber aus dem Verlauf nach."""
+    first = _service(tmp_path, TestModel(custom_output_text="MODELL", call_tools=["read_screen"]))
+    await _say(first, "Erledige das bitte mit deinen Werkzeugen", local=True)
+    service = _service(tmp_path / "zwei", FunctionModel(stream_function=_retell))
+    service.sessions = first.sessions
+    for question in ("Fass das noch einmal kurz zusammen", "Und noch kürzer bitte"):
+        told, _ = await _say(service, question, local=True)
+        assert "Kontoauszug" in told
+    again, _ = await _say(service, "Was hast du gesagt?", local=True)
+    assert "Kontoauszug" in again  # am Rechner wie bisher
+    again, _ = await _say(service, "Was hast du gesagt?", local=False)
+    assert again == AWAY_MESSAGE
+    told, _ = await _say(service, "Fass das noch einmal kurz zusammen", local=False)
+    assert told == "Nichts bekannt."
+
+
+@pytest.mark.anyio
+async def test_the_phone_keeps_the_harmless_part_of_the_conversation(tmp_path: Path) -> None:
+    looks: list[str] = []
+
+    async def answer(messages: list[ModelMessage], info: AgentInfo) -> AsyncIterator[str]:
+        del info
+        looks.append(str(messages))
+        yield "Gut."
+
+    service = _service(tmp_path, FunctionModel(stream_function=answer))
+    await _say(service, "Erzähl mir etwas über Zitronen", local=False)
+    look = _service(tmp_path / "zwei", _script(("read_screen", {})))
+    look.sessions = service.sessions
+    await _say(look, "Erledige das bitte mit deinen Werkzeugen", local=True)
+    await _say(service, "Erzähl mir etwas über Melonen", local=False)
+    assert "Kontoauszug" in str(service.sessions.history("s"))
+    assert "Zitronen" in looks[1] and "Kontoauszug" not in looks[1]
+
+
+@pytest.mark.anyio
+async def test_a_list_read_from_the_screen_is_no_choice_for_the_phone(tmp_path: Path) -> None:
+    """ "Nummer 1" greift auf die letzte Antwort zurück, ohne Modell."""
+    listed = prospects_text(
+        {
+            "ok": True,
+            "ort": "Dortmund",
+            "branche": "restaurant",
+            "betriebe": [{"name": "Kontoauszug"}],
+            "stand": "2026-12-24",
+            "quelle": "OpenStreetMap",
+        }
+    )
+    service = _service(tmp_path, _script(("read_screen", {}), answer=listed))
+    service.hub._servers["forge"] = McpServerConfig(  # pyright: ignore[reportPrivateUsage]
+        command="python",
+        args=[str(Path(__file__).parent / "fake_mcp_server.py")],
+        tools={"claude_task": RiskClass.WRITE_REVERSIBLE},
+    )
+    await _say(service, "Erledige das bitte mit deinen Werkzeugen", local=True)
+    phone, _ = await _say(service, "Bau eine Seite für Nummer 1", local=False)
+    assert "Kontoauszug" not in phone
+    here, _ = await _say(service, "Bau eine Seite für Nummer 1", local=True)
+    assert "Kontoauszug" in here
+    again, _ = await _say(service, "Was hast du gesagt?", local=False)
+    assert again == AWAY_MESSAGE
+
+
+@pytest.mark.anyio
+async def test_the_phone_confirms_steps_without_reading_the_window(tmp_path: Path) -> None:
+    steps: dict[str, object] = {
+        "fenster": "Editor",
+        "schritte": [{"aktion": "klick", "element": "1"}],
+    }
+    for local in (True, False):
+        service = _service(tmp_path / str(local), _script(("run_steps", steps), ("list_flows", {})))
+        previews: list[str] = []
+        async for event in service.stream(
+            "Klick bitte an", channel="api", session_id="s", local=local
+        ):
+            if isinstance(event, ConfirmRequested):
+                previews.append(event.preview)
+                service.broker.resolve(event.id, True)
+        assert len(previews) == 1 and "Editor" in previews[0]
+        assert ("Kontoauszug" in previews[0]) is local
+        history = str(service.sessions.history("s"))
+        assert "Ablauf eins" in history and ("Kontoauszug" in history) is local
+        assert "_fern" not in history
+
+
+SHOWING: list[list[tuple[str, dict[str, object]]]] = [
+    [("read_screen", {}), ("create_event", {"titel": "Kontoauszug"})],
+    [("run_steps", {"fenster": "Editor", "schritte": []})],
+]
+
+
+@pytest.mark.parametrize("calls", SHOWING)
+def test_the_event_stream_shows_the_phone_no_preview_of_what_was_seen(
+    tmp_path: Path, calls: list[tuple[str, dict[str, object]]]
+) -> None:
+    app = create_app(_settings(tmp_path), _script(*calls), "t")
+    service: ChatService = app.state.service
+    service.set_screen(True, "test")
+    base = "http://127.0.0.1"
+    heard: dict[str, list[str]] = {"phone": [], "here": []}
+    with TestClient(app, base_url=base) as here:
+        phone = TestClient(app, base_url=base, client=PHONE)
+
+        def listen(name: str, client: TestClient) -> None:
+            with client.stream("GET", "/v1/events") as response:
+                for line in response.iter_lines():
+                    heard[name].append(line)
+                    if line == "event: stop":
+                        return
+
+        def ask() -> None:
+            here.post("/v1/chat", json={"message": "Erledige das bitte mit deinen Werkzeugen"})
+
+        chat = threading.Thread(target=ask)
+        early = threading.Thread(target=listen, args=("phone", phone))
+        early.start()
+        chat.start()
+        for _ in range(200):
+            if service.broker.open_requests():
+                break
+            time.sleep(0.05)
+        request = service.broker.open_requests()[0]
+        assert "Kontoauszug" in request.preview
+        late = threading.Thread(target=listen, args=("phone", phone))  # erst danach verbunden
+        local = threading.Thread(target=listen, args=("here", here))
+        late.start()
+        local.start()
+        time.sleep(0.5)
+        refused = phone.post(f"/v1/confirm/{request.id}", json={"approve": True})
+        assert refused.status_code == 403 and "Kontoauszug" not in refused.text
+        assert here.post(f"/v1/confirm/{request.id}", json={"approve": True}).status_code == 200
+        chat.join(20)
+        here.post("/v1/stop")
+        for thread in (early, late, local):
+            thread.join(20)
+    assert "event: confirm" in heard["here"] and "Kontoauszug" in str(heard["here"])
+    assert "event: stop" in heard["phone"]
+    assert "event: confirm" not in heard["phone"] and "Kontoauszug" not in str(heard["phone"])
