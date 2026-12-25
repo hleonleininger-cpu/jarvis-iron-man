@@ -1202,18 +1202,8 @@ Google-Privatadresse (`uv run jarvis secrets set google_kalender`).
 
 ## T23 Am Mac, 25.12. (ca. 35 Minuten, alles gesprochen, in dieser Reihenfolge)
 
-**Schon erledigt (24.12., 17:59):** Am Mac läuft 5b4ed57. Mikrofon, Handstopp, Kamera und Pilot sind
-eingetragen. Vor dem Test prüft die Mac-Sitzung nur, dass Core, Stimme und HUD laufen.
-
-**Bekannt in diesem Stand, auf dem Zweig schon behoben (also nicht suchen, nur kurz bestätigen):**
-- Unterbrichst du ihn beim Sprechen (auch 3.4), fehlt beim nächsten "Hey Jarvis" der Hinweiston, bis er
-  wieder gesprochen hat. Zuhören tut er trotzdem.
-- Trennen sich Kopfhörer mit Mikrofon, hört er nichts mehr, das HUD zeigt trotzdem "Mikrofon an". Dann
-  JARVIS neu starten (macht die Mac-Sitzung nach deinem Ja).
-- Liegt TextEdit hinter dem HUD, findet der Pilot es nicht: deshalb 4.2 vor 4.3. Bildschirmfrage: siehe
-  4.1. PC aus: siehe 5.3.
-
-Wird vor dem Test doch ein neuer Stand eingespielt, gilt diese Liste nicht mehr.
+**Schon erledigt (25.12.):** Am Mac läuft 699bade, derselbe Stand wie am PC. Mikrofon, Handstopp, Kamera
+und Pilot sind eingetragen. Vor dem Test prüft die Mac-Sitzung nur, dass Core, Stimme und HUD laufen.
 
 **Vorher, nur du:**
 - Beim ersten Foto fragt macOS, ob das Terminal die Kamera benutzen darf. Diese Frage beantwortest du.
@@ -1243,7 +1233,7 @@ Sekunden bis zur Antwort und was das Protokoll des Core zeigt (nur Namen der Wer
 | 3.4 | "Erzähl mir etwas über den Mond", beim Vorlesen die offene Hand eine Sekunde hochhalten | er hört auf zu sprechen, das grüne Licht geht aus | M17.10, M11.2 | |
 | 3.5 | Eine Minute nichts sagen | grünes Licht bleibt aus, im HUD steht nicht "Kamera an" | M17.10 | |
 | **4** | **Bildschirm und Pilot (8 Min.)** | | | |
-| 4.1 | Erst nach 4.3, solange TextEdit neben dem HUD steht (liegt das HUD als Vollbild vorne, beschreibt er sonst nur sich selbst): "Bildschirm lesen an", dann "Was ist auf meinem Bildschirm?" | er beschreibt TextEdit und den Text darin, in 15 bis 30 Sekunden | M17.3 | |
+| 4.1 | Erst nach 4.3, dann steht der Satz schon in TextEdit: "Bildschirm lesen an", dann "Was ist auf meinem Bildschirm?" | er beschreibt TextEdit und den Text darin, in 15 bis 30 Sekunden | M17.3 | |
 | 4.2 | TextEdit vorher nicht selbst öffnen. "Öffne TextEdit am Mac", dann gleich "Neues Dokument" anklicken | TextEdit geht am Mac auf, nicht am PC | M17.21 | |
 | 4.3 | "Schreib in TextEdit: Hallo, das ist ein Test" (kurze Pause nach TextEdit) | ein blauer Pfeil fährt ins Dokument, dann steht der Satz da, "Steht in TextEdit." Fragt er stattdessen am Bildschirm nach, hat er das Textfeld nicht erkannt (J-021): Ja klicken und hier eintragen. Sagt er "steht", und es steht nichts da: auch eintragen | M17.7 | |
 | 4.4 | Dasselbe mit einem langen Satz, beim Tippen zweimal schnell Esc | er hört sofort auf | M17.7 | |
@@ -1251,7 +1241,7 @@ Sekunden bis zur Antwort und was das Protokoll des Core zeigt (nur Namen der Wer
 | **5** | **Mac und PC (5 Min., der PC muss an sein)** | | | |
 | 5.1 | "Öffne Spotify" | geht am PC auf | M17.5 | |
 | 5.2 | "Schreib in den Editor am PC: Das ist ein Test" (Editor am PC offen) | steht am PC im Editor | M17.5, M17.6 | |
-| 5.3 | Du sagst der PC-Sitzung selbst, dass sie den PC-JARVIS kurz anhält, dann "Öffne Spotify am PC" | er sagt, dass der PC nicht erreichbar ist. Im eingespielten Stand (5b4ed57) kann das bis zu 80 Sekunden dauern, das ist bekannt; auf dem Zweig sind es 5 | M17.5 | |
+| 5.3 | Du sagst der PC-Sitzung selbst, dass sie den PC-JARVIS kurz anhält, dann "Öffne Spotify am PC" | er sagt nach etwa 5 Sekunden, dass der PC nicht erreichbar ist | M17.5 | |
 
 **Nur wenn du willst, 5 Minuten:** Stimmprüfung, danach kann er deine Stimme von anderen unterscheiden.
 Dafür wird ein Modell geladen. Im Ordner `core`:
