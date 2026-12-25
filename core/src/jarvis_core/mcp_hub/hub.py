@@ -872,6 +872,8 @@ class McpHub:
         name = str((args or {}).get("name", "")).casefold()
         if name and tool == "close_app":
             self.opened_here.discard(name)
+            if sys.platform == "darwin" and self.opened_here:
+                return  # sonst deckt das HUD die andere App zu; ob sie weg ist, sieht es selbst
         elif name:
             self.opened_here.add(name)
         if self.status is not None:
