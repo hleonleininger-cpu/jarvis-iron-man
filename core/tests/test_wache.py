@@ -82,7 +82,8 @@ def test_a_deliberate_end_stays_off(rig: Rig, code: int) -> None:
     if os.name != "nt" and code > 255:
         assert code in wache.DELIBERATE  # solche Codes kann nur Windows liefern
         return
-    assert rig.run(f"os._exit({code})")
+    signed = code - 2**32 if code >= 2**31 else code  # os._exit nimmt nur ein C-int
+    assert rig.run(f"os._exit({signed})")
     assert rig.starts == 1 and rig.slept == 0 and rig.told == []
 
 
