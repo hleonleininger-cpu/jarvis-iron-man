@@ -35,6 +35,8 @@ im PC-Chat steht noch aus, bis dahin kommt es nicht in den gemeinsamen Zweig.
 - „Was hast du gesagt?“ und der gemeinsame Verlauf geben auf einem anderen Gerät nichts weiter, was
   auf dem Bildschirm oder vor der Kamera war. Gesperrt ist jede Runde einzeln, auch jede spätere
   Antwort am Rechner, die aus einer gesperrten Runde entstehen konnte. Die übrigen Runden bleiben.
+  Die Markierung vererbt sich damit im Gespräch am Rechner von Runde zu Runde weiter, bis „/neu“ oder
+  bis die Sitzung abläuft (sechs Stunden ohne Nutzung).
 - Folge: Auch der Mac bekommt vom PC keine Fensterliste und keinen Bildschirminhalt mehr. Handy und Mac
   lassen sich am PC nicht sicher unterscheiden, beide kommen mit demselben Token.
 - Rückfragen, die so etwas zeigen (Maus und Tastatur, oder nachdem am Rechner hingesehen wurde),
@@ -42,6 +44,16 @@ im PC-Chat steht noch aus, bis dahin kommt es nicht in den gemeinsamen Zweig.
   erscheinen weiter überall. Verlangt das Handy selbst Maus oder Tastatur, nennt die Vorschau nur,
   was es verlangt hat, nie den gefundenen Fenstertitel oder Elementnamen.
 - Offen: Was am Rechner nach dem Hinsehen gespeichert wird (Gedächtnis, Notizen, Journal, Termine,
-  gescannte Blätter), trägt keine Herkunft und ist vom Handy aus lesbar. Freie Befehle
-  (`run_windows_command`, `run_mac_command`) kann das Handy mit Rückfrage weiter auslösen, auch
-  solche, die etwa die Zwischenablage ausgeben.
+  gescannte Blätter), trägt keine Herkunft und ist vom Handy aus lesbar.
+
+## Nachtrag vom 25.12.2026: freie Befehle nur am Gerät selbst
+Master hat laut Zentrale am 25.12. zugestimmt.
+
+- `run_windows_command` und `run_mac_command` kann ein anderes Gerät weder auslösen noch bestätigen.
+  Der Hub lehnt sie auf denselben drei Wegen ab wie Bildschirm und Kamera, auch wenn `jarvis.toml`
+  sie ohne Rückfrage erlaubt. Eine am Rechner gestellte Rückfrage dazu erscheint nur dort.
+- Ihre Ausgabe gilt wie Bildschirminhalt: Sie kann die Zwischenablage oder Fenstertitel enthalten und
+  geht auch später nicht an ein anderes Gerät.
+- Folge: Auch der Mac löst sie am PC nicht mehr aus. Normale Befehle wie Apps öffnen bleiben.
+- Nicht gesperrt: `run_shortcut` startet nur Kurzbefehle, die Master selbst angelegt hat, und
+  `claude_task` ist ein Bau-Auftrag. Beide laufen nur mit Rückfrage.

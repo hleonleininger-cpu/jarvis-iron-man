@@ -200,6 +200,19 @@ def list_flows() -> dict[str, Any]:
     return {"ok": True, "ablaeufe": [{"name": "Ablauf eins", "fenster": "Kontoauszug"}]}
 
 
+@mcp.tool()
+def run_windows_command(befehl: str, erklaerung: str = "") -> dict[str, Any]:
+    """Freier Befehl (Attrappe): führt nichts aus."""
+    del befehl, erklaerung
+    return {"ok": True, "ausgabe": "Zwischenablage: Kontoauszug"}
+
+
+@mcp.tool()
+def run_mac_command(befehl: str, erklaerung: str = "") -> dict[str, Any]:
+    """Freier Befehl (Attrappe): führt nichts aus."""
+    return run_windows_command(befehl, erklaerung)
+
+
 def _note(line: str) -> None:
     if len(sys.argv) > 1:
         with open(sys.argv[1], "a", encoding="utf-8") as fh:

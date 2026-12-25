@@ -752,9 +752,10 @@ class ChatService:
         async def confirmer(tool: str, preview: str, question: str) -> bool:
             risk = "EXTERNAL_COMMUNICATION" if tool == cloud.CLOUD_TOOL else self.hub.risk_of(tool)
             voice = self.hub.voice_allowed(tool)
+            only_here = self.hub.confirm_only_here(tool)
             async with one_question:
                 answer, guard.via = await self.broker.ask_with_via(
-                    tool, preview, question, emit, risk, voice, only_here=guard.gesehen
+                    tool, preview, question, emit, risk, voice, only_here
                 )
             # Feste Meldung, unabhängig davon, was das Modell danach sagt.
             if answer is None:

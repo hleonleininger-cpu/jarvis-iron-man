@@ -64,6 +64,10 @@ AWAY_MESSAGE = (
     "Bildschirm und Kamera gibt es nur am Gerät selbst, nicht vom Handy oder einem anderen Gerät. "
     "Ich habe nichts angesehen."
 )
+AWAY_COMMAND_MESSAGE = (
+    "Freie Befehle gibt es nur am Gerät selbst, nicht vom Handy oder einem anderen Gerät. "
+    "Ich habe nichts ausgeführt."
+)
 
 
 def safe_tool_name(name: str) -> str:
@@ -184,6 +188,9 @@ _SCREEN_CONTENT = frozenset(
 
 
 _CAMERA_TOOLS = frozenset({"look_at_camera", "scan_document"})
+# Frei formulierte Shell-Befehle: nur am Gerät selbst (Master, 25.12.2026). Ihre Ausgabe kann alles
+# zeigen, auch Zwischenablage und Fenstertitel, und gilt deshalb wie Bildschirminhalt.
+_FREE_COMMANDS = frozenset({"run_windows_command", "run_mac_command"})
 # Was der Pilot (Server mit `eingabe`) nach einem Schritt über das Fenster sagt.
 _WINDOW_VIEW = frozenset({"fenster", "elemente", "neu", "verschwunden", "weiter"})
 
@@ -217,6 +224,14 @@ def _for_here(value: Any) -> Any:
 def _shows_the_room(cfg: McpServerConfig, tool: str) -> bool:
     """Liefert das Werkzeug Bildschirm- oder Kamerainhalt? Den gibt es nur am Gerät selbst."""
     return cfg.requires == "screen" or tool in _CAMERA_TOOLS or tool == "read_controls"
+
+
+def _only_here(cfg: McpServerConfig, tool: str) -> bool:
+    return tool in _FREE_COMMANDS or _shows_the_room(cfg, tool)
+
+
+def _away_message(tool: str) -> str:
+    return AWAY_COMMAND_MESSAGE if tool in _FREE_COMMANDS else AWAY_MESSAGE
 
 
 def _is_private(result: object) -> bool:
@@ -623,10 +638,16 @@ class McpHub:
         )
 
     def _away_forbids(self, server: str, tool: str) -> bool:
-        """Vom Handy oder einem anderen Gerät im Tailnet: weder Bildschirm noch Kamera, auch nicht
-        mit Rückfrage (das Handy könnte sie selbst bestätigen). Gilt auf allen drei Wegen."""
+        """Vom Handy oder einem anderen Gerät im Tailnet: weder Bildschirm noch Kamera noch freie
+        Befehle, auch nicht mit Rückfrage (das Handy könnte sie selbst bestätigen). Gilt auf allen
+        drei Wegen."""
         guard = current_guard.get()
-        return guard is not None and guard.fern and _shows_the_room(self._servers[server], tool)
+        return guard is not None and guard.fern and _only_here(self._servers[server], tool)
+
+    def confirm_only_here(self, tool: str) -> bool:
+        """Zählt das Ja zu diesem Werkzeug nur am Gerät selbst?"""
+        guard = current_guard.get()
+        return tool in _FREE_COMMANDS or (guard is not None and guard.gesehen)
 
     def refuse_from_afar(self, tool: str) -> str | None:
         """Für feste Befehle: die Absage, wenn das Werkzeug von hier aus gesperrt ist."""
@@ -635,7 +656,7 @@ class McpHub:
             return None
         risk = self._risk(server, tool) or RiskClass.READ
         self._record(current_channel.get(), tool, risk, Decision.DENY, "blocked")
-        return AWAY_MESSAGE
+        return _away_message(tool)
 
     def _seen(self, server: str, tool: str, result: Any) -> Any:
         """Merkt sich, dass die Antwort Bildschirm- oder Kamerainhalt trägt. Für ein anderes Gerät
@@ -645,7 +666,7 @@ class McpHub:
             return result
         if guard.fern and cfg.eingabe:
             return _for_afar(result)
-        if _shows_the_room(cfg, tool) or cfg.eingabe:
+        if _only_here(cfg, tool) or cfg.eingabe:
             guard.gesehen = True
         return _for_here(result) if cfg.eingabe else result
 
@@ -679,7 +700,7 @@ class McpHub:
             return DENY_MESSAGE
         if self._away_forbids(server, name):
             self._record(channel, name, risk, Decision.DENY, "blocked")
-            return AWAY_MESSAGE
+            return _away_message(name)
         if cfg.requires == "screen" and not self.screen_enabled:
             self._record(channel, name, risk, Decision.DENY, "blocked")
             return SCREEN_OFF_MESSAGE

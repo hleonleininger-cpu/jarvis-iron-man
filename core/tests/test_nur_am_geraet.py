@@ -20,7 +20,7 @@ from jarvis_core.agent.befehle import prospects_text
 from jarvis_core.api import create_app
 from jarvis_core.audit import AuditLog
 from jarvis_core.config.settings import McpServerConfig, Settings
-from jarvis_core.mcp_hub.hub import AWAY_MESSAGE
+from jarvis_core.mcp_hub.hub import AWAY_MESSAGE, RequestGuard, current_guard
 from jarvis_core.policy import RiskClass
 
 SEEN = ("Kontoauszug", "Stift", "Rechnung")
@@ -60,7 +60,16 @@ def _settings(tmp_path: Path) -> Settings:
         tools={"create_event": RiskClass.WRITE_REVERSIBLE},
         previews={"create_event": "preview_create_event"},
     )
-    servers = {"screen": screen, "camera": camera, "input": pilot, "calendar": calendar}
+    pc = McpServerConfig(
+        command="python",
+        args=[fake],
+        tools={
+            "run_windows_command": RiskClass.IRREVERSIBLE,
+            "run_mac_command": RiskClass.IRREVERSIBLE,
+            "open_app": RiskClass.WRITE_LOCAL,
+        },
+    )
+    servers = {"screen": screen, "camera": camera, "input": pilot, "calendar": calendar, "pc": pc}
     return Settings(data_dir=tmp_path / "data", mcp_servers=servers)
 
 
@@ -314,6 +323,8 @@ async def test_the_phone_confirms_steps_without_reading_the_window(tmp_path: Pat
 SHOWING: list[list[tuple[str, dict[str, object]]]] = [
     [("read_screen", {}), ("create_event", {"titel": "Kontoauszug"})],
     [("run_steps", {"fenster": "Editor", "schritte": []})],
+    [("run_windows_command", {"befehl": "Get-Content Kontoauszug.txt"})],
+    [("run_mac_command", {"befehl": "cat Kontoauszug.txt"})],
 ]
 
 
@@ -348,19 +359,66 @@ def test_the_event_stream_shows_the_phone_no_preview_of_what_was_seen(
                 break
             time.sleep(0.05)
         request = service.broker.open_requests()[0]
-        assert "Kontoauszug" in request.preview
         late = threading.Thread(target=listen, args=("phone", phone))  # erst danach verbunden
         local = threading.Thread(target=listen, args=("here", here))
         late.start()
         local.start()
         time.sleep(0.5)
         refused = phone.post(f"/v1/confirm/{request.id}", json={"approve": True})
-        assert refused.status_code == 403 and "Kontoauszug" not in refused.text
-        assert here.post(f"/v1/confirm/{request.id}", json={"approve": True}).status_code == 200
+        approved = here.post(f"/v1/confirm/{request.id}", json={"approve": True})
         chat.join(20)
         here.post("/v1/stop")
         for thread in (early, late, local):
             thread.join(20)
+    assert "Kontoauszug" in request.preview
+    assert refused.status_code == 403 and "Kontoauszug" not in refused.text
+    assert approved.status_code == 200
     assert "event: confirm" in heard["here"] and "Kontoauszug" in str(heard["here"])
     assert "event: stop" in heard["phone"]
     assert "event: confirm" not in heard["phone"] and "Kontoauszug" not in str(heard["phone"])
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("channel", ["api", "voice"])
+@pytest.mark.parametrize("tool", ["run_windows_command", "run_mac_command"])
+async def test_free_commands_run_only_for_this_device(
+    tmp_path: Path, tool: str, channel: str
+) -> None:
+    """Masters Entscheidung vom 25.12.2026: auch mit Ja nicht von einem anderen Gerät."""
+    model = _script((tool, {"befehl": "Get-Clipboard"}), ("open_app", {"name": "Editor"}))
+    away = _service(tmp_path / "fern", model)
+    _, asked = await _say(away, "Erledige das bitte mit deinen Werkzeugen", False, channel)
+    history = str(away.sessions.history("s"))
+    assert asked == 0 and "Kontoauszug" not in history
+    assert "Freie Befehle gibt es nur am Gerät selbst" in history
+    assert "Editor wird geöffnet" in history  # normale Befehle gehen weiter
+    assert _audit(tmp_path / "fern", tool) == [("DENY", "blocked")]
+
+    here = _service(tmp_path / "hier", model)
+    _, asked = await _say(here, "Erledige das bitte mit deinen Werkzeugen", True, channel)
+    assert asked == 1 and "Kontoauszug" in str(here.sessions.history("s"))
+    again, _ = await _say(here, "Was hast du gesagt?", local=False)
+    assert ONLY_HERE in again  # die Ausgabe kann die Zwischenablage sein
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("tool", ["run_windows_command", "run_mac_command"])
+async def test_free_commands_are_refused_on_every_way_to_the_tool(
+    tmp_path: Path, tool: str
+) -> None:
+    """Auch wenn jarvis.toml sie einmal ohne Rückfrage erlaubt."""
+    for risk in (RiskClass.READ, RiskClass.IRREVERSIBLE):
+        hub = _service(tmp_path / str(risk)).hub
+        hub._servers["pc"].tools[tool] = risk  # pyright: ignore[reportPrivateUsage]
+        token = current_guard.set(RequestGuard(fern=True))
+        try:
+            async with hub:
+                args = {"befehl": "Get-Clipboard"}
+                answers = [
+                    await hub.call_confirmed(tool, args),
+                    await hub.read_tool(tool, args),
+                    await hub.call_internal_args(tool, args),
+                ]
+        finally:
+            current_guard.reset(token)
+        assert "Freie Befehle" in answers[0] and answers[1:] == [None, None]

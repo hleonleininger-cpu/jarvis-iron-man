@@ -430,6 +430,8 @@ def pilot_steps_data(fenster: str, schritte: list[Schritt]) -> dict[str, Any]:
     result = run_steps_data(window.title, schritte, ohne_ja=True)
     if result["ok"] and time.monotonic() - started < VIEW_BUDGET:
         result.update(_next_view(window))
+    if result.get("grund") == "not_found":  # die Meldung nennt den vollen, gefundenen Titel
+        result["fehler_fern"] = "Das Fenster oder Element ist nicht mehr da."
     return result
 
 
