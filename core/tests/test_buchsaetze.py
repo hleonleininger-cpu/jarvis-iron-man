@@ -201,7 +201,10 @@ async def test_the_whole_round(tmp_path: Path) -> None:
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("word", ["Abbrechen.", "Vergiss es", "Stopp", "Hey Jarvis, abbrechen"])
+@pytest.mark.parametrize(
+    "word",
+    ["Abbrechen.", "Vergiss es", "Stopp", "Hey Jarvis, abbrechen", "Not-Aus", "Notaus!", "not aus"],
+)
 @pytest.mark.parametrize("before", [[], ["Alles fließt."], ["Alles fließt.", "Faust"]])
 async def test_cancelling_at_every_step(tmp_path: Path, word: str, before: list[str]) -> None:
     talk = Talk(tmp_path)

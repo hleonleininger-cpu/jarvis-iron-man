@@ -89,7 +89,10 @@ _CLEAR = frozenset(
         befehle.Befehl.REMIND, befehle.Befehl.NEXT_EVENT, befehle.Befehl.CALENDAR_LIST,
     }
 )  # fmt: skip
-_CANCEL = befehle.SITE_CANCEL | {"brich ab", "doch nicht", "abbruch bitte", "bitte abbrechen"}
+# "Not-Aus" getippt: Der eigentliche Not-Aus ist ein Knopf oder gesprochen, hier endet die Runde.
+_CANCEL = befehle.SITE_CANCEL | {
+    "brich ab", "doch nicht", "abbruch bitte", "bitte abbrechen", "not-aus", "notaus", "not aus",
+}  # fmt: skip
 _REPEAT = frozenset({"nochmal", "noch mal", "noch einmal", "falsch", "falsch verstanden"})
 _SAME = re.compile(
     r"(?:ja|genau|(?:wieder |aus )?(?:dasselbe|das ?selbe|das gleiche|demselben|dem gleichen))"
