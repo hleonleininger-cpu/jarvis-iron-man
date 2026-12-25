@@ -20,6 +20,7 @@ from jarvis_core.hardware import power
 
 PARTS: dict[tuple[str, ...], str] = {("serve",): "core", ("voice", "run"): "stimme"}
 LABELS = {"core": "Der Core", "stimme": "Die Sprachsteuerung"}
+LOGS = {"core": "serve.err.log", "stimme": "voice.err.log"}  # schreibt jarvis-start-pc.ps1
 
 # Pausen vor den Neustarts in Sekunden. Der Zähler beginnt nie neu, solange die Wache läuft:
 # mehr Neustarts gibt es bis zum nächsten Start von JARVIS nicht.
@@ -27,7 +28,9 @@ WAITS = (10, 30, 60, 120, 300)
 # Ende auf Wunsch: normal, Strg+C, SIGINT/SIGTERM; unter Windows Strg+C, Fenster zu oder Abmelden
 # (STATUS_CONTROL_C_EXIT) und Beenden durch das System (DBG_TERMINATE_PROCESS).
 DELIBERATE = frozenset({0, 130, -signal.SIGINT, -signal.SIGTERM, 0xC000013A, 0x40010004})
-BAD_CONFIG = 2  # ungültige jarvis.toml: ein Neustart ändert daran nichts
+# Startfehler, an denen ein Neustart nichts ändert: ungültige jarvis.toml, fehlendes Token, belegter
+# Port, Sprache aus, Modell oder Paket fehlt.
+CANNOT_START = 2
 # So lange vor dem Ende darf die Not-Aus-Marke geschrieben sein (`jarvis stop` und das
 # Stopp-Skript schreiben sie direkt vor dem Beenden).
 MARKER_SECONDS = 10.0
@@ -121,24 +124,24 @@ def supervise(
                 return True
             if stays_off(died):
                 return True
-            if code == BAD_CONFIG:
+            if code == CANNOT_START:
                 note("GIVE_UP", "error")
                 return give_up(
-                    f"{label} startet nicht: Die Einstellungen in jarvis.toml sind ungültig. "
-                    "Details stehen im Ordner .jarvis/logs."
+                    f"{label} startet nicht, und ein neuer Versuch hilft nicht. Der Grund steht "
+                    f"am Ende von .jarvis/logs/{LOGS[name]}."
                 )
             if restarts == len(WAITS):
                 note("GIVE_UP", "error")
                 return give_up(
-                    f"{label} ist zu oft abgestürzt und bleibt aus. Protokolle liegen im Ordner "
-                    ".jarvis/logs. Danach JARVIS von Hand neu starten."
+                    f"{label} ist zu oft abgestürzt oder nicht gestartet und bleibt aus. Der Grund "
+                    f"steht in .jarvis/logs/{LOGS[name]}. Danach JARVIS von Hand neu starten."
                 )
             wait = WAITS[restarts]
             restarts += 1
             note(f"RESTART_{restarts}", "error")
             say(
-                f"{label} ist abgestürzt (Code {code}). Neustart {restarts} von {len(WAITS)} "
-                f"in {wait} Sekunden."
+                f"{label} ist unerwartet zu Ende (Code {code}). Neustart {restarts} "
+                f"von {len(WAITS)} in {wait} Sekunden."
             )
             for _ in range(wait):  # in kleinen Schritten: ein Not-Aus gilt auch in der Pause
                 sleep(1)

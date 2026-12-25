@@ -1377,7 +1377,9 @@ Nichts neu einrichten: Die Aufgaben "JARVIS Start" und "JARVIS Stop" bleiben, nu
 3. "JARVIS Start" noch einmal ausführen, dann `scripts\jarvis-stop-pc.ps1`. Erwartet: bleibt aus.
    Danach "JARVIS Start" für den restlichen Testtag.
 4. Abends nach 22:30 Uhr nachsehen: JARVIS ist aus und bleibt aus.
-Nach fünf Neustarts gibt JARVIS auf und zeigt ein Fenster "Der Core ist zu oft abgestürzt und bleibt aus".
+Nach fünf Neustarts gibt JARVIS auf und zeigt ein Fenster "Der Core ist zu oft
+abgestürzt oder nicht gestartet und bleibt aus". Fehlt eine Einstellung, ein Modell oder das Token, zeigt er
+sofort "startet nicht, und ein neuer Versuch hilft nicht"; der Grund steht im genannten Protokoll.
 
 ## Wenn etwas hängt
 

@@ -26,6 +26,7 @@ from jarvis_voice.models import (
 from jarvis_voice.protocols import (
     AudioSink,
     AudioSource,
+    DeviceMissing,
     HandWatcher,
     SpeakerGate,
     TextTyper,
@@ -286,6 +287,7 @@ def main(settings: Settings) -> None:
         asyncio.run(run(settings, None))
     except (ModelError, MissingPackage, ValueError) as exc:
         print(f"Fehler: {exc}", file=sys.stderr)
-        raise SystemExit(1) from None
+        # 2: ein neuer Versuch hilft nicht (siehe cli/wache.py). Ein Gerät kann gleich da sein.
+        raise SystemExit(1 if isinstance(exc, DeviceMissing) else 2) from None
     except KeyboardInterrupt:
         print("Beendet.", file=sys.stderr)

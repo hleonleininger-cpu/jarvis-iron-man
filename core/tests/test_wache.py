@@ -11,14 +11,21 @@ import threading
 import time as time_module
 from datetime import datetime, time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+import typer
 from typer.testing import CliRunner
 
 from jarvis_core.audit import AuditLog
 from jarvis_core.cli import main as cli_main
 from jarvis_core.cli import wache
+from jarvis_core.config import Settings
 from jarvis_core.hardware import power
+from jarvis_voice import run as voice_run
+from jarvis_voice.engines import MissingPackage, audio_sounddevice
+from jarvis_voice.models import ModelError
+from jarvis_voice.protocols import DeviceMissing
 
 SCRIPTS = Path(__file__).parents[2] / "scripts"
 WINDOW = (time(14, 0), time(22, 30))
@@ -87,10 +94,65 @@ def test_a_deliberate_end_stays_off(rig: Rig, code: int) -> None:
     assert rig.starts == 1 and rig.slept == 0 and rig.told == []
 
 
-def test_a_broken_configuration_is_not_retried(rig: Rig) -> None:
+def test_a_start_that_cannot_work_is_not_retried(rig: Rig) -> None:
     assert not rig.run("sys.exit(2)")
     assert rig.starts == 1 and rig.rows() == [("GIVE_UP", "error")]
-    assert "jarvis.toml" in rig.told[0]
+    assert "startet nicht" in rig.told[0] and "serve.err.log" in rig.told[0]
+    assert "abgestürzt" not in rig.told[0] and "jarvis.toml" not in rig.told[0]
+
+
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (ValueError("Der Sprachclient ist aus."), wache.CANNOT_START),
+        (ModelError("fehlt"), wache.CANNOT_START),
+        (MissingPackage("fehlt"), wache.CANNOT_START),
+        (DeviceMissing("AirPods nicht verbunden"), 1),  # kann gleich wieder da sein
+    ],
+)
+def test_voice_start_errors_say_whether_a_retry_helps(
+    monkeypatch: pytest.MonkeyPatch, error: Exception, code: int
+) -> None:
+    async def broken(_settings: Settings, _echo: object) -> None:
+        raise error
+
+    monkeypatch.setattr(voice_run, "run", broken)
+    with pytest.raises(SystemExit) as end:
+        voice_run.main(Settings())
+    assert end.value.code == code
+
+
+def test_a_missing_device_is_told_apart_from_a_wrong_setting() -> None:
+    devices = [{"name": "Mikrofon", "max_input_channels": 1, "hostapi": 0}]
+    sd = SimpleNamespace(query_devices=lambda: devices)
+    with pytest.raises(DeviceMissing):
+        audio_sounddevice.find_device(sd, "Airpods", "input")
+
+
+def test_serve_without_its_token_is_not_retried(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "jarvis.toml").write_text("require_api_token = true\n", encoding="utf-8")
+
+    def none(*_args: object) -> None:
+        return None
+
+    monkeypatch.setattr(cli_main, "read_secret_field", none)
+    result = CliRunner().invoke(cli_main.app, ["serve"])
+    assert result.exit_code == wache.CANNOT_START and "Zugangstoken" in result.output
+
+
+def test_serve_retries_a_missing_address_but_not_a_busy_port() -> None:
+    check = cli_main._ensure_port_free  # pyright: ignore[reportPrivateUsage]
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.1", 0))
+        busy.listen()
+        with pytest.raises(typer.Exit) as taken:
+            check("127.0.0.1", busy.getsockname()[1])
+    assert taken.value.exit_code == wache.CANNOT_START
+    with pytest.raises(typer.Exit) as missing:  # wie Tailscale, das noch nicht verbunden ist
+        check("192.0.2.1", 8765)
+    assert missing.value.exit_code == 1
 
 
 def test_killed_after_an_emergency_stop_stays_off(rig: Rig) -> None:

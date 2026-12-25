@@ -305,7 +305,7 @@ def serve(
                 "Erzeugen mit: jarvis secrets generate api_token",
                 err=True,
             )
-            raise typer.Exit(1)
+            raise typer.Exit(wache.CANNOT_START)
     # Erst die Konfiguration (Token), dann die Umgebung (Port): fehlendes Token ist unabhängig
     # davon, was sonst auf dem Rechner läuft.
     _ensure_port_free(settings.host, settings.port)
@@ -607,7 +607,8 @@ def _ensure_port_free(host: str, port: int) -> None:
         try:
             probe.bind((host.strip("[]"), port))
         except OSError as exc:
-            if exc.errno == errno.EADDRINUSE:
+            busy = exc.errno == errno.EADDRINUSE
+            if busy:
                 hint = "Läuft JARVIS schon? Sonst einen anderen port in jarvis.toml wählen."
             else:  # z. B. Tailnet-Adresse, solange Tailscale nicht verbunden ist
                 hint = (
@@ -617,7 +618,8 @@ def _ensure_port_free(host: str, port: int) -> None:
                 f"Kann nicht auf {_url_host(host)}:{port} starten ({exc.strerror or exc}). {hint}",
                 err=True,
             )
-            raise typer.Exit(1) from None
+            # Eine fehlende Adresse (Tailscale) kann noch kommen: die Wache versucht es wieder.
+            raise typer.Exit(wache.CANNOT_START if busy else 1) from None
 
 
 def _url_host(host: str) -> str:

@@ -291,7 +291,7 @@ def test_serve_reports_a_busy_port(
         monkeypatch.setattr(uvicorn, "run", must_not_start)
         with pytest.raises(typer.Exit) as err:
             cli_main.serve()
-    assert err.value.exit_code == 1
+    assert err.value.exit_code == 2  # ein neuer Versuch hilft nicht (cli/wache.py)
     assert "Läuft JARVIS schon?" in capsys.readouterr().err
 
 

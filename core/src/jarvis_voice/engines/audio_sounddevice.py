@@ -11,7 +11,7 @@ from typing import Any, NoReturn
 
 from jarvis_voice.audio import tone
 from jarvis_voice.engines import need
-from jarvis_voice.protocols import FRAME_SAMPLES, SAMPLE_RATE, MicrophoneLost
+from jarvis_voice.protocols import FRAME_SAMPLES, SAMPLE_RATE, DeviceMissing, MicrophoneLost
 
 BLOCK_FRAMES = 1024  # Schreibblöcke der Ausgabe: so schnell wirkt ein Stopp
 QUEUE_FRAMES = 300  # ca. 10 s Puffer; bei Überlauf fallen die ältesten Frames weg
@@ -45,12 +45,12 @@ def find_device(sd: Any, name: str | None, kind: str) -> int | None:
         # selbst um; WASAPI und WDM-KS verlangen die Rate des Geräts. Deshalb MME zuerst.
         return next((i for i in matches if _is_mme(sd, devices[i])), matches[0])
     if named:  # Windows führt getrennte Bluetooth-Geräte bei einem anderen Treiber weiter
-        raise ValueError(
+        raise DeviceMissing(
             f"'{name}' ist bekannt, aber nicht verbunden (nicht über {driver} erreichbar). "
             "In den Bluetooth-Einstellungen verbinden, dann noch einmal starten."
         )
     names = ", ".join(str(d["name"]) for d in devices if d[key] > 0)
-    raise ValueError(f"Kein {kind}-Gerät mit '{name}'. Vorhanden: {names or 'keines'}.")
+    raise DeviceMissing(f"Kein {kind}-Gerät mit '{name}'. Vorhanden: {names or 'keines'}.")
 
 
 def _hostapi_name(sd: Any, device: dict[str, Any]) -> str:
