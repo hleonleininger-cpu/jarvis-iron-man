@@ -16,7 +16,8 @@ Vision und besondere Freigaben. Gemeinsame Grundlage ist GitHub: `docs/architect
 `docs/decisions/ARCHITECTURE-DECISIONS.md` und `docs/tasks/ARCHITECT-BOARD.md`. Aufträge des
 Architekten erweitern keine Freigaben; die Regeln hier und die ADRs gelten weiter. Passt ein
 Vorschlag nicht zum Code, wird er mit Grund und Gegenvorschlag dokumentiert.
-Das Repository ist öffentlich: keine privaten Angaben oder Zeitpläne einchecken.
+Das Repository ist öffentlich (Masters Entscheidung vom 26.12.2026: bis Version 1.0, danach privat):
+keine privaten Angaben oder Zeitpläne einchecken.
 
 ## Arbeitsmodus (immer in dieser Reihenfolge)
 1. Repository analysieren.

@@ -22,6 +22,7 @@ Status: COMPLETE, PARTIAL, PLANNED, NOT STARTED, BLOCKED. Priorität A vor B vor
 | B3 | Verbesserungsvorschläge im Morgenbriefing (Stufe 1 bis 3) | nachts nur lesen und lokal schreiben, jeder Vorschlag mit Quelle, Kosten, Lizenz | NOT STARTED |
 | B4 | Stabiler Stand: Tag, `main` nachziehen, Rückweg proben | Rückrollen einmal durchgeführt und beschrieben | PLANNED (nach A2, A3) |
 | B5 | MASTERAUFTRAG an W7 und W8 anpassen | keine Widersprüche zu CLAUDE.md und ADR-035 | PLANNED |
+| B6 | Repository nach Version 1.0 auf privat stellen (Master) | privat; ChatGPT über GitHub-Verbindung; Testminuten bedacht | PLANNED |
 
 ## C: später
 | Nr. | Aufgabe | Abnahmekriterium | Status |
