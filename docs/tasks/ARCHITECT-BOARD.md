@@ -4,6 +4,7 @@ Gemeinsame Aufgabenliste für Architekt (ChatGPT), Bauer (Claude Code) und Maste
 Detail-Warteschlange bleibt `docs/WARTESCHLANGE.json`, die Funktionsliste `docs/CHECKLISTE.md`.
 
 Status: COMPLETE, PARTIAL, PLANNED, NOT STARTED, BLOCKED. Priorität A vor B vor C.
+Aktueller Tagesplan: `ARBEITSPLAN-2026-12-26.md`.
 
 ## A: Version 1.0
 | Nr. | Aufgabe | Abnahmekriterium | Status |
