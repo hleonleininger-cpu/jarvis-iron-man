@@ -78,6 +78,10 @@ class CoreClient(Protocol):
     async def stop(self) -> None: ...
 
 
+class DeviceMissing(ValueError):
+    """Das eingestellte Mikrofon oder der Lautsprecher ist (gerade) nicht verbunden."""
+
+
 class MicrophoneLost(Exception):
     """Das Mikrofon ist offen, liefert aber keinen Ton mehr: getrennt, gewechselt oder nach dem
     Ruhezustand stehen geblieben. Oder der Lautsprecher ist weg: Beide werden zusammen neu

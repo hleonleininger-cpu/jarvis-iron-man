@@ -93,9 +93,9 @@ def test_cli_run_and_bench_explain_missing_models(
         f'models_dir = "{(tmp_path / "x").as_posix()}"\n'
     )
     monkeypatch.setenv("JARVIS_CONFIG", str(config))
-    for command in ("run", "bench"):
+    for command, code in (("run", 2), ("bench", 1)):  # 2: die Wache startet nicht neu
         result = CliRunner().invoke(cli_main.app, ["voice", command])
-        assert result.exit_code == 1, command
+        assert result.exit_code == code, command
         assert "jarvis voice setup" in result.output, command
 
 
@@ -106,7 +106,7 @@ def test_run_refuses_when_voice_is_switched_off(
     config.write_text(f'data_dir = "{(tmp_path / "data").as_posix()}"\n')
     monkeypatch.setenv("JARVIS_CONFIG", str(config))
     result = CliRunner().invoke(cli_main.app, ["voice", "run"])
-    assert result.exit_code == 1 and "enabled = true" in result.output
+    assert result.exit_code == 2 and "enabled = true" in result.output
 
 
 def test_the_chosen_language_needs_its_voice(tmp_path: Path) -> None:

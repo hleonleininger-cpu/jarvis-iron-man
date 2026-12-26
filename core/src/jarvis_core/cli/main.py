@@ -43,6 +43,7 @@ from jarvis_core.agent import (
 from jarvis_core.audit import AuditError, AuditLog
 from jarvis_core.cli import autostart as autostart_task
 from jarvis_core.cli import selfcare as selfcare_cli
+from jarvis_core.cli import wache
 from jarvis_core.config import (
     ConfigFileMissing,
     Settings,
@@ -66,6 +67,7 @@ from jarvis_core.hardware import (
     check_ollama,
     detect_hardware,
     is_installed,
+    power,
     recommend,
 )
 from jarvis_core.secrets import (
@@ -303,7 +305,7 @@ def serve(
                 "Erzeugen mit: jarvis secrets generate api_token",
                 err=True,
             )
-            raise typer.Exit(1)
+            raise typer.Exit(wache.CANNOT_START)
     # Erst die Konfiguration (Token), dann die Umgebung (Port): fehlendes Token ist unabhängig
     # davon, was sonst auf dem Rechner läuft.
     _ensure_port_free(settings.host, settings.port)
@@ -344,6 +346,28 @@ def serve(
     finally:
         with suppress(OSError):
             pid_file.unlink()
+
+
+@app.command("wache")
+def wache_command(
+    teil: Annotated[list[str], typer.Argument(help="serve oder voice run")],
+    fenster: Annotated[
+        str, typer.Option("--fenster", help="nur in dieser Zeit neu starten, z. B. 14:00-22:30")
+    ] = "",
+) -> None:
+    """Startet den Core (serve) oder die Sprachsteuerung (voice run) und nach einem Absturz neu."""
+    name = wache.PARTS.get(tuple(teil))
+    try:
+        window = wache.parse_window(fenster) if fenster else None
+    except ValueError:
+        name = None
+        window = None
+    if name is None:
+        typer.echo("Bitte so: jarvis wache serve --fenster 14:00-22:30 (oder voice run).", err=True)
+        raise typer.Exit(2)
+    settings = _settings(INTERACTIVE_LOG_LEVEL)
+    if not wache.supervise(wache.command_for(teil), name, _audit(settings.audit_db_path), window):
+        raise typer.Exit(1)
 
 
 MEMORY_MAINTENANCE_TIMEOUT = 120.0
@@ -493,6 +517,8 @@ def stop(
         with suppress(SecretsError):
             token = read_secret_field("api_token", "token")
     outcome, value = ("hung", 0) if hard else _post_stop(settings, token)
+    if outcome in ("hung", "down"):  # sonst startet die Wache (cli/wache.py) JARVIS wieder
+        power.write_stop_marker()
     if outcome == "ok":
         typer.echo(
             f"Not-Aus: {value} Anfrage(n) abgebrochen." if value else "Not-Aus: es lief nichts."
@@ -581,7 +607,8 @@ def _ensure_port_free(host: str, port: int) -> None:
         try:
             probe.bind((host.strip("[]"), port))
         except OSError as exc:
-            if exc.errno == errno.EADDRINUSE:
+            busy = exc.errno == errno.EADDRINUSE
+            if busy:
                 hint = "Läuft JARVIS schon? Sonst einen anderen port in jarvis.toml wählen."
             else:  # z. B. Tailnet-Adresse, solange Tailscale nicht verbunden ist
                 hint = (
@@ -591,7 +618,8 @@ def _ensure_port_free(host: str, port: int) -> None:
                 f"Kann nicht auf {_url_host(host)}:{port} starten ({exc.strerror or exc}). {hint}",
                 err=True,
             )
-            raise typer.Exit(1) from None
+            # Eine fehlende Adresse (Tailscale) kann noch kommen: die Wache versucht es wieder.
+            raise typer.Exit(wache.CANNOT_START if busy else 1) from None
 
 
 def _url_host(host: str) -> str:

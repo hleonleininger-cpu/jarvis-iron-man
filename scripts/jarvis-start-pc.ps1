@@ -1,5 +1,7 @@
 ﻿# JARVIS am Windows-PC starten: Ollama, den Core und das HUD, jeweils nur, wenn sie noch nicht laufen
 # (der Sprachclient läuft hauptsächlich am Mac; am PC nur mit -MitStimme). Läuft täglich von 14:00 bis 22:30 (Beenden: jarvis-stop-pc.ps1).
+# Core und Sprachclient laufen unter "jarvis wache": nach einem Absturz startet sie den Teil neu, höchstens
+# fünfmal und nur im Zeitfenster; nach jarvis-stop-pc.ps1, Not-Aus oder Abmelden bleibt er aus.
 #   -Einrichten   Verknüpfung im Autostart-Ordner (startet beim Anmelden, aber nur im Zeitfenster)
 #                 und zwei geplante Aufgaben: "JARVIS Start" 14:00, "JARVIS Stop" 22:30
 #                 (ohne Administratorrechte; ist der PC um 14:00 aus, startet sie beim nächsten Mal)
@@ -76,7 +78,7 @@ $Laeuft = Get-CimInstance Win32_Process -Filter "Name like 'python%' or Name lik
     Where-Object { $_.CommandLine -match "jarvis" -and $_.CommandLine -match "\bserve\b" }
 if (-not $Laeuft) {
     Start-Process -WindowStyle Hidden -WorkingDirectory (Join-Path $Repo "core") `
-        -FilePath "uv" -ArgumentList "run", "--no-sync", "jarvis", "serve" `
+        -FilePath "uv" -ArgumentList "run", "--no-sync", "jarvis", "wache", "serve", "--fenster", "$StartUhr-$StoppUhr" `
         -RedirectStandardOutput (Join-Path $Log "serve.out.log") `
         -RedirectStandardError (Join-Path $Log "serve.err.log")
 }
@@ -90,7 +92,7 @@ $Stimme = Get-CimInstance Win32_Process -Filter "Name like 'python%' or Name lik
     Where-Object { $_.CommandLine -match "jarvis" -and $_.CommandLine -match "\bvoice\b" -and $_.CommandLine -match "\brun\b" }
 if ($MitStimme -and -not $Stimme) {
     Start-Process -WindowStyle Hidden -WorkingDirectory (Join-Path $Repo "core") `
-        -FilePath "uv" -ArgumentList "run", "--no-sync", "jarvis", "voice", "run" `
+        -FilePath "uv" -ArgumentList "run", "--no-sync", "jarvis", "wache", "voice", "run", "--fenster", "$StartUhr-$StoppUhr" `
         -RedirectStandardOutput (Join-Path $Log "voice.out.log") `
         -RedirectStandardError (Join-Path $Log "voice.err.log")
 }
