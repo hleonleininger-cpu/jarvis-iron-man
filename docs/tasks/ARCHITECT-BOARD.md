@@ -19,7 +19,7 @@ Aktueller Tagesplan: `ARBEITSPLAN-2026-12-26.md`.
 | Nr. | Aufgabe | Abnahmekriterium | Status |
 |---|---|---|---|
 | B1 | ADR "führender Core" nach E1 | ADR angenommen, Plan ohne zweites Datensystem | BLOCKED (E1) |
-| B2 | Ansichtsmodus Mac: nur Gehirn, Status, Rückfragen | gleiches HUD, umschaltbar, Test; am Mac gesehen | PLANNED |
+| B2 | Ansichtsmodus Mac: nur Gehirn, Status, Rückfragen | gleiches HUD, umschaltbar, Test; am Mac gesehen | PARTIAL (`claude/b2-mac-ansicht` 48fd832, HUD-Tests grün, am Mac nicht gesehen; nach 1.0) |
 | B3 | Verbesserungsvorschläge im Morgenbriefing (Stufe 1 bis 3) | nachts nur lesen und lokal schreiben, jeder Vorschlag mit Quelle, Kosten, Lizenz | NOT STARTED |
 | B4 | Stabiler Stand: Tag, `main` nachziehen, Rückweg proben | Rückrollen einmal durchgeführt und beschrieben | PLANNED (nach A2, A3) |
 | B5 | MASTERAUFTRAG an W7 und W8 anpassen | keine Widersprüche zu CLAUDE.md und ADR-035 | PLANNED |
