@@ -431,6 +431,24 @@
       "freigabe_master": "Geplante Aufgabe am PC ändern"
     },
     {
+      "id": "J-024",
+      "prio": "P1",
+      "titel": "Bildschirm und Kamera nur am Gerät selbst",
+      "beschreibung": "Vom iPhone aus ließ sich lesen, was auf dem Bildschirm steht, und ein Foto auslösen. Für Anfragen von einem anderen Gerät lehnt JARVIS beides ab, auch das spätere Vorlesen aus dem Gespräch.",
+      "braucht": [
+        "pc",
+        "mac"
+      ],
+      "abhaengig_von": [],
+      "worker": null,
+      "status": "TESTING",
+      "gestartet": null,
+      "checkpoint": "Am 24.12. gebaut, nur auf claude/pc-iphone-sperre, nicht eingespielt. Folge: Auch der Mac bekommt vom PC keinen Bildschirminhalt mehr. Schreiben in ein genanntes Programm geht weiter, Rückfragen erscheinen weiter auf allen Geräten",
+      "tests": "test_nur_am_geraet.py; nur mit Attrappen",
+      "naechster_schritt": "Nach Masters Ja und nach T23 in den gemeinsamen Zweig, dann am iPhone prüfen",
+      "freigabe_master": "Sperre in den gemeinsamen Zweig übernehmen"
+    },
+    {
       "id": "J-025",
       "prio": "P1",
       "titel": "Funde aus der Codex-Prüfung vom 24.12.",

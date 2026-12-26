@@ -430,6 +430,8 @@ def pilot_steps_data(fenster: str, schritte: list[Schritt]) -> dict[str, Any]:
     result = run_steps_data(window.title, schritte, ohne_ja=True)
     if result["ok"] and time.monotonic() - started < VIEW_BUDGET:
         result.update(_next_view(window))
+    if result.get("grund") == "not_found":  # die Meldung nennt den vollen, gefundenen Titel
+        result["fehler_fern"] = "Das Fenster oder Element ist nicht mehr da."
     return result
 
 
@@ -499,6 +501,14 @@ def _next_view(window: Window) -> dict[str, Any]:
     }
 
 
+def _preview_text(where: str, words: list[str]) -> str:
+    listed = ", ".join(f"{n}. {w}" for n, w in enumerate(words, 1))
+    return (
+        f"{where} (ich hole es nach vorne): {listed}. Abbrechen: "
+        "Not-Aus oder Maus in die linke obere Bildschirmecke."
+    )
+
+
 def preview_steps_data(fenster: str, schritte: list[Schritt]) -> dict[str, Any]:
     words = check_steps(schritte)
     if isinstance(words, dict):
@@ -512,18 +522,17 @@ def preview_steps_data(fenster: str, schritte: list[Schritt]) -> dict[str, Any]:
         return _fail(str(exc), "os_error")
     if found is not None and found[0] != "frage":
         return _refusal(found)
+    asked = [*words]  # nur, was verlangt wurde: das bekommt ein anderes Gerät zu sehen
     for number, step in enumerate(schritte):
         if step.element:
+            asked[number] += f" auf „{step.element[:40]}“"
             target = _find_control(window, step.element)
             if isinstance(target, Control):
                 words[number] += f" auf „{target.name[:40]}“"
-    listed = ", ".join(f"{n}. {w}" for n, w in enumerate(words, 1))
     return {
         "ok": True,
-        "vorschau": (
-            f"Im Fenster „{window.title[:60]}“ (ich hole es nach vorne): {listed}. Abbrechen: "
-            "Not-Aus oder Maus in die linke obere Bildschirmecke."
-        ),
+        "vorschau": _preview_text(f"Im Fenster „{window.title[:60]}“", words),
+        "vorschau_fern": _preview_text(f"Im Fenster „{fenster.strip()[:60]}“", asked),
         "frage": f"Diese {len(words)} Schritte ausführen?",
     }
 
@@ -773,14 +782,21 @@ def list_flows_data() -> dict[str, Any]:
     return {"ok": True, "ablaeufe": shown}
 
 
+def _flow_failed(result: dict[str, Any]) -> dict[str, Any]:
+    """Die Meldung kann den aufgenommenen Fenstertitel nennen: nicht für andere Geräte."""
+    return result | {"fehler_fern": "Der Ablauf ging nicht. Warum, steht nur am Gerät selbst."}
+
+
 def preview_flow_data(name: str = "", texte: list[str] | None = None) -> dict[str, Any]:
     parsed = _flow(name, texte or [])
     if isinstance(parsed, dict):
         return parsed
     flow_name, target, steps = parsed
     preview = preview_steps_data(target, steps)
-    if preview.get("ok"):
-        preview["vorschau"] = f"Ablauf „{flow_name}“. {preview['vorschau']}"
+    if not preview.get("ok"):
+        return _flow_failed(preview)
+    preview["vorschau"] = f"Ablauf „{flow_name}“. {preview['vorschau']}"
+    preview["vorschau_fern"] = f"Ablauf „{flow_name}“ mit {len(steps)} Schritten."
     return preview
 
 
@@ -789,7 +805,8 @@ def play_flow_data(name: str = "", texte: list[str] | None = None) -> dict[str, 
     if isinstance(parsed, dict):
         return parsed
     _name, target, steps = parsed
-    return run_steps_data(target, steps)
+    result = run_steps_data(target, steps)
+    return result if result.get("ok") else _flow_failed(result)
 
 
 def rename_flow_data(alt: str, neu: str) -> dict[str, Any]:

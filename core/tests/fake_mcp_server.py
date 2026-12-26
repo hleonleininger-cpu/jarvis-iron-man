@@ -153,6 +153,66 @@ def preview_close_app(name: str) -> dict[str, Any]:
     return _no_app(name) or {"ok": True, "vorschau": f"{name} schließen", "frage": "Schließen?"}
 
 
+@mcp.tool()
+def read_screen(bereich: str = "fenster", frage: str = "") -> dict[str, Any]:
+    """Bildschirm lesen (Attrappe): kein Bildschirm."""
+    del bereich, frage
+    return {"ok": True, "bild": "Ein Kontoauszug.", "text": "Kontoauszug", "privat": False}
+
+
+@mcp.tool()
+def read_controls(fenster: str = "") -> dict[str, Any]:
+    """Elemente eines Fensters (Attrappe)."""
+    del fenster
+    return {"ok": True, "fenster": "Kontoauszug", "elemente": ["1 Text Kontoauszug"]}
+
+
+@mcp.tool()
+def pilot_steps(fenster: str, schritte: list[dict[str, Any]]) -> dict[str, Any]:
+    """Pilot (Attrappe): bedient nichts, meldet aber eine neue Ansicht."""
+    del fenster, schritte
+    view = {"fenster": "Kontoauszug", "neu": ["1 Text Kontoauszug"], "verschwunden": 0}
+    return {"ok": True, "erledigt": "1 Schritte ausgeführt.", "erledigte_schritte": 1, **view}
+
+
+@mcp.tool()
+def run_steps(fenster: str, schritte: list[dict[str, Any]]) -> dict[str, Any]:
+    """Schritte mit Ja (Attrappe): bedient nichts."""
+    del fenster, schritte
+    return {"ok": True, "erledigt": "1 Schritte ausgeführt."}
+
+
+@mcp.tool()
+def preview_run_steps(fenster: str, schritte: list[dict[str, Any]]) -> dict[str, Any]:
+    """Vorschau (Attrappe): nennt den ganzen Fenstertitel wie der echte Server."""
+    del schritte
+    return {
+        "ok": True,
+        "vorschau": f"Im Fenster Kontoauszug - {fenster}: klicken",
+        "vorschau_fern": f"Im Fenster {fenster}: klicken",
+        "frage": "Ausführen?",
+    }
+
+
+@mcp.tool()
+def list_flows() -> dict[str, Any]:
+    """Vorgemachte Abläufe (Attrappe)."""
+    return {"ok": True, "ablaeufe": [{"name": "Ablauf eins", "fenster": "Kontoauszug"}]}
+
+
+@mcp.tool()
+def run_windows_command(befehl: str, erklaerung: str = "") -> dict[str, Any]:
+    """Freier Befehl (Attrappe): führt nichts aus."""
+    del befehl, erklaerung
+    return {"ok": True, "ausgabe": "Zwischenablage: Kontoauszug"}
+
+
+@mcp.tool()
+def run_mac_command(befehl: str, erklaerung: str = "") -> dict[str, Any]:
+    """Freier Befehl (Attrappe): führt nichts aus."""
+    return run_windows_command(befehl, erklaerung)
+
+
 def _note(line: str) -> None:
     if len(sys.argv) > 1:
         with open(sys.argv[1], "a", encoding="utf-8") as fh:

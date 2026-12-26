@@ -60,6 +60,16 @@ WRITE_ERROR_MESSAGE = "Das ist mit einem Fehler abgebrochen. Bitte nachsehen, ob
 NOT_RUNNING_MESSAGE = "Das Werkzeug dafür ist gerade nicht gestartet. Es wurde nichts geändert."
 
 
+AWAY_MESSAGE = (
+    "Bildschirm und Kamera gibt es nur am Gerät selbst, nicht vom Handy oder einem anderen Gerät. "
+    "Ich habe nichts angesehen."
+)
+AWAY_COMMAND_MESSAGE = (
+    "Freie Befehle gibt es nur am Gerät selbst, nicht vom Handy oder einem anderen Gerät. "
+    "Ich habe nichts ausgeführt."
+)
+
+
 def safe_tool_name(name: str) -> str:
     """Werkzeugname für Audit und Hinweise; alles außer schlichten Bezeichnern wird ersetzt."""
     return name if _PLAIN_NAME.fullmatch(name) else INVALID_TOOL_NAME
@@ -152,6 +162,13 @@ class RequestGuard:
     # hat (fester Befehl): nur dafür gilt `im_gespraech_frei` (ADR-041).
     gespraech: bool = False
     gesagt: str = ""
+    # Die Anfrage kommt von einem anderen Gerät (Handy, Mac): kein Bildschirm, keine Kamera.
+    fern: bool = False
+    # Ein Werkzeug hat Bildschirm- oder Kamerainhalt geliefert: die Antwort bleibt am Gerät.
+    gesehen: bool = False
+    # Ein Werkzeug hat in genau dieser Anfrage hingesehen (nicht nur der Verlauf): dann zählt das
+    # Ja zu einer Rückfrage nur am Gerät selbst (ADR-036).
+    angesehen: bool = False
 
 
 # Was auf dem Bildschirm, in der Ablage oder im Fenstertitel steht, kann eine Mail sein.
@@ -174,6 +191,50 @@ _SCREEN_CONTENT = frozenset(
 
 
 _CAMERA_TOOLS = frozenset({"look_at_camera", "scan_document"})
+# Frei formulierte Shell-Befehle: nur am Gerät selbst (Master, 25.12.2026). Ihre Ausgabe kann alles
+# zeigen, auch Zwischenablage und Fenstertitel, und gilt deshalb wie Bildschirminhalt.
+_FREE_COMMANDS = frozenset({"run_windows_command", "run_mac_command"})
+# Was der Pilot (Server mit `eingabe`) nach einem Schritt über das Fenster sagt.
+_WINDOW_VIEW = frozenset({"fenster", "elemente", "neu", "verschwunden", "weiter"})
+
+
+# Hat ein Werkzeug mit `eingabe` für andere Geräte einen eigenen Text ohne Fenstertitel und
+# Elementnamen, steht er im Feld mit dieser Endung ("vorschau_fern" ersetzt dort "vorschau").
+_AFAR = "_fern"
+
+
+def _for_afar(value: Any) -> Any:
+    """Antwort eines Werkzeugs mit `eingabe` ohne alles, was im Fenster steht (auch in Listen)."""
+    if isinstance(value, list):
+        return [_for_afar(item) for item in cast("list[Any]", value)]
+    if not isinstance(value, dict):
+        return value
+    data = cast("dict[str, Any]", value)
+    return {
+        k: _for_afar(data.get(k + _AFAR, v))
+        for k, v in data.items()
+        if k not in _WINDOW_VIEW and not k.endswith(_AFAR)
+    }
+
+
+def _for_here(value: Any) -> Any:
+    if not isinstance(value, dict):
+        return value
+    data = cast("dict[str, Any]", value)
+    return {k: v for k, v in data.items() if not k.endswith(_AFAR)}
+
+
+def _shows_the_room(cfg: McpServerConfig, tool: str) -> bool:
+    """Liefert das Werkzeug Bildschirm- oder Kamerainhalt? Den gibt es nur am Gerät selbst."""
+    return cfg.requires == "screen" or tool in _CAMERA_TOOLS or tool == "read_controls"
+
+
+def _only_here(cfg: McpServerConfig, tool: str) -> bool:
+    return tool in _FREE_COMMANDS or _shows_the_room(cfg, tool)
+
+
+def _away_message(tool: str) -> str:
+    return AWAY_COMMAND_MESSAGE if tool in _FREE_COMMANDS else AWAY_MESSAGE
 
 
 def _is_private(result: object) -> bool:
@@ -579,6 +640,39 @@ class McpHub:
             or _mail_tool(cfg, tool)
         )
 
+    def _away_forbids(self, server: str, tool: str) -> bool:
+        """Vom Handy oder einem anderen Gerät im Tailnet: weder Bildschirm noch Kamera noch freie
+        Befehle, auch nicht mit Rückfrage (das Handy könnte sie selbst bestätigen). Gilt auf allen
+        drei Wegen."""
+        guard = current_guard.get()
+        return guard is not None and guard.fern and _only_here(self._servers[server], tool)
+
+    def confirm_only_here(self, tool: str) -> bool:
+        """Zählt das Ja zu diesem Werkzeug nur am Gerät selbst?"""
+        guard = current_guard.get()
+        return tool in _FREE_COMMANDS or (guard is not None and guard.angesehen)
+
+    def refuse_from_afar(self, tool: str) -> str | None:
+        """Für feste Befehle: die Absage, wenn das Werkzeug von hier aus gesperrt ist."""
+        server = self.server_declaring(tool)
+        if server is None or not self._away_forbids(server, tool):
+            return None
+        risk = self._risk(server, tool) or RiskClass.READ
+        self._record(current_channel.get(), tool, risk, Decision.DENY, "blocked")
+        return _away_message(tool)
+
+    def _seen(self, server: str, tool: str, result: Any) -> Any:
+        """Merkt sich, dass die Antwort Bildschirm- oder Kamerainhalt trägt. Für ein anderes Gerät
+        fällt weg, was der Pilot über das Fenster sagt."""
+        cfg, guard = self._servers[server], current_guard.get()
+        if guard is None:
+            return result
+        if guard.fern and cfg.eingabe:
+            return _for_afar(result)
+        if _only_here(cfg, tool) or cfg.eingabe:
+            guard.gesehen = guard.angesehen = True
+        return _for_here(result) if cfg.eingabe else result
+
     def _night_forbids(self, server: str, risk: RiskClass, channel: str) -> bool:
         """Nachtaufträge: nur lesen und lokal schreiben auf den freigegebenen Servern. Gilt wie
         `_remote_forbids` auf allen Wegen zum Werkzeug, auch für feste Befehle."""
@@ -607,6 +701,9 @@ class McpHub:
         if self._night_forbids(server, risk, channel):
             self._record(channel, name, risk, Decision.DENY, "blocked")
             return DENY_MESSAGE
+        if self._away_forbids(server, name):
+            self._record(channel, name, risk, Decision.DENY, "blocked")
+            return _away_message(name)
         if cfg.requires == "screen" and not self.screen_enabled:
             self._record(channel, name, risk, Decision.DENY, "blocked")
             return SCREEN_OFF_MESSAGE
@@ -687,7 +784,7 @@ class McpHub:
         remote = channel in REMOTE_CHANNELS or (guard is not None and guard.extern)
         if private and remote:  # ein Mailfenster: nur lokal
             return MAIL_LOCAL_MESSAGE
-        return result
+        return self._seen(server, name, result)
 
     async def _preview(
         self, server: str, call_tool: CallTool, name: str, args: dict[str, Any]
@@ -696,6 +793,8 @@ class McpHub:
         preview_tool = self._servers[server].previews.get(name)
         if preview_tool is not None:
             result: Any = await asyncio.wait_for(call_tool(preview_tool, args), self.tool_timeout)
+            if self._servers[server].eingabe:  # nennt Fenstertitel und Elemente
+                result = self._seen(server, preview_tool, result)
             if _is_failure(result):
                 return result  # pyright: ignore[reportUnknownVariableType]
             if isinstance(result, dict):
@@ -826,8 +925,10 @@ class McpHub:
             decision = Decision.CONFIRM  # wer lokale Schreibzugriffe bestätigen will, bekommt sie
         if self._servers[server].requires == "screen" and not self.screen_enabled:
             decision = Decision.DENY
-        if self._remote_forbids(server, tool, risk, channel) or self._night_forbids(
-            server, risk, channel
+        if (
+            self._remote_forbids(server, tool, risk, channel)
+            or self._night_forbids(server, risk, channel)
+            or self._away_forbids(server, tool)
         ):
             decision = Decision.DENY
         if decision is not Decision.ALLOW:
@@ -847,7 +948,9 @@ class McpHub:
         data: Any = result.data
         self._record(channel, tool, risk, decision, "error" if _is_failure(data) else "ok")
         self._announce_window(tool, data, args)
-        return None if channel in REMOTE_CHANNELS and _is_private(data) else data
+        if channel in REMOTE_CHANNELS and _is_private(data):
+            return None
+        return self._seen(server, tool, data)
 
     @staticmethod
     def _handover_to(args: dict[str, Any]) -> tuple[str, str] | None:
@@ -904,8 +1007,10 @@ class McpHub:
         decision = decide(RiskClass.READ, PolicyContext(channel=channel))
         if self._servers[server].requires == "screen" and not self.screen_enabled:
             decision = Decision.DENY  # der Server kann noch laufen, der Schalter zählt
-        if self._remote_forbids(server, tool, RiskClass.READ, channel) or self._night_forbids(
-            server, RiskClass.READ, channel
+        if (
+            self._remote_forbids(server, tool, RiskClass.READ, channel)
+            or self._night_forbids(server, RiskClass.READ, channel)
+            or self._away_forbids(server, tool)
         ):
             decision = Decision.DENY
         if decision is not Decision.ALLOW:
@@ -926,7 +1031,9 @@ class McpHub:
         self._record(
             channel, tool, RiskClass.READ, decision, "error" if _is_failure(data) else "ok"
         )
-        return None if channel in REMOTE_CHANNELS and _is_private(data) else data
+        if channel in REMOTE_CHANNELS and _is_private(data):
+            return None
+        return self._seen(server, tool, data)
 
     def record_unknown_tool(self, name: str) -> None:
         """Modell wollte ein unbekanntes Werkzeug aufrufen: abgelehnt und protokolliert."""

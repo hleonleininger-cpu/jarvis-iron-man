@@ -114,6 +114,8 @@ def test_preview_in_words_without_coordinates_or_typed_text(fake: FakeInput) -> 
     assert "1. Klick, 2. Text tippen (12 Zeichen), 3. Tasten Strg+S" in text
     assert "3-mal nach unten scrollen" in text
     assert "Hallo" not in text and "10" not in text and "20" not in text
+    afar = preview["vorschau_fern"]  # für andere Geräte: nur, was verlangt wurde
+    assert "„brief“" in afar and "Brief.txt" not in afar and "2. Text tippen" in afar
     assert preview["frage"] == "Diese 4 Schritte ausführen?"
     assert fake.calls == []  # die Vorschau tut nichts
 

@@ -76,7 +76,7 @@ from jarvis_core.mcp_hub import (
     mail_to_self,
     safe_tool_name,
 )
-from jarvis_core.mcp_hub.hub import SCREEN_OFF_MESSAGE, USER_DECLINED_MESSAGE
+from jarvis_core.mcp_hub.hub import AWAY_MESSAGE, SCREEN_OFF_MESSAGE, USER_DECLINED_MESSAGE
 from jarvis_core.mcp_hub.select import Selection, ToolSelector
 from jarvis_core.policy import RiskClass
 from jarvis_core.status import MAX_TEXT, StatusBus
@@ -740,6 +740,7 @@ class ChatService:
             mail_gelesen=bool(session_id and self.sessions.mail_read(session_id)),
             absender=role,
             gespraech=local and channel == "voice",
+            fern=not local,
         )
         if session_id:
             guard.on_mail_read = lambda: self.sessions.mark_mail_read(session_id)
@@ -751,9 +752,10 @@ class ChatService:
         async def confirmer(tool: str, preview: str, question: str) -> bool:
             risk = "EXTERNAL_COMMUNICATION" if tool == cloud.CLOUD_TOOL else self.hub.risk_of(tool)
             voice = self.hub.voice_allowed(tool)
+            only_here = self.hub.confirm_only_here(tool)
             async with one_question:
                 answer, guard.via = await self.broker.ask_with_via(
-                    tool, preview, question, emit, risk, voice
+                    tool, preview, question, emit, risk, voice, only_here
                 )
             # Feste Meldung, unabhängig davon, was das Modell danach sagt.
             if answer is None:
@@ -823,7 +825,7 @@ class ChatService:
                 await asyncio.wait({task})
             self._active_runs.discard(run)
             if session_id and spoken:
-                self.sessions.keep_said(session_id, "".join(spoken))
+                self.sessions.keep_said(session_id, "".join(spoken), seen=guard.gesehen)
             # "denkt" bleibt, solange irgendeine Anfrage läuft (z. B. Stimme und HUD zugleich).
             self.status.publish("thinking", active=bool(self._active_runs), run=run)
             self._stopped.discard(task)
@@ -944,7 +946,31 @@ class ChatService:
             new,
             local=choice.local_only or used_mail,
             mail=choice.about_mail or used_mail,
+            seen=self._has_seen(),
         )
+
+    def _remember_exchange(self, session_id: str, question: str, reply: str) -> None:
+        """Runde eines festen Befehls in den Verlauf."""
+        self.sessions.append_exchange(session_id, question, reply, seen=self._has_seen())
+
+    @staticmethod
+    def _has_seen() -> bool:
+        guard = current_guard.get()
+        return guard is not None and guard.gesehen
+
+    def _draws_on_history(self, session_id: str) -> None:
+        """Die Antwort entsteht auch aus dem Verlauf. Steckt darin Bildschirm- oder Kamerainhalt,
+        bleibt sie wie das Gesehene selbst am Gerät. Ein anderes Gerät bekam solche Runden nie."""
+        guard = current_guard.get()
+        if guard is not None and not guard.fern and self.sessions.seen(session_id):
+            guard.gesehen = True
+
+    @staticmethod
+    def _from_afar() -> bool:
+        """HUD und Handy teilen sich ein Gespräch: Eine Anfrage von einem anderen Gerät bekommt die
+        Runden nicht, in denen steckt, was auf dem Bildschirm oder vor der Kamera war."""
+        guard = current_guard.get()
+        return guard is not None and guard.fern
 
     @property
     def shown_model(self) -> str:
@@ -1348,6 +1374,8 @@ class ChatService:
         tool = "read_screen"
         if not self.hub.has_read_tool(tool):
             return None
+        if (refused := self.hub.refuse_from_afar(tool)) is not None:
+            return refused
         if not self.hub.screen_enabled:  # `read_tool` prüft den Schalter nicht selbst
             return SCREEN_OFF_MESSAGE
         async with self._turn(queue):
@@ -1419,6 +1447,8 @@ class ChatService:
         result: Any = await self.hub.call_confirmed(tool, args)
         if result is None:
             return "Die Kamera ist hier nicht eingerichtet."
+        if result == AWAY_MESSAGE:
+            return AWAY_MESSAGE
         if not isinstance(result, dict):
             return "Gut, ich mache kein Foto."
         data = cast("dict[str, Any]", result)
@@ -1802,6 +1832,11 @@ class ChatService:
         if command.befehl is befehle.Befehl.REPEAT:
             if not session_id:
                 return None
+            guard = current_guard.get()
+            if guard is not None and self.sessions.said_seen(session_id):
+                if guard.fern:
+                    return AWAY_MESSAGE
+                guard.gesehen = True  # auch die Wiederholung bleibt am Gerät
             return self.sessions.said(session_id) or "Ich habe hier noch nichts gesagt."
         if command.befehl in befehle.YOUTUBE_COMMANDS:
             said = await self._open_youtube(command)
@@ -1809,7 +1844,7 @@ class ChatService:
             said = await self._change_calendar(command)
         # Was auf einem gescannten Blatt steht, kommt nicht in den Verlauf und so an kein Modell.
         if said is not None and session_id and command.befehl is not befehle.Befehl.SCAN:
-            self.sessions.append_exchange(session_id, message, said)
+            self._remember_exchange(session_id, message, said)
         return said
 
     async def _spotify(self, command: befehle.Request) -> str | None:
@@ -2191,12 +2226,16 @@ class ChatService:
                 answer = befehle.memory_answer(topic, recalled)
                 if answer is not None:
                     if session_id:
-                        self.sessions.append_exchange(session_id, message, answer)
+                        self._remember_exchange(session_id, message, answer)
                     queue.put_nowait(TextDelta(answer))
                     queue.put_nowait(None)
                     return
             command = befehle.parse_befehl(message)
-            last_reply = self.sessions.last_reply_text(session_id) if session_id else ""
+            last_reply = (
+                self.sessions.last_reply_text(session_id, afar=self._from_afar())
+                if session_id
+                else ""
+            )
             picked = befehle.prospect_pick(message, last_reply)
             if picked is not None:
                 command = befehle.Request(befehle.Befehl.SITE_ASK, text=picked)
@@ -2205,6 +2244,8 @@ class ChatService:
                 command = befehle.Request(
                     befehle.Befehl.SITE_BUILD, text=pending_site, answers=message
                 )
+            if session_id and (picked is not None or pending_site is not None):
+                self._draws_on_history(session_id)
             if (
                 command is not None
                 and command.befehl
@@ -2334,7 +2375,7 @@ class ChatService:
                 reply = await self._site_answer(command, queue)
                 # Der Verlauf ist der Zustand: Liste, dann Fragen, dann Auftrag.
                 if session_id and reply != befehle.NO_PICK:
-                    self.sessions.append_exchange(session_id, message, reply)
+                    self._remember_exchange(session_id, message, reply)
                 if current_channel.get() in ("api", "voice"):
                     reply = befehle.prospects_spoken(reply)
                 queue.put_nowait(TextDelta(reply))
@@ -2448,10 +2489,17 @@ class ChatService:
                 if free < 0:
                     queue.put_nowait(Notice(CONTEXT_WARNING.format(tokens=self.context_tokens)))
                 history = (
-                    self.sessions.history(session_id, max_chars=max(free, 0), cloud=choice.cloud)
+                    self.sessions.history(
+                        session_id,
+                        max_chars=max(free, 0),
+                        cloud=choice.cloud,
+                        afar=self._from_afar(),
+                    )
                     if session_id
                     else None
                 )
+                if history and session_id:
+                    self._draws_on_history(session_id)
                 # `run` statt `run_stream`: nur so geht es nach einem Werkzeugaufruf weiter, wenn
                 # das Modell vorher schon Text geschrieben hat ("Ich schaue nach ..."). Der Text
                 # aller Modellantworten der Runde kommt über die Ereignisse.

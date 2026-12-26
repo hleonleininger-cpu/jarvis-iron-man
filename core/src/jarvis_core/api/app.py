@@ -603,10 +603,15 @@ def create_app(
         }
 
     @app.post("/v1/confirm/{request_id}", dependencies=guarded)
-    async def confirm(request_id: str, answer: ConfirmAnswer) -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
-        if answer.approve and answer.via == "voice":
-            pending = service.broker.request(request_id)
-            if pending is not None:
+    async def confirm(  # pyright: ignore[reportUnusedFunction]
+        request_id: str, answer: ConfirmAnswer, http: Request
+    ) -> dict[str, str]:
+        pending = service.broker.request(request_id)
+        if answer.approve and pending is not None:
+            here = _is_loopback(http.client.host if http.client else "")
+            if pending.only_here and not here:
+                raise HTTPException(status_code=403, detail="Das geht nur am Gerät selbst.")
+            if answer.via == "voice":
                 _check_voice_approval(pending, answer)
         via = "voice" if answer.via == "voice" else "screen"
         if not service.broker.resolve(request_id, answer.approve, via):
@@ -709,10 +714,12 @@ def create_app(
         return {"zeilen": lines, "text": "\n".join(lines)}
 
     @app.get("/v1/events", dependencies=guarded)
-    async def events_stream() -> StreamingResponse:  # pyright: ignore[reportUnusedFunction]
+    async def events_stream(http: Request) -> StreamingResponse:  # pyright: ignore[reportUnusedFunction]
         """Dauerhafter Stream für Meldungen ohne Anfrage: Erinnerungen (ADR-013), Rückfragen
         (auch auf einem anderen Gerät beantwortbar) und Status-Ereignisse fürs HUD (M3, ADR-024;
-        nie Inhalte). Beim Verbinden kommt der aktuelle Stand als `snapshot`."""
+        nie Inhalte). Beim Verbinden kommt der aktuelle Stand als `snapshot`. Rückfragen, die
+        Bildschirm- oder Kamerainhalt zeigen, gehen nur an dieses Gerät selbst."""
+        here = _is_loopback(http.client.host if http.client else "")
 
         async def events() -> AsyncIterator[str]:
             yield _sse("ready", {"erinnerungen": watcher.enabled})
@@ -736,6 +743,8 @@ def create_app(
                             "reminder", {"id": item.id, "text": item.text, "zeitpunkt": item.when}
                         )
                     elif isinstance(item, ConfirmRequest):
+                        if item.only_here and not here:
+                            continue
                         yield _sse(
                             "confirm",
                             {"id": item.id, "tool": item.tool, "preview": item.preview,

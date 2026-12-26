@@ -554,3 +554,30 @@ def test_typing_a_space_does_not_press_the_focused_button(fake: PilotFake, text:
     fake.focus = fake.items[1]  # "Senden"
     assert server.pilot_steps_data("Notiz", step).get("grund") == "needs_confirmation"
     assert not fake.calls
+
+
+def test_other_devices_never_learn_a_title_that_just_changed(
+    fake: PilotFake, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Zwischen Prüfen und Tippen wechselt der Titel: die Meldung nennt den gefundenen."""
+    judge = server._judge  # pyright: ignore[reportPrivateUsage]
+
+    def then_renamed(window: Window, schritte: list[Schritt]) -> tuple[str, str] | None:
+        found = judge(window, schritte)
+        fake.wins[1] = Window(2, "Editor - Neu", "notepad.exe")
+        return found
+
+    monkeypatch.setattr(server, "_judge", then_renamed)
+    steps = [Schritt(aktion="klick", element="Speichern")]
+    result = server.pilot_steps_data("Editor", steps)
+    assert result["grund"] == "not_found" and "Notiz.txt" in result["fehler"]  # hier wie bisher
+    guard_token = current_guard.set(RequestGuard(fern=True))
+    try:
+        cfg = McpServerConfig(
+            command="python", tools={"pilot_steps": RiskClass.WRITE_LOCAL}, eingabe=True
+        )
+        hub = McpHub({"input": cfg}, AuditLog(tmp_path / "audit.db"), "t")
+        afar = hub._seen("input", "pilot_steps", result)  # pyright: ignore[reportPrivateUsage]
+    finally:
+        current_guard.reset(guard_token)
+    assert "Notiz.txt" not in str(afar) and afar["fehler"]
