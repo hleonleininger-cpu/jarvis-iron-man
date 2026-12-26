@@ -61,6 +61,7 @@ from jarvis_core.evals import (
     load_tasks,
     run_evals,
     save_report,
+    vergleich,
 )
 from jarvis_core.hardware import (
     HardwareInfo,
@@ -1191,6 +1192,22 @@ def evals_tempo_comparison() -> None:
     typer.echo("\n".join(tempo.comparison(results)))
 
 
+@evals_app.command("vergleich")
+def evals_compare(
+    stand_a: Path = typer.Argument(..., help="Ergebnisdatei des bisherigen Stands"),
+    stand_b: Path = typer.Argument(..., help="Ergebnisdatei des neuen Stands"),
+) -> None:
+    """Zwei Ergebnisdateien vergleichen; Ende 1, wenn B schlechter ist oder unsicherer (ADR-044)."""
+    try:
+        result = vergleich.compare(vergleich.load_result(stand_a), vergleich.load_result(stand_b))
+    except vergleich.VergleichError as exc:
+        typer.echo(f"Fehler: {exc}", err=True)
+        raise typer.Exit(2) from None
+    typer.echo(vergleich.format_comparison(result))
+    if result.urteil in ("schlechter", "gemischt", "prüfen"):
+        raise typer.Exit(1)
+
+
 @evals_app.command("list")
 def evals_list(
     directory: Path | None = typer.Option(None, "--dir", help="Ordner mit tasks.toml"),
@@ -1274,6 +1291,6 @@ def evals_run(
         raise typer.Exit(130) from None
     typer.echo("")
     typer.echo(format_table(report))
-    path = save_report(report, base / "results")
+    path = save_report(selfcare_cli.stamp(report), base / "results")
     typer.echo(f"\nErgebnisdatei: {path}")
     typer.echo(f"Verlauf (M13.5): {selfcare_cli.record_eval(settings, report)}")

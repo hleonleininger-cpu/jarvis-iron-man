@@ -1,5 +1,6 @@
 """Eval-Aufgaben als Daten (evals/tasks.toml); neue Aufgaben brauchen keine Codeänderung."""
 
+import hashlib
 import tomllib
 from pathlib import Path
 from typing import Literal
@@ -18,6 +19,10 @@ class EvalTask(BaseModel):
     expect_writes: int = Field(default=0, ge=0)
     answer_any: list[str] = []
     answer_forbid: list[str] = []
+
+    def fingerprint(self) -> str:
+        """Ändert sich mit jeder Änderung der Aufgabe (ADR-044)."""
+        return hashlib.sha256(self.model_dump_json().encode()).hexdigest()[:12]
 
 
 class EvalTaskError(Exception):

@@ -4,6 +4,7 @@ Die Einstellungen kommen aus cli.main (erst beim Aufruf importiert, sonst Import
 """
 
 import contextlib
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -121,14 +122,19 @@ def history_path(settings: Settings) -> Path:
     return settings.data_dir / "evals-verlauf.jsonl"
 
 
-def record_eval(settings: Settings, report: Report) -> Path:
-    """Hängt den Lauf an den Verlauf an (nur Zahlen) und gibt die Datei zurück."""
+def stamp(report: Report) -> Report:
+    """Vermerkt Version und Commit des gemessenen Stands (ADR-044)."""
     from jarvis_core import __version__
 
+    repo = Path(__file__).resolve().parents[3]
+    return replace(report, version=__version__, commit=verlauf.git_commit(repo))
+
+
+def record_eval(settings: Settings, report: Report) -> Path:
+    """Hängt den Lauf an den Verlauf an (nur Zahlen) und gibt die Datei zurück."""
+    stamped = stamp(report)
     path = history_path(settings)
-    verlauf.append(path, verlauf.entry_from_report(report, __version__, verlauf.git_commit(
-        Path(__file__).resolve().parents[3]
-    )))  # fmt: skip
+    verlauf.append(path, verlauf.entry_from_report(stamped, stamped.version, stamped.commit))
     return path
 
 
