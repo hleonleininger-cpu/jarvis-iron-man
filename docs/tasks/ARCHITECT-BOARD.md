@@ -36,7 +36,7 @@ Eigene Zweige, standardmäßig aus, nichts davon gefährdet den V1-Kern.
 | P4 | Agentenrollen und Worker-Koordination | Rolle schränkt nur ein; Test je Rolle | NOT STARTED |
 | P5 | Qualitätssystem auf `jarvis_core/evals` | fester Aufgabenbestand, Vergleich zweier Stände (Erfolg, Fehler, Zeit, Werkzeugwahl, Ressourcen); besser nur, wenn messbar | PARTIAL (Vergleich gebaut, noch keine echte Messung) |
 | P6 | Oberflächen: PC-Panels, Mac nur Gehirn | Mac-Ansicht siehe B2; PC-Panels lesen nur vorhandene Quellen; keine Tabellenoptik | PARTIAL (B2) |
-| P7 | Offene Frage: Sollen auch die vorhandenen Websuche-Werkzeuge nach gelesener Mail gesperrt sein? | Entscheidung Master; Empfehlung ja; dann Test | BLOCKED (Master) |
+| P7 | Vorhandene Websuche nach gelesener Mail sperren? | Master am 26.12.: nein, bleibt wie bisher; die Sperre gilt nur für ATHENA | COMPLETE (entschieden, nichts geändert) |
 
 ## C: später
 | Nr. | Aufgabe | Abnahmekriterium | Status |

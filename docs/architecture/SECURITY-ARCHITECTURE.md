@@ -21,6 +21,7 @@ nie an ein Cloud-Modell (ADR-035).
 - `phone_token = false` ist weiter möglich (Masters Entscheidung vom 17.12.).
 - Ein erlaubter Testbefehl in einem Bauauftrag führt fremd geschriebenen Code aus (ADR-028).
 - Die Mail-Regel erkennt keine Webmail auf dem Bildschirm.
+- Die vorhandene Websuche ist nach gelesener Mail nicht gesperrt (Masters Entscheidung vom 26.12.2026).
 - Gespeichertes trägt keine Herkunft.
 - Das Repository ist öffentlich. Private Angaben, Adressen und Zeitpläne gehören nicht hinein.
 
