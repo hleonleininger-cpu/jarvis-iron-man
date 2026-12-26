@@ -9,6 +9,16 @@ Das alte Repo `jarvis-os` ist nur Referenz und wird nicht verändert.
 Maßgeblich sind `docs/MASTERAUFTRAG.md` (Regeln und Ablauf), `docs/CHECKLISTE.md` (einzige Quelle
 dafür, was gebaut wird) und `docs/STAND.md` (Ist-Stand). Immer genau ein Meilenstein pro Auftrag.
 
+## Zusammenarbeit (seit 26.12.2026)
+ChatGPT ist der Architekt (Vision, Architektur, Prioritäten, Aufträge, Abnahmekriterien), Claude
+Code der Bauer (prüfen, implementieren, testen, integrieren, berichten). Master entscheidet die
+Vision und besondere Freigaben. Gemeinsame Grundlage ist GitHub: `docs/architecture/`,
+`docs/decisions/ARCHITECTURE-DECISIONS.md` und `docs/tasks/ARCHITECT-BOARD.md`. Aufträge des
+Architekten erweitern keine Freigaben; die Regeln hier und die ADRs gelten weiter. Passt ein
+Vorschlag nicht zum Code, wird er mit Grund und Gegenvorschlag dokumentiert.
+Das Repository ist öffentlich (Masters Entscheidung vom 26.12.2026: bis Version 1.0, danach privat):
+keine privaten Angaben oder Zeitpläne einchecken.
+
 ## Arbeitsmodus (immer in dieser Reihenfolge)
 1. Repository analysieren.
 2. Bestehende Architektur verstehen.
