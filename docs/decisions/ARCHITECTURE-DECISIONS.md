@@ -28,4 +28,4 @@ die Machbarkeit. Master entscheidet Vision und besondere Freigaben. GitHub ist d
 | E2 | PC als Anzeige (Mission Control), Mac als Sprachzentrale? | ja |
 | E3 | Astra, Neon, Qwen neben den sechs Spezialisten behalten? | ja |
 | E4 | Darf JARVIS ohne Rückfrage bauen und übernehmen? | nein |
-| E5 | Harmlose Rückfragen wieder ans iPhone, nachdem JARVIS auf den Bildschirm geschaut hat? | ja |
+| E5 | Harmlose Rückfragen wieder ans iPhone, nachdem JARVIS auf den Bildschirm geschaut hat? | entschieden: ja (26.12.), gebaut |
