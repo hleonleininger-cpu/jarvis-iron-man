@@ -1208,7 +1208,7 @@ Das Blatt für den Mac steht nur noch in `ABNAHME-T23-T24.md` (Schritte, Erwartu
 Einspielen des Kandidaten und Rückweg auf 699bade). Dort zuerst der Teil "ZUERST", höchstens
 30 Minuten.
 
-- Getestet wird der Kandidat V1.0 (fe0ad43). Eingespielt ist am Mac noch 699bade.
+- Getestet wird der Kandidat V1.0 (58adbe9). Eingespielt ist am Mac noch 699bade.
 - Foto ohne Rückfrage gibt es nur mit `im_gespraech_frei = ["look_at_camera"]` unter
   `[mcp_servers.camera]` (Vorgabe aus), Scannen nur mit eingetragenem `scan_document`.
 - Die Stimmprüfung unterscheidet Stimmen erst mit `speaker_check = true` unter `[voice]`

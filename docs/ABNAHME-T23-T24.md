@@ -1,6 +1,6 @@
 # Abnahme T23 (Mac) und T24 (PC)
 
-- **Mac (T23):** getestet wird der Kandidat V1.0, Commit **fe0ad43** (`claude/v1-kandidat`). Eingespielt
+- **Mac (T23):** getestet wird der Kandidat V1.0, Commit **58adbe9** (`claude/v1-kandidat`). Eingespielt
   ist dort noch 699bade.
 - **PC (T24):** eingespielt ist 699bade. Ob der Kandidat vor T24 an den PC kommt, ist offen.
 - **Grundlage:** T23 und T24 in `ANLEITUNG-TEST.md`, T22 Nr. 1, 2 und 4 (T24 Zeile 1) und die neuen
@@ -51,7 +51,7 @@ Dieses Blatt liegt nicht im Kandidaten. Vor dem Wechsel sichern:
 | Nr. | Tun (im Ordner `~/jarvis-iron-man`) | Erwartet | Wenn nicht |
 |---|---|---|---|
 | V1 | `git status --short`, `git branch --show-current`, `git rev-parse --short HEAD` | keine Änderungen, Stand 699bade; Zweigname notieren | anhalten und Master fragen, nichts verwerfen |
-| V2 | `git rev-parse --short origin/claude/v1-kandidat` | fe0ad43 | der Kandidat hat sich bewegt: fragen, dieses Blatt passt dann nicht sicher |
+| V2 | `git rev-parse --short origin/claude/v1-kandidat` | 58adbe9 | der Kandidat hat sich bewegt: fragen, dieses Blatt passt dann nicht sicher |
 | V3 | den Befehl unter der Tabelle ausführen | `host` fehlt oder ist `127.0.0.1`; `phone_host` fehlt oder beginnt mit `100.` | Der Kandidat lehnt Heimnetz-Adressen ab und startet sonst nicht. Steht `host` auf der Tailscale-Adresse, gelten Anfragen vom Mac selbst als fremdes Gerät (keine Kamera, kein Bildschirm, keine Buchsätze). In beiden Fällen: nur mit Masters Ja ändern (`host = "127.0.0.1"`, Handy über `phone_host`) |
 | V4 | In `core/jarvis.toml` nachsehen: `[mcp_servers.camera]` mit `look_at_camera` und `scan_document`, `im_gespraech_frei`, `[mcp_servers.screen]`, `[mcp_servers.input]`, unter `[voice]` `hand_stop`, `wake_ultron`, `speaker_check` | Befund notieren | Fehlt `scan_document`, ist 3.3 BLOCKED. Fehlt `im_gespraech_frei = ["look_at_camera"]`, fragt 3.1 vorher nach (Vorgabe). Ändern nur mit Masters Ja |
 
@@ -78,7 +78,7 @@ ditto "/Applications/JARVIS HUD.app" ~/.jarvis/zurueck/"JARVIS HUD.app"
    entfernt die Sprachpakete:
 
 ```bash
-cd ~/jarvis-iron-man && git switch --detach fe0ad43
+cd ~/jarvis-iron-man && git switch --detach 58adbe9
 cd core && uv sync --extra voice && uv run --no-sync jarvis doctor
 ```
 
@@ -91,7 +91,7 @@ cd ~/jarvis-iron-man && scripts/jarvis-start.command
 
 | Nr. | Gerät | Tun / Sagen | Erwartet | Nachweis | Status | Mögliche Fehlerursache | Arbeiter |
 |---|---|---|---|---|---|---|---|
-| M0 | Mac | Schritte 1 bis 4 | HUD "Core verbunden", Stimme läuft | `git log -1 --oneline` zeigt fe0ad43 | PLANNED | lokale Änderungen, Build fehlt (`brew install rust`), alter Core läuft noch, `jarvis.toml` abgelehnt (V3) | MAC-Arbeiter |
+| M0 | Mac | Schritte 1 bis 4 | HUD "Core verbunden", Stimme läuft | `git log -1 --oneline` zeigt 58adbe9 | PLANNED | lokale Änderungen, Build fehlt (`brew install rust`), alter Core läuft noch, `jarvis.toml` abgelehnt (V3) | MAC-Arbeiter |
 
 ### iPhone bereit machen (vor ZUERST 3)
 
