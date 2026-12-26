@@ -1,4 +1,5 @@
-"""MCP-Server `projekte`: Ideen und Aufträge für Nebeneinkünfte, lokal (ADR-016).
+"""MCP-Server `projekte`: Ideen und Aufträge für Nebeneinkünfte (ADR-016) und Arbeitsaufgaben
+(ADR-042), lokal.
 
 Hält fest, was der Nutzer vorhat (Produkt-, App- und Auftragsideen) und welche Aufträge laufen
 (Kunde, Frist, Stand, Betrag), und legt Entwürfe als Textdateien ab. Es wird nichts veröffentlicht,
@@ -11,7 +12,7 @@ bleiben in der Datei; ins Audit-Log kommt wie immer nur der Werkzeugname.
 import argparse
 import re
 import unicodedata
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -24,8 +25,12 @@ from mcp_servers.projekte.store import (
     IDEA_STATUS,
     LEAD,
     LEAD_STATUS,
+    NORMAL_PRIORITY,
+    TASK,
+    TASK_STATUS,
     Item,
     ProjectStore,
+    waiting_for,
 )
 
 TZ = ZoneInfo("Europe/Berlin")
@@ -190,17 +195,210 @@ def _list(
     return result
 
 
-def set_status_data(id: int, status: str) -> dict[str, Any]:
+def set_status_data(id: int, status: str, now: datetime | None = None) -> dict[str, Any]:
     item = store().get(id)
     if item is None:
         return _fail(f"Es gibt keinen Eintrag mit der Nummer {id}.", "not_found")
-    allowed = IDEA_STATUS if item.kind == IDEA else LEAD_STATUS
+    allowed = {IDEA: IDEA_STATUS, LEAD: LEAD_STATUS, TASK: TASK_STATUS}[item.kind]
     wanted = status.strip().lower()
     if wanted not in allowed:
         return _fail(f"Unbekannter Status '{status}'. Erlaubt: {', '.join(allowed)}.")
-    updated = store().set_status(id, wanted)
+    if item.kind == TASK:
+        updated = store().set_task_status(id, wanted, now or datetime.now(TZ))
+        if updated is None:
+            return _fail(f"Aufgabe {id} wird gerade bearbeitet ({item.worker}).", "busy")
+    else:
+        updated = store().set_status(id, wanted)
     assert updated is not None
     return {"ok": True, "id": id, "titel": updated.title, "status": updated.status}
+
+
+# ---------------------------------------------------------------------- Aufgaben (ADR-042)
+PRIORITIES = {"niedrig": 1, "normal": NORMAL_PRIORITY, "hoch": 3}
+BOARD = {
+    "geplant": "PLANNED",
+    "nicht_begonnen": "NOT STARTED",
+    "teilweise": "PARTIAL",
+    "blockiert": "BLOCKED",
+    "fertig": "COMPLETE",
+}
+REPORT_STATUS = ("teilweise", "blockiert", "fertig")
+MAX_WORKER_LENGTH = 40
+DEFAULT_MINUTES, MAX_MINUTES = 60, 24 * 60
+MAX_LOG_SHOWN = 20
+_REFUSED = {
+    "nothing_to_do": "Es gibt gerade keine freie Aufgabe.",
+    "not_found": "Diese Aufgabe gibt es nicht.",
+    "not_claimable": "Die Aufgabe ist geplant, blockiert oder fertig.",
+    "waiting": "Die Aufgabe wartet noch auf eine andere.",
+    "busy": "Ein anderer Worker bearbeitet die Aufgabe.",
+}
+
+
+def _minutes(minuten: int) -> timedelta:
+    if not 1 <= minuten <= MAX_MINUTES:
+        raise ValueError(f"minuten muss zwischen 1 und {MAX_MINUTES} liegen.")
+    return timedelta(minutes=minuten)
+
+
+def _worker(name: str) -> str:
+    worker = _text(name, "Der Worker", MAX_WORKER_LENGTH, required=True)
+    assert worker is not None
+    return worker.lower()
+
+
+def _task_dict(task: Item, tasks: list[Item], now: datetime) -> dict[str, Any]:
+    waiting = waiting_for(task, tasks)
+    status = "blockiert" if waiting and task.status != "fertig" else task.status
+    entry: dict[str, Any] = {
+        "id": task.id,
+        "titel": task.title,
+        "status": task.status,
+        "stand": BOARD[status],
+        "prioritaet": next(k for k, v in PRIORITIES.items() if v == task.priority),
+    }
+    if task.detail:
+        entry["notiz"] = task.detail
+    if waiting:
+        entry["wartet_auf"] = waiting
+    if task.held(now):
+        assert task.claim_until is not None
+        entry["worker"] = task.worker
+        entry["belegt_bis"] = task.claim_until.astimezone(TZ).isoformat(timespec="minutes")
+    return entry
+
+
+def _task_detail(task_id: int, now: datetime) -> dict[str, Any]:
+    """Eine Aufgabe mit letztem Checkpoint und den jüngsten Protokolleinträgen."""
+    tasks = store().tasks()
+    task = next(t for t in tasks if t.id == task_id)
+    entry = _task_dict(task, tasks, now)
+    log = store().log(task_id)
+    checkpoint = next((e.text for e in reversed(log) if e.art == "checkpoint"), None)
+    if checkpoint:
+        entry["checkpoint"] = checkpoint
+    entry["protokoll"] = [
+        {
+            "zeit": e.time.astimezone(TZ).isoformat(timespec="minutes"),
+            "worker": e.worker,
+            "art": e.art,
+            "text": e.text,
+            **({} if e.passed is None else {"bestanden": e.passed}),
+        }
+        for e in log[-MAX_LOG_SHOWN:]
+    ]
+    return entry
+
+
+def add_task_data(
+    titel: str,
+    notiz: str | None = None,
+    prioritaet: str | None = None,
+    haengt_ab: list[int] | None = None,
+    geplant: bool = False,
+) -> dict[str, Any]:
+    try:
+        title = _text(titel, "Der Titel", MAX_TITLE_LENGTH, required=True)
+        detail = _text(notiz, "Die Notiz", MAX_DETAIL_LENGTH)
+        wanted = (prioritaet or "").strip().lower() or "normal"
+        if wanted not in PRIORITIES:
+            raise ValueError(f"Unbekannte Priorität. Erlaubt: {', '.join(PRIORITIES)}.")
+    except ValueError as exc:
+        return _fail(str(exc))
+    assert title is not None
+    depends = tuple(sorted(set(haengt_ab or ())))
+    status = "geplant" if geplant else "nicht_begonnen"
+    task = store().add_task(title, detail, PRIORITIES[wanted], depends, status)
+    if task is None:
+        return _fail("haengt_ab nennt eine Nummer, die keine Aufgabe ist.", "not_found")
+    return {"ok": True, "gespeichert": f"Aufgabe: {task.title}", "id": task.id}
+
+
+def list_tasks_data(
+    status: str | None = None,
+    worker: str | None = None,
+    id: int | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    now = now or datetime.now(TZ)
+    wanted = (status or "").strip().lower()
+    if wanted and wanted not in TASK_STATUS:
+        return _fail(f"Unbekannter Status '{status}'. Erlaubt: {', '.join(TASK_STATUS)}.")
+    tasks = store().tasks()
+    if id is not None:
+        if all(t.id != id for t in tasks):
+            return _fail(_REFUSED["not_found"], "not_found")
+        return {"ok": True, "anzahl": 1, "eintraege": [_task_detail(id, now)]}
+    who = (worker or "").strip().lower()
+    found = [
+        t
+        for t in tasks
+        if (t.status == wanted if wanted else t.status != "fertig")
+        and (not who or (t.held(now) and t.worker == who))
+    ]
+    result: dict[str, Any] = {
+        "ok": True,
+        "anzahl": len(found),
+        "eintraege": [_task_dict(t, tasks, now) for t in found[:MAX_LISTED]],
+    }
+    if len(found) > MAX_LISTED:
+        result["hinweis"] = f"Nur die ersten {MAX_LISTED} von {len(found)} Einträgen gezeigt."
+    return result
+
+
+def claim_task_data(
+    worker: str,
+    id: int | None = None,
+    minuten: int = DEFAULT_MINUTES,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    now = now or datetime.now(TZ)
+    try:
+        name, lease = _worker(worker), _minutes(minuten)
+    except ValueError as exc:
+        return _fail(str(exc))
+    task, reason = store().claim(name, id, now, now + lease)
+    if task is None:
+        return _fail(_REFUSED[reason], reason)
+    return {"ok": True, "aufgabe": _task_detail(task.id, now)}
+
+
+def report_task_data(
+    id: int,
+    worker: str,
+    checkpoint: str | None = None,
+    fehler: str | None = None,
+    test: str | None = None,
+    bestanden: bool | None = None,
+    status: str | None = None,
+    abgeben: bool = False,
+    minuten: int = DEFAULT_MINUTES,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    now = now or datetime.now(TZ)
+    try:
+        name, lease = _worker(worker), _minutes(minuten)
+        texts = [
+            (art, _text(value, what, MAX_DETAIL_LENGTH))
+            for art, value, what in (
+                ("checkpoint", checkpoint, "Der Checkpoint"),
+                ("fehler", fehler, "Der Fehler"),
+                ("test", test, "Das Testergebnis"),
+            )
+        ]
+        wanted = (status or "").strip().lower() or None
+        if wanted and wanted not in REPORT_STATUS:
+            raise ValueError(f"Unbekannter Status. Erlaubt: {', '.join(REPORT_STATUS)}.")
+        if any(art == "test" and text for art, text in texts) and bestanden is None:
+            raise ValueError("Zu einem Testergebnis gehört bestanden (true oder false).")
+    except ValueError as exc:
+        return _fail(str(exc))
+    entries = [(art, text, bestanden if art == "test" else None) for art, text in texts if text]
+    release = abgeben or wanted in ("blockiert", "fertig")
+    task = store().report(id, name, entries, wanted, release, now, now + lease)
+    if task is None:
+        return _fail(f"{name} hält Aufgabe {id} nicht. Erst claim_task.", "not_claimed")
+    return {"ok": True, "aufgabe": _task_detail(task.id, now)}
 
 
 # Unter Windows sind diese Namen (auch mit Endung) Geräte, keine Dateien.
@@ -300,9 +498,59 @@ def list_leads(status: str | None = None) -> dict[str, Any]:
 
 @mcp.tool()
 def set_project_status(id: int, status: str) -> dict[str, Any]:
-    """Setzt den Stand einer Idee oder eines Auftrags (Werte wie bei list_ideas/list_leads); id
-    aus der jeweiligen Liste."""
+    """Setzt den Stand einer Idee, eines Auftrags oder einer Aufgabe (Werte wie bei
+    list_ideas, list_leads, list_tasks); id aus der jeweiligen Liste."""
     return set_status_data(id, status)
+
+
+@mcp.tool()
+def add_task(
+    titel: str,
+    notiz: str | None = None,
+    prioritaet: str | None = None,
+    haengt_ab: list[int] | None = None,
+    geplant: bool = False,
+) -> dict[str, Any]:
+    """Legt eine Arbeitsaufgabe für Agenten an (keine To-do des Nutzers, dafür add_note).
+    prioritaet: niedrig, normal, hoch. haengt_ab: Nummern, die vorher fertig sein müssen.
+    geplant: noch nicht zur Bearbeitung freigegeben."""
+    return add_task_data(titel, notiz, prioritaet, haengt_ab, geplant)
+
+
+@mcp.tool()
+def list_tasks(
+    status: str | None = None, worker: str | None = None, id: int | None = None
+) -> dict[str, Any]:
+    """Liest die Arbeitsaufgaben (ohne fertige). status: geplant, nicht_begonnen, teilweise,
+    blockiert, fertig. Mit id eine Aufgabe samt Checkpoint, Fehlern und Testergebnissen."""
+    return list_tasks_data(status, worker, id)
+
+
+@mcp.tool()
+def claim_task(worker: str, id: int | None = None, minuten: int = 60) -> dict[str, Any]:
+    """Übernimmt eine Arbeitsaufgabe für minuten, damit niemand sonst daran arbeitet. Ohne id:
+    zuerst die eigene offene (weitermachen beim Checkpoint), sonst die wichtigste freie."""
+    return claim_task_data(worker, id, minuten)
+
+
+@mcp.tool()
+def report_task(
+    id: int,
+    worker: str,
+    checkpoint: str | None = None,
+    fehler: str | None = None,
+    test: str | None = None,
+    bestanden: bool | None = None,
+    status: str | None = None,
+    abgeben: bool = False,
+    minuten: int = 60,
+) -> dict[str, Any]:
+    """Meldet zur übernommenen Aufgabe Zwischenstand, Fehler oder Testergebnis (mit bestanden)
+    und verlängert die Übernahme. status: teilweise, blockiert, fertig. abgeben: für andere
+    freigeben."""
+    return report_task_data(
+        id, worker, checkpoint, fehler, test, bestanden, status, abgeben, minuten
+    )
 
 
 @mcp.tool()
