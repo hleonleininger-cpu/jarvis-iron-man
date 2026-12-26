@@ -47,6 +47,10 @@ INSIDE_MESSAGE = (
 class NetError(Exception):
     """Abruf geht nicht oder ist nicht erlaubt (deutsche Meldung ohne Seiteninhalt)."""
 
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status  # HTTP-Status, wenn die Seite selbst abgelehnt hat
+
 
 @dataclass(frozen=True)
 class Page:
@@ -205,7 +209,7 @@ def _follow(url: str, resolver: Resolver, opener: Opener) -> tuple[str, dict[str
             current = urllib.parse.urljoin(current, location)
             continue
         if status >= 400:
-            raise NetError(f"Die Seite antwortet mit Fehler {status}.")
+            raise NetError(f"Die Seite antwortet mit Fehler {status}.", status)
         return current, headers, body
     raise NetError("Zu viele Weiterleitungen.")
 
