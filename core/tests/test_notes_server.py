@@ -406,7 +406,9 @@ def test_a_reminder_never_moves_into_the_past_or_after_delivery(store: NoteStore
     note = server.add_data("Brief", "2026-11-20", "2026-11-14T08:00", TODAY)
     changed = server.update_data(note["id"], faellig="2026-11-13", now=TODAY)
     assert changed["erinnern_um"] == "2026-11-14T08:00"
-    assert len(store.take_due_reminders(datetime(2026, 11, 15, tzinfo=UTC))) == 1
+    delivered = store.take_due_reminders(datetime(2026, 11, 15, tzinfo=UTC))
+    assert len(delivered) == 1
+    store.confirm_reminders([n.id for n in delivered], datetime(2026, 11, 15, tzinfo=UTC))
     later = server.update_data(note["id"], faellig="2026-11-25", now=TODAY)
     assert later["erinnern_um"] == "2026-11-14T08:00"
 

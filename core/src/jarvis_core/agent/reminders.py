@@ -152,6 +152,20 @@ class ReminderWatcher:
                 worth_recording=_delivered,
                 args={"nur_timer": True} if self._quiet is not None and self._quiet() else None,
             )
-            for reminder in parse_reminders(data):
+            reminders = parse_reminders(data)
+            for reminder in reminders:
                 log.info("reminder_delivered", server=server, listeners=len(self._listeners))
                 self._deliver(reminder)
+            if reminders:
+                await self._confirm(hub, server, cfg.reminders, [r.id for r in reminders])
+
+    async def _confirm(self, hub: McpHub, server: str, tool: str, ids: list[int]) -> None:
+        """Erst nach der Zustellung an die Zuhörer sagt der Server "angesagt" (J-020). Gelingt das
+        nicht, kommt die Erinnerung nach kurzer Zeit noch einmal: lieber doppelt als verloren."""
+        try:
+            await hub.call_internal(
+                server, tool, RiskClass.WRITE_LOCAL, worth_recording=lambda _: False,
+                args={"bestaetigt": ids},
+            )  # fmt: skip
+        except Exception as exc:
+            log.warning("reminder_confirm_failed", error=type(exc).__name__)

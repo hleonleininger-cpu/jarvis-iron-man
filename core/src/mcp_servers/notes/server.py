@@ -271,7 +271,14 @@ def add_data(
     }
 
 
-def take_due_data(now: datetime | None = None, nur_timer: bool = False) -> dict[str, Any]:
+def take_due_data(
+    now: datetime | None = None, nur_timer: bool = False, bestaetigt: list[int] | None = None
+) -> dict[str, Any]:
+    """Abholen. Erst mit `bestaetigt` (die Nummern, die angesagt wurden) gilt eine Erinnerung als
+    zugestellt; fehlt das, kommt sie nach einer Weile wieder (J-020)."""
+    if bestaetigt:
+        store().confirm_reminders(bestaetigt, now)
+        return {"ok": True, "erinnerungen": []}
     due = store().take_due_reminders(now, only_timers=nur_timer)
     return {
         "ok": True,
@@ -805,11 +812,13 @@ def preview_update_note(
 
 
 @mcp.tool()
-def take_due_reminders(nur_timer: bool = False) -> dict[str, Any]:
-    """Intern für den Core: fällige Erinnerungen abholen (markiert sie als zugestellt). Mit
-    nur_timer nur Timer und Wecker (ein Modus hält die übrigen zurück). Wird dem Modell nie
-    angeboten."""
-    return take_due_data(None, nur_timer)
+def take_due_reminders(
+    nur_timer: bool = False, bestaetigt: list[int] | None = None
+) -> dict[str, Any]:
+    """Intern für den Core: fällige Erinnerungen abholen; als zugestellt gelten sie erst, wenn der
+    Core sie mit `bestaetigt` meldet. Mit nur_timer nur Timer und Wecker (ein Modus hält die
+    übrigen zurück). Wird dem Modell nie angeboten."""
+    return take_due_data(None, nur_timer, bestaetigt)
 
 
 @mcp.tool()

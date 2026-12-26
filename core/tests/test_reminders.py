@@ -30,6 +30,12 @@ def store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> NoteStore:
     return notes
 
 
+def _reminded(store: NoteStore, note_id: int) -> datetime | None:
+    found = store.get(note_id)
+    assert found is not None
+    return found.reminded_at
+
+
 # ------------------------------------------------------------------------------- Ablage/Werkzeug
 def test_reminder_is_stored_and_shown(store: NoteStore) -> None:
     result = server.add_data("Müll rausbringen", None, "2026-11-12T18:00", now=NOW)
@@ -59,10 +65,53 @@ def test_due_reminders_are_handed_out_exactly_once(store: NoteStore) -> None:
     done = store.add("erledigt", None, remind_at=NOW + timedelta(minutes=1))
     store.complete(done.id)
     later = NOW + timedelta(minutes=10)
-    assert [r["text"] for r in server.take_due_data(later)["erinnerungen"]] == ["früh"]
+    taken = server.take_due_data(later)["erinnerungen"]
+    assert [r["text"] for r in taken] == ["früh"]
     assert server.take_due_data(later)["erinnerungen"] == []  # nicht doppelt
+    server.take_due_data(later, bestaetigt=[r["id"] for r in taken])
+    assert server.take_due_data(later)["erinnerungen"] == []
     shown = server.list_data(now=later)["eintraege"]
     assert next(e for e in shown if e["text"] == "früh")["erinnert"] is True
+
+
+def test_a_reminder_lost_before_the_announcement_comes_again(store: NoteStore) -> None:
+    """J-020: Endet der Core nach dem Abholen und vor der Ansage, darf sie nicht verloren sein."""
+    note = store.add("Müll", None, remind_at=NOW + timedelta(minutes=5))
+    later = NOW + timedelta(minutes=10)
+    assert [r["text"] for r in server.take_due_data(later)["erinnerungen"]] == ["Müll"]
+    unsure = later + timedelta(seconds=30)
+    assert server.take_due_data(unsure)["erinnerungen"] == []  # noch unterwegs: nicht doppelt
+    assert _reminded(store, note.id) is None  # abgeholt heißt noch nicht angesagt
+    gone = later + timedelta(minutes=5)  # der Core hat sich nie gemeldet
+    assert [r["text"] for r in server.take_due_data(gone)["erinnerungen"]] == ["Müll"]
+
+
+def test_a_confirmed_reminder_never_comes_again(store: NoteStore) -> None:
+    note = store.add("Müll", None, remind_at=NOW + timedelta(minutes=5))
+    later = NOW + timedelta(minutes=10)
+    ids = [r["id"] for r in server.take_due_data(later)["erinnerungen"]]
+    assert server.take_due_data(later, bestaetigt=ids) == {"ok": True, "erinnerungen": []}
+    assert _reminded(store, note.id) is not None
+    assert server.take_due_data(later + timedelta(hours=1))["erinnerungen"] == []
+    assert next(e for e in server.list_data(now=later)["eintraege"])["erinnert"] is True
+
+
+def test_a_timer_is_done_only_when_its_ring_is_confirmed(store: NoteStore) -> None:
+    server.timer_data(minuten=5, text="Nudeln", now=NOW)
+    rings = NOW + timedelta(minutes=5, seconds=3)
+    ids = [r["id"] for r in server.take_due_data(rings)["erinnerungen"]]
+    assert server.take_due_data(rings, bestaetigt=ids)["erinnerungen"] == []
+    assert server.list_timers_data(rings)["anzahl"] == 0
+    assert server.take_due_data(rings + timedelta(hours=1))["erinnerungen"] == []
+
+
+def test_confirming_an_unknown_or_foreign_id_changes_nothing(store: NoteStore) -> None:
+    waiting = store.add("später", None, remind_at=NOW + timedelta(hours=2))
+    assert server.take_due_data(NOW, bestaetigt=[waiting.id, 999])["erinnerungen"] == []
+    assert _reminded(store, waiting.id) is None
+    assert [r["text"] for r in server.take_due_data(NOW + timedelta(hours=3))["erinnerungen"]] == [
+        "später"
+    ]
 
 
 def test_old_note_files_get_the_new_columns(tmp_path: Path) -> None:
@@ -116,6 +165,27 @@ async def test_watcher_delivers_due_reminders_to_listeners(tmp_path: Path) -> No
         rows = conn.execute("SELECT channel, tool, risk, status FROM audit").fetchall()
     assert rows == [("system", "take_due_reminders", "WRITE_LOCAL", "ok")]  # nur bei Zustellung
     assert "Müll".encode() not in settings.audit_db_path.read_bytes()
+
+
+@pytest.mark.anyio
+async def test_watcher_confirms_a_reminder_after_handing_it_out(tmp_path: Path) -> None:
+    settings, notes_file = _settings(tmp_path)
+    store = NoteStore(notes_file)
+    note = store.add("Müll", None, remind_at=datetime.now(UTC) - timedelta(seconds=1))
+    watcher = ReminderWatcher(
+        settings.mcp_servers, AuditLog(settings.audit_db_path), poll_seconds=0.2
+    )
+    task = asyncio.create_task(watcher.run())
+    try:
+        with watcher.listen() as queue:
+            assert (await asyncio.wait_for(queue.get(), 15)).text == "Müll"
+            for _ in range(100):
+                if _reminded(store, note.id) is not None:
+                    break
+                await asyncio.sleep(0.1)
+    finally:
+        task.cancel()
+    assert _reminded(store, note.id) is not None
 
 
 @pytest.mark.anyio
