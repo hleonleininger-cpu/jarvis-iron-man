@@ -422,3 +422,53 @@ async def test_free_commands_are_refused_on_every_way_to_the_tool(
         finally:
             current_guard.reset(token)
         assert "Freie Befehle" in answers[0] and answers[1:] == [None, None]
+
+
+TERMIN: dict[str, object] = {"titel": "Zahnarzt"}
+ARGS: dict[str, dict[str, object]] = {
+    "create_event": TERMIN,
+    "run_steps": {"fenster": "Editor", "schritte": []},
+}
+
+
+async def _only_here(service: ChatService, said: str) -> list[tuple[str, bool]]:
+    """(Werkzeug, "zählt das Ja nur am Gerät?") je Rückfrage; jede bekommt ein Ja."""
+    asked: list[tuple[str, bool]] = []
+    async for event in service.stream(said, channel="api", session_id="s", local=True):
+        if isinstance(event, ConfirmRequested):
+            waiting = {r.id: r for r in service.broker.open_requests()}
+            asked.append((event.tool, waiting[event.id].only_here))
+            assert service.broker.resolve(event.id, True)
+    return asked
+
+
+@pytest.mark.anyio
+async def test_a_later_harmless_question_reaches_the_phone_again(tmp_path: Path) -> None:
+    """Masters Entscheidung vom 26.12.2026: Nur die Anfrage, in der hingesehen wurde, bleibt am
+    Gerät. Verlauf und "Was hast du gesagt?" bleiben für andere Geräte gesperrt."""
+    service = _service(tmp_path, TestModel(custom_output_text="MODELL", call_tools=["read_screen"]))
+    await _say(service, "Erledige das bitte mit deinen Werkzeugen", True)
+
+    # _script zählt die Werkzeugantworten im Verlauf mit: der erste Aufruf ist schon geschehen.
+    model = _script(("read_screen", {}), ("create_event", TERMIN), answer="Kontoauszug notiert")
+    service._model = model  # pyright: ignore[reportPrivateUsage]
+    assert await _only_here(service, "Trag bitte den Zahnarzt ein") == [("create_event", False)]
+
+    text, _ = await _say(service, "Was hast du gesagt?", local=False)
+    assert ONLY_HERE in text and "Kontoauszug" not in text
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("tool", ["create_event", "run_steps"])
+async def test_a_question_in_the_looking_request_stays_here(tmp_path: Path, tool: str) -> None:
+    service = _service(tmp_path, _script(("read_screen", {}), (tool, ARGS[tool])))
+    asked = await _only_here(service, "Erledige das bitte mit deinen Werkzeugen")
+    assert asked == [(tool, True)]
+
+
+@pytest.mark.anyio
+async def test_mouse_and_keyboard_stay_here_after_an_earlier_look(tmp_path: Path) -> None:
+    service = _service(tmp_path, TestModel(custom_output_text="MODELL", call_tools=["read_screen"]))
+    await _say(service, "Erledige das bitte mit deinen Werkzeugen", True)
+    service._model = _script(("read_screen", {}), ("run_steps", ARGS["run_steps"]))  # pyright: ignore[reportPrivateUsage]
+    assert await _only_here(service, "Mach das bitte am Bildschirm") == [("run_steps", True)]

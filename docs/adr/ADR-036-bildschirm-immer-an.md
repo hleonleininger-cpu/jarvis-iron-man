@@ -39,10 +39,13 @@ im PC-Chat steht noch aus, bis dahin kommt es nicht in den gemeinsamen Zweig.
   bis die Sitzung abläuft (sechs Stunden ohne Nutzung).
 - Folge: Auch der Mac bekommt vom PC keine Fensterliste und keinen Bildschirminhalt mehr. Handy und Mac
   lassen sich am PC nicht sicher unterscheiden, beide kommen mit demselben Token.
-- Rückfragen, die so etwas zeigen (Maus und Tastatur, oder nachdem am Rechner hingesehen wurde),
-  gehen in `/v1/events` nur an den Rechner selbst, und nur dort zählt das Ja. Alle anderen
-  erscheinen weiter überall. Verlangt das Handy selbst Maus oder Tastatur, nennt die Vorschau nur,
-  was es verlangt hat, nie den gefundenen Fenstertitel oder Elementnamen.
+- Rückfragen, die so etwas zeigen (Maus und Tastatur sowie jede Rückfrage aus genau der Anfrage, in
+  der hingesehen wurde), gehen in `/v1/events` nur an den Rechner selbst, und nur dort zählt das Ja.
+  Alle anderen erscheinen überall. Verlangt das Handy selbst Maus oder Tastatur, nennt die Vorschau
+  nur, was es verlangt hat, nie den gefundenen Fenstertitel oder Elementnamen.
+- Geändert am 26.12.2026 (Masters Entscheidung): Eine Rückfrage aus einer späteren Anfrage bleibt
+  nicht mehr am Rechner, nur weil der Verlauf Gesehenes enthält. Restrisiko: Ihr Text kann am iPhone
+  etwas nennen, das vorher auf dem Bildschirm war. Verlauf und „Was hast du gesagt?“ bleiben gesperrt.
 - Offen: Was am Rechner nach dem Hinsehen gespeichert wird (Gedächtnis, Notizen, Journal, Termine,
   gescannte Blätter), trägt keine Herkunft und ist vom Handy aus lesbar.
 

@@ -166,6 +166,9 @@ class RequestGuard:
     fern: bool = False
     # Ein Werkzeug hat Bildschirm- oder Kamerainhalt geliefert: die Antwort bleibt am Gerät.
     gesehen: bool = False
+    # Ein Werkzeug hat in genau dieser Anfrage hingesehen (nicht nur der Verlauf): dann zählt das
+    # Ja zu einer Rückfrage nur am Gerät selbst (ADR-036).
+    angesehen: bool = False
 
 
 # Was auf dem Bildschirm, in der Ablage oder im Fenstertitel steht, kann eine Mail sein.
@@ -647,7 +650,7 @@ class McpHub:
     def confirm_only_here(self, tool: str) -> bool:
         """Zählt das Ja zu diesem Werkzeug nur am Gerät selbst?"""
         guard = current_guard.get()
-        return tool in _FREE_COMMANDS or (guard is not None and guard.gesehen)
+        return tool in _FREE_COMMANDS or (guard is not None and guard.angesehen)
 
     def refuse_from_afar(self, tool: str) -> str | None:
         """Für feste Befehle: die Absage, wenn das Werkzeug von hier aus gesperrt ist."""
@@ -667,7 +670,7 @@ class McpHub:
         if guard.fern and cfg.eingabe:
             return _for_afar(result)
         if _only_here(cfg, tool) or cfg.eingabe:
-            guard.gesehen = True
+            guard.gesehen = guard.angesehen = True
         return _for_here(result) if cfg.eingabe else result
 
     def _night_forbids(self, server: str, risk: RiskClass, channel: str) -> bool:
