@@ -46,14 +46,14 @@ Der PC läuft nicht dauerhaft. Alles, was immer gehen soll, muss ohne ihn gehen.
 |---|---|---|---|
 | W1 | PC und Mac nutzen denselben maßgeblichen Status | Zwei Cores mit getrennten Daten (ADR-032); gespiegelt wird nur der Sprechzustand, in eine Richtung | Entwicklungsstand: GitHub. Laufzeitdaten: ein führender Core, siehe `MEMORY-ARCHITECTURE.md` und Entscheidung E1 |
 | W2 | Mac zeigt nur ein kleines Gehirn | Ein HUD für beide, kein eigener Mac-Modus (`IS_MAC` steuert nur Tasten) | Ein Ansichtsmodus im vorhandenen HUD, kein zweites HUD |
-| W3 | PC ist Mission Control | ADR-032 nennt den Mac die Steuerzentrale | "Mission Control" heißt Anzeige auf dem PC, die Sprachzentrale bleibt der Mac. Braucht ein Ja (E2) |
+| W3 | PC ist Mission Control | ADR-032 nennt den Mac die Steuerzentrale | Entschieden (E2): Mission Control auf dem PC, der Mac ist Sprach- und Bedienclient. ADR-032 beschreibt den heutigen Aufbau und wird angepasst, wenn E1 entschieden ist |
 | W4 | Panels für Recherche, Videos, Agenten, Codeänderungen, Tests | Es gibt Chat, Kacheln, Aktivitätsliste und Teamansicht; nichts für Codeänderungen oder Testergebnisse | Kacheln schrittweise erweitern, nach Version 1.0 |
 | W5 | Sechs neue Agentennamen | Jarvis, Astra, Neon, Qwen (Masters Team vom 12.12.) | siehe `AGENT-SYSTEM.md`, Entscheidung E3 |
 | W6 | JARVIS verteilt und baut selbstständig | Team nur auf Zuruf; Bauaufträge immer mit Rückfrage; nachts wird jede Rückfrage mit Nein beantwortet | Stufenmodell in `SELF-IMPROVEMENT.md` |
 | W7 | Ein Meilenstein, Plan, auf Freigabe warten (MASTERAUFTRAG §5) | Dauerfreigabe vom 22.12. und parallele Arbeiter | Für die Entwicklung gilt CLAUDE.md; MASTERAUFTRAG bei Gelegenheit nachziehen |
 | W8 | MASTERAUFTRAG §3: keine Cloud-Modelle | ADR-035 erlaubt das NVIDIA-Hauptmodell | ADR-035 gilt; Text nachziehen |
-| W9 | Stabiler Stand zum Zurückrollen | `main` liegt 202 Commits zurück, es gibt keine Tags | Nach T23/T24 den abgenommenen Stand taggen und `main` nachziehen |
-| W10 | Netzgrenze gilt | Auf `m14-team` sind `host` und `phone_host` noch nicht begrenzt; der Fix liegt in `claude/v1-netz` | Mit der V1.0-Integration übernehmen |
+| W9 | Stabiler Stand zum Zurückrollen | `main` liegt 530 Commits zurück, es gibt keine Tags | Nach T23/T24 den abgenommenen Stand taggen und `main` nachziehen |
+| W10 | Netzgrenze gilt | Auf `m14-team` sind `host` und `phone_host` noch nicht begrenzt; der Fix liegt in `claude/v1-kandidat` | Mit der V1.0-Integration übernehmen |
 
 Masters Gespräche mit ChatGPT liegen Claude nicht vor. Berücksichtigt sind das Repository
 und der Auftrag vom 26.12.2026.

@@ -19,3 +19,7 @@ bekommen eine Gegenprüfung auf dem zweiten Betriebssystem.
 ## Zurückrollen
 Vorhanden: Backups mit Prüfsummen, Wiederaufbau-Skripte. Es fehlt ein benannter stabiler Stand und
 ein geprobter Weg dorthin (Aufgabe B4).
+
+## Testregel seit 26.12.2026
+Gerätetests sind bis auf Weiteres ausgesetzt, danach höchstens 30 Minuten je Tag (`CLAUDE.md`). Die
+Testblöcke werden so gebaut, dass Sicherheit und häufige Wege zuerst kommen.

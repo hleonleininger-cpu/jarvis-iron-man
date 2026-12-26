@@ -19,6 +19,14 @@ Vorschlag nicht zum Code, wird er mit Grund und Gegenvorschlag dokumentiert.
 Das Repository ist öffentlich (Masters Entscheidung vom 26.12.2026: bis Version 1.0, danach privat):
 keine privaten Angaben oder Zeitpläne einchecken.
 
+## Testregel und Termine (Master, 26.12.2026)
+- Version 1.0 wird am 06.01.2027 abgenommen, bis 31.12. liegt ein Zwischenstand vor.
+- Keine verpflichtenden Gerätetests, bis Master sie ausdrücklich wieder ankündigt. Danach höchstens
+  30 Minuten am Tag, als Obergrenze, nicht als Pflicht. PC-Tests am Gerät sind bis dahin BLOCKED.
+- Automatische Tests, CI, Reviews und Attrappen laufen weiter. Nichts gilt als COMPLETE oder als
+  Gerätetest, was nicht am Gerät geprüft wurde.
+- Für freigegebene Entwicklung wird nicht auf tägliche Bestätigungen gewartet.
+
 ## Arbeitsmodus (immer in dieser Reihenfolge)
 1. Repository analysieren.
 2. Bestehende Architektur verstehen.

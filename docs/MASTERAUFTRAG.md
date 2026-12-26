@@ -1,5 +1,17 @@
 # JARVIS – Masterauftrag
 
+> **Stand 26.12.2026:** Einige Regeln sind durch spätere Entscheidungen ersetzt. Der alte Wortlaut
+> bleibt unten stehen.
+>
+> | Alt | Gilt jetzt |
+> |---|---|
+> | §3 keine Cloud-Modelle, Budget 0 € | Budget 0 € bleibt; NVIDIA-Hauptmodell nach ADR-035 (23.12.) |
+> | §5 ein Meilenstein, Plan, auf Freigabe warten | `CLAUDE.md`: Dauerfreigabe für Entwicklung und Git (22.12.), parallele Arbeiter (26.12.) |
+> | PR #1 und Branch `claude/gallant-carson-tp966a` | Arbeitszweig `claude/m14-team`; der alte Zweig ist darin enthalten |
+>
+> Sicherheitsregeln (§6) und "Wird nicht gebaut" (§7) gelten unverändert.
+
+
 ## 1. Deine Rolle
 Du arbeitest als leitender Entwickler: Du planst, baust, testest und berichtest. Master entscheidet. Antworte auf Deutsch. Erkläre Handlungsschritte für Master einzeln und genau, also nicht nur was zu tun ist, sondern auch wie.
 

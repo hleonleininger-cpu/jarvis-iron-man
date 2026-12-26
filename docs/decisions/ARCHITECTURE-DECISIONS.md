@@ -21,11 +21,13 @@ ADR-033 (Arbeitsteilung der Entwickler) ist noch Vorschlag.
 ChatGPT ist Architekt (Vision, Prioritäten, Aufträge, Abnahmekriterien). Claude Code baut und prüft
 die Machbarkeit. Master entscheidet Vision und besondere Freigaben. GitHub ist die gemeinsame Grundlage.
 
-## Offen, Master entscheidet
-| Nr. | Frage | Empfehlung |
-|---|---|---|
-| E1 | Welcher Core führt die persönlichen Daten? | Mac |
-| E2 | PC als Anzeige (Mission Control), Mac als Sprachzentrale? | ja |
-| E3 | Astra, Neon, Qwen neben den sechs Spezialisten behalten? | ja |
-| E4 | Darf JARVIS ohne Rückfrage bauen und übernehmen? | nein |
-| E5 | Harmlose Rückfragen wieder ans iPhone, nachdem JARVIS auf den Bildschirm geschaut hat? | ja |
+## Fünf Entscheidungen (Stand 26.12.2026)
+| Nr. | Frage | Stand | Quelle |
+|---|---|---|---|
+| E1 | Welcher Core führt die persönlichen Daten? | nicht ausdrücklich entschieden; Arbeitsannahme: Mac. Gefordert ist ein gemeinsamer Projekt- und Aufgabenstatus für beide Geräte | Architektenauftrag §5 |
+| E2 | PC als Mission Control, Mac als kompakter Sprach- und Bedienclient | **entschieden: ja** | Architektenauftrag §5 |
+| E3 | Astra, Neon, Qwen neben den Spezialisten behalten? | Spezialisten ATHENA, FORGE, GUARDIAN, CIPHER, ORACLE, NEXUS **entschieden**; zu Astra, Neon, Qwen nichts gesagt. Arbeitsannahme: bleiben | Architektenauftrag §4 B4 |
+| E4 | Darf JARVIS ohne Rückfrage bauen und übernehmen? | nicht geändert; es gilt: nein (ADR-028, Policy) | Architektenauftrag §7: Sicherheitsentscheidungen bleiben |
+| E5 | Harmlose Rückfragen wieder ans iPhone nach einem Bildschirmblick | **entschieden: ja**, gebaut (ADR-036) | Master in der Zentrale |
+
+Arbeitsannahmen sind keine Entscheidungen. Widerspricht Master oder der Architekt, wird geändert.

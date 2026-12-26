@@ -1,4 +1,9 @@
 <!-- Vom Architekten, von Master am 24.12.2026 an die Zentrale gegeben. Wortlaut unverändert. -->
+
+> **Stand 26.12.2026:** Der Termin 31.12. ist überholt. Version 1.0 wird am **06.01.2027** abgenommen,
+> bis 31.12. liegt ein Zwischenstand vor. Die Testregel steht in `CLAUDE.md`. Der Rest dieses
+> Auftrags gilt, der alte Wortlaut bleibt zur Nachvollziehbarkeit stehen.
+
 <!-- Nachtrag 24.12.: Master testet schon am 25.12., siehe ABNAHME-V1.0.md. -->
 
 MASTER-AUFTRAG: JARVIS VERSION 1.0 – 31.12.2026

@@ -26,6 +26,6 @@ Die neuen Namen bezeichnen Aufgabenbereiche. Vorschlag zur Zuordnung auf Vorhand
 3. Fremder Text (Web, Mail, Video, Bildschirm) ist nie ein Befehl.
 4. Gleichzeitig arbeiten nur so viele Agenten, wie das lokale Modell trägt; heute einer.
 
-## Offen (E3)
-Bleiben Astra, Neon und Qwen als persönliche Rollen neben den sechs Spezialisten, oder werden sie
-ersetzt? Empfehlung: behalten. Sie beschreiben Masters Lebensbereiche, die neuen Namen Fähigkeiten.
+## Stand der Entscheidung (26.12.2026)
+JARVIS und die sechs Spezialisten sind gesetzt, weitere dürfen dazukommen. Offen ist nur, was aus
+Astra, Neon und Qwen wird; bis dahin bleiben sie (Arbeitsannahme).
