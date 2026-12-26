@@ -30,11 +30,11 @@ Eigene Zweige, standardmäßig aus, nichts davon gefährdet den V1-Kern.
 
 | Nr. | Aufgabe | Abnahmekriterium | Status |
 |---|---|---|---|
-| P1 | Research-Grundlage ATHENA | öffentliche Quellen und YouTube-Untertitel; Befund mit Quelle, Plausibilität, Kosten, Lizenz, Datenschutz, Nutzen für JARVIS; Fremdtext löst nichts aus; Tests | NOT STARTED |
+| P1 | Research-Grundlage ATHENA | öffentliche Quellen und YouTube-Untertitel; Befund mit Quelle, Plausibilität, Kosten, Lizenz, Datenschutz, Nutzen für JARVIS; Fremdtext löst nichts aus; Tests | PARTIAL (mit Attrappen getestet, ohne echtes Modell und Netz; aus) |
 | P2 | Pipeline Recherche bis Entwicklungsaufgabe | jeder Schritt nachvollziehbar gespeichert; Bauen nur nach Rückfrage; Tests | NOT STARTED |
-| P3 | Persistente Aufgaben auf vorhandener Ablage | Priorität, Worker, Abhängigkeiten, Checkpoint, Fortsetzen nach Neustart, Fehlerprotokoll, Testergebnis; keine Doppelbearbeitung; Tests | COMPLETE (`claude/p3-aufgaben`, ADR-042; automatisch getestet, mit echtem Modell nicht) |
+| P3 | Persistente Aufgaben auf vorhandener Ablage | Priorität, Worker, Abhängigkeiten, Checkpoint, Fortsetzen nach Neustart, Fehlerprotokoll, Testergebnis; keine Doppelbearbeitung; Tests | PARTIAL (mit Attrappen getestet, ohne echtes Modell) |
 | P4 | Agentenrollen und Worker-Koordination | Rolle schränkt nur ein; Test je Rolle | NOT STARTED |
-| P5 | Qualitätssystem auf `jarvis_core/evals` | fester Aufgabenbestand, Vergleich zweier Stände (Erfolg, Fehler, Zeit, Werkzeugwahl, Ressourcen); besser nur, wenn messbar | NOT STARTED |
+| P5 | Qualitätssystem auf `jarvis_core/evals` | fester Aufgabenbestand, Vergleich zweier Stände (Erfolg, Fehler, Zeit, Werkzeugwahl, Ressourcen); besser nur, wenn messbar | PARTIAL (Vergleich gebaut, noch keine echte Messung) |
 | P6 | Oberflächen: PC-Panels, Mac nur Gehirn | Mac-Ansicht siehe B2; PC-Panels lesen nur vorhandene Quellen; keine Tabellenoptik | PARTIAL (B2) |
 
 ## C: später
