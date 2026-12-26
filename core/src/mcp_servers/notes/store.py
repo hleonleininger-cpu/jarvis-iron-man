@@ -329,9 +329,11 @@ class NoteStore:
         Anfragen zugleich)."""
         created = (now or datetime.now(UTC)).isoformat(timespec="seconds")
         with self._connect() as conn:
+            # NOCASE von SQLite kennt nur ASCII: "Übung" und "übung" wären dort zweierlei.
+            conn.create_function("falten", 1, str.casefold, deterministic=True)
             cur = conn.execute(
                 "INSERT INTO habits (name, created) SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM"
-                " habits WHERE archived_at IS NULL AND name = ? COLLATE NOCASE)",
+                " habits WHERE archived_at IS NULL AND falten(name) = falten(?))",
                 (name, created, name),
             )
             habit_id = int(cur.lastrowid or 0) if cur.rowcount == 1 else None
