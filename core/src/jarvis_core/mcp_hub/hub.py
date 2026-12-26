@@ -49,7 +49,9 @@ _MAX_PREVIEW_LENGTH = 300
 _PLAIN_NAME = re.compile(r"[A-Za-z0-9_.-]{1,80}")
 INVALID_TOOL_NAME = "<ungültiger Name>"
 # Werkzeuge, die in Simulationen nie angeboten werden: Suchbegriffe oder Adressen gehen ins Netz.
-NO_SIMULATION = frozenset({"web_search", "research", "read_webpage", "youtube_summary_source"})
+NO_SIMULATION = frozenset(
+    {"web_search", "research", "read_webpage", "youtube_summary_source", "athena_sources"}
+)
 TOOL_TIMEOUT_MESSAGE = "Das Werkzeug hat nicht rechtzeitig geantwortet. Es liegt kein Ergebnis vor."
 # Beim Ändern kann die Aktion trotzdem angekommen sein: nie von selbst wiederholen (J-016).
 WRITE_TIMEOUT_MESSAGE = (

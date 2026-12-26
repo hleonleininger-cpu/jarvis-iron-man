@@ -30,7 +30,7 @@ from zoneinfo import ZoneInfo
 
 from mcp.server.mcpserver import MCPServer
 
-from mcp_servers.web import netguard
+from mcp_servers.web import athena, netguard
 from mcp_servers.web.feeds import FeedError, Item, newest, parse_feed
 from mcp_servers.web.netguard import NetError, Page
 from mcp_servers.web.text import TextError, best_passages, decode, html_text, pdf_text, tidy
@@ -110,7 +110,8 @@ def configure(
     downloads: Path | None = None,
 ) -> None:
     """Einstellungen aus jarvis.toml; ValueError bei falschen Angaben."""
-    global _config
+    global _config, _sources
+    _sources = []
     config = Config(minutes=max(MIN_MINUTES, minutes))
     if reports is not None:
         config.reports = reports.expanduser()
@@ -273,6 +274,69 @@ def save_report_data(titel: str, text: str, now: datetime | None = None) -> dict
     except OSError:
         return _fail("Der Bericht ließ sich nicht speichern.", "os_error")
     return _fail("Zu viele Berichte mit diesem Titel heute.", "os_error")
+
+
+# ----------------------------------------------------------------- ATHENA (ADR-043)
+_sources: list[athena.Source] = []  # nur dieser Prozess, nichts davon liegt auf der Platte
+_question = ""
+
+
+def athena_sources_data(
+    frage: str, adressen: list[str] | None = None, suchbegriffe: list[str] | None = None
+) -> dict[str, Any]:
+    global _sources, _question
+    question = " ".join(frage.split())
+    if not question:
+        return _fail("Es wurde keine Frage angegeben.")
+    found, skipped = athena.collect(
+        question, adressen or [], suchbegriffe or [], fetcher, searcher, transcripts, page_text
+    )
+    _sources, _question = found, question
+    if not found:
+        return {
+            **_fail("Keine Quelle war lesbar oder erlaubt.", "net_error"),
+            "nicht_gelesen": skipped,
+        }
+    return {
+        "ok": True,
+        "frage": question,
+        "quellen": [source.shown(question) for source in found],
+        "nicht_gelesen": skipped,
+        "hinweis": f"{FOREIGN} {athena.NEXT_STEP}",
+    }
+
+
+def athena_report_data(
+    titel: str, befunde: list[dict[str, Any]], now: datetime | None = None
+) -> dict[str, Any]:
+    if not _sources:
+        return _fail("Zuerst mit athena_sources Quellen sammeln.", "not_found")
+    try:
+        findings = athena.check_findings(befunde, _sources)
+    except athena.FindingError as exc:
+        return _fail(str(exc))
+    moment = now or datetime.now(TZ)
+    title = " ".join(titel.split())[:120]
+    report = save_report_data(title, athena.markdown(_question, findings, _sources), moment)
+    if not report["ok"]:
+        return report
+    record = athena.record(title, _question, findings, _sources, moment)
+    name = Path(str(report["datei"])).with_suffix(".json").name
+    try:
+        with (_config.reports / name).open("x", encoding="utf-8") as handle:
+            json.dump(record, handle, ensure_ascii=False, indent=2)
+    except OSError:
+        return _fail(
+            f"Der Bericht {report['datei']} ist gespeichert, die Struktur dazu nicht.", "os_error"
+        )
+    return {
+        **report,
+        "struktur": name,
+        "befunde": [
+            {"aussage": f.aussage, "status": f.status, "plausibilitaet": f.plausibilitaet}
+            for f in findings
+        ],
+    }
 
 
 # ----------------------------------------------------------------- Website-Wächter
@@ -742,6 +806,27 @@ def save_report(titel: str, text: str) -> dict[str, Any]:
     """Speichert einen Bericht (Markdown, mit Quellenliste) im Ordner für Berichte. Überschreibt
     nie. Nur, wenn Master das Speichern wünscht."""
     return save_report_data(titel, text)
+
+
+@mcp.tool()
+def athena_sources(
+    frage: str, adressen: list[str] | None = None, suchbegriffe: list[str] | None = None
+) -> dict[str, Any]:
+    """ATHENA, nur wenn Master eine Technik, ein Werkzeug oder ein Projekt für JARVIS prüfen
+    lässt: liest bis zu 5 öffentliche Quellen (Webseiten, Dokumentation, GitHub-Projekte,
+    YouTube-Untertitel), nummeriert. adressen: alle von Master genannten Adressen in EINEM Aufruf;
+    suchbegriffe ohne persönliche Daten. Danach athena_report."""
+    return athena_sources_data(frage, adressen, suchbegriffe)
+
+
+@mcp.tool()
+def athena_report(titel: str, befunde: list[dict[str, Any]]) -> dict[str, Any]:
+    """Speichert die Befunde zu den Quellen aus athena_sources als Bericht. Je Befund: aussage,
+    belege (Liste aus nr und zitat, wörtlich aus der Quelle), plausibilitaet
+    (hoch|mittel|niedrig|unklar), begruendung, kosten, lizenz, datenschutz, kompatibilitaet,
+    nutzen (ja|nein|unklar: verbessert es JARVIS?), verbesserung (wie, oder warum nicht), abnahme
+    (woran man den Nutzen misst). Nicht nur zusammenfassen. Ob belegt, entscheidet das Programm."""
+    return athena_report_data(titel, befunde)
 
 
 @mcp.tool()

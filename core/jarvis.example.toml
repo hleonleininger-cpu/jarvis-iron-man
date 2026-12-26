@@ -732,6 +732,10 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 # news_briefing = "READ"
 # youtube_summary_source = "READ"
 # download_file = "WRITE_REVERSIBLE"
+## ATHENA (ADR-043, Recherche mit geprüften Belegen): standardmäßig aus, auch wenn web an ist.
+## Zum Einschalten beide Zeilen ohne "## " in [mcp_servers.web.tools] übernehmen.
+## athena_sources = "READ"
+## athena_report = "WRITE_LOCAL"
 
 # Notion (lesen, und NEUE Einträge anlegen mit Vorschau und Rückfrage; ändern/löschen gibt es nicht,
 # ADR-017). Token: `jarvis secrets set notion` (OS-Schlüsselbund).
