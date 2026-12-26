@@ -53,6 +53,7 @@ _QUOTE_SCHEMA = """CREATE TABLE IF NOT EXISTS quotes (
 _EXTRA_COLUMNS = (
     ("remind_at", "TEXT"),
     ("reminded_at", "TEXT"),
+    ("claimed_at", "TEXT"),
     ("kind", "TEXT"),
     ("priority", "INTEGER"),
     ("category", "TEXT"),
@@ -62,6 +63,7 @@ _FIELDS = (
     "id, text, due, created, done_at, remind_at, reminded_at, kind, priority, category, repeat"
 )
 TIMER = "timer"
+CLAIM_SECONDS = 60  # so lange gilt eine abgeholte, noch nicht bestätigte Erinnerung als unterwegs
 NORMAL_PRIORITY = 2
 REPEAT_STEPS = {"daily": timedelta(days=1), "weekly": timedelta(days=7)}
 
@@ -295,19 +297,43 @@ class NoteStore:
     def take_due_reminders(
         self, now: datetime | None = None, only_timers: bool = False
     ) -> list[Note]:
-        """Fällige, noch nicht zugestellte Erinnerungen offener Einträge; in derselben Transaktion
-        als zugestellt markiert, damit jede genau einmal kommt (auch bei zwei Abholern). Mit
-        `only_timers` (ein Modus hält Erinnerungen zurück, M6.8) nur Timer und Wecker: die übrigen
-        bleiben unzugestellt in der Datei und kommen nach dem Modus, auch nach einem Neustart."""
-        stamp = (now or datetime.now(UTC)).astimezone(UTC).isoformat(timespec="seconds")
+        """Fällige, noch nicht angesagte Erinnerungen offener Einträge; in derselben Transaktion
+        als abgeholt vermerkt (`claimed_at`), damit zwei Abholer nicht dieselbe bekommen. Als
+        zugestellt gilt sie erst mit `confirm_reminders` nach der Ansage (J-020). Bleibt die
+        Bestätigung aus, weil der Core dazwischen endete, kommt sie nach CLAIM_SECONDS wieder.
+        Mit `only_timers` (ein Modus hält Erinnerungen zurück, M6.8) nur Timer und Wecker: die
+        übrigen bleiben in der Datei und kommen nach dem Modus, auch nach einem Neustart."""
+        moment = (now or datetime.now(UTC)).astimezone(UTC)
+        stamp = moment.isoformat(timespec="seconds")
+        stale = (moment - timedelta(seconds=CLAIM_SECONDS)).isoformat(timespec="seconds")
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
             rows = conn.execute(
                 f"SELECT {_FIELDS} FROM notes WHERE remind_at IS NOT NULL AND remind_at <= ? "
-                "AND reminded_at IS NULL AND done_at IS NULL"
+                "AND reminded_at IS NULL AND done_at IS NULL "
+                "AND (claimed_at IS NULL OR claimed_at <= ?)"
                 + (" AND kind = ?" if only_timers else "")
                 + " ORDER BY remind_at, id",
-                (stamp, TIMER) if only_timers else (stamp,),
+                (stamp, stale, TIMER) if only_timers else (stamp, stale),
+            ).fetchall()
+            conn.executemany(
+                "UPDATE notes SET claimed_at = ? WHERE id = ?", [(stamp, row[0]) for row in rows]
+            )
+        return [_row(row) for row in rows]
+
+    def confirm_reminders(self, ids: list[int], now: datetime | None = None) -> None:
+        """Die Erinnerungen sind angesagt: jetzt gelten sie als zugestellt. Nur, was vorher
+        abgeholt wurde; alles andere bleibt unberührt."""
+        stamp = (now or datetime.now(UTC)).astimezone(UTC).isoformat(timespec="seconds")
+        if not ids:
+            return
+        marks = ", ".join("?" for _ in ids)
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            rows = conn.execute(
+                f"SELECT id FROM notes WHERE id IN ({marks}) AND claimed_at IS NOT NULL "
+                "AND reminded_at IS NULL AND done_at IS NULL",
+                ids,
             ).fetchall()
             conn.executemany(
                 "UPDATE notes SET reminded_at = ? WHERE id = ?", [(stamp, row[0]) for row in rows]
@@ -317,7 +343,6 @@ class NoteStore:
                 "UPDATE notes SET done_at = ? WHERE id = ? AND kind = ?",
                 [(stamp, row[0], TIMER) for row in rows],
             )
-        return [_row(row) for row in rows]
 
     def count(self) -> int:
         with self._connect() as conn:

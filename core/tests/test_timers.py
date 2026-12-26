@@ -36,6 +36,8 @@ def test_timer_rings_once_and_is_then_done(store: NoteStore) -> None:
     assert server.take_due_data(NOW + timedelta(minutes=4))["erinnerungen"] == []
     due = server.take_due_data(NOW + timedelta(minutes=5, seconds=3))["erinnerungen"]
     assert [r["text"] for r in due] == ["Nudeln"]
+    ids = [r["id"] for r in due]
+    server.take_due_data(NOW + timedelta(minutes=5, seconds=4), bestaetigt=ids)
     assert server.take_due_data(NOW + timedelta(minutes=6))["erinnerungen"] == []
     assert server.list_timers_data(NOW)["anzahl"] == 0  # abgelaufen = erledigt
 

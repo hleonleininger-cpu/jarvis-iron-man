@@ -370,11 +370,11 @@
       ],
       "abhaengig_von": [],
       "worker": null,
-      "status": "QUEUED",
-      "gestartet": null,
-      "checkpoint": "Am 24.12. vom Mac-Arbeiter im Code gefunden, am PC bestätigt. Im Protokoll des PC bisher 9 Abholungen, 0 Fehler, 0 Zeitüberschreitungen. Am Mac laut Mac-Arbeiter 36 Fehler seit 13.12. bei Neustarts, keine Erinnerung ging dabei verloren",
-      "tests": null,
-      "naechster_schritt": "Erst nach der Ansage als zugestellt markieren, ohne dass etwas doppelt kommt. Nicht vor dem Testtag",
+      "status": "TESTING",
+      "gestartet": "2026-12-26T16:00",
+      "checkpoint": "Gebaut auf claude/v1-j020: Abholen vermerkt nur (claimed_at), zugestellt erst nach der Ansage (Bestätigung), unbestätigt kommt sie nach 60 s wieder. Am 24.12. vom Mac-Arbeiter im Code gefunden, am PC bestätigt. Im Protokoll des PC bisher 9 Abholungen, 0 Fehler, 0 Zeitüberschreitungen. Am Mac laut Mac-Arbeiter 36 Fehler seit 13.12. bei Neustarts, keine Erinnerung ging dabei verloren",
+      "tests": "Neue Tests: Abholen, Bestätigen, Wiederkehr nach 60 s, Wächter bestätigt nach der Zustellung",
+      "naechster_schritt": "Am PC und Mac nach dem Einspielen mit einer echten Erinnerung prüfen (kommt einmal)",
       "freigabe_master": null
     },
     {
