@@ -1,5 +1,15 @@
 # Stand von JARVIS (24.12.2026)
 
+## Stand 26.12.2026
+
+- `claude/m14-team`: Code 699bade, dazu nur Dokumentation. PC läuft 699bade.
+- `claude/v1-kandidat` (a6c96e5): alle fertigen Zweige verbunden, CI grün, am Mac eingespielt; dort
+  Core, HUD und Rust grün, Netzgrenze N1 und N2 am Gerät bestanden. Alles Weitere nicht am Gerät
+  geprüft.
+- Danach gebaut, noch nicht im Kandidaten: J-020, Mac-Ansicht (B2), Fehler in der Buchsatz-Runde.
+- Plan: `docs/tasks/INTEGRATIONSPLAN-V1.md`. Frühere Stände folgen unten.
+
+
 Übersicht für Version 1.0: `ABNAHME-V1.0.md` (Bestandsaufnahme, übersprungene Tests, die 52 gebauten Punkte in Gruppen, was fehlt). Auftrag: `AUFTRAG-V1.0.md`. Testtag mit Master ist der 25.12. (T24 und T23 in `ANLEITUNG-TEST.md`).
 
 Stand 24.12. abends, nur auf dem Zweig (geprüft b983cb0: 3660 bestanden, 71 übersprungen, 0 rot; nur mit Attrappen): Funde aus der Codex-Prüfung behoben (J-025). Der Pilot fragt auch vor "OK", "Ja, ..." und "Fortfahren" und tippt nie mehr in ein Fenster, das dazwischen nach vorne kam (PC und Mac). Strg+Alt+X verwirft jetzt auch eine Frage, die noch erkannt wird, ein gesprochenes "Not-Aus" gilt trotzdem. Nach einem Fehler beim Abspielen wird der Lautsprecher neu geöffnet. Termine sagen, wenn Ort oder Notiz gekürzt wurden. Eingespielt ist davon nichts. Zu prüfen: `ANLEITUNG-TEST.md`, T24.

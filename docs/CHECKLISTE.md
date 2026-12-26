@@ -1,5 +1,10 @@
 # JARVIS – Gesamt-Checkliste (Stand 15.11.2026)
 
+> **Stand 26.12.2026:** Die Haken unten sind nicht neu bewertet. Seit 25.12. Gebautes (Netzgrenze,
+> iPhone-Sperre, J-023, J-027) liegt auf `claude/v1-kandidat`, ist nicht am Gerät abgenommen und noch
+> nicht in diesem Zweig. Aktueller Stand: `docs/tasks/ARCHITECT-BOARD.md`.
+
+
 Markierungen:
 [ ]  offen
 [~]  gebaut und von Claude getestet, Master hat es noch nicht ausprobiert
