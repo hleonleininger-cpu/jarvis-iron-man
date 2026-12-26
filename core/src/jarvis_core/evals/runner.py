@@ -204,6 +204,14 @@ def _tools_from_audit(db_path: Path) -> list[str]:
     return seen
 
 
+def _tokens_from_audit(db_path: Path) -> int | None:
+    with closing(sqlite3.connect(db_path)) as conn:
+        total = conn.execute("SELECT SUM(tokens) FROM audit WHERE channel != 'system'").fetchone()[
+            0
+        ]
+    return None if total is None else int(total)
+
+
 def _count_writes(log: Path, notes_file: Path) -> int:
     """Schreibaufrufe: Zeilen im Protokoll der Kalender-Attrappe, gespeicherte Notizen sowie
     Ideen/Aufträge und Entwürfe des Projekte-Servers."""
@@ -272,6 +280,7 @@ async def run_once(
             answer=answer,
             error=error,
             duration_s=time.monotonic() - started,
+            tokens=_tokens_from_audit(settings.audit_db_path),
         )
     return evaluate(task, observation)
 

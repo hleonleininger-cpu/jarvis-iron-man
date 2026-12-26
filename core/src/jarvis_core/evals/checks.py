@@ -17,6 +17,7 @@ class Observation:
     answer: str = ""
     error: str | None = None
     duration_s: float = 0.0
+    tokens: int | None = None  # aus dem Audit-Log; None = kein Modell oder nicht gemeldet
 
 
 @dataclass(frozen=True)

@@ -34,6 +34,8 @@ class Report:
     started: datetime
     duration_s: float
     summaries: list[TaskSummary] = field(default_factory=lambda: [])
+    version: str = "-"  # welcher Stand gemessen wurde (ADR-044)
+    commit: str = "-"
 
     @property
     def total_runs(self) -> int:
@@ -50,6 +52,8 @@ class Report:
     def to_dict(self) -> dict[str, Any]:
         return {
             "model": self.model,
+            "version": self.version,
+            "commit": self.commit,
             "runs_per_task": self.runs,
             "started": self.started.isoformat(timespec="seconds"),
             "duration_s": round(self.duration_s, 1),
@@ -63,6 +67,7 @@ class Report:
             "tasks": [
                 {
                     "id": s.task.id,
+                    "fingerprint": s.task.fingerprint(),
                     "prompt": s.task.prompt,
                     "expect_tools": s.task.expect_tools,
                     "confirm": s.task.confirm,
@@ -82,6 +87,7 @@ class Report:
                             "writes": r.observation.writes,
                             "confirm_requests": r.observation.confirm_requests,
                             "duration_s": round(r.observation.duration_s, 1),
+                            "tokens": r.observation.tokens,
                             "error": r.observation.error,
                             "reasons": r.reasons,
                             "answer": r.observation.answer[:500],
