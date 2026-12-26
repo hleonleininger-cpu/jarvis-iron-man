@@ -118,7 +118,8 @@ entfernt die Datei. Braucht keine Administratorrechte.
 
 ## Konfiguration
 `core/jarvis.toml` (Vorlage: `core/jarvis.example.toml`) und Umgebungsvariablen `JARVIS_*`
-(z. B. `JARVIS_MODEL`). Umgebung schlägt Datei. `host = 0.0.0.0` wird abgelehnt.
+(z. B. `JARVIS_MODEL`). Umgebung schlägt Datei. `host` nimmt nur localhost
+oder eine Tailnet-Adresse an; Heimnetz-Adressen und `0.0.0.0` werden abgelehnt (ADR-003).
 Die Datei wird im aktuellen Ordner gesucht; `JARVIS_CONFIG=/pfad/zur/jarvis.toml` nennt einen
 anderen Ort. `jarvis doctor` zeigt, welche Datei gilt, welche MCP-Server deklariert und welche
 Zugangsdaten gesetzt sind. Ein relativer `data_dir` gilt relativ zur Konfigurationsdatei.

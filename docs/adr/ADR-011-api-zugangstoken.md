@@ -10,6 +10,8 @@ Tailnet JARVIS bedienen, Kalender und Notion lesen und Termine bestätigen.
 ## Entscheidung
 - `/v1/*` verlangt `Authorization: Bearer <token>`, sobald der Server nicht nur auf Loopback
   lauscht. `require_api_token = true|false` in `jarvis.toml` erzwingt bzw. erlaubt es abweichend.
+  Seit 25.12.2026 gilt `false` nur noch mit `host` auf localhost; an einer Tailnet-Adresse lehnt die
+  Konfiguration es ab.
 - Das Token liegt im OS-Schlüsselbund (Secret `api_token`, ADR-006). `jarvis secrets generate
   api_token` erzeugt 256 Bit Zufall, legt sie ab und zeigt das Token einmal an.
 - `jarvis serve` startet ohne Token nicht, wenn eines nötig ist, und nennt den Befehl.

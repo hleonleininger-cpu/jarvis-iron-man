@@ -1,6 +1,6 @@
 # Kopie als jarvis.toml ablegen (wird nicht eingecheckt). Umgebungsvariablen mit
 # Präfix JARVIS_ (z. B. JARVIS_MODEL) haben Vorrang.
-host = "127.0.0.1"          # 0.0.0.0 wird abgelehnt
+host = "127.0.0.1"          # nur localhost oder Tailnet; Heimnetz und 0.0.0.0 werden abgelehnt
 port = 8765
 # Zusätzlich fürs Handy über Tailscale (Adresse dieses Rechners: tailscale ip -4). Lokal geht
 # weiter alles ohne Token, von außen nur mit `jarvis secrets generate api_token`.

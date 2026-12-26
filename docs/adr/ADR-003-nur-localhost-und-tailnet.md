@@ -12,7 +12,11 @@ können, der Core darf aber nie offen im Internet oder im Heimnetz stehen.
 - Standardbindung ist `127.0.0.1`.
 - Zugriff von außen nur über ein privates Tailnet (Tailscale), indem der Server an die konkrete
   Tailnet-Adresse gebunden wird.
-- Die Konfigurationsprüfung lehnt Wildcard-Adressen (`0.0.0.0`, `::`, `*`, leer) ab.
+- Der Server lauscht nur auf localhost oder im Tailnet (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`,
+  Namen auf `.ts.net`). Die Konfigurationsprüfung lehnt bei `host` und `phone_host` alles andere ab:
+  Wildcard-Adressen (`0.0.0.0`, `::`, `*`, leer), Heimnetz-Adressen (`192.168.x.x`, `10.x.x.x`,
+  `.local`) und Rechnernamen ohne Domain (verschärft am 25.12.2026, Masters Freigabe).
+  `phone_host` nimmt nur eine Tailscale-IP.
 - Der Server beantwortet nur Anfragen, deren Host-Header die eigene Adresse nennt (127.0.0.1,
   localhost oder die konfigurierte Tailnet-Adresse). Das verhindert, dass eine fremde Webseite
   per DNS-Rebinding im Browser des Nutzers mit dem Core spricht.
@@ -23,5 +27,6 @@ können, der Core darf aber nie offen im Internet oder im Heimnetz stehen.
 
 ## Konsequenzen
 - Kein Port-Forwarding, keine öffentliche Angriffsfläche.
-- Authentifizierung am Tailnet-Zugang kommt mit dem ersten Client (eigener ADR).
+- Zugriffe über das Tailnet brauchen das Zugangstoken (ADR-011). Einzige Ausnahme ist Masters
+  Schalter `phone_token = false` für die Handy-Adresse.
 - Der Core ist nur erreichbar, solange der PC läuft.

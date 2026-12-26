@@ -36,15 +36,13 @@ def config_path() -> Path:
     return Path(os.environ.get(CONFIG_ENV) or DEFAULT_CONFIG_FILE)
 
 
-FORBIDDEN_HOSTS = frozenset({"0.0.0.0", "::", "[::]", "*", ""})  # noqa: S104
-
-
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 
 
 # Namen, die nur im eigenen Netz bzw. Tailnet auflösen.
 PRIVATE_SUFFIXES = (".local", ".lan", ".home.arpa", ".internal", ".ts.net")
 TAILNET = ipaddress.ip_network("100.64.0.0/10")
+TAILNET_V6 = ipaddress.ip_network("fd7a:115c:a1e0::/48")
 
 
 def _dotted(name: str) -> str:
@@ -65,6 +63,21 @@ def is_private_host(host: str) -> bool:
     except ValueError:
         return name == "localhost" or "." not in name or name.endswith(PRIVATE_SUFFIXES)
     return ip.is_loopback or ip.is_private or ip in TAILNET
+
+
+def _in_tailnet(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    return ip in TAILNET or ip in TAILNET_V6
+
+
+def is_listen_host(host: str) -> bool:
+    """Adressen, an denen der Server lauschen darf: localhost oder Tailnet, nie das Heimnetz
+    (ADR-003). Strenger als `is_private_host`, das für ausgehende Ziele gilt."""
+    name = host.strip("[]").lower().rstrip(".")
+    try:
+        ip = ipaddress.ip_address(_dotted(name))
+    except ValueError:
+        return name == "localhost" or name.endswith(".ts.net")
+    return ip.is_loopback or _in_tailnet(ip)
 
 
 class ModeConfig(BaseModel):
@@ -507,16 +520,17 @@ class Settings(BaseSettings):
 
     @field_validator("phone_host")
     @classmethod
-    def _phone_host_private(cls, value: str | None) -> str | None:
+    def _phone_host_in_tailnet(cls, value: str | None) -> str | None:
         if value is None:
             return None
         try:
             ip = ipaddress.ip_address(value.strip())
         except ValueError:
             raise ValueError("phone_host muss eine IP-Adresse sein (tailscale ip -4).") from None
-        if ip.is_unspecified or ip.is_loopback or not is_private_host(value.strip()):
+        if not _in_tailnet(ip):
             raise ValueError(
-                "phone_host muss die Tailnet- oder Heimnetz-Adresse dieses Rechners sein."
+                "phone_host muss die Tailscale-Adresse dieses Rechners sein (tailscale ip -4), "
+                "keine Heimnetz-Adresse wie 192.168.x.x."
             )
         return str(ip)
 
@@ -530,17 +544,28 @@ class Settings(BaseSettings):
 
     @field_validator("host")
     @classmethod
-    def _reject_wildcard_host(cls, value: str) -> str:
+    def _only_localhost_or_tailnet(cls, value: str) -> str:
         host = value.strip()
-        everywhere = host in FORBIDDEN_HOSTS or not is_private_host(host)
-        with contextlib.suppress(ValueError):  # auch "0" und "0:0:0:0:0:0:0:0" heißen: überall
-            everywhere = everywhere or ipaddress.ip_address(_dotted(host)).is_unspecified
-        if everywhere:
+        if not is_listen_host(host):
             raise ValueError(
-                "Bindung an alle Netzwerkschnittstellen (0.0.0.0) ist nicht erlaubt; "
-                "erlaubt sind 127.0.0.1 oder eine konkrete Tailnet-Adresse."
+                "host muss localhost oder eine Tailnet-Adresse sein (127.0.0.1, 100.x.y.z aus "
+                "tailscale ip -4 oder ein Name auf .ts.net). Heimnetz-Adressen wie 192.168.x.x "
+                "und alle Schnittstellen (0.0.0.0) sind nicht erlaubt."
             )
         return host
+
+    @model_validator(mode="after")
+    def _tailnet_host_needs_token(self) -> Self:
+        name = self.host.strip("[]").lower().rstrip(".")
+        with contextlib.suppress(ValueError):
+            if ipaddress.ip_address(_dotted(name)).is_loopback:
+                name = "localhost"
+        if self.require_api_token is False and name != "localhost":
+            raise ValueError(
+                "require_api_token = false geht nur, wenn host auf localhost steht: "
+                "Zugriffe aus dem Netz brauchen das Zugangstoken."
+            )
+        return self
 
     @field_validator("routinen")
     @classmethod
