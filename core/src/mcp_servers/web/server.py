@@ -293,10 +293,17 @@ def athena_sources_data(
     )
     _sources, _question = found, question
     if not found:
-        return {
+        result = {
             **_fail("Keine Quelle war lesbar oder erlaubt.", "net_error"),
             "nicht_gelesen": skipped,
         }
+        # Gesucht wurde mit Begriffen oder ohne Adressen: dann können Treffer genannt sein.
+        searched = any(q.strip() for q in suchbegriffe or []) or not any(
+            a.strip() for a in adressen or []
+        )
+        if searched and any(not s["adresse"].startswith("Suche: ") for s in skipped):
+            result["fremdinhalt"] = True
+        return result
     return {
         "ok": True,
         "frage": question,

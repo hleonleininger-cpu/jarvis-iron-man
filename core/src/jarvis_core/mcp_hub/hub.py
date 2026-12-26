@@ -52,6 +52,16 @@ INVALID_TOOL_NAME = "<ungültiger Name>"
 NO_SIMULATION = frozenset(
     {"web_search", "research", "read_webpage", "youtube_summary_source", "athena_sources"}
 )
+# Aufgaben und Stände (ADR-042): nach Fremdinhalt nur mit Rückfrage, sonst könnte ein Text von
+# außen Anweisungen für Worker ablegen oder Geplantes freigeben. Fest im Code, gilt so auch mit
+# einer vorhandenen jarvis.toml.
+ASK_AFTER_FOREIGN = frozenset({"add_task", "claim_task", "report_task", "set_project_status"})
+# ATHENA (ADR-043) ist nach gelesener Mail gesperrt: Suchbegriffe und Adressen gehen ins Netz.
+LOCKED_AFTER_MAIL = frozenset({"athena_sources", "athena_report"})
+ATHENA_LOCK_MESSAGE = (
+    "Gesperrt: In diesem Gespräch wurde Mailinhalt gelesen, deshalb läuft keine Recherche mit "
+    'ATHENA. Sage dem Nutzer: Mit "/neu" ein neues Gespräch beginnen und dort recherchieren.'
+)
 TOOL_TIMEOUT_MESSAGE = "Das Werkzeug hat nicht rechtzeitig geantwortet. Es liegt kein Ergebnis vor."
 # Beim Ändern kann die Aktion trotzdem angekommen sein: nie von selbst wiederholen (J-016).
 WRITE_TIMEOUT_MESSAGE = (
@@ -242,6 +252,11 @@ def _away_message(tool: str) -> str:
 def _is_private(result: object) -> bool:
     """Sagt das Werkzeug selbst, dass hier eine Mail stehen kann (Feld `privat`)?"""
     return isinstance(result, dict) and cast("dict[str, Any]", result).get("privat") is True
+
+
+def _says_foreign(result: object) -> bool:
+    """Sagt das Werkzeug selbst, dass seine Antwort Fremdtext trägt (auch eine Fehlermeldung)?"""
+    return isinstance(result, dict) and cast("dict[str, Any]", result).get("fremdinhalt") is True
 
 
 def _mail_tool(cfg: McpServerConfig, name: str) -> bool:
@@ -717,10 +732,14 @@ class McpHub:
         if guard is not None and guard.mail_gelesen and name in cfg.sperre_nach_mail:
             self._record(channel, name, risk, Decision.DENY, "blocked")
             return MAIL_LOCK_MESSAGE
+        if guard is not None and guard.mail_gelesen and name in LOCKED_AFTER_MAIL:
+            self._record(channel, name, risk, Decision.DENY, "blocked")
+            return ATHENA_LOCK_MESSAGE
         if decision is Decision.ALLOW and (
             (risk is RiskClass.WRITE_LOCAL and self.confirm_local_writes)
             # Fremdinhalt-Regel: nach Inhalten von außen geht nichts ungefragt ins Netz
             or (cfg.netz and guard is not None and guard.fremdinhalt)
+            or (name in ASK_AFTER_FOREIGN and guard is not None and guard.fremdinhalt)
         ):
             decision = Decision.CONFIRM
         if decision is Decision.DENY:
@@ -775,7 +794,7 @@ class McpHub:
         if name == "add_note" and not failed and (names := self._handover_to(args)):
             self.record_handover(channel, *names)
         guard = current_guard.get()
-        if guard is not None and not failed and cfg.fremdinhalt:
+        if guard is not None and ((not failed and cfg.fremdinhalt) or _says_foreign(result)):
             guard.fremdinhalt = True
         private = _is_private(result)
         if guard is not None and not failed and (name in cfg.mailinhalt or private):

@@ -30,7 +30,13 @@ keine zweite Datenbank.
 - **Abhängigkeiten** werden nur beim Anlegen gesetzt und zeigen auf vorhandene Aufgaben; so
   kann kein Kreis entstehen.
 
+## Nach Fremdinhalt
+Hat die Anfrage Fremdinhalt gelesen, fragen `add_task`, `claim_task`, `report_task` und
+`set_project_status` (auch für Ideen und Aufträge) nach. Nachts und über Telegram oder Discord
+wird die Rückfrage verneint, der Aufruf unterbleibt. Ohne Fremdinhalt wie bisher.
+
 ## Grenzen
+- Die Rückfrage gilt je Anfrage. Liegt Fremdtext nur noch im Gesprächsverlauf, fragt sie nicht.
 - Der Worker ist sein Name. Zwei Prozesse mit demselben Namen gelten als derselbe Worker.
 - Nichts arbeitet Aufgaben von selbst ab. Rollen und Verteilung sind P4; Board, Nachtschicht und
   `forge` bleiben unverändert.

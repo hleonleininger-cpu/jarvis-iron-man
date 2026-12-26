@@ -726,6 +726,8 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 # reminders = "take_updates"
 # fremdinhalt = true
 # netz = true
+## ATHENA ist nach gelesener Mail gesperrt (der Hub erzwingt das auch ohne diese Zeile).
+## sperre_nach_mail = ["athena_sources", "athena_report"]
 #
 # [mcp_servers.web.tools]
 # read_webpage = "READ"
@@ -738,7 +740,8 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 # youtube_summary_source = "READ"
 # download_file = "WRITE_REVERSIBLE"
 ## ATHENA (ADR-043, Recherche mit geprüften Belegen): standardmäßig aus, auch wenn web an ist.
-## Zum Einschalten beide Zeilen ohne "## " in [mcp_servers.web.tools] übernehmen.
+## Zum Einschalten beide Zeilen ohne "## " in [mcp_servers.web.tools] übernehmen, dazu oben
+## in [mcp_servers.web] die Zeile sperre_nach_mail.
 ## athena_sources = "READ"
 ## athena_report = "WRITE_LOCAL"
 

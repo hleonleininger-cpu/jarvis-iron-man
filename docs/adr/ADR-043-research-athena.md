@@ -28,6 +28,10 @@ die Aufgabenablage (P3) lesen kann.
   auch wenn `web` an ist. Nachts laufen sie nicht (Netz-Server), in Simulationen wird
   `athena_sources` nicht angeboten. Cloud: nur nach ADR-035, nichts Neues.
 
+- **Mail:** nach gelesener Mail sind beide Werkzeuge bis "/neu" gesperrt, fest im Hub.
+- **Fehlschlag:** nennt die Fehlermeldung Adressen nach einer Suche, gilt die Anfrage als
+  Fremdinhalt.
+
 ## Folgen und Grenzen
 - `belegt` heißt: zweimal wörtlich zu lesen, nicht: wahr. Abgeschriebene Pressetexte zählen
   doppelt, und ob ein Zitat die Aussage wirklich stützt, urteilt das Modell. Ausprobiert wird nichts.
