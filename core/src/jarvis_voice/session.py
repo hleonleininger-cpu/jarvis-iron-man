@@ -739,6 +739,7 @@ class VoiceSession:
         chunker = SentenceChunker()
         spoken = 0
         aborted = False
+        failed = False  # der Core meldete einen Fehler: seinen Stand kennen wir nicht mehr
         # Jeder Satz wird schon berechnet, während der vorige läuft: sonst Pausen zwischen Sätzen.
         lines: list[asyncio.Task[None]] = []
         synthesis = asyncio.Lock()  # eine Berechnung zur Zeit (espeak ist nicht threadsicher)
@@ -762,6 +763,7 @@ class VoiceSession:
                 elif isinstance(event, CoreDone):
                     self.session_id = event.session_id or self.session_id
                 elif isinstance(event, CoreError):
+                    failed = True
                     await self._spoken(lines)
                     await self._say(MESSAGES[self._language]["core_down"])
                 elif "Not-Aus" in event.message:  # CoreNotice: Abbruch durch den Not-Aus
@@ -771,6 +773,10 @@ class VoiceSession:
                 else:  # Hinweise (z. B. Kontextfenster zu klein) nicht vorlesen, aber zeigen
                     with contextlib.suppress(OSError):
                         print(f"Hinweis vom Core: {event.message}", file=sys.stderr)
+            if failed and self._quote_round and not asked_quote:
+                # Die Runde endet hier, der Core hält sie aber noch offen: sonst gilt die nächste
+                # Frage als Buchsatz.
+                self._spawn(self.parts.core.voice_event("quote_end"))
             self._quote_round = asked_quote
             if not aborted:
                 for sentence in chunker.flush():
