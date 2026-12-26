@@ -228,7 +228,7 @@
       "status": "TESTING",
       "gestartet": "2026-12-24",
       "checkpoint": "Seit 24.12. am PC eingeschaltet. Suche, Auswahl und Fragerunde am laufenden JARVIS als Text durchlaufen (50 s, 5 Betriebe)",
-      "tests": "core/tests/test_betriebe_suche.py, core/tests/test_befehl_betriebe.py, dazu eine echte Suche in Dortmund (42 s, 5 Betriebe)",
+      "tests": "core/tests/test_betriebe_suche.py, core/tests/test_befehl_betriebe.py, dazu eine echte Suche in <Ort> (42 s, 5 Betriebe)",
       "naechster_schritt": "Per Stimme (T24 Nr. 7), dann ein Durchlauf bis zur Vorschau mit Claude Code",
       "freigabe_master": "Veröffentlichung"
     },

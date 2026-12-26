@@ -4,7 +4,7 @@
 
 ## Kontext
 JARVIS kannte bisher nur Wetter, Kalender, Notizen und (lesend) Notion. Fragen wie "Was sind die
-Regeln beim Handball?" oder "Such mir Preise für ..." konnte er nicht beantworten. Das lokale
+Regeln beim Schach?" oder "Such mir Preise für ..." konnte er nicht beantworten. Das lokale
 Modell soll dafür nicht raten. ADR-003 verlangt, dass nichts Persönliches ins Netz geht, und es
 soll weder ein Konto noch ein Schlüssel nötig sein.
 

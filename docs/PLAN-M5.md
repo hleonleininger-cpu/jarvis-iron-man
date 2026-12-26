@@ -57,7 +57,7 @@ Pflicht-Proxy sagt JARVIS ehrlich, dass er nicht durchkommt.
 ## 6. M5.7 Tägliches News-Briefing
 - Quellen sind RSS-Feeds aus `jarvis.toml` (`--feed NAME=ADRESSE`), Beispiel: Tagesschau, heise.
   Themen mit Suchwörtern (`--thema "KI=KI,künstliche Intelligenz,OpenAI"`), vorerst KI, Technik,
-  Dortmund. Nur die Feed-Adressen gehen ins Netz, nie die Themen.
+  <Ort>. Nur die Feed-Adressen gehen ins Netz, nie die Themen.
 - `news_briefing(thema="")` (READ): die neuesten passenden Schlagzeilen je Thema mit Quelle.
 - Täglich zur Uhrzeit `--briefing 07:00`: Erinnerung "News-Briefing: ..." mit höchstens 5
   Schlagzeilen (HUD und Stimme).
@@ -101,7 +101,7 @@ Danach pytest, ruff, pyright, Testanleitung T9, Bericht an Master um 7:30.
   zusammen höchstens 5 Schlagzeilen (eine Meldung darf höchstens 300 Zeichen haben).
 - `research`, `read_webpage` und `youtube_summary_source` stehen in `NO_SIMULATION`: Simulationen
   (nur lesend) bieten sie nie an, wie schon `web_search`.
-- Beispiel-Feeds: Tagesschau, heise, WDR Ruhrgebiet; Themen KI, Technik, Dortmund.
+- Beispiel-Feeds: Tagesschau, heise, ein regionaler Feed; Themen KI, Technik, <Ort>.
 - Der Hintergrund-Thread startet erst mit dem ersten `take_updates`. So prüft nur der Prozess, den
   der Core für die Erinnerungen dauerhaft offen hält; die kurzlebigen Prozesse einzelner Anfragen
   prüfen nie (ihre Meldungen gingen sonst verloren).

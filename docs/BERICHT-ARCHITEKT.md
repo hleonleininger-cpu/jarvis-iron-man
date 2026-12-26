@@ -71,7 +71,7 @@ beobachtet, Spiegel mit wachem Mac nicht gesehen, kleines Modell (`qwen3.5:4b`) 
 
 - Kostenlos und lokal, keine Cloud-Modelle. Grafikkarte RX 570 begrenzt Tempo und Modellgröße.
 - Senden, Eintragen, Veröffentlichen immer mit Rückfrage.
-- Keine Anlageempfehlung. Geschäfte und Verträge: bei Minderjährigen nur mit den Eltern.
+- Keine Anlageempfehlung. Geschäfte und Verträge: nur mit Zustimmung der Berechtigten.
 - Keine M14-Agenten, keine Telefonanrufe in diesem Jahr.
 
 ## Frage an den Architekten

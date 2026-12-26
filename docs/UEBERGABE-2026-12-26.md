@@ -1,6 +1,6 @@
 # Übergabe der Zentrale, 26.12.2026, 00:25 Uhr
 
-Ziel laut Masterplan vom 25.12.: Version 1.0 bis 06.01.2027. 26.-30.12. nur Mac, 01.01. PC-Test, 03.01. Integration.
+Ziel laut Masterplan vom 25.12.: Version 1.0. Reihenfolge: Mac-Test, PC-Test, Integration.
 
 ## Stände auf den Geräten
 - PC: 699bade eingespielt, PC ausgeschaltet.
@@ -39,7 +39,7 @@ Die Zweigpaare liessen sich ohne Textkonflikt verbinden (Mac-Arbeiter, ältere C
 5. Checkliste: 129 Haken, belegt höchstens 111.
 
 ## Nächste Schritte
-- 26.-30.12.: T23 am Mac in Abendblöcken (ABNAHME-T23-T24.md).
+- Zuerst T23 am Mac (ABNAHME-T23-T24.md).
 - Zweige zu einem Kandidaten zusammenführen und als Ganzes prüfen (Core, HUD, Rust, Windows).
-- 01.01.: T24. 03.01.: Integration nach claude/m14-team.
+- Danach T24, dann Integration nach claude/m14-team.
 - Blockiert ohne Zugänge: Telegram, Mail, Disziplin-App, Notion, NVIDIA. Börsendaten: keine Quelle.

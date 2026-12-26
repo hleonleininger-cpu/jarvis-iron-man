@@ -47,7 +47,7 @@ FÜHRT AUS (Gold), SPRICHT, FEHLER (Rot). Demo-Modus `http://127.0.0.1:5173/?dem
 - Webseiten öffnen ("Öffne Netflix", "Öffne die Schach-App"), am PC live: 9 s
 - Bilder zeigen und mehrere Tabs ("Such mir 3 Autos raus für 5.000 €"), am PC live: 9 s und 10,6 s
 - Webseite bauen per Sprache, Vorschau: am 19.12. live als **Testlauf mit erfundenen Angaben**
-  ("Musterschule Aplerbeck", jede Seite als Testlauf gekennzeichnet): 8 Fragen, Recherche, Rückfrage,
+  ("Musterschule", jede Seite als Testlauf gekennzeichnet): 8 Fragen, Recherche, Rückfrage,
   Bau in 86 s, Seite im Chrome geöffnet, Handy-Breite geprüft. Mit echten Schuldaten nicht gelaufen.
 - Test-Core für Informatiker (`scripts/tester-core.*`): eigener Core, Port 8799, eigenes
   Heimatverzeichnis; live geprüft, deine Daten blieben unverändert

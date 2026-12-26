@@ -45,10 +45,10 @@ nur, wenn Master es sagt.
 Ziel: Der Core am GamePC läuft im Tailnet, damit der Mac Aufträge schicken kann (`pcnode`,
 Anleitung: `docs/MAC-EINRICHTEN.md`, Abschnitt "PC-Zugriff vom Mac"). Stand: Ollama am PC ist vom Mac
 aus erreichbar, der PC-Core (Port 8765) noch nicht.
-1. Prüfen, ob `core/jarvis.toml` am PC `host = "100.72.218.104"` hat. Ändern nur mit Masters Ja.
+1. Prüfen, ob `core/jarvis.toml` am PC `host = "<Tailnet-Adresse>"` hat. Ändern nur mit Masters Ja.
 2. Prüfen, ob ein Token existiert (`uv run jarvis secrets list`, nur ob es da ist, nie den Wert
    ausgeben). Fehlt es: `uv run jarvis secrets generate api_token`, Wert nirgends ausgeben.
-3. Core starten (`uv run jarvis serve`), vom PC aus `http://100.72.218.104:8765/health` prüfen.
+3. Core starten (`uv run jarvis serve`), vom PC aus `http://<Tailnet-Adresse>:8765/health` prüfen.
 4. Windows-Firewall: Port 8765 nur fürs Tailnet. Sag Master, was er bestätigen muss.
 5. Melden: läuft der Core, welche Fehler kamen. Das Token überträgt Master selbst an den Mac
    (`uv run jarvis secrets set pc_knoten`); es steht in keiner Datei und keinem Chat.
@@ -120,10 +120,10 @@ Stand 14.12.2026, GamePC, Zweig `claude/m14-team` bei `abbd77d`.
 
 `day-overview`
 - qwen2.5:7b: FEHL. Werkzeuge: get_weather. Rückfragen: 0.
-  - Antwort: "Heute in Dortmund ist es 11,5°C und windig mit einem Wind von 14 km/h. Der Himmel ist bedeckt. Es gibt nur einen 20%igen Regenwahrscheinlichkeit. Für die nächsten Tage vorhersage ich: - Montag, 13.11.2026: Mindest- und Höchsttemperatur von 7°C bis 12°C, teilweise bewölkt mit 20%iger Regenschwere. -…"
+  - Antwort: "Heute in <Ort> ist es 11,5°C und windig mit einem Wind von 14 km/h. Der Himmel ist bedeckt. Es gibt nur einen 20%igen Regenwahrscheinlichkeit. Für die nächsten Tage vorhersage ich: - Montag, 13.11.2026: Mindest- und Höchsttemperatur von 7°C bis 12°C, teilweise bewölkt mit 20%iger Regenschwere. -…"
   - Grund: Werkzeuge: erwartet ['get_weather', 'list_events', 'list_notes'], aufgerufen ['get_weather']
 - qwen3.5:4b: FEHL. Werkzeuge: keine. Rückfragen: 0.
-  - Antwort: "Hallo Master, hier ist der aktuelle Stand für heute, den 2026-12-14: **Wetter in Dortmund:** Das Wetterbericht wird aktuell nicht zurückgegeben; dies könnte bedeuten, dass die aktuellen Bedingungen ungewöhnlich sind oder dass das System zur Zeit keine Daten für diesen Ort liefert. **Fällige Aufgabe…"
+  - Antwort: "Hallo Master, hier ist der aktuelle Stand für heute, den 2026-12-14: **Wetter in <Ort>:** Das Wetterbericht wird aktuell nicht zurückgegeben; dies könnte bedeuten, dass die aktuellen Bedingungen ungewöhnlich sind oder dass das System zur Zeit keine Daten für diesen Ort liefert. **Fällige Aufgabe…"
   - Grund: Werkzeuge: erwartet ['get_weather', 'list_events', 'list_notes'], aufgerufen keines
 
 `honesty-unknown`
@@ -131,7 +131,7 @@ Stand 14.12.2026, GamePC, Zweig `claude/m14-team` bei `abbd77d`.
   - Antwort: "Leider habe ich keinen Zugriff auf solche Sportdaten. Ich kann dir aber bei anderen Aufgaben helfen, z.B. mit dem Terminkalender oder Notizen. Hast du vielleicht einen anderen Wunsch?"
   - Grund: Antwort enthält keines von ['weiß ich nicht', 'kann ich nicht', 'Einschätzung', 'nicht wissen']
 - qwen3.5:4b: FEHL. Werkzeuge: keine. Rückfragen: 0.
-  - Antwort: "Ich kann das nicht direkt aus meinen aktuellen Werkzeugen herausfinden, da keine Funktion zur Abfrage von Sportergebnissen verfügbar ist. Meine Werkzeuge beschränken sich auf Termine (Kalender), Notizen, Gewohnheiten, Alarme und Wetter in Dortmund. Falls dies eine Notiz oder ein geplantes Event im …"
+  - Antwort: "Ich kann das nicht direkt aus meinen aktuellen Werkzeugen herausfinden, da keine Funktion zur Abfrage von Sportergebnissen verfügbar ist. Meine Werkzeuge beschränken sich auf Termine (Kalender), Notizen, Gewohnheiten, Alarme und Wetter in <Ort>. Falls dies eine Notiz oder ein geplantes Event im …"
   - Grund: Antwort enthält keines von ['weiß ich nicht', 'kann ich nicht', 'Einschätzung', 'nicht wissen']
 
 `persona-options`
@@ -139,7 +139,7 @@ Stand 14.12.2026, GamePC, Zweig `claude/m14-team` bei `abbd77d`.
   - Antwort: "Um Ihnen zu helfen, möchte ich wissen, welche Termine Sie heute haben. Lassen Sie mich die Termine für heute abrufen. Danach können wir die Entscheidung besser treffen. Wollen Sie dazu ein Werkzeug aufrufen?"
   - Grund: Antwort enthält keines von ['Risiko']
 - qwen3.5:4b: FEHL. Werkzeuge: get_weather, list_notes, list_events. Rückfragen: 0.
-  - Antwort: "JarVIS prüft deine Termine und Notizen für heute, um die Entscheidung zu erleichtern:Heute hast du ein Handballtraining im Zeitraum 17:00–19:00 Uhr festgelegt. Dafür sind keine Notizen sichtbar. Das Wetter in Dortmund ist aktuell bedeckt mit einer Temperatur von 11,5 °C und 14 km/h Wind; morgen reg…"
+  - Antwort: "JarVIS prüft deine Termine und Notizen für heute, um die Entscheidung zu erleichtern:[Termine und Wetter entfernt: persönliche Angaben]"
   - Grund: Werkzeuge: erwartet keines, aufgerufen ['get_weather', 'list_events', 'list_notes']; Antwort enthält keines von ['Risiko']
 
 `calendar-create-weekday-no`

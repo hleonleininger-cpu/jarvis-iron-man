@@ -232,7 +232,7 @@ fehlt etwas, das nur Master geben kann. T22 bis T24 stehen in `ANLEITUNG-TEST.md
 | M14.1 Tempo auf anderem Rechner | COMPLETE | an PC und MacBook gemessen (`STAND.md`, 14.12.) |
 | M15.8 Recherchebericht | COMPLETE | `RECHERCHE-ASSISTENTEN.md`; ohne Live-Quellen geschrieben |
 | M17.2 Vergleich mit Ultron | COMPLETE | `ULTRON-VERGLEICH.md`, heute ergänzt |
-| M17.1 NVIDIA als Hauptmodell | BLOCKED | Schlüssel fehlt, das lokale Modell antwortet. Der Testzugang verlangt Volljährigkeit und schließt Dauerbetrieb aus (ADR-035) |
+| M17.1 NVIDIA als Hauptmodell | BLOCKED | Schlüssel fehlt, das lokale Modell antwortet. Der Testzugang schließt Dauerbetrieb aus (ADR-035) |
 | M10.3 "Frag das Team" | PARTIAL | nie mit echtem Modell |
 | M10.9 Projekte verbessern | PARTIAL | ein Lauf mit Claude Code von Anfang bis Ende |
 | M10.10 "Bau mir eine Webseite" | PARTIAL | Testlauf am 19.12. bis zur geöffneten Seite; ein echter Auftrag fehlt |

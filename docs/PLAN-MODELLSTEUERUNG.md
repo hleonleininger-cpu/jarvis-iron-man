@@ -38,7 +38,6 @@ Masters Entscheidung.
 
 1. 25.12.: Beim Test notieren, welche Sätze beim Modell landen und wie lange das dauert.
 2. Bis 28.12.: Die häufigsten davon als feste Befehle bauen.
-3. NVIDIA: Der kostenlose Testzugang verlangt Volljährigkeit, untersagt persönliche und vertrauliche
-   Daten und schließt den Dauerbetrieb aus (ADR-035, Stand 23.12.). Das Konto legt deshalb eine
-   volljährige Person an. Ob das zu JARVIS im Alltag passt, muss Master vor dem Einschalten
+3. NVIDIA: Der kostenlose Testzugang untersagt persönliche und vertrauliche Daten und schließt den
+   Dauerbetrieb aus (ADR-035, Stand 23.12.). Ob das zu JARVIS im Alltag passt, muss Master vor dem Einschalten
    entscheiden; Version 1.0 läuft auch ohne.

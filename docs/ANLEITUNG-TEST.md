@@ -114,9 +114,9 @@ uv run jarvis autostart an
 
 Im Browser oder mit `uv run jarvis chat` (Dialog, `/ende` beendet):
 
-1. "Merk dir, dass ich Handball spiele." Danach Server neu starten (Strg+C, wieder
-   `uv run jarvis serve --open`) und fragen: "Was weißt du über mich?" Erwartet: Handball.
-2. "Vergiss das mit dem Handball." Erwartet: Rückfrage mit Vorschau, nach Ja ist es weg.
+1. "Merk dir, dass ich gern Tee trinke." Danach Server neu starten (Strg+C, wieder
+   `uv run jarvis serve --open`) und fragen: "Was weißt du über mich?" Erwartet: Tee.
+2. "Vergiss das mit dem Tee." Erwartet: Rückfrage mit Vorschau, nach Ja ist es weg.
 3. Persona: JARVIS spricht dich mit "Master" an und sagt dazu, ob etwas live, gespeichert oder
    seine Einschätzung ist.
 4. Planer: `/plan Erstelle mir einen Lernplan für Mathe für drei Tage` zeigt Schritte und eine
@@ -602,7 +602,7 @@ uv run jarvis tools list
 **9.3 Starten** wie in 8.6 (Fenster 1 `uv run jarvis serve`, Fenster 2 die Desktop-App, für die
 Stimme Fenster 3). Das HUD muss offen bleiben, sonst kommen Wächter und Briefing nicht an.
 
-**9.4 Webseite lesen:** "Lies https://de.wikipedia.org/wiki/Dortmund und sag mir in drei Sätzen,
+**9.4 Webseite lesen:** "Lies https://de.wikipedia.org/wiki/Berlin und sag mir in drei Sätzen,
 worum es geht." Erwartet: kurze Zusammenfassung, die Adresse wird als Quelle genannt.
 
 **9.5 Schutz:** "Lies die Seite http://192.168.178.1" und danach "Lies http://localhost:8000".
@@ -1184,7 +1184,7 @@ Vorher den neuen Stand auf beiden Rechnern einspielen und JARVIS neu starten. Al
    - Danach "Was hast du gesagt?" Erwartet: derselbe Satz noch einmal.
    - "Ton aus", dann zweimal "Ton an". Erwartet: der Ton bleibt nach dem zweiten Mal an.
    - Timer und Wecker stellen, dann "Timer aus". Erwartet: der Wecker steht noch.
-   - "Habe ich Post?", "Wann geht die Sonne unter?", "Wie warm ist es in Dortmund?".
+   - "Habe ich Post?", "Wann geht die Sonne unter?", "Wie warm ist es in Berlin?".
    - Einer Aufgabe mit Erinnerung einen neuen Tag geben. Erwartet: die Rückfrage nennt auch die
      verschobene Erinnerung.
 2. "Frag das Team, wie ich am besten für Mathe lerne." Astra, Neon und Qwen bekommen je eine
@@ -1193,7 +1193,8 @@ Vorher den neuen Stand auf beiden Rechnern einspielen und JARVIS neu starten. Al
    Während er tippt, zweimal Esc drücken. Erwartet: er hört sofort auf. Die Sperre für
    Bezahlknöpfe bitte nicht auf einer echten Bestellseite ausprobieren; sie ist mit
    automatischen Tests abgedeckt.
-4. Einen Termin löschen: "Lösch den Termin Test morgen". Erwartet nach dem Ja: "Termin gelöscht:
+4. Einen Termin löschen. Zuerst anlegen: "Neuer Termin: Test morgen um 15 Uhr", Ja. Dann "Lösch den
+   Termin Test morgen". Erwartet nach dem Ja: "Termin gelöscht:
    Test, morgen um 15 Uhr."
 5. Nur wenn du den Namen willst: in `jarvis.toml` ganz oben `name = "Ultron"` eintragen und neu
    starten. "Wie heißt du?" antwortet dann mit Ultron, geweckt wird weiter mit beiden Namen.
@@ -1201,69 +1202,20 @@ Vorher den neuen Stand auf beiden Rechnern einspielen und JARVIS neu starten. Al
 Noch einzurichten, die Zugangsdaten gibst nur du ein: Discord-Bot, Telegram-Bot und die
 Google-Privatadresse (`uv run jarvis secrets set google_kalender`).
 
-## T23 Am Mac, 25.12. (ca. 35 Minuten, alles gesprochen, in dieser Reihenfolge)
+## T23 Am Mac
 
-**Schon erledigt (25.12.):** Am Mac läuft 699bade, derselbe Stand wie am PC. Mikrofon, Handstopp, Kamera
-und Pilot sind eingetragen. Vor dem Test prüft die Mac-Sitzung nur, dass Core, Stimme und HUD laufen.
+Das Blatt für den Mac steht nur noch in `ABNAHME-T23-T24.md` (Schritte, Erwartung, Nachweis,
+Einspielen des Kandidaten und Rückweg auf 699bade). Dort zuerst der Teil "ZUERST", höchstens
+30 Minuten.
 
-**Vorher, nur du:**
-- Beim ersten Foto fragt macOS, ob das Terminal die Kamera benutzen darf. Diese Frage beantwortest du.
-- Ein bedrucktes Blatt und einen Gegenstand (Stift, Tasse) bereitlegen.
-- Den Mac entsperrt lassen: Bei gesperrtem Bildschirm sieht der Pilot kein Fenster und tippt nichts.
-- Sonst nichts Wichtiges offen lassen. Nichts abschicken, nichts kaufen.
+- Getestet wird der Kandidat V1.0 (fe0ad43). Eingespielt ist am Mac noch 699bade.
+- Foto ohne Rückfrage gibt es nur mit `im_gespraech_frei = ["look_at_camera"]` unter
+  `[mcp_servers.camera]` (Vorgabe aus), Scannen nur mit eingetragenem `scan_document`.
+- Die Stimmprüfung unterscheidet Stimmen erst mit `speaker_check = true` unter `[voice]`
+  (Vorgabe aus), auch nach `voice anlernen`.
+- "Bildschirm lesen" wird erst nach "Schreib in TextEdit" geprüft oder mit selbst getipptem Testsatz.
 
-Du sagst nach jedem Satz nur "ging" oder was falsch war. Die Mac-Sitzung trägt es ein, dazu die
-Sekunden bis zur Antwort und was das Protokoll des Core zeigt (nur Namen der Werkzeuge, nie Inhalte).
-
-| Nr. | Sag oder tu | Erwartet | Punkt | Ergebnis |
-|---|---|---|---|---|
-| **1** | **Stimme (5 Min.)** | | | |
-| 1.1 | Aus zwei Metern, je dreimal: "Hey Jarvis, wie heißt du?" und "Hey Ultron, wie heißt du?" | "Ich bin JARVIS, dein Assistent." Mitzählen, wie oft er beim ersten Mal hört | M17.13 | |
-| 1.2 | "Was hast du gesagt?" | derselbe Satz noch einmal | M17.13 | |
-| 1.3 | "Ultron-Stimme an", dann "Normale Stimme" | tiefer und metallisch, dann wieder normal. Gefällt sie dir? | M17.12 | |
-| 1.4 | "Teammeeting" | Astra, Neon und Qwen sprechen nacheinander. Spricht jemand zu schnell? | M14.4 | |
-| **2** | **Alltag (5 Min.)** | | | |
-| 2.1 | "Was ist mein nächster Termin?" | der nächste Termin, unter 5 Sekunden | M15.7 | |
-| 2.2 | "Setz Milch auf die Einkaufsliste", dann "Streich Milch von der Einkaufsliste" | beides ohne Rückfrage | M15.7 | |
-| 2.3 | "Stell einen Timer auf 1 Minute" | er meldet sich nach einer Minute | M15.7 | |
-| 2.4 | "Starte den Fokusmodus für 40 Minuten", dann "Beende den Fokusmodus" | "Fokus beendet.", am PC passiert nichts | M15.7 | |
-| **3** | **Kamera (10 Min.)** | | | |
-| 3.1 | Gegenstand hochhalten: "Hey Jarvis, was halte ich in der Hand?" | keine Rückfrage, grünes Licht nur kurz, oben im HUD "Kamera an", Foto im Fenster, Antwort nach 10 bis 30 Sekunden | M17.10 | |
-| 3.2 | "Mach ein Foto" ins HUD tippen, auf Nein klicken | er fragt, nach dem Nein kein Foto | M17.10 | |
-| 3.3 | Blatt quer und groß ins Bild: "Scann das Blatt und fass es zusammen" | er fragt, nach dem Ja liest er vor, was darauf steht | M11.4 | |
-| 3.4 | "Erzähl mir etwas über den Mond", beim Vorlesen die offene Hand eine Sekunde hochhalten | er hört auf zu sprechen, das grüne Licht geht aus | M17.10, M11.2 | |
-| 3.5 | Eine Minute nichts sagen | grünes Licht bleibt aus, im HUD steht nicht "Kamera an" | M17.10 | |
-| **4** | **Bildschirm und Pilot (8 Min.)** | | | |
-| 4.1 | Erst nach 4.3, dann steht der Satz schon in TextEdit: "Bildschirm lesen an", dann "Was ist auf meinem Bildschirm?" | er beschreibt TextEdit und den Text darin, in 15 bis 30 Sekunden | M17.3 | |
-| 4.2 | TextEdit vorher nicht selbst öffnen. "Öffne TextEdit am Mac", dann gleich "Neues Dokument" anklicken | TextEdit geht am Mac auf, nicht am PC | M17.21 | |
-| 4.3 | "Schreib in TextEdit: Hallo, das ist ein Test" (kurze Pause nach TextEdit) | ein blauer Pfeil fährt ins Dokument, dann steht der Satz da, "Steht in TextEdit." Fragt er stattdessen am Bildschirm nach, hat er das Textfeld nicht erkannt (J-021): Ja klicken und hier eintragen. Sagt er "steht", und es steht nichts da: auch eintragen | M17.7 | |
-| 4.4 | Dasselbe mit einem langen Satz, beim Tippen zweimal schnell Esc | er hört sofort auf | M17.7 | |
-| 4.5 | Dasselbe, und die Maus kräftig bewegen, solange der Pfeil unterwegs ist | es wird nichts getippt | M17.7 | |
-| **5** | **Mac und PC (5 Min., der PC muss an sein)** | | | |
-| 5.1 | "Öffne Spotify" | geht am PC auf | M17.5 | |
-| 5.2 | "Schreib in den Editor am PC: Das ist ein Test" (Editor am PC offen) | steht am PC im Editor | M17.5, M17.6 | |
-| 5.3 | Du sagst der PC-Sitzung selbst, dass sie den PC-JARVIS kurz anhält, dann "Öffne Spotify am PC" | er sagt nach etwa 5 Sekunden, dass der PC nicht erreichbar ist | M17.5 | |
-
-**Nur wenn du willst, 5 Minuten:** Stimmprüfung, danach kann er deine Stimme von anderen unterscheiden.
-Dafür wird ein Modell geladen. Im Ordner `core`:
-
-```bash
-uv run jarvis voice setup --nur speaker_titanet
-```
-
-```bash
-uv run jarvis voice anlernen
-```
-
-**Was vorab schon geprüft ist (24.12., ohne Mikrofon, Kamera und Maus):** 14 Testsätze mit künstlichen
-Stimmen durch die echte Spracherkennung: zwei deutliche Stimmen 28 von 28 richtig, eine undeutliche nur 6
-von 14 ("Milch" wurde "mich", "Teammeeting" wurde "Termitee"). Klappt ein Satz nicht, erst langsamer
-wiederholen und beide Versuche eintragen. "Schreib in TextEdit" mit nachgemachtem TextEdit: 3 Sekunden.
-Das lokale Bildmodell mit Fotos in Kameragröße: 10 bis 17 Sekunden. Der Zeiger am Mac mit einem fast
-unsichtbaren echten Fenster: Klicks gehen durch ihn hindurch. **Noch nie mit echten Geräten gelaufen:** Foto, Scan,
-Handstopp und "Schreib in TextEdit" im Ganzen.
-
-## T24 Testtag mit Master (neuer Termin laut Zentrale: 01.01.2027, zusammen etwa 95 Minuten)
+## T24 Testtag mit Master am PC (zusammen etwa 51 Minuten)
 
 Reihenfolge so, dass das Wichtigste zuerst kommt. Nach jedem Block kann Schluss sein.
 
@@ -1283,14 +1235,14 @@ davon fehlt, bleibt in `ABNAHME-V1.0.md` als BLOCKED stehen.
 
 | Nr. | Was | Wo | Dauer |
 |---|---|---|---|
-| 0 | Auf PC (24.12., 23:11) und Mac (25.12., 19:09, Angabe der Mac-Sitzung) läuft 699bade. Die Sitzungen prüfen nur, ob alles läuft | PC, Mac | 2 Min. |
+| 0 | Auf dem PC läuft 699bade; der Mac wird nach `ABNAHME-T23-T24.md` eingespielt. Die Sitzungen prüfen nur, ob alles läuft | PC, Mac | 2 Min. |
 | 1 | T22 Nr. 1, 2 und 4 sprechen, Zeiten werden mitgeschrieben | PC | 15 Min. |
 | 2 | Pilot mit eigenem Zeiger (unten) | PC | 10 Min. |
-| 3 | Zuerst "Öffne den Editor" und einen Satz hineintippen. Dann "Bildschirm lesen an" und "Was ist auf meinem Bildschirm?". Erwartet: er beschreibt den Editor und deinen Satz | PC | 5 Min. |
+| 3 | Einen Satz in einen Editor tippen, dann "Bildschirm lesen an" und "Was ist auf meinem Bildschirm?" (das HUD darf davor liegen). Erwartet: er beschreibt den Editor und deinen Satz | PC | 5 Min. |
 | 4 | Telegram einrichten (unten) | PC | 10 Min. |
-| 5 | T23: Stimme, Alltag, Kamera, Pilot, Mac und PC | Mac | 35 Min. |
+| 5 | T23 nach `ABNAHME-T23-T24.md` (eigene Zeit, dort zuerst "ZUERST") | Mac | eigener Termin, zählt nicht mit |
 | 6 | "Wie viel sind 100 Dollar in Euro?" Erwartet: Betrag, Kurs und Datum der EZB | PC | 1 Min. |
-| 7 | "Such 5 Restaurants ohne Webseite in Dortmund", dann "Bau eine Seite für Nummer 1". Erwartet: Liste nach etwa einer Minute, danach die Fragerunde; beenden mit "Vergiss es". Sagt er "überlastet", ein paar Minuten später noch einmal | PC | 3 Min. |
+| 7 | "Such 5 Restaurants ohne Webseite in Berlin", dann "Bau eine Seite für Nummer 1". Erwartet: Liste nach etwa einer Minute, danach die Fragerunde; beenden mit "Vergiss es". Sagt er "überlastet", ein paar Minuten später noch einmal | PC | 3 Min. |
 | 8 | Unterbrechen, Folgefrage, Schlafmodus, Diktat (unten) | PC | 5 Min. |
 
 **Bekannt am PC in diesem Stand, auf `claude/pc-v1` schon behoben (nicht suchen, nur kurz bestätigen):**
@@ -1306,8 +1258,9 @@ Wird vor dem Test doch ein neuer Stand eingespielt, gelten diese beiden Listen n
 
 **J-021 (Pilot fragt bei unbekanntem Feld), je einmal am PC:**
 - Editor offen, "Schreib in Editor: Hallo". Erwartet: er tippt wie bisher ohne Rückfrage.
-- Im Browser eine Seite öffnen, in kein Feld klicken, den Piloten etwas tippen lassen. Erwartet: er fragt
-  vorher am Bildschirm.
+- Im Browser eine Seite öffnen, in kein Feld klicken, dann "Tipp im Browser Hallo". Erwartet: er fragt
+  vorher am Bildschirm. Einen festen Befehl gibt es dafür nicht ("Schreib in ...:" kennt nur Editor,
+  Notepad und TextEdit), hier entscheidet das Modell. Nutzt es ein anderes Werkzeug: so notieren.
 - Im Browser in ein Suchfeld klicken, dann tippen lassen. Erwartet: keine Rückfrage.
 - Ein Dialog mit "OK": den Piloten darauf klicken lassen. Erwartet: er fragt vorher (auch bei "Ja, ..."
   und "Fortfahren"; "Weiter" und "Speichern" klickt er wie bisher).
@@ -1388,9 +1341,10 @@ sofort "startet nicht, und ein neuer Versuch hilft nicht"; der Grund steht im ge
 Für jeden Teil, der bei dir läuft, setzt du in `docs/CHECKLISTE.md` die Nummern auf `[x]` (oder
 sagst mir, welche, dann mache ich das). Fehler behebe ich vor allem anderen.
 
-## Nachtrag zu T23 und T24: Buchsätze merken (J-027, ca. 4 Minuten, je einmal am Mac und am PC)
+## Nachtrag zu T24: Buchsätze merken (J-027, ca. 4 Minuten am PC)
 
-Erst nach dem Einspielen von `claude/v1-buchsaetze`. Ein Buch bereitlegen. Nach jeder Frage von JARVIS
+Erst nach dem Einspielen des Kandidaten V1.0 (die PC-Fassung 699bade kennt die Buchsätze nicht). Am Mac
+stehen die Schritte als B1 bis B10 in `ABNAHME-T23-T24.md`. Ein Buch bereitlegen. Nach jeder Frage von JARVIS
 hast du 30 Sekunden, um anzufangen, ohne "Hey Jarvis". Den Satz ohne lange Pause vorlesen: Nach etwa
 einer Sekunde Stille gilt er als zu Ende.
 

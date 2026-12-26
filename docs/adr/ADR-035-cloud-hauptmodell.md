@@ -12,9 +12,8 @@ sind oft schwach. Master will ein Modell über `https://integrate.api.nvidia.com
 Masters Entscheidung: Alles darf an NVIDIA, auch Kalender, Notizen, Gedächtnis und Verlauf; er
 weiß, dass der kostenlose Testzugang Eingaben und Antworten speichert. Nachtrag vom selben Tag,
 auf Vorschlag: **Mail-Inhalte bleiben lokal.** Die Testbedingungen von NVIDIA (Stand 23.12.)
-verlangen Volljährigkeit, untersagen personenbezogene und vertrauliche Daten, erlauben die Nutzung
-der Inhalte zur Verbesserung der Modelle und schließen Produktivbetrieb aus. Konto und Schlüssel
-legt deshalb eine volljährige Person an.
+untersagen personenbezogene und vertrauliche Daten, erlauben die Nutzung
+der Inhalte zur Verbesserung der Modelle und schließen Produktivbetrieb aus.
 
 ## Entscheidung
 - Aus, solange `[cloud] enabled = true`, `main = true`, `provider`, `model`, `base_url` (nur

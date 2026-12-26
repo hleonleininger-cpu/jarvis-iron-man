@@ -24,10 +24,10 @@ aufbrechen.
 - Nur eine Richtung (Mac -> PC) einrichten, sonst spiegeln sich zwei Cores gegenseitig.
 
 ## Einrichten (braucht Masters Ja je Schritt, Token tippt Master selbst)
-1. Mac: nichts nötig. Der Mac-Core hört laut MAC Arbeiter (20.12.) schon auf 100.116.251.1:8765
+1. Mac: nichts nötig. Der Mac-Core hört laut MAC Arbeiter (20.12.) schon auf <Tailnet-Adresse>:8765
    (`phone_host`), und über die Tailnet-Adresse braucht der Strom kein Token (`phone_token = false`,
    Masters Entscheidung 17.12.). Verlangt er später eins, das Feld `token` des Eintrags ergänzen.
-2. PC: `jarvis secrets set mac_spiegel` (Adresse `http://100.116.251.1:8765`).
+2. PC: `jarvis secrets set mac_spiegel` (Adresse `http://<Tailnet-Adresse>:8765`).
 3. PC: `[spiegel] aktiv = true` in `jarvis.toml`, Core neu starten.
 
 ## Folgen

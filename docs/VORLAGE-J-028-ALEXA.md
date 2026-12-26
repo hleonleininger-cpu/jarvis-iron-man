@@ -94,6 +94,5 @@ iPhone.
 1. Was soll unterwegs oder bei ausgeschalteten Rechnern gehen?
 2. Router-Modell; PC per Kabel angeschlossen?
 3. Fernzugang am Router einschalten: ändert eine Sicherheitsgrenze, braucht Masters Ja.
-4. Jeder Alexa-Skill: neuer Cloud-Dienst, Entwicklerkonto, eventuell AWS mit Kosten. Nur mit Ja,
-   und das Konto legt eine volljährige Person an.
+4. Jeder Alexa-Skill: neuer Cloud-Dienst, Entwicklerkonto, eventuell AWS mit Kosten. Nur mit Ja.
 5. Dauerläufer-Gerät: nur, wenn Master die Entscheidung vom 12.12. ändert.

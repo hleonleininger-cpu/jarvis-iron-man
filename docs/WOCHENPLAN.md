@@ -23,7 +23,7 @@ jeweils darunter. Fehler, die Master meldet, gehen allem anderen vor.
 | Test dazu: "Leg Mathe-Hausaufgabe an" und "Trag 100 ml Wasser ein", in der App nachsehen, danach löschen | 10 Min | Die Funktion `jarvis-schreiben` ist noch nie gegen echtes Supabase gelaufen |
 | Kalender: Termin mit Rückfrage anlegen (Kollision) | 10 Min | |
 | Mail (T11) und iPhone (T19) | 30 Min | |
-| Kunden-Pipeline: "Suche in Dortmund Restaurants mit schlechter Webseite", einen Betrieb merken, "Bau eine Seite für Nummer 1" | 20 Min | Gesendet wird nichts |
+| Kunden-Pipeline: "Suche in <Ort> Restaurants mit schlechter Webseite", einen Betrieb merken, "Bau eine Seite für Nummer 1" | 20 Min | Gesendet wird nichts |
 | Regel lernen: "Antworte beim Wetter künftig nur mit einem Satz", danach Wetter fragen | 5 Min | |
 | Testdaten aufräumen (Notizen "Steuer", "Zahnarzt", "Milch", Gewohnheit "Lesen", Academy-Probedaten) | 10 Min | |
 

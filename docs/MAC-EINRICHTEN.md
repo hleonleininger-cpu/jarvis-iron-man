@@ -156,7 +156,7 @@ und holt sie nach vorne. In `core/jarvis.toml`:
 [mcp_servers.pc]
 command = "python"
 args = ["-m", "mcp_servers.pc",
-  "--app", "Disziplin=https://app-nils-disziplin.vercel.app",
+  "--app", "Disziplin=<Adresse der Disziplin-App>",
   "--app", "Schach-Coach=https://schach-coach-henna.vercel.app"]
 
 [mcp_servers.pc.tools]

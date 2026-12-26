@@ -116,6 +116,6 @@ Am Mac soll 51 auf dem PC spielen, wenn der an ist.
 
 ## 12. Mit Modell (darf 10 bis 45 Sekunden dauern)
 84. Erklär mir kurz, was Photosynthese ist
-85. Such im Internet nach Schulferien NRW
+85. Such im Internet nach Schulferien
 86. Trag 250 ml Wasser ein
 87. Habe ich neue Mails (nur wenn das Postfach eingerichtet ist)
