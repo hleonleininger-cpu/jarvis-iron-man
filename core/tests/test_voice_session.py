@@ -19,6 +19,7 @@ from jarvis_voice.protocols import (
     CoreConfirm,
     CoreDelta,
     CoreDone,
+    CoreError,
     CoreEvent,
     MicrophoneLost,
     State,
@@ -697,6 +698,27 @@ async def test_a_finished_round_sends_no_end() -> None:
     await rig.session.handle_text("Satz merken")
     await rig.session.handle_text("Seite 12")
     await rig.session.interrupt()
+    await rig.session.wait_idle()
+    assert "quote_end" not in rig.core.events
+
+
+async def test_a_core_error_in_the_round_tells_the_core_it_is_over() -> None:
+    """Der Sprachclient beendet die Runde bei sich; der Core muss es erfahren, sonst gilt die
+    nächste Frage als Buchsatz."""
+    rig = Rig(
+        core=FakeCore(answer(buchsaetze.ASK_TEXT), [CoreError("Der Core ist nicht erreichbar.")])
+    )
+    await rig.session.handle_text("Satz merken")
+    await rig.session.handle_text("Alles fließt")
+    await rig.session.wait_idle()
+    assert not rig.session._quote_round  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+    await asyncio.sleep(0)
+    assert rig.core.events.count("quote_end") == 1
+
+
+async def test_a_core_error_outside_a_round_sends_no_end() -> None:
+    rig = Rig(core=FakeCore([CoreError("Der Core ist nicht erreichbar.")]))
+    await rig.session.handle_text("Wie spät ist es")
     await rig.session.wait_idle()
     assert "quote_end" not in rig.core.events
 
