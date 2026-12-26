@@ -316,7 +316,7 @@ def athena_report_data(
     except athena.FindingError as exc:
         return _fail(str(exc))
     moment = now or datetime.now(TZ)
-    title = " ".join(titel.split())[:120]
+    title = athena.flat(titel)[:120]
     report = save_report_data(title, athena.markdown(_question, findings, _sources), moment)
     if not report["ok"]:
         return report

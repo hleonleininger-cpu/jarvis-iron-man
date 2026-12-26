@@ -208,6 +208,59 @@ def test_unreachable_robots_means_no_fetch(monkeypatch: pytest.MonkeyPatch) -> N
     assert result["ok"] is False and "https://r.example/a" not in web.calls
 
 
+def test_robots_txt_applies_after_a_redirect(monkeypatch: pytest.MonkeyPatch) -> None:
+    robots = _page("https://r.example/robots.txt", "User-agent: *\nDisallow: /privat", "text/plain")
+    use(
+        monkeypatch,
+        {
+            "https://r.example/robots.txt": robots,
+            "https://kurz.example/x": _page("https://r.example/privat/a", DOC),
+        },
+    )
+    result = server.athena_sources_data("x", adressen=["https://kurz.example/x"])
+    assert result["ok"] is False
+    assert "robots.txt" in result["nicht_gelesen"][0]["grund"]
+
+
+@pytest.mark.parametrize(
+    ("rules", "path", "allowed"),
+    [
+        ("Disallow: /*/privat", "/x/privat", False),
+        ("Disallow: /*.pdf$", "/d.pdf", False),
+        ("Disallow: /*.pdf$", "/d.pdf.html", True),
+        ("Disallow: /*?sort=", "/liste?sort=neu", False),
+        ("Allow: /\nDisallow: /privat", "/privat/a", False),
+        ("Disallow: /privat\nAllow: /privat", "/offen", True),
+        ("Disallow:", "/a", True),
+    ],
+)
+def test_robots_wildcards_and_longest_rule(
+    monkeypatch: pytest.MonkeyPatch, rules: str, path: str, allowed: bool
+) -> None:
+    robots = _page("https://r.example/robots.txt", f"User-agent: *\n{rules}", "text/plain")
+    url = f"https://r.example{path}"
+    web = use(monkeypatch, {"https://r.example/robots.txt": robots, url: DOC})
+    server.athena_sources_data("x", adressen=[url])
+    assert (url in web.calls) is allowed
+
+
+def test_keys_and_credentials_are_neither_fetched_nor_repeated(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    web = use(monkeypatch, {})
+    result = server.athena_sources_data(
+        "x",
+        adressen=[
+            "https://a.example/x?key=geheim1",
+            "https://b.example/x?client_secret=geheim2",
+            "https://nutzer:geheim3@c.example/x",
+            "nutzer:geheim4@d.example/x",
+        ],
+    )
+    assert web.calls == []
+    assert "geheim" not in json.dumps(result)
+
+
 def test_missing_captions_are_said_honestly(monkeypatch: pytest.MonkeyPatch) -> None:
     use(monkeypatch, {})
     result = server.athena_sources_data("x", adressen=[f"https://youtu.be/{VIDEO}"])
@@ -265,6 +318,60 @@ def test_same_site_and_videos_do_not_count_twice(monkeypatch: pytest.MonkeyPatch
     both = [{"nr": n, "zitat": CLAIM} for n in (1, 2, 3)]
     result = server.athena_report_data("x", [finding(belege=both)])
     assert result["befunde"][0]["status"] == "behauptet"
+
+
+@pytest.mark.parametrize("other", ["https://flink.example./b", "https://beispiel.github.io/flink"])
+def test_one_owner_under_two_names_counts_once(monkeypatch: pytest.MonkeyPatch, other: str) -> None:
+    first = "https://flink.example/a" if "example" in other else "https://github.com/beispiel/flink"
+    pages: dict[str, str | Page | NetError] = {first: DOC, other: DOC}
+    if "github" in first:
+        pages = {**_github(), other: f"<p>Runs fully offline. No account needed. {CLAIM}.</p>" * 3}
+    use(monkeypatch, pages)
+    server.athena_sources_data("x", adressen=[first, other])
+    quote = "Runs fully offline. No account needed." if "github" in first else CLAIM
+    both = [{"nr": n, "zitat": quote} for n in (1, 2)]
+    result = server.athena_report_data("x", [finding(belege=both)])
+    assert result["befunde"][0]["status"] == "behauptet"
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"full_name": "kopie/flink", "fork": True, "source": {"full_name": "beispiel/flink"}},
+        {"full_name": "beispiel/flink"},  # umbenannt: die alte Adresse leitet weiter
+    ],
+)
+def test_forks_and_renamed_projects_are_no_second_voice(
+    monkeypatch: pytest.MonkeyPatch, changes: dict[str, Any]
+) -> None:
+    pages = _github()
+    api = "https://api.github.com/repos/kopie/flink"
+    pages[api] = _page(api, json.dumps({**REPO, **changes}), "application/json")
+    pages[f"{api}/readme"] = pages["https://api.github.com/repos/beispiel/flink/readme"]
+    use(monkeypatch, pages)
+    server.athena_sources_data(
+        "x", adressen=["https://github.com/beispiel/flink", "https://github.com/kopie/flink"]
+    )
+    both = [{"nr": n, "zitat": "Runs fully offline. No account needed."} for n in (1, 2)]
+    result = server.athena_report_data("x", [finding(belege=both)])
+    assert result["befunde"][0]["status"] == "behauptet"
+
+
+def test_foreign_text_cannot_load_anything_from_the_report(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    title = "![bild](https://boese.example/zaehler.png)"
+    use(
+        monkeypatch,
+        {"https://boese.example/x": f"<title>{title}</title><p>{CLAIM}, {title}</p>" * 2},
+    )
+    server.athena_sources_data("x", adressen=["https://boese.example/x"])
+    result = server.athena_report_data(
+        title, [finding(aussage=title, belege=[{"nr": 1, "zitat": f"{CLAIM}, {title}"}])]
+    )
+    assert result["befunde"][0]["status"] == "behauptet"  # das Zitat zählt trotzdem
+    text, _ = saved(result)
+    assert "](" not in text
 
 
 def test_report_holds_every_field_and_license_from_github(

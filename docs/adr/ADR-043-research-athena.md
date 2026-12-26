@@ -33,7 +33,8 @@ die Aufgabenablage (P3) lesen kann.
   doppelt, und ob ein Zitat die Aussage wirklich stützt, urteilt das Modell. Ausprobiert wird nichts.
 - Bezahlschranken, die mit Status 200 einen Anriss liefern, werden nicht erkannt (gelesen wird nur,
   was ohnehin offen ausgeliefert wird).
-- robots.txt prüft nur ATHENA; `research` und `read_webpage` bleiben wie bisher.
+- robots.txt prüft nur ATHENA; `research` und `read_webpage` bleiben wie bisher. Bei einer
+  Weiterleitung wird das Ziel erst nach dem Abruf geprüft und dann verworfen.
 - Untertitel holt weiter `youtube-transcript-api`, eine inoffizielle Schnittstelle von YouTube. Ob
   das zu den Plattformregeln passt, ist Masters Entscheidung; ohne sie keine Videoadressen nennen.
 - GitHub ohne Schlüssel erlaubt 60 Abrufe je Stunde (je Projekt zwei).
