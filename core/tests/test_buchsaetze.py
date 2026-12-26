@@ -18,6 +18,7 @@ from jarvis_core.api import create_app
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings
 from jarvis_core.evals.runner import eval_servers
+from jarvis_voice.session import QUOTE_QUESTIONS
 from mcp_servers.notes import server
 from mcp_servers.notes.store import NoteStore
 
@@ -372,3 +373,15 @@ def test_the_voice_client_ends_the_round(tmp_path: Path) -> None:
     with TestClient(app, base_url="http://127.0.0.1") as client:
         assert client.post("/v1/voice/event", json={"event": "quote_end"}).status_code == 200
     assert service.sessions.quote("s") is None
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("start", ["Astra, Satz merken", "Astra, merk dir den Satz: Alles fließt."])
+async def test_addressing_a_team_member_still_starts_a_round_the_voice_client_sees(
+    tmp_path: Path, start: str
+) -> None:
+    talk = Talk(tmp_path)
+    reply = await talk.say(start)
+    # Daran erkennt der Sprachclient die Runde; sonst hört er nicht weiter zu und der Core
+    # hält die nächste Frage für den Buchsatz.
+    assert reply.startswith(QUOTE_QUESTIONS), reply

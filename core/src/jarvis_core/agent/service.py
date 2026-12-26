@@ -740,6 +740,8 @@ class ChatService:
         role = ""
         if not self._in_quote_round(session_id, channel, local):  # ein Buchsatz bleibt wörtlich
             role, message = befehle.addressed(message)
+            if (buchsaetze.parse(message) or ("",))[0] == "merken":
+                role = ""  # "Astra: Satz merken:" erkennt der Sprachclient nicht als Runde
         guard = RequestGuard(
             mail_gelesen=bool(session_id and self.sessions.mail_read(session_id)),
             absender=role,

@@ -440,3 +440,9 @@ def test_in_one_day_is_understood() -> None:
     today = TODAY.date()
     found = server._relative_due("in 1 Tag", today)  # pyright: ignore[reportPrivateUsage]
     assert found is not None and (found - today).days == 1
+
+
+def test_the_store_keeps_a_habit_once_even_with_umlauts(store: NoteStore) -> None:
+    # Zwei Anfragen zugleich kommen beide an der Vorprüfung vorbei: dann zählt die Ablage.
+    assert store.add_habit("Übung") is not None
+    assert store.add_habit("übung") is None
