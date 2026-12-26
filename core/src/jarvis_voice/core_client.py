@@ -135,7 +135,7 @@ class HttpCoreClient:
             await self._http.post("/v1/voice/event", json={"event": event, **fields}, timeout=2.0)
 
     async def voice_event(self, event: str) -> None:
-        """Meldet dem Core ein Ereignis ohne Inhalt fürs Audit (dictation_start/dictation_end)."""
+        """Meldet dem Core ein Ereignis ohne Inhalt (dictation_start/dictation_end, quote_end)."""
         with contextlib.suppress(httpx2.HTTPError):
             await self._http.post("/v1/voice/event", json={"event": event})
 

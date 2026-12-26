@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from jarvis_core.agent import buchsaetze
 from jarvis_core.agent.befehle import site_questions_text
 from jarvis_core.config.settings import VoiceConfig
 from jarvis_voice.audio import silence, tone
@@ -25,6 +26,7 @@ from jarvis_voice.protocols import (
 )
 from jarvis_voice.session import (
     MESSAGES,
+    QUOTE_QUESTIONS,
     FirstWake,
     Parts,
     VoiceSession,
@@ -639,6 +641,74 @@ async def test_a_spoken_no_ends_the_website_questions(word: str) -> None:
     assert "Gut, ich baue keine Webseite." in [t for t, _l, _w in rig.tts.said]
     await rig.session.handle_text(word)  # die Runde ist vorbei: ein weiteres Nein bleibt still
     assert len(core.asked) == 2
+
+
+@pytest.mark.parametrize(
+    ("word", "sent"), [("Abbrechen.", "Abbrechen."), ("Nein", "Nein"), ("Stopp", "abbrechen")]
+)
+async def test_the_book_sentence_round_reaches_the_core(word: str, sent: str) -> None:
+    """J-027: Sonst gälte der nächste Satz als Buchsatz. Zum Aufschlagen bleibt mehr Zeit."""
+    core = FakeCore(answer(buchsaetze.ASK_TEXT), answer(buchsaetze.CANCELLED))
+    rig = Rig(core=core)
+    await rig.session.handle_text("Satz merken")
+    assert rig.session.state is State.LISTENING
+    wait = rig.session._deadline - rig.session.clock()  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+    assert wait > rig.session.config.follow_up_seconds
+    await rig.session.handle_text(word)
+    assert [text for text, _session in core.asked] == ["Satz merken", sent]
+    await rig.session.handle_text(word)  # vorbei: geht nicht mehr an den Core
+    assert len(core.asked) == 2
+
+
+@pytest.mark.parametrize("end", ["ruhe", "stummschalten", "taste"])
+async def test_a_round_without_an_answer_ends_in_the_core(end: str) -> None:
+    """Der Core wartet länger, als hier zugehört wird: "Wie ist das Wetter?" wurde zum Titel."""
+    rig = Rig(core=FakeCore(answer(buchsaetze.ASK_TEXT)))
+    await rig.session.handle_text("Satz merken")
+    await rig.frames(QUIET, step=20.0)
+    assert "quote_end" not in rig.core.events
+    if end == "ruhe":
+        await rig.frames(QUIET, step=11.0)
+    elif end == "taste":
+        await rig.session.interrupt()
+    else:
+        rig.session.sleep()
+    await rig.session.wait_idle()
+    assert rig.core.events.count("quote_end") == 1
+    await rig.session.interrupt()
+    await rig.session.wait_idle()
+    assert rig.core.events.count("quote_end") == 1
+
+
+async def test_a_noise_does_not_end_the_book_sentence_round() -> None:
+    """Blättern ergibt eine leere Erkennung: weiter zuhören, aber nicht länger als vorgesehen."""
+    rig = Rig(stt=FakeStt(("", "de")), core=FakeCore(answer(buchsaetze.ASK_TEXT)))
+    await rig.session.handle_text("Satz merken")
+    until = rig.session._deadline  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+    await rig.frames(*([SPEECH] * 5 + [QUIET] * 8))
+    await rig.session.wait_idle()
+    assert rig.session.state is State.LISTENING and "quote_end" not in rig.core.events
+    now = rig.session._deadline  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+    assert now == pytest.approx(until)  # pyright: ignore[reportUnknownMemberType]
+
+
+async def test_a_finished_round_sends_no_end() -> None:
+    rig = Rig(core=FakeCore(answer(buchsaetze.ASK_TEXT), answer("Gespeichert: Faust, Seite 12.")))
+    await rig.session.handle_text("Satz merken")
+    await rig.session.handle_text("Seite 12")
+    await rig.session.interrupt()
+    await rig.session.wait_idle()
+    assert "quote_end" not in rig.core.events
+
+
+def test_every_open_question_about_a_sentence_is_recognised() -> None:
+    draft = buchsaetze.Draft(text="Alles fließt.", book="Fragmente")
+    for question in (
+        buchsaetze.ASK_TEXT, buchsaetze.ask_book(draft), buchsaetze.ask_page(draft),
+        buchsaetze.NO_PAGE, buchsaetze.NOT_SAVED,
+    ):  # fmt: skip
+        assert question.startswith(QUOTE_QUESTIONS)
+    assert not buchsaetze.CANCELLED.startswith(QUOTE_QUESTIONS)
 
 
 async def test_a_spoken_no_without_a_question_stays_silent() -> None:

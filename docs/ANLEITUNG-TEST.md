@@ -1373,3 +1373,27 @@ nur, solange der Befehl aus Schritt 4 läuft; ein Autostart ist noch nicht gebau
 
 Für jeden Teil, der bei dir läuft, setzt du in `docs/CHECKLISTE.md` die Nummern auf `[x]` (oder
 sagst mir, welche, dann mache ich das). Fehler behebe ich vor allem anderen.
+
+## Nachtrag zu T23 und T24: Buchsätze merken (J-027, ca. 4 Minuten, je einmal am Mac und am PC)
+
+Erst nach dem Einspielen von `claude/v1-buchsaetze`. Ein Buch bereitlegen. Nach jeder Frage von JARVIS
+hast du 30 Sekunden, um anzufangen, ohne "Hey Jarvis". Den Satz ohne lange Pause vorlesen: Nach etwa
+einer Sekunde Stille gilt er als zu Ende.
+
+1. "Hey Jarvis, Satz merken." Erwartet: "Satz merken: Lies ihn mir jetzt vor."
+2. Einen Satz vorlesen. Erwartet: Er liest ihn zurück und fragt nach dem Buch. Falsch verstanden: "Noch
+   einmal" sagen und neu vorlesen.
+3. Den Buchtitel sagen. Erwartet: Er nennt den Titel und fragt nach der Seite.
+4. "Seite 12." Erwartet: "Gespeichert: (Buch), Seite 12."
+5. Noch einmal "Satz merken" mit einem anderen Satz. Erwartet: Er schlägt das letzte Buch vor. "Dasselbe
+   Buch" sagen, dann bei der Seite "weiter hinten". Erwartet: "Das war keine Seitenzahl." Danach "Ohne
+   Seite".
+6. Denselben Satz mit demselben Buch wiederholen. Erwartet: "Den Satz hast du schon."
+7. "Satz merken", dann "Abbrechen". Erwartet: "Gut, ich habe keinen Satz gespeichert." Danach "Hey Jarvis,
+   wie spät ist es?" Erwartet: die Uhrzeit.
+8. "Sätze aus (Buch)" und "Meine Sätze". Erwartet: die Sätze mit Seite, dann alle Bücher mit Anzahl.
+9. "Satz merken", dann 35 Sekunden nichts sagen. Danach "Hey Jarvis, wie ist das Wetter?" Erwartet: das
+   Wetter, keine Frage nach einem Buch.
+10. "Nenn mir Sätze von Goethe." Erwartet: eine gewöhnliche Antwort, nicht deine Ablage.
+
+Mac und PC haben getrennte Ablagen: Was du am Mac speicherst, findest du nur am Mac.

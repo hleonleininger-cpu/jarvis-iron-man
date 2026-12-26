@@ -9,7 +9,7 @@ import sys
 import time
 from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable, Sequence
 from contextlib import aclosing, asynccontextmanager, nullcontext, suppress
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
@@ -48,6 +48,7 @@ from pydantic_ai.usage import UsageLimits
 
 from jarvis_core.agent import (
     befehle,
+    buchsaetze,
     cloud,
     diagnose,
     heartbeat,
@@ -673,6 +674,7 @@ class ChatService:
         self.stop_count += 1
         self.wake_locked = True  # kein automatisches Wecken mehr bis zum Neustart (M7.3)
         self.broker.reject_all()
+        self.sessions.end_quotes()
         if self.hub.has_input_servers:  # Maus und Tastatur (M4.7): Marke vor jedem Schritt
             power.write_stop_marker()
         power.abort_pending_shutdown()  # angekündigtes Herunterfahren (M4.11) ebenfalls abbrechen
@@ -735,7 +737,9 @@ class ChatService:
                 )  # fmt: skip
             )
 
-        role, message = befehle.addressed(message)
+        role = ""
+        if not self._in_quote_round(session_id, channel, local):  # ein Buchsatz bleibt wörtlich
+            role, message = befehle.addressed(message)
         guard = RequestGuard(
             mail_gelesen=bool(session_id and self.sessions.mail_read(session_id)),
             absender=role,
@@ -1825,6 +1829,119 @@ class ChatService:
             return str(cast(dict[str, Any], result).get("erledigt") or "YouTube ist offen.")
         return befehle.failure_text(result) if result is not None else None
 
+    # ------------------------------------------------------------------ Buchsätze (J-027)
+    def _in_quote_round(self, session_id: str | None, channel: str, local: bool) -> bool:
+        return (
+            local
+            and channel in _OWN_CHANNELS
+            and session_id is not None
+            and self.sessions.quote(session_id) is not None
+        )
+
+    async def _quote_turn(
+        self, message: str, session_id: str | None, queue: asyncio.Queue[Any], local: bool
+    ) -> bool:
+        """ "Satz merken" und die Antworten darauf, gespeicherte Sätze abrufen. Ohne Modell und
+        ohne Verlauf. False: Die Nachricht hat damit nichts zu tun."""
+        channel = current_channel.get()
+        in_round = self._in_quote_round(session_id, channel, local)
+        command = buchsaetze.parse(message)
+        if in_round and session_id is not None:
+            draft = self.sessions.quote(session_id)
+            if draft is not None and buchsaetze.leaves_round(draft, message):
+                self.sessions.set_quote(session_id, None)
+                queue.put_nowait(Notice(buchsaetze.LEFT))
+                in_round = False
+        if not in_round and command is None:
+            return False
+        maybe = not in_round and command is not None and command[0] == "vielleicht"
+        here = local and channel in _OWN_CHANNELS
+        if maybe and not (here and self.hub.server_declaring("add_note") is not None):
+            return False
+        if not here:
+            reply = buchsaetze.ONLY_HERE
+        elif self.hub.server_declaring("add_note") is None:
+            reply = buchsaetze.UNAVAILABLE
+        else:
+            async with self._turn(queue):
+                if in_round or (command is not None and command[0] == "merken"):
+                    reply = await self._quote_step(message, session_id)
+                else:
+                    assert command is not None
+                    shown = await self._show_quotes(*command)
+                    if shown is None:
+                        return False
+                    reply = shown
+                if session_id:
+                    self.sessions.keep_quote_said(session_id, reply)
+        queue.put_nowait(TextDelta(reply))
+        queue.put_nowait(None)
+        return True
+
+    def _repeats_quote(self, command: befehle.Request, session_id: str | None) -> bool:
+        """Würde "Was hast du gesagt?" jetzt einen Buchsatz wiederholen?"""
+        return (
+            command.befehl is befehle.Befehl.REPEAT
+            and session_id is not None
+            and self.sessions.said_quote(session_id)
+        )
+
+    async def _quote_step(self, message: str, session_id: str | None) -> str:
+        if session_id is None:
+            return "Einen Satz merken geht nur im Gespräch."
+        step = buchsaetze.advance(self.sessions.quote(session_id) or buchsaetze.Draft(), message)
+        draft, reply = step.draft, step.reply
+        if draft is not None and step.save:
+            saved = await self._quote_tool(
+                "save_quote",
+                RiskClass.WRITE_LOCAL,
+                {"text": draft.text, "buch": draft.book, "seite": step.page},
+            )
+            if saved is None:
+                reply = buchsaetze.NOT_SAVED
+            else:
+                draft = None
+                reply = befehle.failure_text(saved) or buchsaetze.saved_text(saved)
+        elif draft is not None and not reply:  # Satz verstanden: jetzt nach dem Buch fragen
+            books = await self._quote_tool("list_quote_books", RiskClass.READ, {})
+            draft = replace(draft, last_book=str((books or {}).get("zuletzt") or ""))
+            reply = buchsaetze.ask_book(draft)
+        self.sessions.set_quote(session_id, draft)
+        return reply
+
+    async def _show_quotes(self, kind: str, book: str) -> str | None:
+        """None: Das war wohl doch keine Frage nach gespeicherten Sätzen."""
+        if kind == "buecher":
+            books = await self._quote_tool("list_quote_books", RiskClass.READ, {})
+            return buchsaetze.UNAVAILABLE if books is None else buchsaetze.books_text(books)
+        found = await self._quote_tool("find_quotes", RiskClass.READ, {"buch": book})
+        if kind == "vielleicht" and not (found and found.get("genau")):
+            return None
+        if found is None:
+            return buchsaetze.UNAVAILABLE
+        spoken = current_channel.get() == "voice"
+        limit = buchsaetze.MAX_SPOKEN if spoken else buchsaetze.MAX_SHOWN
+        return buchsaetze.quotes_text(book, found, limit)
+
+    async def _quote_tool(
+        self, tool: str, risk: RiskClass, args: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        """Internes Werkzeug des Notizen-Servers (dem Modell nie angeboten). Nur mit der
+        Anfrage-Sperre aufrufen. None: nicht erreichbar."""
+        server = self.hub.server_declaring("add_note")
+        if server is None:
+            return None
+        self.hub.only = frozenset({server})  # nicht alle anderen Server mitstarten
+        try:
+            async with self.hub:
+                result: Any = await self.hub.call_internal(server, tool, risk, args=args)
+        except Exception as exc:
+            log.warning("quote_failed", tool=tool, error=type(exc).__name__)
+            return None
+        finally:
+            self.hub.only = None
+        return cast("dict[str, Any]", result) if isinstance(result, dict) else None
+
     async def _daily(
         self, command: befehle.Request, message: str, session_id: str | None
     ) -> str | None:
@@ -2180,6 +2297,8 @@ class ChatService:
                 tool_event(event)
 
         try:
+            if await self._quote_turn(message, session_id, queue, local):  # vor allem anderen
+                return
             if subagents.parse_team_request(message) == "":  # vor dem Start der Server
                 queue.put_nowait(Notice("Nach /team fehlt der Auftrag."))
                 queue.put_nowait(None)
@@ -2344,7 +2463,10 @@ class ChatService:
                 command = None  # keine Akademie: Frage ans Modell
             if command is not None and command.befehl in befehle.QUICK_COMMANDS:
                 async with self._turn(queue), self.hub:
-                    said = await self._daily(command, message, session_id)
+                    if not local and self._repeats_quote(command, session_id):
+                        said = buchsaetze.ONLY_HERE  # HUD, Stimme und Handy teilen das Gespräch
+                    else:
+                        said = await self._daily(command, message, session_id)
                 if said is not None:
                     queue.put_nowait(TextDelta(said))
                     queue.put_nowait(None)

@@ -32,6 +32,18 @@ _HABIT_SCHEMA = (
         PRIMARY KEY (habit_id, day)
     )""",
 )
+# Buchsätze (J-027): eigene Tabelle, damit list_notes sie nie dem Modell zeigt. Die Schlüssel sind
+# Satz und Buch ohne Satzzeichen und Großschreibung: derselbe Satz kommt je Buch nur einmal hinein.
+_QUOTE_SCHEMA = """CREATE TABLE IF NOT EXISTS quotes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    text TEXT NOT NULL,
+    book TEXT NOT NULL,
+    page INTEGER,
+    created TEXT NOT NULL,
+    text_key TEXT NOT NULL,
+    book_key TEXT NOT NULL,
+    UNIQUE (book_key, text_key)
+)"""
 
 # Spalten, die später dazugekommen sind; ältere Dateien werden beim Öffnen ergänzt.
 # kind: NULL = Notiz/Aufgabe, "timer" = Timer oder Wecker (M4.13). Timer erscheinen nicht unter
@@ -91,6 +103,20 @@ class Note:
         return self.done_at is not None
 
 
+@dataclass(frozen=True)
+class Quote:
+    id: int
+    text: str
+    book: str
+    page: int | None
+
+
+def quote_key(text: str) -> str:
+    """Nur Buchstaben und Ziffern, klein: so vergleicht die Ablage Sätze und Buchtitel."""
+    letters = "".join(c if c.isalnum() else " " for c in text.casefold())
+    return " ".join(letters.split())
+
+
 def _when(value: object) -> datetime | None:
     return datetime.fromisoformat(str(value)) if value else None
 
@@ -130,7 +156,7 @@ class NoteStore:
         path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as conn:
             conn.execute(_SCHEMA)
-            for statement in _HABIT_SCHEMA:
+            for statement in (*_HABIT_SCHEMA, _QUOTE_SCHEMA):
                 conn.execute(statement)
             existing = {row[1] for row in conn.execute("PRAGMA table_info(notes)")}
             for column, kind in _EXTRA_COLUMNS:
@@ -351,3 +377,32 @@ class NoteStore:
                 "UPDATE habits SET archived_at = ? WHERE id = ? AND archived_at IS NULL",
                 (stamp, habit_id),
             )
+
+    # ------------------------------------------------------------------ Buchsätze (J-027)
+    def add_quote(
+        self, text: str, book: str, page: int | None, now: datetime | None = None
+    ) -> tuple[Quote, bool]:
+        """Der gespeicherte Satz und ob er neu ist. Ein bekanntes Buch behält seine Schreibweise."""
+        created = (now or datetime.now(UTC)).isoformat(timespec="seconds")
+        keys = (quote_key(book), quote_key(text))
+        with self._connect() as conn:
+            known = conn.execute(
+                "SELECT book FROM quotes WHERE book_key = ? ORDER BY id LIMIT 1", keys[:1]
+            ).fetchone()
+            cur = conn.execute(
+                "INSERT OR IGNORE INTO quotes (text, book, page, created, book_key, text_key)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (text, known[0] if known else book, page, created, *keys),
+            )
+            row = conn.execute(
+                "SELECT id, text, book, page FROM quotes WHERE book_key = ? AND text_key = ?", keys
+            ).fetchone()
+        return Quote(*row), cur.rowcount > 0
+
+    def quotes(self) -> list[Quote]:
+        """Alle Sätze, nach Buch und Seite sortiert (ohne Seite am Ende)."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT id, text, book, page FROM quotes ORDER BY book_key, page IS NULL, page, id"
+            ).fetchall()
+        return [Quote(*row) for row in rows]

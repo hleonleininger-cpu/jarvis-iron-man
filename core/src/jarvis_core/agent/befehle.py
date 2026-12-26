@@ -2820,6 +2820,19 @@ _SPLIT_NUMBER = re.compile(
 )
 
 
+def spoken_number(word: str) -> int | None:
+    """Ein Zahlwort von eins bis 999 ("zweihundertfünf"), sonst None."""
+    said = word.casefold()
+    if said in _SPOKEN_NUMBERS:
+        return _SPOKEN_NUMBERS[said]
+    hundreds, found, rest = said.partition("hundert")
+    lead = _SPOKEN_NUMBERS.get(hundreds, 0) if hundreds else 1
+    tail = _SPOKEN_NUMBERS.get(rest.removeprefix("und"), 0) if rest else 0
+    if not found or not 0 < lead < 10 or (rest and not 0 < tail < 100):
+        return None
+    return lead * 100 + tail
+
+
 def heard_as_said(message: str) -> str:
     text = _NUMBER_BEFORE_UNIT.sub(lambda m: str(_SPOKEN_NUMBERS[m[1].casefold()]), message)
     text = _SPLIT_NUMBER.sub(lambda m: str(int(m[1]) + int(m[2])), text)

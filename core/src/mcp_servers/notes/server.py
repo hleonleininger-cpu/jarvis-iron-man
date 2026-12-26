@@ -15,7 +15,7 @@ from typing import Any
 from mcp.server.mcpserver import MCPServer
 
 from mcp_servers.calendar.timeutil import TZ, normalize_when
-from mcp_servers.notes.store import NORMAL_PRIORITY, TIMER, Habit, Note, NoteStore
+from mcp_servers.notes.store import NORMAL_PRIORITY, TIMER, Habit, Note, NoteStore, quote_key
 
 DEFAULT_FILE = Path.home() / ".jarvis" / "notizen.sqlite3"
 MAX_TEXT_LENGTH = 1000
@@ -26,6 +26,8 @@ MAX_TIMERS = 20
 MAX_CATEGORY = 60
 MAX_HABITS = 30
 MAX_HABIT_NAME = 80
+MAX_BOOK = 120
+MAX_PAGE = 99_999
 WEEKDAYS = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
 PRIORITIES = {"niedrig": 1, "normal": NORMAL_PRIORITY, "hoch": 3}
 PRIORITY_NAMES = {number: name for name, number in PRIORITIES.items()}
@@ -525,6 +527,49 @@ def archive_habit_data(id: int) -> dict[str, Any]:
     return {"ok": True, "beendet": habit.name, "id": id}
 
 
+# ------------------------------------------------------------------ Buchsätze (J-027)
+def save_quote_data(text: str, buch: str, seite: int | None) -> dict[str, Any]:
+    text, book = text.strip(), buch.strip()
+    if not quote_key(text):
+        return _fail("Der Satz fehlt.")
+    if len(text) > MAX_TEXT_LENGTH:
+        return _fail(f"Der Satz darf höchstens {MAX_TEXT_LENGTH} Zeichen lang sein.")
+    if not quote_key(book):
+        return _fail("Der Buchtitel fehlt.")
+    if len(book) > MAX_BOOK:
+        return _fail(f"Der Buchtitel darf höchstens {MAX_BOOK} Zeichen lang sein.")
+    if seite is not None and not 1 <= seite <= MAX_PAGE:
+        return _fail(f"Die Seite muss zwischen 1 und {MAX_PAGE} liegen.")
+    quote, new = store().add_quote(text, book, seite)
+    return {"ok": True, "neu": new, "buch": quote.book, "seite": quote.page}
+
+
+def list_quote_books_data() -> dict[str, Any]:
+    quotes = store().quotes()
+    counts: dict[str, int] = {}
+    for quote in quotes:
+        counts[quote.book] = counts.get(quote.book, 0) + 1
+    last = max(quotes, key=lambda q: q.id, default=None)
+    return {
+        "ok": True,
+        "buecher": [{"buch": book, "anzahl": count} for book, count in counts.items()],
+        "zuletzt": last.book if last else None,
+    }
+
+
+def find_quotes_data(buch: str) -> dict[str, Any]:
+    """Das Buch mit genau diesem Titel, sonst alle, deren Titel ihn enthält."""
+    wanted = quote_key(buch)
+    quotes = store().quotes() if wanted else []
+    exact = [q for q in quotes if quote_key(q.book) == wanted]
+    hits = exact or [q for q in quotes if wanted in quote_key(q.book)]
+    return {
+        "ok": True,
+        "genau": bool(exact),
+        "saetze": [{"buch": q.book, "seite": q.page, "text": q.text} for q in hits],
+    }
+
+
 # ------------------------------------------------------------------ Timer und Wecker (M4.13)
 def _timer_dict(note: Note, now: datetime) -> dict[str, Any]:
     assert note.remind_at is not None
@@ -771,6 +816,24 @@ def take_due_reminders(nur_timer: bool = False) -> dict[str, Any]:
 def preview_complete_note(id: int) -> dict[str, Any]:
     """Interne Vorschau für complete_note (schreibt nichts)."""
     return preview_complete_data(id)
+
+
+@mcp.tool()
+def save_quote(text: str, buch: str, seite: int | None = None) -> dict[str, Any]:
+    """Intern für den Core: Buchsatz speichern. Wird dem Modell nie angeboten."""
+    return save_quote_data(text, buch, seite)
+
+
+@mcp.tool()
+def list_quote_books() -> dict[str, Any]:
+    """Intern für den Core: Bücher mit gespeicherten Sätzen. Wird dem Modell nie angeboten."""
+    return list_quote_books_data()
+
+
+@mcp.tool()
+def find_quotes(buch: str) -> dict[str, Any]:
+    """Intern für den Core: Sätze aus einem Buch. Wird dem Modell nie angeboten."""
+    return find_quotes_data(buch)
 
 
 def main() -> None:

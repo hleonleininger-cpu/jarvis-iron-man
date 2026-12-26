@@ -16,6 +16,8 @@ from dataclasses import dataclass, field
 
 from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, TextPart, UserPromptPart
 
+from jarvis_core.agent.buchsaetze import ROUND_SECONDS, Draft
+
 DEFAULT_MAX_TURNS = 10
 DEFAULT_MAX_CHARS = 16_000
 MAX_SESSIONS = 32
@@ -54,6 +56,9 @@ class _Turn:
 class _Session:
     last_used: float
     turns: list[_Turn] = field(default_factory=lambda: [])
+    quote: Draft | None = None  # offene Runde "Satz merken" (J-027), nie im Verlauf
+    quote_at: float = 0.0
+    quote_said: str = ""  # letzte Antwort zu Buchsätzen: nie an ein anderes Gerät
     mail_read: bool = False  # Mailinhalt steht im Verlauf (M6.4): Senden bleibt gesperrt
     mail_at: float | None = None  # letzte Frage zu Mails (ADR-035)
     said: str = ""  # zuletzt ausgegebener Text, nur für "Was hast du gesagt?"
@@ -213,6 +218,36 @@ class SessionStore:
         self._expire()
         session = self._sessions.get(session_id)
         return session.said if session else ""
+
+    def quote(self, session_id: str) -> Draft | None:
+        """Die offene Runde "Satz merken"; nach ROUND_SECONDS ohne Antwort ist sie weg."""
+        self._expire()
+        session = self._sessions.get(session_id)
+        if session is None or self._clock() - session.quote_at > ROUND_SECONDS:
+            return None
+        return session.quote
+
+    def set_quote(self, session_id: str, draft: Draft | None) -> None:
+        session = self._opened(session_id)
+        session.quote, session.quote_at = draft, self._clock()
+
+    def keep_quote_said(self, session_id: str, reply: str) -> None:
+        self._opened(session_id).quote_said = reply
+
+    def said_quote(self, session_id: str) -> bool:
+        """Ging es in der letzten Ausgabe ("Was hast du gesagt?") um Buchsätze?"""
+        self._expire()
+        session = self._sessions.get(session_id)
+        return (
+            session is not None
+            and bool(session.quote_said)
+            and (session.quote_said in session.said)
+        )
+
+    def end_quotes(self) -> None:
+        """Not-Aus, oder die Stimme hört nicht mehr zu: Was jetzt kommt, ist kein Buchsatz mehr."""
+        for session in self._sessions.values():
+            session.quote = None
 
     def _opened(self, session_id: str) -> _Session:
         self._expire()
