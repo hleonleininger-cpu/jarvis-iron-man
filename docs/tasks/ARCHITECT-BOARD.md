@@ -9,8 +9,8 @@ Aktueller Tagesplan: `ARBEITSPLAN-2026-12-26.md`.
 ## A: Version 1.0
 | Nr. | Aufgabe | Abnahmekriterium | Status |
 |---|---|---|---|
-| A1 | Zweige `v1-netz`, `v1-iphone-sperre`, `v1-buchsaetze`, `v1-neustart`, `v1-abnahme`, `v1-vorlagen`, `pc-v1` zu einem Kandidaten verbinden | Core, HUD, Rust und Windows grün auf dem gemeinsamen Stand | PARTIAL (`claude/v1-kandidat`; Core, HUD, Windows-Bau grün; Rust-Tests am Mac und Gerätetest offen) |
-| A2 | T23 am Mac | jeder Schritt mit Ergebnis und Nachweis; Fehler als Aufgabe erfasst | BLOCKED (Master) |
+| A1 | Zweige `v1-netz`, `v1-iphone-sperre`, `v1-buchsaetze`, `v1-neustart`, `v1-abnahme`, `v1-vorlagen`, `pc-v1` zu einem Kandidaten verbinden | Core, HUD, Rust und Windows grün auf dem gemeinsamen Stand | COMPLETE (`claude/v1-kandidat` a6c96e5; CI, Mac mit Core, HUD, Rust grün; Gerätetest ist A2 und A3) |
+| A2 | T23 am Mac | jeder Schritt mit Ergebnis und Nachweis; Fehler als Aufgabe erfasst | PARTIAL (N1, N2 bestanden am 26.12.; Rest mit Master) |
 | A3 | T24 am PC | wie A2 | BLOCKED (Master) |
 | A4 | Rückfragen am iPhone nach Bildschirmblick (E5) | Terminfrage kommt am iPhone an, Systembefehl nur am Rechner, Test | BLOCKED (E5) |
 | A5 | Neustart nach Absturz am PC einrichten (J-023) | Prozess beendet, startet wieder; nach bewusstem Stopp nicht | BLOCKED (Masters Ja) |
