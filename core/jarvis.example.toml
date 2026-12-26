@@ -390,6 +390,11 @@ list_leads = "READ"
 set_project_status = "WRITE_LOCAL"
 save_draft = "WRITE_LOCAL"
 save_message_draft = "WRITE_LOCAL"
+# Arbeitsaufgaben mit Priorität, Übernahme, Checkpoint und Protokoll (ADR-042).
+add_task = "WRITE_LOCAL"
+list_tasks = "READ"
+claim_task = "WRITE_LOCAL"
+report_task = "WRITE_LOCAL"
 
 # Forge (M10.1): Git, Tests, Code-Review und Build-Stand per Sprache für deine Projekte. Nur Projekte,
 # die du hier einträgst, mit Namen: "Wie steht es um jarvis?", "Lass die Tests von jarvis laufen",

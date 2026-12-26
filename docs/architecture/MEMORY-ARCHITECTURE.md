@@ -5,7 +5,7 @@
 |---|---|---|
 | Langzeitgedächtnis (fakt, vorliebe, person, projekt, regel, sonstiges), Journal | `gedaechtnis.sqlite3`, `journal/` | `memory` (ADR-019) |
 | Notizen, Aufgaben, Listen | `notizen.sqlite3` | `notes` (ADR-012) |
-| Projekte und Aufträge | `projekte.sqlite3` | `projekte` (ADR-016) |
+| Projekte, Aufträge, Arbeitsaufgaben (ADR-042) | `projekte.sqlite3` | `projekte` (ADR-016) |
 | Lernen, Kunden, Vinted | je eigene Datei | `akademie`, `kunden`, `vinted` |
 | Gesprächsverlauf | nur im Arbeitsspeicher (ADR-009) | Core |
 
