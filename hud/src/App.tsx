@@ -236,14 +236,15 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   const current = Math.max(clock, now());
   const stopped = state.stoppedAt !== null && current - state.stoppedAt < STOP_NOTICE_MS;
   const ring = ringOf(state, current);
-  const brain = !overlay && !showFull(settings.view);
+  const slim = !overlay && settings.mac; // Mac-Ansicht (B2): nur Gehirn, Status, Rückfragen, Not-Aus
+  const brain = !overlay && (slim || !showFull(settings.view));
   const full = !overlay && !brain;
-  const meeting = !overlay && inMeeting(state, current);
+  const meeting = !overlay && !slim && inMeeting(state, current);
   const threeD = !webglFailed && full && wants3d(settings.threeD);
   // Situatives HUD (M3.7): was gerade wichtig ist, steht vorn; im Overlay nur das.
   const { focus, why } = focusOf({ state, tiles, now: current });
   // Gehirn-Ansicht (M3.13): nur die Kugel; Arbeit, Termin und Rückfrage holen ihr Panel nach vorn.
-  const shown = overlay || brain ? overlayPanels(focus) : { activity: true, tiles: true };
+  const shown = slim ? { activity: false, tiles: false } : overlay || brain ? overlayPanels(focus) : { activity: true, tiles: true };
   const spoken = [...state.messages].reverse().find((m) => m.role !== "me");
   const caption = spoken ? (spoken.text.length > CAPTION_CHARS ? `${spoken.text.slice(0, CAPTION_CHARS)} …` : spoken.text) : null;
   // Gesicht statt Kugel; im Overlay bleibt immer die Kugel (schwebend).
@@ -292,7 +293,7 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   }, [state.connected, ring, state.confirms.length, state.stoppedAt, state.stopFailed, state.remindedAt, play]);
 
   return (
-    <div className={`hud${overlay ? " overlay" : ""}${brain ? " brain" : ""}${full ? " full" : ""}${face ? " face" : ""}${quiet ? " quiet" : ""}${ring === "speaking" ? " talking" : ""}${state.inputActive ? " input-active" : ""}`}>
+    <div className={`hud${overlay ? " overlay" : ""}${brain ? " brain" : ""}${slim ? " mac" : ""}${full ? " full" : ""}${face ? " face" : ""}${quiet ? " quiet" : ""}${ring === "speaking" ? " talking" : ""}${state.inputActive ? " input-active" : ""}`}>
       {booting ? <BootSequence connected={state.connected} onDone={endBoot} /> : null}
       {face ? (
         <SafeBoundary onError={noWebgl}>
@@ -367,7 +368,7 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
               {orbOn || face ? null : <Visualizer level={state.level} now={now} />}
             </StateRing>
           </FloatingBall>}
-          {brain && caption ? (
+          {brain && !slim && caption ? (
             <p className="caption" aria-live="polite">
               {caption}
             </p>
@@ -379,9 +380,9 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
           </div>
         </div>
         {shown.activity ? <ActivityList activities={state.activities} focused={focus === "activity"} /> : null}
-        {overlay || (brain && !typing) ? null : <ChatPanel messages={state.messages} busy={state.chatting} name={state.assistant} onSend={send} />}
+        {overlay || slim || (brain && !typing) ? null : <ChatPanel messages={state.messages} busy={state.chatting} name={state.assistant} onSend={send} />}
       </main>
-      {brain ? (
+      {brain && !slim ? (
         <button type="button" className="keyboard" aria-pressed={typing} onClick={() => setTyping((open) => !open)}>
           {typing ? "Schließen" : "Tastatur"}
         </button>

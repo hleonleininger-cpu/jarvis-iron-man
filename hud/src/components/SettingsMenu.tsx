@@ -32,6 +32,10 @@ export function SettingsMenu({ settings, onChange }: { settings: Settings; onCha
             <option value="gesicht">Gesicht</option>
           </select>
         </label>
+        <label title="Nur Gehirn, Status, Rückfragen und Not-Aus: kein Gespräch, keine Kacheln, kein Antworttext.">
+          <input type="checkbox" checked={settings.mac} onChange={(e) => onChange({ ...settings, mac: e.target.checked })} />
+          Mac-Ansicht
+        </label>
         <label>
           <input type="checkbox" checked={settings.boot} onChange={(e) => onChange({ ...settings, boot: e.target.checked })} />
           Startanimation

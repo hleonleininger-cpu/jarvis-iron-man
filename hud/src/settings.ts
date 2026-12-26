@@ -14,6 +14,7 @@ export interface Settings {
   scheme: Scheme; // Farbschema (M3.12), auch per Sprache
   view: View; // Ansicht (M3.13): nur die Kugel ("gehirn") oder alles ("voll")
   look: Look; // Aussehen (M17.11): Staubkugel oder Gesicht
+  mac: boolean; // Mac-Ansicht (B2): nur Gehirn, Status, Rückfragen und Not-Aus; Standard aus
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -24,6 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
   scheme: "rot",
   view: "gehirn",
   look: "kugel",
+  mac: false,
 };
 const KEY = "jarvis.hud.settings";
 
@@ -41,6 +43,7 @@ export function loadSettings(storage: Pick<Storage, "getItem"> | undefined = glo
       threeD,
       scheme,
       view,
+      mac: value.mac === true,
       boot: typeof value.boot === "boolean" ? value.boot : DEFAULT_SETTINGS.boot,
       sound: typeof value.sound === "boolean" ? value.sound : DEFAULT_SETTINGS.sound,
       volume:
