@@ -12,8 +12,8 @@ Kandidat: `claude/v1-kandidat`. `claude/m14-team` bekommt bis zur Abnahme nur Do
 ## Noch zu übernehmen, je nach grüner CI und Durchsicht
 | Zweig | Inhalt | In 1.0 |
 |---|---|---|
-| `claude/v1-j020` | Erinnerung geht nicht verloren | ja |
-| `claude/v1-satzrunde` | Core erfährt vom Abbruch der Satzrunde | ja, wenn nachgestellt |
+| `claude/v1-j020` | Erinnerung geht nicht verloren | übernommen |
+| `claude/v1-satzrunde` | Core erfährt vom Abbruch der Satzrunde | übernommen |
 | `claude/b2-mac-ansicht` | Mac zeigt nur das Gehirn | nein, Vorgabe aus, nach 1.0 |
 | P1 bis P5 | Selbstverbesserung | nur, was bis 03.01. stabil ist, sonst nach 1.0 |
 
