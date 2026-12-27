@@ -242,6 +242,10 @@ end tell''',
                 return
         raise PcError("Weder Spotify noch Musik läuft. Starte zuerst einen Player.")
 
+    def notify(self, text: str) -> None:
+        """Eine Mitteilung nur zur Anzeige; der Text kommt als Argument, nie ins Skript."""
+        _script(self._run, 'display notification (item 1 of argv) with title "JARVIS"', text)
+
     def set_clipboard(self, text: str) -> None:
         self._run(["/usr/bin/pbcopy"], text)
 

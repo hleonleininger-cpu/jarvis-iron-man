@@ -37,6 +37,7 @@ from jarvis_core.agent import (
 )
 from jarvis_core.agent.backup_job import BackupJob
 from jarvis_core.agent.confirmation import OPEN, ConfirmDone, ConfirmRequest
+from jarvis_core.agent.fernaktionen import Action, ActionHub
 from jarvis_core.agent.geraete import Device, DeviceRegistry
 from jarvis_core.agent.heartbeat import Finding, Heartbeat, HeartbeatState
 from jarvis_core.agent.heimnetz import HomeNetwork
@@ -140,6 +141,10 @@ class ConfirmAnswer(BaseModel):
     # Gesprochene Phrase: "bestaetigt" ("Ja, bestätigt") oder "ausfuehren" ("Ja, ausführen").
     # IRREVERSIBLE per Stimme braucht "ausfuehren" (ADR-025).
     phrase: Literal["bestaetigt", "ausfuehren"] | None = None
+
+
+class ActionResult(BaseModel):
+    status: Literal["ok", "abgelehnt", "fehler"]
 
 
 class ScreenSwitch(BaseModel):
@@ -441,6 +446,10 @@ def create_app(
     mirror = PeerMirror(settings.spiegel, service.status)
     runs = laeufe.Runs(RUN_CUT_OFF, KEEPALIVE)
     recognizer = ton.Recognizer(transcribe)
+    devices = DeviceRegistry(settings.data_dir)
+    actions = ActionHub(devices)
+    if settings.geraete.aktiv:  # ohne Geräte-Token gibt es kein Ziel
+        service.fernaktionen = actions
 
     async def publish_profile() -> None:
         """Hardware-Profil fürs HUD (M3.10), einmal im Hintergrund: die Erkennung startet
@@ -483,6 +492,7 @@ def create_app(
     app.state.service = service  # für Tests und Werkzeuge, die den laufenden Service brauchen
     app.state.watcher = watcher
     app.state.laeufe = runs
+    app.state.fernaktionen = actions
     app.state.settings = settings
     # Nur Anfragen an die eigene Adresse annehmen: sonst könnte eine fremde Webseite per
     # DNS-Rebinding im Browser des Nutzers mit dem Core sprechen (ADR-003).
@@ -492,7 +502,6 @@ def create_app(
     expected = api_token.encode() if api_token else None
 
     everyone_needs_token = token_required(settings)
-    devices = DeviceRegistry(settings.data_dir)
     lockout = Lockout()
 
     def device_or_refuse(request: Request, authorization: str | None) -> Device:
@@ -515,6 +524,10 @@ def create_app(
         """Für offene Ströme: False, sobald das Gerät widerrufen oder erneuert wurde."""
         token: str | None = getattr(http.state, "device_token", None)
         return token is None or devices.check(token) is not None
+
+    def device_name(http: Request) -> str | None:
+        device = _device_of(http)
+        return device.name if device is not None else None
 
     def note_device(http: Request) -> None:
         if (device := _device_of(http)) is not None:  # Name im Audit, ohne Inhalte
@@ -664,6 +677,7 @@ def create_app(
                 session_id=session_id,
                 accepted_at=accepted_at,
                 local=local,
+                device=device_name(http),
             )
             try:
                 async with aclosing(with_keepalive(stream, keepalive_seconds)) as alive:
@@ -744,6 +758,7 @@ def create_app(
             session_id=session_id,
             accepted_at=service.stop_count,
             local=_is_loopback(http.client.host if http.client else ""),
+            device=device_name(http),
         )
         ok = False
         try:
@@ -945,13 +960,48 @@ def create_app(
         lines = widget_lines(await tiles.tiles(), datetime.now(TZ).date())
         return {"zeilen": lines, "text": "\n".join(lines)}
 
+    async def action_events(http: Request, device: str) -> AsyncIterator[str]:
+        with actions.connect(device) as queue:
+            yield _sse("ready", {})
+            async with aclosing(with_keepalive(merge_queues(queue), keepalive_seconds)) as items:
+                item: Action | None
+                async for item in items:
+                    if not still_valid(http):  # widerrufen: nichts mehr an dieses Gerät
+                        return
+                    if item is None:
+                        yield KEEPALIVE
+                    elif actions.live(item):  # Verfallenes und Verworfenes nie nachliefern
+                        yield _sse(
+                            "aktion",
+                            {"id": item.id, "aktion": item.name, "argumente": item.args},
+                        )
+
+    @app.post("/v1/aktion/{aktion_id}", dependencies=guarded)
+    async def action_result(  # pyright: ignore[reportUnusedFunction]
+        aktion_id: str, result: ActionResult, http: Request
+    ) -> dict[str, str]:
+        device = with_right(http, "aktionen")
+        if not actions.answer(aktion_id, device.name, result.status):
+            raise HTTPException(status_code=404, detail="Unbekannte oder verfallene Aktion.")
+        return {"status": "ok"}
+
     @app.get("/v1/events", dependencies=guarded)
-    async def events_stream(http: Request) -> StreamingResponse:  # pyright: ignore[reportUnusedFunction]
+    async def events_stream(  # pyright: ignore[reportUnusedFunction]
+        http: Request, nur: Literal["aktionen"] | None = None
+    ) -> StreamingResponse:
         """Dauerhafter Stream für Meldungen ohne Anfrage: Erinnerungen (ADR-013), Rückfragen
         (auch auf einem anderen Gerät beantwortbar) und Status-Ereignisse fürs HUD (M3, ADR-024;
         nie Inhalte). Beim Verbinden kommt der aktuelle Stand als `snapshot`. Rückfragen, die
         Bildschirm- oder Kamerainhalt zeigen, gehen nur an dieses Gerät selbst."""
         here = _is_loopback(http.client.host if http.client else "")
+
+        if nur == "aktionen":  # eigener Strom eines Geräts, nur für Aktionen an dieses Gerät
+            device = with_right(http, "aktionen")
+            return StreamingResponse(
+                action_events(http, device.name),
+                media_type="text/event-stream",
+                headers=SSE_HEADERS,
+            )
 
         async def events() -> AsyncIterator[str]:
             yield _sse("ready", {"erinnerungen": watcher.enabled})

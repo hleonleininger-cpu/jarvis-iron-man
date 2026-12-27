@@ -51,6 +51,7 @@ from jarvis_core.agent import (
     buchsaetze,
     cloud,
     diagnose,
+    fernaktionen,
     heartbeat,
     modi,
     nachtschicht,
@@ -79,7 +80,7 @@ from jarvis_core.mcp_hub import (
 )
 from jarvis_core.mcp_hub.hub import AWAY_MESSAGE, SCREEN_OFF_MESSAGE, USER_DECLINED_MESSAGE
 from jarvis_core.mcp_hub.select import Selection, ToolSelector
-from jarvis_core.policy import RiskClass
+from jarvis_core.policy import Decision, RiskClass, decide
 from jarvis_core.status import MAX_TEXT, StatusBus
 from mcp_servers.ollama_names import cloud_refusal, is_cloud_model
 
@@ -566,6 +567,8 @@ class ChatService:
         self._tasks: set[asyncio.Task[None]] = set()
         self._stopped: set[asyncio.Task[None]] = set()
         self.stop_count = 0  # zählt Not-Aus-Auslösungen (siehe `stream`, Parameter accepted_at)
+        # Aktionen auf eigenen Geräten (ADR-053); nur der Server mit [geraete] setzt sie.
+        self.fernaktionen: fernaktionen.ActionHub | None = None
         self._pc_stop_server, self._log_dir = pc_stop, log_dir
         self._pc_stop: asyncio.Task[None] | None = None
         self.recording = FlowRecording(
@@ -680,6 +683,8 @@ class ChatService:
         self.stop_count += 1
         self.wake_locked = True  # kein automatisches Wecken mehr bis zum Neustart (M7.3)
         self.broker.reject_all()
+        if self.fernaktionen is not None:
+            self.fernaktionen.cancel_all()
         self.sessions.end_quotes()
         if self.hub.has_input_servers:  # Maus und Tastatur (M4.7): Marke vor jedem Schritt
             power.write_stop_marker()
@@ -724,6 +729,7 @@ class ChatService:
         session_id: str | None = None,
         accepted_at: int | None = None,
         local: bool = True,
+        device: str | None = None,
     ) -> AsyncGenerator[StreamEvent]:
         """Liefert Ereignisse. Schreibt genau einen Chat-Audit-Eintrag (ohne Inhalte).
 
@@ -802,6 +808,7 @@ class ChatService:
         confirmer_token = current_confirmer.set(confirmer)
         guard_token = current_guard.set(guard)
         role_token = rollen.current_role.set(role)
+        device_token = fernaktionen.current_device.set(device)
         try:
             task = asyncio.create_task(self._run(message, session_id, queue, usage, routed, local))
         finally:
@@ -809,6 +816,7 @@ class ChatService:
             current_confirmer.reset(confirmer_token)
             current_guard.reset(guard_token)
             rollen.current_role.reset(role_token)
+            fernaktionen.current_device.reset(device_token)
         self._tasks.add(task)
         run = next(self._runs)
         self._active_runs.add(run)
@@ -1727,6 +1735,36 @@ class ChatService:
         self.set_mode("focus", current_channel.get(), request.minutes)  # endet mit dem Timer
         return befehle.focus_started(request.minutes)
 
+    async def _device_order(self, message: str, local: bool, queue: asyncio.Queue[Any]) -> bool:
+        """ "… am Mac" vom PC-Core aus (ADR-053): nur Masters eigener fester Satz, am PC oder am
+        Gerät selbst. Das Modell kommt nie dazu. False: der Satz geht seinen alten Weg."""
+        hub = self.fernaktionen
+        order = fernaktionen.parse_order(message) if hub is not None else None
+        if hub is None or order is None or not hub.available():
+            return False
+        action, args = order
+        channel = current_channel.get()
+        requester = fernaktionen.current_device.get()
+        own = channel in ("voice", "api") and (local or requester is not None)
+        target = hub.target(requester) if own else None
+        if not own or (requester is not None and target is None):
+            said = fernaktionen.NOT_FROM_HERE
+            self.record_event(channel, f"mac_{action}", "WRITE_LOCAL", "DENY", "error")
+        elif decide(RiskClass.WRITE_LOCAL) is not Decision.ALLOW:
+            return False
+        else:
+            outcome = "nicht_verbunden" if target is None else await hub.send(target, action, args)
+            said = fernaktionen.REPLIES[outcome]
+            self.record_event(
+                channel, f"mac_{action}", "WRITE_LOCAL", "ALLOW",
+                "ok" if outcome == "ok" else "error",
+            )  # fmt: skip
+            if target is not None:
+                self.record_event(channel, f"geraet_{target}", "READ", "ALLOW", "ok")
+        queue.put_nowait(TextDelta(said))
+        queue.put_nowait(None)
+        return True
+
     async def _pc_order(self, message: str, local: bool, queue: asyncio.Queue[Any]) -> bool:
         """ "… am PC" (M17.21): an den PC-Core schicken und dessen Antwort ausgeben. False:
         der Satz bleibt hier. Die Antwort kommt nie in den Verlauf und nie ans Modell."""
@@ -2345,6 +2383,8 @@ class ChatService:
                 queue.put_nowait(None)
                 return
             if await self._pc_order(message, local, queue):
+                return
+            if await self._device_order(message, local, queue):
                 return
             message = self._here(message, local)
             if diagnose.is_diagnose_request(message):  # ohne Modell (M4.12)

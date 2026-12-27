@@ -359,6 +359,10 @@ class VoiceConfig(BaseModel):
     # Die Äußerung direkt nach "Hey Jarvis" am PC erkennen lassen (ADR-047). Braucht am PC das
     # Recht `ton` für dieses Gerät.
     erkennung_am_pc: bool = False
+    # Was der PC auf diesem Rechner auslösen darf (ADR-047); leer = nichts. Nur dieser Rechner
+    # ändert die Liste. Apps öffnen nur mit Namen aus `aktion_apps`.
+    aktionen: list[Literal["app", "lautstaerke", "medien", "mitteilung"]] = []
+    aktion_apps: list[str] = []
     # "auto" (nur Deutsch und Englisch) riet oft die falsche Sprache. "en", "hi" (Hindi) und "pt"
     # (brasilianisches Portugiesisch): verstehen, antworten und sprechen in dieser Sprache; feste
     # Befehle bleiben deutsch. Nach dem Wechsel einmal `jarvis voice setup` (lädt die Stimme).
@@ -475,6 +479,12 @@ class VoiceConfig(BaseModel):
                 "erkennung_am_pc geht nicht mit pre_roll_seconds: Ton von vor dem Weckwort "
                 "verlässt diesen Rechner nicht (pre_roll_seconds = 0)."
             )
+        return self
+
+    @model_validator(mode="after")
+    def _actions_need_a_device(self) -> "VoiceConfig":
+        if self.aktionen and not self.geraet_token:
+            raise ValueError("voice.aktionen braucht geraet_token = true.")
         return self
 
     @model_validator(mode="after")

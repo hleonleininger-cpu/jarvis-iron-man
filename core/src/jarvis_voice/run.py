@@ -8,11 +8,14 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings
 from jarvis_core.config.settings import VoiceConfig
 from jarvis_voice.clap import ClapDetector
 from jarvis_voice.cli_parts import ConsoleIndicator, NeverWake, NoSource, NullSink, core_client
+from jarvis_voice.core_client import HttpCoreClient
 from jarvis_voice.engines import MissingPackage
+from jarvis_voice.fernaktionen import Executor, serve_actions
 from jarvis_voice.hotkeys import HotkeyListener
 from jarvis_voice.models import (
     LANGUAGE_VOICES,
@@ -255,6 +258,19 @@ def start_hotkeys(settings: Settings, session: VoiceSession) -> "HotkeyListener 
     return listener
 
 
+async def serve_device(settings: Settings, core: object) -> None:
+    """Aktionen des PCs auf diesem Rechner (ADR-053), nur wenn hier welche erlaubt sind."""
+    config = settings.voice
+    if not config.aktionen or not isinstance(core, HttpCoreClient):
+        return
+    executor = Executor(
+        actions=config.aktionen,
+        apps=config.aktion_apps,
+        audit=AuditLog(settings.audit_db_path),
+    )
+    await serve_actions(core, executor)
+
+
 async def announce_reminders(core: object, session: VoiceSession) -> None:
     """Liest fällige Erinnerungen, Timer und Wecker vor (M4.13), solange der Client läuft."""
     reminders = getattr(core, "reminders", None)
@@ -290,6 +306,7 @@ async def run(settings: Settings, echo: object) -> None:
     await asyncio.to_thread(parts.tts.warm_up)  # type: ignore[attr-defined]
     hotkeys = start_hotkeys(settings, session)
     announcer = asyncio.create_task(announce_reminders(parts.core, session))
+    device = asyncio.create_task(serve_device(settings, parts.core))
     print(
         'Bereit. Sage "Hey Jarvis"'
         + (' oder "Hey Ultron"' if settings.voice.wake_ultron else "")
@@ -300,6 +317,9 @@ async def run(settings: Settings, echo: object) -> None:
         await session.run()
     finally:
         announcer.cancel()
+        device.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await device
         if hotkeys is not None:
             hotkeys.stop()
         with contextlib.suppress(Exception):

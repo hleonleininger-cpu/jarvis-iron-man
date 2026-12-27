@@ -51,6 +51,17 @@ Core neu starten.
 2. Mac: unter `[voice]` `erkennung_am_pc = true` (`pre_roll_seconds` muss 0 sein).
 3. Nur der Satz direkt nach "Hey Jarvis" geht zum PC. Antwortet der PC nicht, erkennt der Mac selbst.
 
+## Zusatz: Aktionen am Mac (ADR-053)
+1. PC: `jarvis geraete recht mac aktionen an`.
+2. Mac, unter `[voice]` (der Mac entscheidet, was geht; leer = nichts):
+
+       aktionen = ["app", "lautstaerke", "medien", "mitteilung"]
+       aktion_apps = ["Safari", "Musik"]
+
+3. Sprachclient neu starten. Dann am PC oder Mac zum Beispiel: "Öffne Safari am Mac", "Stell die
+   Lautstärke am Mac auf 30", "Nächstes Lied am Mac", "Zeig am Mac die Mitteilung Essen ist fertig".
+   Es geht ohne Rückfrage, also auch, wenn es jemand in Hörweite sagt.
+
 ## Verloren, gestohlen, zurück
 - Sperren (wirkt sofort): `jarvis geraete widerrufen iphone`.
 - Neues Token: `jarvis geraete erneuern iphone`.

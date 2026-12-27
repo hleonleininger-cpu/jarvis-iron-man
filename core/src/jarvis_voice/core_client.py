@@ -6,6 +6,7 @@ import contextlib
 import json
 import uuid
 from collections.abc import AsyncGenerator, AsyncIterator
+from typing import Any
 
 import httpx2
 
@@ -116,6 +117,34 @@ class HttpCoreClient:
     async def _abort(self, number: str) -> None:
         with contextlib.suppress(httpx2.HTTPError):
             await self._http.post(f"/v1/chat/{number}/abbrechen", timeout=5.0)
+
+    async def actions(self) -> AsyncIterator[tuple[str, str, dict[str, Any]]]:
+        """Aktionen und Anforderungen des PCs an dieses Gerät (ADR-053), eigener Strom. Läuft,
+        bis es abgebrochen wird, und verbindet sich selbst neu."""
+        while True:
+            with contextlib.suppress(httpx2.HTTPError):
+                timeout = httpx2.Timeout(SILENT_SECONDS, connect=5.0)
+                async with self._http.stream(
+                    "GET", "/v1/events", params={"nur": "aktionen"}, timeout=timeout
+                ) as response:
+                    if response.status_code == 200:
+                        block: list[str] = []
+                        async for line in response.aiter_lines():
+                            if line:
+                                block.append(line)
+                                continue
+                            parsed = parse_sse(block)
+                            block = []
+                            if parsed and parsed[0] == "aktion":
+                                data = parsed[1]
+                                args = data.get("argumente")
+                                if isinstance(args, dict):
+                                    yield str(data.get("id")), str(data.get("aktion")), args  # pyright: ignore[reportUnknownArgumentType]
+            await asyncio.sleep(RECONNECT_SECONDS)
+
+    async def action_result(self, number: str, outcome: str) -> None:
+        with contextlib.suppress(httpx2.HTTPError):
+            await self._http.post(f"/v1/aktion/{number}", json={"status": outcome}, timeout=5.0)
 
     async def reminders(self) -> AsyncIterator[str]:
         """Texte fälliger Erinnerungen, Timer und Wecker aus /v1/events (M4.13). Läuft, bis es
