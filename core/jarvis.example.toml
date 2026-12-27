@@ -85,6 +85,7 @@ context_tokens = 8192
 # erkennung_am_pc = true   # Satz direkt nach "Hey Jarvis" am PC erkennen (Recht `ton`, ADR-052)
 # aktionen = ["app", "lautstaerke", "medien", "mitteilung"]  # was der PC hier darf (ADR-053)
 # aktion_apps = ["Safari", "Musik"]                          # nur diese Apps
+# kamera_an_pc = true  # Foto an den PC, fragt jedes Mal am Mac (ADR-054)
 # language = "de"          # de, en, hi (Hindi), pt (Brasilien) oder auto (rät oft falsch);
 #                          # nach dem Wechsel einmal "jarvis voice setup" (lädt die Stimme)
 # tts_metallic = false     # true: Stimme wie Ultron schon beim Start
@@ -780,3 +781,4 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 ## An: andere Geräte brauchen für jede Anfrage ihr eigenes Token, auch das iPhone.
 # [geraete]
 # aktiv = true
+# bildmodell = "qwen3-vl:4b"  # lokales Bildmodell am PC für Fotos vom Mac

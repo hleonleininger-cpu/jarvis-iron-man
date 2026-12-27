@@ -2905,6 +2905,10 @@ def _opening(message: str) -> str | None:
     return next(group for group in found.groups() if group).strip(" .!?")
 
 
+def says_pc(message: str) -> bool:
+    return _ON_PC.search(message) is not None
+
+
 def says_mac(message: str) -> bool:
     return _SAYS_MAC.search(message) is not None
 

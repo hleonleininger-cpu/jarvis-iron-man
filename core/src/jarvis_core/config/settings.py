@@ -343,6 +343,15 @@ class DevicesConfig(BaseModel):
     # An: andere Geräte brauchen für jede /v1/*-Anfrage ihr eigenes Token (`jarvis geraete neu`);
     # `api_token` gilt dann nur noch auf diesem Rechner.
     aktiv: bool = False
+    # Lokales Ollama-Modell mit Bildern für Fotos vom Mac (ADR-054). Ohne: kein Foto.
+    bildmodell: str | None = None
+
+    @field_validator("bildmodell")
+    @classmethod
+    def _local_picture_model(cls, value: str | None) -> str | None:
+        if value and is_cloud_model(value):
+            raise ValueError(cloud_refusal(value))
+        return value
 
 
 class VoiceConfig(BaseModel):
@@ -363,6 +372,8 @@ class VoiceConfig(BaseModel):
     # ändert die Liste. Apps öffnen nur mit Namen aus `aktion_apps`.
     aktionen: list[Literal["app", "lautstaerke", "medien", "mitteilung"]] = []
     aktion_apps: list[str] = []
+    # Ein Foto dieses Rechners an den PC (ADR-054), jedes Mal mit Rückfrage hier.
+    kamera_an_pc: bool = False
     # "auto" (nur Deutsch und Englisch) riet oft die falsche Sprache. "en", "hi" (Hindi) und "pt"
     # (brasilianisches Portugiesisch): verstehen, antworten und sprechen in dieser Sprache; feste
     # Befehle bleiben deutsch. Nach dem Wechsel einmal `jarvis voice setup` (lädt die Stimme).
@@ -483,8 +494,8 @@ class VoiceConfig(BaseModel):
 
     @model_validator(mode="after")
     def _actions_need_a_device(self) -> "VoiceConfig":
-        if self.aktionen and not self.geraet_token:
-            raise ValueError("voice.aktionen braucht geraet_token = true.")
+        if (self.aktionen or self.kamera_an_pc) and not self.geraet_token:
+            raise ValueError("voice.aktionen und voice.kamera_an_pc brauchen geraet_token = true.")
         return self
 
     @model_validator(mode="after")

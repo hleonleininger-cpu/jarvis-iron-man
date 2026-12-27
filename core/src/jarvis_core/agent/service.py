@@ -48,6 +48,7 @@ from pydantic_ai.usage import UsageLimits
 
 from jarvis_core.agent import (
     befehle,
+    bild,
     buchsaetze,
     cloud,
     diagnose,
@@ -569,6 +570,7 @@ class ChatService:
         self.stop_count = 0  # zählt Not-Aus-Auslösungen (siehe `stream`, Parameter accepted_at)
         # Aktionen auf eigenen Geräten (ADR-053); nur der Server mit [geraete] setzt sie.
         self.fernaktionen: fernaktionen.ActionHub | None = None
+        self.describe_photo: bild.Describe | None = None  # Bildmodell hier, für Fotos vom Mac
         self._pc_stop_server, self._log_dir = pc_stop, log_dir
         self._pc_stop: asyncio.Task[None] | None = None
         self.recording = FlowRecording(
@@ -730,6 +732,7 @@ class ChatService:
         accepted_at: int | None = None,
         local: bool = True,
         device: str | None = None,
+        request_id: str | None = None,
     ) -> AsyncGenerator[StreamEvent]:
         """Liefert Ereignisse. Schreibt genau einen Chat-Audit-Eintrag (ohne Inhalte).
 
@@ -809,6 +812,7 @@ class ChatService:
         guard_token = current_guard.set(guard)
         role_token = rollen.current_role.set(role)
         device_token = fernaktionen.current_device.set(device)
+        request_token = fernaktionen.current_request.set(request_id)
         try:
             task = asyncio.create_task(self._run(message, session_id, queue, usage, routed, local))
         finally:
@@ -817,6 +821,7 @@ class ChatService:
             current_guard.reset(guard_token)
             rollen.current_role.reset(role_token)
             fernaktionen.current_device.reset(device_token)
+            fernaktionen.current_request.reset(request_token)
         self._tasks.add(task)
         run = next(self._runs)
         self._active_runs.add(run)
@@ -1765,6 +1770,59 @@ class ChatService:
         queue.put_nowait(None)
         return True
 
+    async def _device_photo(self, message: str, queue: asyncio.Queue[Any]) -> bool:
+        """Kamerasatz von einem eigenen Gerät mit Recht `kamerabild` (ADR-054): das Gerät fragt
+        Master, der PC sieht sich das eine Foto an. Die Antwort kommt nie in den Verlauf und an
+        kein Gesprächsmodell. False: der Satz geht seinen alten Weg."""
+        hub, device = self.fernaktionen, fernaktionen.current_device.get()
+        channel = current_channel.get()
+        if hub is None or device is None or channel not in ("voice", "api"):
+            return False
+        command = befehle.parse_befehl(message)
+        if command is None or command.befehl is not befehle.Befehl.CAMERA:
+            return False
+        if befehle.says_pc(message) or not hub.may_photograph(device):
+            return False
+        request = fernaktionen.current_request.get()
+        if self.describe_photo is None:
+            said = "Am PC ist kein lokales Bildmodell eingerichtet, ich fotografiere nicht."
+        elif request is None:
+            said = "Ohne Anfrage-Nummer fordere ich kein Foto an."
+        else:
+            said = await self._look_at_photo(hub, device, request, command.text, queue)
+        if (guard := current_guard.get()) is not None:
+            guard.gesehen = True  # auch die Wiederholung bleibt am PC
+        queue.put_nowait(TextDelta(said))
+        queue.put_nowait(None)
+        return True
+
+    async def _look_at_photo(
+        self,
+        hub: fernaktionen.ActionHub,
+        device: str,
+        request: str,
+        question: str,
+        queue: asyncio.Queue[Any],
+    ) -> str:
+        photo = await hub.photo(device, request)
+        got = isinstance(photo, bytes)
+        self.record_event(
+            current_channel.get(), "mac_foto", "WRITE_REVERSIBLE",
+            "ALLOW" if got else "DENY", "ok" if got else "error",
+        )  # fmt: skip
+        self.record_event(current_channel.get(), f"geraet_{device}", "READ", "ALLOW", "ok")
+        if not isinstance(photo, bytes):
+            return {
+                "abgelehnt": "Gut, kein Foto.",
+                "nicht_verbunden": "Der Mac ist nicht bereit für ein Foto.",
+            }.get(photo, "Vom Mac kam kein Foto.")
+        assert self.describe_photo is not None
+        try:
+            async with self._turn(queue):
+                return await self.describe_photo(photo, question or bild.QUESTION)
+        except bild.ScreenError as exc:
+            return str(exc)
+
     async def _pc_order(self, message: str, local: bool, queue: asyncio.Queue[Any]) -> bool:
         """ "… am PC" (M17.21): an den PC-Core schicken und dessen Antwort ausgeben. False:
         der Satz bleibt hier. Die Antwort kommt nie in den Verlauf und nie ans Modell."""
@@ -2385,6 +2443,8 @@ class ChatService:
             if await self._pc_order(message, local, queue):
                 return
             if await self._device_order(message, local, queue):
+                return
+            if await self._device_photo(message, queue):
                 return
             message = self._here(message, local)
             if diagnose.is_diagnose_request(message):  # ohne Modell (M4.12)

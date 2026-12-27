@@ -73,6 +73,8 @@ class HttpCoreClient:
         self._kind = kind
         headers = {"Authorization": f"Bearer {token}"} if token else {}
         self._aborting: set[asyncio.Task[None]] = set()
+        # Nummern der gerade laufenden eigenen Anfragen: nur zu ihnen gibt es ein Foto (ADR-054).
+        self.open_requests: set[str] = set()
         # trust_env=False: Gespräche gehen nie über einen System-Proxy.
         self._http = httpx2.AsyncClient(
             base_url=base_url, headers=headers, trust_env=False,
@@ -84,6 +86,7 @@ class HttpCoreClient:
         number = uuid.uuid4().hex
         body: dict[str, object] = {"message": text, self._kind: True, "request_id": number}
         finished = False
+        self.open_requests.add(number)
         if session_id:
             body["session_id"] = session_id
         try:
@@ -113,12 +116,14 @@ class HttpCoreClient:
                 self._aborting.add(task)
                 task.add_done_callback(self._aborting.discard)
             raise
+        finally:
+            self.open_requests.discard(number)
 
     async def _abort(self, number: str) -> None:
         with contextlib.suppress(httpx2.HTTPError):
             await self._http.post(f"/v1/chat/{number}/abbrechen", timeout=5.0)
 
-    async def actions(self) -> AsyncIterator[tuple[str, str, dict[str, Any]]]:
+    async def actions(self) -> AsyncIterator[tuple[str, dict[str, Any]]]:
         """Aktionen und Anforderungen des PCs an dieses Gerät (ADR-053), eigener Strom. Läuft,
         bis es abgebrochen wird, und verbindet sich selbst neu."""
         while True:
@@ -135,16 +140,26 @@ class HttpCoreClient:
                                 continue
                             parsed = parse_sse(block)
                             block = []
-                            if parsed and parsed[0] == "aktion":
-                                data = parsed[1]
-                                args = data.get("argumente")
-                                if isinstance(args, dict):
-                                    yield str(data.get("id")), str(data.get("aktion")), args  # pyright: ignore[reportUnknownArgumentType]
+                            if parsed and parsed[0] in ("aktion", "foto"):
+                                yield parsed[0], dict(parsed[1])
             await asyncio.sleep(RECONNECT_SECONDS)
 
     async def action_result(self, number: str, outcome: str) -> None:
         with contextlib.suppress(httpx2.HTTPError):
             await self._http.post(f"/v1/aktion/{number}", json={"status": outcome}, timeout=5.0)
+
+    async def send_photo(self, number: str, jpeg: bytes) -> None:
+        with contextlib.suppress(httpx2.HTTPError):
+            await self._http.post(
+                f"/v1/bild/{number}",
+                content=jpeg,
+                headers={"content-type": "image/jpeg"},
+                timeout=30.0,
+            )
+
+    async def photo_refused(self, number: str) -> None:
+        with contextlib.suppress(httpx2.HTTPError):
+            await self._http.delete(f"/v1/bild/{number}", timeout=5.0)
 
     async def reminders(self) -> AsyncIterator[str]:
         """Texte fälliger Erinnerungen, Timer und Wecker aus /v1/events (M4.13). Läuft, bis es

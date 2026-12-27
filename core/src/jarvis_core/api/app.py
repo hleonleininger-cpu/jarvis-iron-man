@@ -36,8 +36,9 @@ from jarvis_core.agent import (
     is_valid_session_id,
 )
 from jarvis_core.agent.backup_job import BackupJob
+from jarvis_core.agent.bild import Describe, local_describer
 from jarvis_core.agent.confirmation import OPEN, ConfirmDone, ConfirmRequest
-from jarvis_core.agent.fernaktionen import Action, ActionHub
+from jarvis_core.agent.fernaktionen import Action, ActionHub, PhotoRequest
 from jarvis_core.agent.geraete import Device, DeviceRegistry
 from jarvis_core.agent.heartbeat import Finding, Heartbeat, HeartbeatState
 from jarvis_core.agent.heimnetz import HomeNetwork
@@ -141,6 +142,10 @@ class ConfirmAnswer(BaseModel):
     # Gesprochene Phrase: "bestaetigt" ("Ja, bestätigt") oder "ausfuehren" ("Ja, ausführen").
     # IRREVERSIBLE per Stimme braucht "ausfuehren" (ADR-025).
     phrase: Literal["bestaetigt", "ausfuehren"] | None = None
+
+
+MAX_PHOTO_BYTES = 8 * 1024 * 1024
+JPEG_START = b"\xff\xd8\xff"
 
 
 class ActionResult(BaseModel):
@@ -352,6 +357,7 @@ def create_app(
     api_token: str | None = None,
     reminder_poll_seconds: float | None = None,
     transcribe: ton.Transcribe | None = None,
+    describe: Describe | None = None,
 ) -> FastAPI:
     """`api_token`: erwartetes Token für /v1/*; None = ohne Token (nur lokal zulässig)."""
     if (
@@ -450,6 +456,7 @@ def create_app(
     actions = ActionHub(devices)
     if settings.geraete.aktiv:  # ohne Geräte-Token gibt es kein Ziel
         service.fernaktionen = actions
+        service.describe_photo = describe or local_describer(settings)
 
     async def publish_profile() -> None:
         """Hardware-Profil fürs HUD (M3.10), einmal im Hintergrund: die Erkennung startet
@@ -678,6 +685,7 @@ def create_app(
                 accepted_at=accepted_at,
                 local=local,
                 device=device_name(http),
+                request_id=request.request_id,
             )
             try:
                 async with aclosing(with_keepalive(stream, keepalive_seconds)) as alive:
@@ -759,6 +767,7 @@ def create_app(
             accepted_at=service.stop_count,
             local=_is_loopback(http.client.host if http.client else ""),
             device=device_name(http),
+            request_id=request.request_id,
         )
         ok = False
         try:
@@ -964,13 +973,17 @@ def create_app(
         with actions.connect(device) as queue:
             yield _sse("ready", {})
             async with aclosing(with_keepalive(merge_queues(queue), keepalive_seconds)) as items:
-                item: Action | None
+                item: Action | PhotoRequest | None
                 async for item in items:
                     if not still_valid(http):  # widerrufen: nichts mehr an dieses Gerät
                         return
                     if item is None:
                         yield KEEPALIVE
-                    elif actions.live(item):  # Verfallenes und Verworfenes nie nachliefern
+                    elif not actions.live(item):  # Verfallenes und Verworfenes nie nachliefern
+                        continue
+                    elif isinstance(item, PhotoRequest):
+                        yield _sse("foto", {"id": item.id, "anfrage": item.anfrage})
+                    else:
                         yield _sse(
                             "aktion",
                             {"id": item.id, "aktion": item.name, "argumente": item.args},
@@ -985,6 +998,26 @@ def create_app(
             raise HTTPException(status_code=404, detail="Unbekannte oder verfallene Aktion.")
         return {"status": "ok"}
 
+    @app.post("/v1/bild/{nummer}", dependencies=guarded)
+    async def photo(nummer: str, http: Request) -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
+        """Das eine angeforderte Foto (ADR-054): roh in den Speicher, nie in eine Datei."""
+        device = with_right(http, "kamerabild")
+        if not actions.expects_photo(nummer, device.name):  # ungebeten: gar nicht erst lesen
+            raise HTTPException(status_code=404, detail="Kein Foto angefordert.")
+        jpeg = await ton.read_limited(http, MAX_PHOTO_BYTES)
+        if not jpeg.startswith(JPEG_START):
+            raise HTTPException(status_code=400, detail="Nur JPEG.")
+        if not actions.answer_photo(nummer, device.name, jpeg):
+            raise HTTPException(status_code=404, detail="Kein Foto angefordert.")
+        return {"status": "ok"}
+
+    @app.delete("/v1/bild/{nummer}", dependencies=guarded)
+    async def no_photo(nummer: str, http: Request) -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
+        device = with_right(http, "kamerabild")
+        if not actions.answer_photo(nummer, device.name, "abgelehnt"):
+            raise HTTPException(status_code=404, detail="Kein Foto angefordert.")
+        return {"status": "ok"}
+
     @app.get("/v1/events", dependencies=guarded)
     async def events_stream(  # pyright: ignore[reportUnusedFunction]
         http: Request, nur: Literal["aktionen"] | None = None
@@ -996,7 +1029,9 @@ def create_app(
         here = _is_loopback(http.client.host if http.client else "")
 
         if nur == "aktionen":  # eigener Strom eines Geräts, nur für Aktionen an dieses Gerät
-            device = with_right(http, "aktionen")
+            device = _device_of(http)
+            if device is None or not device.rechte & {"aktionen", "kamerabild"}:
+                raise HTTPException(status_code=403, detail="Dafür fehlt dem Gerät das Recht.")
             return StreamingResponse(
                 action_events(http, device.name),
                 media_type="text/event-stream",

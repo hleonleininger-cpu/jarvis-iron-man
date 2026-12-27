@@ -9,6 +9,7 @@ import asyncio
 import re
 import secrets
 import time
+from collections import deque
 from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -20,13 +21,17 @@ from jarvis_core.agent.geraete import DeviceRegistry
 from jarvis_core.policy.fernaktionen import check
 
 TIMEOUT_SECONDS = 30.0
+PHOTO_SECONDS = 60.0
 RIGHT = "aktionen"
+PHOTO_RIGHT = "kamerabild"
 
 type Order = tuple[str, dict[str, Any]]
 type Outcome = Literal["ok", "abgelehnt", "fehler", "unklar", "nicht_verbunden"]
 
 # Von welchem eigenen Gerät die laufende Anfrage kommt (aus dem Token), sonst None.
 current_device: ContextVar[str | None] = ContextVar("current_device", default=None)
+# Ihre Anfrage-Nummer (ADR-049): daran bindet sich ein Foto.
+current_request: ContextVar[str | None] = ContextVar("current_request", default=None)
 
 REPLIES: dict[Outcome, str] = {
     "ok": "Am Mac erledigt.",
@@ -102,6 +107,13 @@ class Action:
     expires: float  # monotone Uhr; danach wird nicht mehr ausgeliefert
 
 
+@dataclass(frozen=True)
+class PhotoRequest:
+    id: str
+    anfrage: str  # Nummer der offenen Chat-Anfrage desselben Geräts
+    expires: float
+
+
 class ActionHub:
     """Offene Verbindungen der Geräte und was auf eine Antwort wartet. Lebt in der Event-Loop."""
 
@@ -110,9 +122,43 @@ class ActionHub:
         self.timeout = timeout
         self._streams: list[tuple[str, asyncio.Queue[Any]]] = []  # neueste zuletzt
         self._pending: dict[str, tuple[str, asyncio.Future[Outcome]]] = {}
+        self._photos: dict[str, tuple[str, asyncio.Future[bytes | Outcome]]] = {}
+        self._photographed: deque[tuple[str, str]] = deque(maxlen=500)
 
-    def _with_right(self) -> set[str]:
-        return {d.name for d in self.registry.devices() if RIGHT in d.rechte}
+    def _with_right(self, right: str = RIGHT) -> set[str]:
+        return {d.name for d in self.registry.devices() if right in d.rechte}
+
+    def may_photograph(self, device: str) -> bool:
+        return device in self._with_right(PHOTO_RIGHT)
+
+    async def photo(self, device: str, request: str) -> "bytes | Outcome":
+        """Genau ein Foto für diese offene Anfrage dieses Geräts; das Bild bleibt im Speicher."""
+        if not self.may_photograph(device) or (device, request) in self._photographed:
+            return "abgelehnt"
+        queue = self.queue_of(device)
+        if queue is None:
+            return "nicht_verbunden"
+        self._photographed.append((device, request))
+        number = secrets.token_hex(12)
+        answer: asyncio.Future[bytes | Outcome] = asyncio.get_running_loop().create_future()
+        self._photos[number] = (device, answer)
+        queue.put_nowait(PhotoRequest(number, request, time.monotonic() + PHOTO_SECONDS))
+        try:
+            return await asyncio.wait_for(answer, PHOTO_SECONDS)
+        except TimeoutError:
+            return "unklar"
+        finally:
+            self._photos.pop(number, None)
+
+    def expects_photo(self, number: str, device: str) -> bool:
+        waiting = self._photos.get(number)
+        return waiting is not None and waiting[0] == device and not waiting[1].done()
+
+    def answer_photo(self, number: str, device: str, photo: "bytes | Outcome") -> bool:
+        if not self.expects_photo(number, device):
+            return False
+        self._photos.pop(number)[1].set_result(photo)
+        return True
 
     def available(self) -> bool:
         """Hat überhaupt ein Gerät das Recht? Sonst bleibt alles wie ohne diese Funktion."""
@@ -164,12 +210,14 @@ class ActionHub:
         waiting[1].set_result(outcome)
         return True
 
-    def live(self, action: Action) -> bool:
-        return action.id in self._pending and time.monotonic() < action.expires
+    def live(self, item: "Action | PhotoRequest") -> bool:
+        waiting = self._photos if isinstance(item, PhotoRequest) else self._pending
+        return item.id in waiting and time.monotonic() < item.expires
 
     def cancel_all(self) -> None:
         """Not-Aus: nichts Offenes wird mehr ausgeliefert oder angenommen."""
         pending, self._pending = self._pending, {}
-        for _, answer in pending.values():
+        photos, self._photos = self._photos, {}
+        for _, answer in [*pending.values(), *photos.values()]:
             if not answer.done():
                 answer.set_result("unklar")

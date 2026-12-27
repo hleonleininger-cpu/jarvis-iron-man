@@ -62,6 +62,13 @@ Core neu starten.
    Lautstärke am Mac auf 30", "Nächstes Lied am Mac", "Zeig am Mac die Mitteilung Essen ist fertig".
    Es geht ohne Rückfrage, also auch, wenn es jemand in Hörweite sagt.
 
+## Zusatz: Foto vom Mac zum PC (ADR-054)
+1. PC: `jarvis geraete recht mac kamerabild an`, und unter `[geraete]` ein lokales Bildmodell:
+   `bildmodell = "qwen3-vl:4b"` (vorher `ollama pull`).
+2. Mac, unter `[voice]`: `kamera_an_pc = true`. Server und Sprachclient neu starten.
+3. Am Mac fragen: "Schau mal durch die Kamera". Am Mac erscheint ein Fenster; erst "Ja" nimmt das
+   Foto auf. Ohne Klick binnen 30 Sekunden gilt "Nein".
+
 ## Verloren, gestohlen, zurück
 - Sperren (wirkt sofort): `jarvis geraete widerrufen iphone`.
 - Neues Token: `jarvis geraete erneuern iphone`.

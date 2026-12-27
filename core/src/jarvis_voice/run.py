@@ -16,6 +16,7 @@ from jarvis_voice.cli_parts import ConsoleIndicator, NeverWake, NoSource, NullSi
 from jarvis_voice.core_client import HttpCoreClient
 from jarvis_voice.engines import MissingPackage
 from jarvis_voice.fernaktionen import Executor, serve_actions
+from jarvis_voice.foto import Photographer
 from jarvis_voice.hotkeys import HotkeyListener
 from jarvis_voice.models import (
     LANGUAGE_VOICES,
@@ -261,14 +262,12 @@ def start_hotkeys(settings: Settings, session: VoiceSession) -> "HotkeyListener 
 async def serve_device(settings: Settings, core: object) -> None:
     """Aktionen des PCs auf diesem Rechner (ADR-053), nur wenn hier welche erlaubt sind."""
     config = settings.voice
-    if not config.aktionen or not isinstance(core, HttpCoreClient):
+    if not (config.aktionen or config.kamera_an_pc) or not isinstance(core, HttpCoreClient):
         return
-    executor = Executor(
-        actions=config.aktionen,
-        apps=config.aktion_apps,
-        audit=AuditLog(settings.audit_db_path),
-    )
-    await serve_actions(core, executor)
+    audit = AuditLog(settings.audit_db_path)
+    executor = Executor(actions=config.aktionen, apps=config.aktion_apps, audit=audit)
+    photographer = Photographer(core, audit) if config.kamera_an_pc else None
+    await serve_actions(core, executor, photographer)
 
 
 async def announce_reminders(core: object, session: VoiceSession) -> None:

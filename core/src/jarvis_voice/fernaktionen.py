@@ -12,6 +12,7 @@ from typing import Any, Literal, Protocol
 from jarvis_core.audit import AuditLog
 from jarvis_core.policy import Decision, RiskClass, decide
 from jarvis_core.policy.fernaktionen import check
+from jarvis_voice.foto import Photographer
 from mcp_servers.pc.adapter import PcError, StartEntry
 
 Outcome = Literal["ok", "abgelehnt", "fehler"]
@@ -28,6 +29,7 @@ class MacActions(Protocol):
 class ActionClient(Protocol):
     def actions(self) -> Any: ...
     async def action_result(self, number: str, outcome: str) -> None: ...
+    async def photo_refused(self, number: str) -> None: ...
 
 
 class Executor:
@@ -94,8 +96,24 @@ def _mac() -> MacActions:
     return MacAdapter()
 
 
-async def serve_actions(client: ActionClient, executor: Executor) -> None:
-    """Läuft, bis es abgebrochen wird; die Verbindung baut immer dieser Rechner auf."""
-    async for number, action, args in client.actions():
-        outcome = await executor.run(number, action, args)
-        await client.action_result(number, outcome)
+async def serve_actions(
+    client: ActionClient, executor: Executor, photographer: Photographer | None = None
+) -> None:
+    """Läuft, bis es abgebrochen wird; die Verbindung baut immer dieser Rechner auf. Fotos laufen
+    nebenher, damit die Rückfrage dort keine Aktion aufhält."""
+    photos: set[asyncio.Task[None]] = set()
+    try:
+        async for name, data in client.actions():
+            number, args = str(data.get("id")), data.get("argumente")
+            if name == "aktion" and isinstance(args, dict):
+                outcome = await executor.run(number, str(data.get("aktion")), args)  # pyright: ignore[reportUnknownArgumentType]
+                await client.action_result(number, outcome)
+            elif name == "foto" and photographer is None:  # hier nicht eingeschaltet
+                await client.photo_refused(number)
+            elif name == "foto" and photographer is not None:
+                task = asyncio.create_task(photographer.handle(number, str(data.get("anfrage"))))
+                photos.add(task)
+                task.add_done_callback(photos.discard)
+    finally:
+        for task in photos:
+            task.cancel()
