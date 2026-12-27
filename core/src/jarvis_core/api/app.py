@@ -782,6 +782,8 @@ def create_app(
             raise HTTPException(status_code=503, detail=str(exc)) from None
         finally:
             finished(request.request_id, ok)
+        if not still_valid(http):  # während der Antwort widerrufen: nichts mehr ausliefern
+            raise unauthorized()
         text = "".join(answer).strip()
         if needs_confirm:
             text = f"{text}\n{ASK_NEEDS_CONFIRM}".strip()
@@ -920,6 +922,15 @@ def create_app(
             raise HTTPException(status_code=403, detail="Dafür fehlt dem Gerät das Recht.")
         return device
 
+    def still_with_right(http: Request, right: str) -> None:
+        """Nach Upload und Auswertung noch einmal: Widerruf und entzogenes Recht gelten auch für
+        eine schon offene Anfrage."""
+        device = devices.check(getattr(http.state, "device_token", ""))
+        if device is None:
+            raise unauthorized()
+        if right not in device.rechte:
+            raise HTTPException(status_code=403, detail="Dafür fehlt dem Gerät das Recht.")
+
     @app.post("/v1/erkennen", dependencies=guarded)
     async def recognize(http: Request) -> dict[str, object]:  # pyright: ignore[reportUnusedFunction]
         """Sprachaufnahme eines Geräts nach seinem Weckwort erkennen (Recht `ton`)."""
@@ -927,6 +938,7 @@ def create_app(
         note_device(http)
         text, language = await recognizer.recognize(await ton.read_limited(http, ton.MAX_BYTES))
         service.record_event("voice", "erkennen", "READ", "ALLOW", "ok")
+        still_with_right(http, "ton")
         return {"text": text, "sprache": language}
 
     @app.post("/v1/voice/event", dependencies=guarded)
@@ -1005,6 +1017,7 @@ def create_app(
         if not actions.expects_photo(nummer, device.name):  # ungebeten: gar nicht erst lesen
             raise HTTPException(status_code=404, detail="Kein Foto angefordert.")
         jpeg = await ton.read_limited(http, MAX_PHOTO_BYTES)
+        still_with_right(http, "kamerabild")
         if not jpeg.startswith(JPEG_START):
             raise HTTPException(status_code=400, detail="Nur JPEG.")
         if not actions.answer_photo(nummer, device.name, jpeg):

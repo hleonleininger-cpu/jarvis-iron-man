@@ -4,6 +4,7 @@ SSE-Strom, /v1/confirm/{id} und /v1/stop. Nie direkt mit Ollama oder dem Netz.""
 import asyncio
 import contextlib
 import json
+import time
 import uuid
 from collections.abc import AsyncGenerator, AsyncIterator
 from typing import Any
@@ -25,6 +26,9 @@ TIMEOUT_SECONDS = 300.0
 # oder der andere Rechner schläft; die Verbindung schließt dann niemand.
 SILENT_SECONDS = 45.0
 RECONNECT_SECONDS = 5.0  # /v1/events: nach einem Abbruch (Core neu gestartet) so bald neu
+# Aktionsstrom: so lange verfällt eine Aktion (ADR-047). Alle 15 s kommt ein Lebenszeichen; eine
+# größere Lücke heißt Ruhezustand, dann ist Gepuffertes zu alt.
+STALE_SECONDS = 30.0
 # Spracherkennung am PC: danach erkennt dieser Rechner selbst ("Not-Aus" darf nicht warten).
 RECOGNIZE_SECONDS = 8.0
 
@@ -134,7 +138,12 @@ class HttpCoreClient:
                 ) as response:
                     if response.status_code == 200:
                         block: list[str] = []
+                        last = time.time()  # Wanduhr: die monotone steht im Ruhezustand
                         async for line in response.aiter_lines():
+                            now = time.time()
+                            if now - last > STALE_SECONDS:
+                                break  # verwerfen und neu verbinden
+                            last = now
                             if line:
                                 block.append(line)
                                 continue

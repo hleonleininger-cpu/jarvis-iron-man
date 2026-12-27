@@ -56,6 +56,9 @@ class Runs:
 
     def start(self, key: Key, source: AsyncGenerator[str]) -> Run:
         run = self._runs[key] = Run()
+        # Die Zeitgrenze läuft ab dem Start: trennt der Client vor dem ersten Lesen, meldet sich
+        # nie ein Zuhörer an. Der erste Zuhörer hebt sie auf.
+        run.timer = asyncio.get_running_loop().call_later(ORPHAN_SECONDS, run.cancel)
 
         async def pump() -> None:
             complete = False
