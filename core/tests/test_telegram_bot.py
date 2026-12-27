@@ -185,6 +185,7 @@ async def test_the_core_is_told_that_the_text_comes_from_telegram() -> None:
         base_url="http://127.0.0.1:1", transport=httpx2.MockTransport(reply)
     )
     events = [event async for event in core.ask("Hallo", None)]
+    assert len(sent[0].pop("request_id")) == 32  # Anfrage-Nummer (ADR-051)
     assert sent == [{"message": "Hallo", "telegram": True}] and isinstance(events[0], CoreDone)
     await core.aclose()
 

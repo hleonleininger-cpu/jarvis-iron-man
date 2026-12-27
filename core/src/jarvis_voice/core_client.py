@@ -4,7 +4,8 @@ SSE-Strom, /v1/confirm/{id} und /v1/stop. Nie direkt mit Ollama oder dem Netz.""
 import asyncio
 import contextlib
 import json
-from collections.abc import AsyncIterator
+import uuid
+from collections.abc import AsyncGenerator, AsyncIterator
 
 import httpx2
 
@@ -67,14 +68,18 @@ class HttpCoreClient:
         # "voice", "telegram" oder "discord": danach richtet der Core Kanal und Rechte aus
         self._kind = kind
         headers = {"Authorization": f"Bearer {token}"} if token else {}
+        self._aborting: set[asyncio.Task[None]] = set()
         # trust_env=False: Gespräche gehen nie über einen System-Proxy.
         self._http = httpx2.AsyncClient(
             base_url=base_url, headers=headers, trust_env=False,
             timeout=httpx2.Timeout(TIMEOUT_SECONDS, connect=5.0),
         )  # fmt: skip
 
-    async def ask(self, text: str, session_id: str | None) -> AsyncIterator[CoreEvent]:
-        body: dict[str, object] = {"message": text, self._kind: True}
+    async def ask(self, text: str, session_id: str | None) -> AsyncGenerator[CoreEvent]:
+        # Jede Anfrage hat eine Nummer (ADR-049): sie läuft höchstens einmal.
+        number = uuid.uuid4().hex
+        body: dict[str, object] = {"message": text, self._kind: True, "request_id": number}
+        finished = False
         if session_id:
             body["session_id"] = session_id
         try:
@@ -94,9 +99,20 @@ class HttpCoreClient:
                     block = []
                     event = to_event(*parsed) if parsed else None
                     if event is not None:
+                        finished = finished or isinstance(event, CoreDone | CoreError)
                         yield event
-        except httpx2.HTTPError:
+        except httpx2.HTTPError:  # Verbindung weg: die Aufgabe darf am Core weiterlaufen
             yield CoreError("Der Core ist nicht erreichbar.")
+        except (GeneratorExit, asyncio.CancelledError):  # "Stopp": ausdrücklich abbrechen
+            if not finished:
+                task = asyncio.ensure_future(self._abort(number))
+                self._aborting.add(task)
+                task.add_done_callback(self._aborting.discard)
+            raise
+
+    async def _abort(self, number: str) -> None:
+        with contextlib.suppress(httpx2.HTTPError):
+            await self._http.post(f"/v1/chat/{number}/abbrechen", timeout=5.0)
 
     async def reminders(self) -> AsyncIterator[str]:
         """Texte fälliger Erinnerungen, Timer und Wecker aus /v1/events (M4.13). Läuft, bis es
@@ -150,4 +166,6 @@ class HttpCoreClient:
             await self._http.post("/v1/stop", timeout=5.0)
 
     async def aclose(self) -> None:
+        if self._aborting:
+            await asyncio.wait(self._aborting, timeout=5.0)
         await self._http.aclose()

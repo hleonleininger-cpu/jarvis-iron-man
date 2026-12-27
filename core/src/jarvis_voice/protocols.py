@@ -5,7 +5,7 @@ Audio überall: 16 kHz, mono, 16 Bit (little endian) als `bytes`. Ein Frame sind
 (32 ms). Aufnahmen bleiben im Arbeitsspeicher und werden nie auf die Platte geschrieben.
 """
 
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
@@ -68,7 +68,7 @@ CoreEvent = CoreDelta | CoreConfirm | CoreNotice | CoreDone | CoreError
 
 
 class CoreClient(Protocol):
-    def ask(self, text: str, session_id: str | None) -> AsyncIterator[CoreEvent]: ...
+    def ask(self, text: str, session_id: str | None) -> AsyncGenerator[CoreEvent]: ...
     async def confirm(
         self, request_id: str, approve: bool, by_voice: bool, phrase: str | None = None
     ) -> bool: ...

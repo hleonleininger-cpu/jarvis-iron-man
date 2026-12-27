@@ -746,33 +746,34 @@ class VoiceSession:
         # Braucht das Modell lange (Werkzeuge: bis 35 s), hört Master sonst nur Stille.
         filler = asyncio.ensure_future(self._filler(lines, synthesis))
         try:
-            async for event in self.parts.core.ask(text, self.session_id):
-                if isinstance(event, CoreDelta | CoreConfirm | CoreError | CoreDone):
-                    filler.cancel()
-                if isinstance(event, CoreDelta):
-                    self._site_round = self._site_round or event.text.startswith(SITE_QUESTIONS)
-                    if event.text.startswith(QUOTE_QUESTIONS):
-                        self._quote_round = asked_quote = True
-                    if self._turn is not None and self._turn.first_text is None:
-                        self._turn.first_text = self.clock()
-                    for sentence in chunker.feed(event.text):
-                        spoken = self._queue_limited(sentence, spoken, lines, synthesis)
-                elif isinstance(event, CoreConfirm):
-                    await self._spoken(lines)
-                    await self._handle_confirm(event)
-                elif isinstance(event, CoreDone):
-                    self.session_id = event.session_id or self.session_id
-                elif isinstance(event, CoreError):
-                    failed = True
-                    await self._spoken(lines)
-                    await self._say(MESSAGES[self._language]["core_down"])
-                elif "Not-Aus" in event.message:  # CoreNotice: Abbruch durch den Not-Aus
-                    aborted = True
-                    self.parts.sink.stop()  # auch der gerade laufende Satz verstummt
-                    break
-                else:  # Hinweise (z. B. Kontextfenster zu klein) nicht vorlesen, aber zeigen
-                    with contextlib.suppress(OSError):
-                        print(f"Hinweis vom Core: {event.message}", file=sys.stderr)
+            async with contextlib.aclosing(self.parts.core.ask(text, self.session_id)) as stream:
+                async for event in stream:
+                    if isinstance(event, CoreDelta | CoreConfirm | CoreError | CoreDone):
+                        filler.cancel()
+                    if isinstance(event, CoreDelta):
+                        self._site_round = self._site_round or event.text.startswith(SITE_QUESTIONS)
+                        if event.text.startswith(QUOTE_QUESTIONS):
+                            self._quote_round = asked_quote = True
+                        if self._turn is not None and self._turn.first_text is None:
+                            self._turn.first_text = self.clock()
+                        for sentence in chunker.feed(event.text):
+                            spoken = self._queue_limited(sentence, spoken, lines, synthesis)
+                    elif isinstance(event, CoreConfirm):
+                        await self._spoken(lines)
+                        await self._handle_confirm(event)
+                    elif isinstance(event, CoreDone):
+                        self.session_id = event.session_id or self.session_id
+                    elif isinstance(event, CoreError):
+                        failed = True
+                        await self._spoken(lines)
+                        await self._say(MESSAGES[self._language]["core_down"])
+                    elif "Not-Aus" in event.message:  # CoreNotice: Abbruch durch den Not-Aus
+                        aborted = True
+                        self.parts.sink.stop()  # auch der gerade laufende Satz verstummt
+                        break
+                    else:  # Hinweise (z. B. Kontextfenster zu klein) nicht vorlesen, aber zeigen
+                        with contextlib.suppress(OSError):
+                            print(f"Hinweis vom Core: {event.message}", file=sys.stderr)
             if failed and self._quote_round and not asked_quote:
                 # Die Runde endet hier, der Core hält sie aber noch offen: sonst gilt die nächste
                 # Frage als Buchsatz.

@@ -7,12 +7,13 @@ import ipaddress
 import json
 import time
 from collections.abc import AsyncGenerator, AsyncIterator
-from contextlib import asynccontextmanager, suppress
+from contextlib import aclosing, asynccontextmanager, suppress
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Path as PathParam
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 from pydantic_ai.models import Model
@@ -54,7 +55,7 @@ from jarvis_core.agent.rueckfragen import (
 from jarvis_core.agent.spiegel import PeerMirror
 from jarvis_core.agent.tiles import TZ, TileService, widget_lines
 from jarvis_core.agent.waechter import PcWatchdog, take_sample
-from jarvis_core.api import hud, spotify_show
+from jarvis_core.api import hud, laeufe, spotify_show
 from jarvis_core.api.zugang import Lockout
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings, config_path
@@ -147,6 +148,10 @@ class ScreenSwitch(BaseModel):
 
 class RecordingSwitch(BaseModel):
     on: bool
+
+
+# Was Zuhörer eines abgebrochenen Laufs zuletzt bekommen.
+RUN_CUT_OFF = 'event: error\ndata: {"message": "Abgebrochen, nichts wird wiederholt."}\n\n'
 
 
 def _bearer_matches(authorization: str | None, expected: bytes | None) -> bool:
@@ -433,6 +438,7 @@ def create_app(
     )
 
     mirror = PeerMirror(settings.spiegel, service.status)
+    runs = laeufe.Runs(RUN_CUT_OFF, KEEPALIVE)
 
     async def publish_profile() -> None:
         """Hardware-Profil fürs HUD (M3.10), einmal im Hintergrund: die Erkennung startet
@@ -454,6 +460,7 @@ def create_app(
         try:
             yield
         finally:
+            await runs.close()  # Aufgaben ohne Zuhörer enden mit dem Server
             await tiles.close()  # ein Kachel-Abruf hält sonst Werkzeug-Server offen
             for running in (task, profile, routines, beating, nights, saving, guarding, mirroring):
                 if running is not None:
@@ -473,6 +480,8 @@ def create_app(
     )
     app.state.service = service  # für Tests und Werkzeuge, die den laufenden Service brauchen
     app.state.watcher = watcher
+    app.state.laeufe = runs
+    app.state.settings = settings
     # Nur Anfragen an die eigene Adresse annehmen: sonst könnte eine fremde Webseite per
     # DNS-Rebinding im Browser des Nutzers mit dem Core sprechen (ADR-003).
     app.add_middleware(
@@ -582,6 +591,27 @@ def create_app(
         if request_id is not None:
             ledger.finish(request_id, ok)
 
+    def owner_of(http: Request) -> str:
+        """Wem ein Lauf gehört: nur dasselbe Gerät sieht das Ergebnis oder bricht ihn ab."""
+        if (device := _device_of(http)) is not None:
+            return f"geraet:{device.kennung}"
+        peer = http.client.host if http.client else ""
+        return "lokal" if _is_loopback(peer) else f"adresse:{peer}"
+
+    def still_wanted(chunk: str) -> bool:
+        """Eine schon erledigte Rückfrage wird beim Nachlesen nicht neu gestellt."""
+        if not chunk.startswith("event: confirm\n"):
+            return True
+        data = json.loads(chunk.partition("data: ")[2])
+        return service.broker.request(str(data["id"])) is not None
+
+    def following(run: laeufe.Run) -> StreamingResponse:
+        return StreamingResponse(
+            runs.follow(run, keepalive_seconds, still_wanted),
+            media_type="text/event-stream",
+            headers=SSE_HEADERS,
+        )
+
     @app.post("/v1/chat", dependencies=guarded)
     async def chat(request: ChatRequest, http: Request) -> StreamingResponse:  # pyright: ignore[reportUnusedFunction]
         local = _is_loopback(http.client.host if http.client else "")
@@ -592,7 +622,12 @@ def create_app(
             channel, session_id, local = "telegram", "telegram", False
         elif request.discord:
             channel, session_id, local = "discord", "discord", False
+        key = None
+        if settings.aufgabe_ohne_client and request.request_id is not None:
+            key = (owner_of(http), request.request_id)
         if (repeated := claim(request.request_id)) is not None:
+            if key is not None and (earlier := runs.get(key)) is not None:
+                return following(earlier)  # derselbe Lauf: Stand oder Ergebnis, kein zweiter
 
             async def again() -> AsyncIterator[str]:
                 yield _sse("delta", {"text": repeated})
@@ -619,7 +654,7 @@ def create_app(
         fresh = not service.sessions.history(session_id)
         accepted_at = service.stop_count
 
-        async def events() -> AsyncIterator[str]:
+        async def events() -> AsyncGenerator[str]:
             answered = service.model_name
             stream = service.stream(
                 request.message,
@@ -629,29 +664,30 @@ def create_app(
                 local=local,
             )
             try:
-                async for event in with_keepalive(stream, keepalive_seconds):
-                    if not still_valid(http):  # widerrufen: nichts mehr liefern, Aufgabe endet
-                        finished(request.request_id, False)
-                        return
-                    match event:
-                        case None:
-                            yield KEEPALIVE
-                        case Answered(model):
-                            answered = model
-                        case TextDelta(text):
-                            yield _sse("delta", {"text": text})
-                        case ToolUsed(name):
-                            yield _sse("tool", {"name": name})
-                        case Notice(message):
-                            yield _sse("notice", {"message": message})
-                        case Progress(kind, text):
-                            yield _sse("progress", {"kind": kind, "text": text})
-                        case ConfirmRequested(request_id, tool, preview, question, risk, voice):
-                            yield _sse(
-                                "confirm",
-                                {"id": request_id, "tool": tool, "preview": preview,
-                                 "question": question, "risk": risk, "voice_allowed": voice},
-                            )  # fmt: skip
+                async with aclosing(with_keepalive(stream, keepalive_seconds)) as alive:
+                    async for event in alive:
+                        if not still_valid(http):  # widerrufen: nichts mehr, Aufgabe endet
+                            finished(request.request_id, False)
+                            return
+                        match event:
+                            case None:
+                                yield KEEPALIVE
+                            case Answered(model):
+                                answered = model
+                            case TextDelta(text):
+                                yield _sse("delta", {"text": text})
+                            case ToolUsed(name):
+                                yield _sse("tool", {"name": name})
+                            case Notice(message):
+                                yield _sse("notice", {"message": message})
+                            case Progress(kind, text):
+                                yield _sse("progress", {"kind": kind, "text": text})
+                            case ConfirmRequested(request_id, tool, preview, question, risk, voice):
+                                yield _sse(
+                                    "confirm",
+                                    {"id": request_id, "tool": tool, "preview": preview,
+                                     "question": question, "risk": risk, "voice_allowed": voice},
+                                )  # fmt: skip
             except ChatError as exc:
                 finished(request.request_id, False)
                 yield _sse("error", {"message": str(exc)})
@@ -662,7 +698,18 @@ def create_app(
             finished(request.request_id, True)
             yield _sse("done", {"model": answered, "session_id": session_id, "neu": fresh})
 
+        if key is not None:
+            return following(runs.start(key, events()))
         return StreamingResponse(events(), media_type="text/event-stream", headers=SSE_HEADERS)
+
+    @app.post("/v1/chat/{request_id}/abbrechen", dependencies=guarded)
+    async def cancel_chat(  # pyright: ignore[reportUnusedFunction]
+        http: Request, request_id: str = PathParam(pattern=REQUEST_ID_PATTERN)
+    ) -> dict[str, object]:
+        """ "Stopp" eines Geräts für seine eigene Aufgabe (bei `aufgabe_ohne_client` reicht das
+        Schließen des Stroms nicht mehr)."""
+        cancelled = runs.cancel((owner_of(http), request_id))
+        return {"status": "ok", "abgebrochen": cancelled}
 
     @app.post("/v1/ask", dependencies=guarded)
     async def ask(request: AskRequest, http: Request) -> dict[str, object]:  # pyright: ignore[reportUnusedFunction]

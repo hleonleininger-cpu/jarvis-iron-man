@@ -6,6 +6,8 @@ port = 8765
 # weiter alles ohne Token, von außen nur mit `jarvis secrets generate api_token`.
 # phone_host = "100.x.y.z"
 # phone_token = false   # Handy ohne Token: dann darf JEDES Gerät in deinem Tailnet JARVIS bedienen
+# aufgabe_ohne_client = true  # ADR-047: reißt die Verbindung ab, läuft die Aufgabe höchstens
+#                             # 10 Minuten weiter. Rückfragen ohne Antwort gelten als Nein.
 ollama_base_url = "http://127.0.0.1:11434/v1"
 ## Modell am PC mit Rückfall auf den Mac (ADR-032): oben die Tailnet-Adresse des PCs eintragen,
 ## `model` auf das PC-Modell setzen und hier das Mac-Modell als Rückfall. Antwortet der PC nicht,

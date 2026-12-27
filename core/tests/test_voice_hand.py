@@ -3,7 +3,7 @@
 import asyncio
 import math
 import sys
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from pathlib import Path
 
 import pytest
@@ -11,7 +11,7 @@ import pytest
 from jarvis_core.config.settings import Settings, VoiceConfig
 from jarvis_voice import run as voice_run
 from jarvis_voice.hand import CameraHands, Hand, HandStop, is_open_hand, parse_hands
-from jarvis_voice.protocols import CoreConfirm, CoreDelta, State
+from jarvis_voice.protocols import CoreConfirm, CoreDelta, CoreEvent, State
 from mcp_servers.camera import mac
 from tests.test_voice_session import FakeCore, FakeSink, FakeStt, Rig, answer
 
@@ -231,7 +231,7 @@ async def test_the_camera_goes_off_while_a_question_waits_on_the_screen(
     waiting = asyncio.Event()
 
     class Open(FakeCore):
-        async def ask(self, text: str, session_id: str | None) -> AsyncIterator[CoreConfirm]:
+        async def ask(self, text: str, session_id: str | None) -> AsyncGenerator[CoreEvent]:
             yield CoreConfirm("r1", "send_mail", "Mail an Max.", "Senden?", "IRREVERSIBLE", False)
             await waiting.wait()
 

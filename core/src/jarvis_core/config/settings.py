@@ -555,6 +555,9 @@ class Settings(BaseSettings):
     phone_token: bool = True
     # Eigene Token je Gerät (ADR-047). Aus: wie bisher.
     geraete: DevicesConfig = DevicesConfig()
+    # Aufgabe ohne Client (ADR-047): an läuft eine nummerierte Anfrage weiter, wenn die Verbindung
+    # abreißt, höchstens 10 Minuten. Aus: sie wird wie bisher abgebrochen.
+    aufgabe_ohne_client: bool = False
 
     @field_validator("phone_host")
     @classmethod

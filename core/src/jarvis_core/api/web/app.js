@@ -172,9 +172,16 @@ function handle(event, data, state) {
   }
 }
 
+// Anfrage-Nummer (ADR-049). getRandomValues geht auch ohne https (Tailnet).
+function requestNumber() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+let number = null;  // Nummer der laufenden Anfrage
+
 async function ask(message) {
   element("div", "msg me", message);
-  const body = { message };
+  number = requestNumber();
+  const body = { message, request_id: number };
   if (sessionId) body.session_id = sessionId;
   const response = await call("POST", "/v1/chat", body, running.signal);
   if (!response.ok || !response.body) {
@@ -307,7 +314,10 @@ document.addEventListener("keydown", (keyEvent) => {
 });
 
 stop.addEventListener("click", () => {
-  if (running) running.abort();  // der Server bricht die Anfrage dann ebenfalls ab
+  if (!running) return;
+  // Ausdrücklich abbrechen: ein nur geschlossener Strom lässt die Aufgabe sonst weiterlaufen.
+  call("POST", "/v1/chat/" + number + "/abbrechen", undefined, AbortSignal.timeout(5000)).catch(() => {});
+  running.abort();
 });
 
 // Eingabefeld wächst mit dem Text (bis 40 % der Höhe, dann scrollt es).

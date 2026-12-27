@@ -5,7 +5,7 @@ import asyncio
 import contextlib
 import os
 import threading
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from pathlib import Path
 
 import pytest
@@ -126,7 +126,7 @@ class FakeCore:
         self.reports: list[tuple[str, dict[str, str | bool | int]]] = []
         self.stops = 0
 
-    async def ask(self, text: str, session_id: str | None) -> AsyncIterator[CoreEvent]:
+    async def ask(self, text: str, session_id: str | None) -> AsyncGenerator[CoreEvent]:
         self.asked.append((text, session_id))
         for event in self.scripts.pop(0) if self.scripts else []:
             yield event
@@ -1376,7 +1376,7 @@ async def test_reminder_does_not_cut_into_an_answer(monkeypatch: pytest.MonkeyPa
 
 
 class SlowCore(FakeCore):
-    async def ask(self, text: str, session_id: str | None) -> AsyncIterator[CoreEvent]:
+    async def ask(self, text: str, session_id: str | None) -> AsyncGenerator[CoreEvent]:
         await asyncio.sleep(0.05)
         async for event in super().ask(text, session_id):
             yield event
@@ -1543,3 +1543,24 @@ async def test_a_foreign_voice_cannot_call_hey_ultron() -> None:
     await rig.frames(*CALL)
     await rig.session.wait_idle()
     assert rig.session.state is State.WAITING and rig.core.asked == []
+
+
+async def test_stop_closes_the_stream_of_the_running_answer_at_once() -> None:
+    """ADR-051: Nur ein sofort geschlossener Strom sagt dem Core "abbrechen", nicht "Netz weg"."""
+    closed: list[bool] = []
+
+    class Endless(FakeCore):
+        async def ask(self, text: str, session_id: str | None) -> AsyncGenerator[CoreEvent]:
+            try:
+                yield CoreDelta("Erster Satz. ")
+                await asyncio.Event().wait()
+            finally:
+                closed.append(True)
+
+    rig = Rig(core=Endless())
+    running = asyncio.create_task(rig.session.handle_text("Erzähl mir etwas"))
+    for _ in range(50):
+        await asyncio.sleep(0.01)
+    await rig.session.interrupt()
+    await running
+    assert closed == [True]
