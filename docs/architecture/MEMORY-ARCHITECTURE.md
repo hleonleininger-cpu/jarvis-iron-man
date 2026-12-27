@@ -15,11 +15,10 @@ Backup sichert diese Dateien, nie Schlüssel oder Bildschirmfotos.
 ## Problem
 Mac und PC haben getrennte Bestände. "Merk dir" am Mac kennt der PC nicht.
 
-## Vorschlag (E1)
-1. Entwicklungsstand (Aufgaben, Entscheidungen): GitHub. Gilt ab sofort.
-2. Persönliche Daten: Der Mac-Core führt, weil er nach ADR-032 die Zentrale ist. Der PC fragt ihn
-   über die vorhandene API im Tailnet. Keine Synchronisierung zweier Datenbanken, kein zweites
-   System. Ist der Mac aus, sagt der PC das.
+## Entschieden (ADR-046)
+1. Entwicklungsstand (Aufgaben, Entscheidungen): GitHub.
+2. Persönliche Daten: Der PC führt. Der Mac hat keinen eigenen maßgeblichen Bestand. Umstellung ohne
+   Löschen und ohne zweites System; im Code noch nicht umgesetzt.
 3. Persönliche Daten kommen nie ins Repository. Es ist öffentlich.
 
 Offen: Herkunft gespeicherter Einträge. Was JARVIS am Bildschirm gesehen und dann notiert hat, ist
