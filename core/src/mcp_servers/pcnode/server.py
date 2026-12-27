@@ -42,6 +42,7 @@ UNREACHABLE = "Der PC ist nicht erreichbar (läuft sein Core, ist er im Tailnet?
 NEW_SESSION_WORDS = ("/neu", "/new")  # wie im Core
 PRIVATE_SUFFIXES = (".local", ".lan", ".home.arpa", ".internal", ".ts.net")
 TAILNET = ipaddress.ip_network("100.64.0.0/10")
+TAILNET_V6 = ipaddress.ip_network("fd7a:115c:a1e0::/48")
 
 mcp = MCPServer("pcnode", log_level="WARNING")
 
@@ -72,6 +73,15 @@ def is_private_host(host: str) -> bool:
     except ValueError:
         return name == "localhost" or "." not in name or name.endswith(PRIVATE_SUFFIXES)
     return ip.is_loopback or ip.is_private or ip in TAILNET
+
+
+def is_tailnet_or_local(host: str) -> bool:
+    name = host.strip("[]").lower().rstrip(".")
+    try:
+        ip = ipaddress.ip_address(_dotted(name))
+    except ValueError:
+        return name == "localhost" or name.endswith(".ts.net")
+    return ip.is_loopback or ip in TAILNET or ip in TAILNET_V6
 
 
 def load_access() -> tuple[str, str] | None:
@@ -121,6 +131,9 @@ def _call(
             "Die PC-Adresse muss http(s) sein und im Heimnetz oder Tailnet liegen.",
             "invalid_input",
         )
+    # Ein Geräte-Token (<kennung>.<geheimnis>, ADR-047) geht nie unverschlüsselt ins Heimnetz.
+    if "." in token and not is_tailnet_or_local(parts.hostname or ""):
+        return _fail("Mit Geräte-Token muss die PC-Adresse im Tailnet liegen.", "invalid_input")
     try:
         raw = send(method, url + path, token, body, timeout)
     except urllib.error.HTTPError as exc:

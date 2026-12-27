@@ -36,6 +36,7 @@ from jarvis_core.agent import (
 )
 from jarvis_core.agent.backup_job import BackupJob
 from jarvis_core.agent.confirmation import OPEN, ConfirmDone, ConfirmRequest
+from jarvis_core.agent.geraete import Device, DeviceRegistry
 from jarvis_core.agent.heartbeat import Finding, Heartbeat, HeartbeatState
 from jarvis_core.agent.heimnetz import HomeNetwork
 from jarvis_core.agent.muster import WINDOW_DAYS, find_patterns, suggestion
@@ -54,10 +55,10 @@ from jarvis_core.agent.spiegel import PeerMirror
 from jarvis_core.agent.tiles import TZ, TileService, widget_lines
 from jarvis_core.agent.waechter import PcWatchdog, take_sample
 from jarvis_core.api import hud, spotify_show
+from jarvis_core.api.zugang import Lockout
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings, config_path
 from jarvis_core.hardware import detect_hardware, recommend
-from jarvis_core.secrets import SecretsError, read_secret_field
 from jarvis_core.selfcare import backup
 from jarvis_core.status import StatusEvent
 
@@ -154,14 +155,14 @@ def _bearer_matches(authorization: str | None, expected: bytes | None) -> bool:
     return bool(given) and expected is not None and hmac.compare_digest(given, expected)
 
 
-def _mac_token() -> bytes | None:
-    """Gültiges Geräte-Token (ADR-048), bei jeder Prüfung frisch: Widerruf wirkt sofort. Ist der
-    Schlüsselbund nicht lesbar, gilt keines."""
-    try:
-        token = read_secret_field("geraet_mac", "token")
-    except SecretsError:
-        return None
-    return token.encode() if token else None
+def _bearer(authorization: str | None) -> str:
+    scheme, _, value = (authorization or "").strip().partition(" ")
+    return value.strip() if scheme.lower() == "bearer" else ""
+
+
+def _device_of(http: Request) -> Device | None:
+    """Das Gerät, das sich mit seinem Token ausgewiesen hat; nie aus einem Feld der Anfrage."""
+    return getattr(http.state, "device", None)
 
 
 def _is_loopback(host: str) -> bool:
@@ -480,18 +481,41 @@ def create_app(
     expected = api_token.encode() if api_token else None
 
     everyone_needs_token = token_required(settings)
+    devices = DeviceRegistry(settings.data_dir)
+    lockout = Lockout()
+
+    def device_or_refuse(request: Request, authorization: str | None) -> Device:
+        """Nur ein Geräte-Token zählt (ADR-047); bei jeder Prüfung frisch gelesen."""
+        device = devices.check(_bearer(authorization))
+        if device is None:
+            peer = request.client.host if request.client else ""
+            locked, note = lockout.failed(peer)
+            if note:
+                service.record_event("api", "geraet_abgelehnt", "READ", "DENY", "401")
+            if locked:
+                raise HTTPException(status_code=429, detail="Zu viele Fehlversuche.")
+            raise unauthorized()
+        request.state.device = device
+        request.state.device_token = _bearer(authorization)
+        devices.seen(device)
+        return device
+
+    def still_valid(http: Request) -> bool:
+        """Für offene Ströme: False, sobald das Gerät widerrufen oder erneuert wurde."""
+        token: str | None = getattr(http.state, "device_token", None)
+        return token is None or devices.check(token) is not None
+
+    def note_device(http: Request) -> None:
+        if (device := _device_of(http)) is not None:  # Name im Audit, ohne Inhalte
+            service.record_event("api", f"geraet_{device.name}", "READ", "ALLOW", "ok")
 
     async def authorized(
         request: Request, authorization: str | None = Header(default=None)
     ) -> None:
         local = _is_loopback(request.client.host if request.client else "")
-        if settings.mac_token and not local:  # strenger als phone_token = false
-            if _bearer_matches(authorization, expected):
-                return
-            if _bearer_matches(authorization, _mac_token()):
-                request.state.mac_authorization = authorization  # für offene Ströme
-                return
-            raise unauthorized()
+        if settings.geraete.aktiv and not local:  # von außen nur noch Geräte-Token
+            device_or_refuse(request, authorization)
+            return
         if expected is None:
             return
         # Nur fürs Handy geöffnet (phone_host): Programme auf diesem Rechner brauchen kein Token.
@@ -563,6 +587,7 @@ def create_app(
         local = _is_loopback(http.client.host if http.client else "")
         session_id = request.session_id or SHARED_SESSION
         channel = "voice" if request.voice else "api"
+        note_device(http)
         if request.telegram:  # nie das gemeinsame Gespräch, nie als "am Gerät"
             channel, session_id, local = "telegram", "telegram", False
         elif request.discord:
@@ -605,6 +630,9 @@ def create_app(
             )
             try:
                 async for event in with_keepalive(stream, keepalive_seconds):
+                    if not still_valid(http):  # widerrufen: nichts mehr liefern, Aufgabe endet
+                        finished(request.request_id, False)
+                        return
                     match event:
                         case None:
                             yield KEEPALIVE
@@ -643,6 +671,7 @@ def create_app(
         werden abgelehnt, und die Antwort sagt, wo bestätigt werden muss. Fester Befehl wie
         "Suit up" oder "Status" geht ohne Modell."""
         session_id = request.session_id or SHARED_SESSION
+        note_device(http)
         if (repeated := claim(request.request_id)) is not None:
             return {
                 "antwort": repeated,
@@ -781,6 +810,10 @@ def create_app(
         """Für Aktionen an diesem PC: von außen immer nur mit Token, auch wenn fürs Handy keins
         verlangt wird (phone_token = false)."""
         if not _is_loopback(request.client.host if request.client else ""):
+            if settings.geraete.aktiv:
+                if "pc_anzeige" not in device_or_refuse(request, authorization).rechte:
+                    raise HTTPException(status_code=403, detail="Dafür fehlt dem Gerät das Recht.")
+                return
             if expected is None:
                 raise HTTPException(status_code=403, detail="Dafür ist ein Token nötig.")
             require_token(authorization)
@@ -854,7 +887,6 @@ def create_app(
         nie Inhalte). Beim Verbinden kommt der aktuelle Stand als `snapshot`. Rückfragen, die
         Bildschirm- oder Kamerainhalt zeigen, gehen nur an dieses Gerät selbst."""
         here = _is_loopback(http.client.host if http.client else "")
-        device: str | None = getattr(http.state, "mac_authorization", None)
 
         async def events() -> AsyncIterator[str]:
             yield _sse("ready", {"erinnerungen": watcher.enabled})
@@ -877,7 +909,7 @@ def create_app(
                 item: Reminder | ConfirmRequest | ConfirmDone | StatusEvent | None
                 async for item in with_keepalive(merged, keepalive_seconds):
                     # Widerrufen oder erneuert: nichts mehr liefern, spätestens beim Lebenszeichen.
-                    if device is not None and not _bearer_matches(device, _mac_token()):
+                    if not still_valid(http):
                         return
                     if item is None:
                         yield KEEPALIVE

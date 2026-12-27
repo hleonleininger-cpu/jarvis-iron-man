@@ -1,5 +1,7 @@
 # ADR-048: Eigenes Geräte-Token für den Mac-Client, standardmäßig aus
 
+**Überholt durch ADR-050** (`geraet_mac` und `mac_token` gibt es nicht mehr).
+
 **Status:** gebaut als Schritt S2 aus ADR-046 (Kriterium 17, Befund A12). **Nicht eingeschaltet**;
 das Einschalten braucht Masters Ja. Nur automatisch geprüft, an keinem Gerät. ADR-046 liegt auf
 `claude/m14-team`.

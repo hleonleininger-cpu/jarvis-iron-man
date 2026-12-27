@@ -1,0 +1,61 @@
+# Eigene Geräte-Token einrichten (ADR-047, ADR-050)
+
+Alles ist aus. Ohne diese Schritte ändert sich nichts. Alle Befehle im Ordner `core`, mit
+`uv run` davor. "PC" ist der Rechner, auf dem der Core läuft.
+
+**Vorher lesen:** Nach dem Einschalten braucht jedes andere Gerät ein eigenes Token, auch das
+iPhone und sein Not-Aus. Alte Kurzbefehle ohne Token gehen dann nicht mehr. Verschlüsselt wird nur
+durch Tailscale: Den Core-Port nie per `tailscale serve`, Funnel, SSH-Tunnel oder Portweiterleitung
+auf das localhost des PCs legen, sonst gelten fremde Geräte als "am PC".
+
+## 1. PC: Tokens ausgeben
+    jarvis geraete neu iphone
+    jarvis geraete neu mac
+Jedes Token wird nur einmal angezeigt. Es gehört nicht in Dateien, Chats oder Screenshots.
+
+## 2. iPhone eintragen
+- Web-Oberfläche: öffnen, beim Fragen nach dem Zugangstoken das Token von `iphone` eingeben.
+- Kurzbefehle: in jeder Aktion "Inhalte von URL abrufen" die Kopfzeile `Authorization` auf
+  `Bearer <Token>` setzen (auch im Not-Aus und in den Meldungen).
+
+## 3. Mac eintragen (Sprachclient als Client des PC)
+In `jarvis.toml` am Mac:
+
+    [voice]
+    enabled = true
+    core_url = "http://<Tailnet-Adresse des PC>:8765"
+    geraet_token = true
+
+Dann `jarvis secrets set geraet_token` und das Token von `mac` einfügen.
+
+Nutzt der Mac zusätzlich `pcnode` (Aufträge an den PC): am PC `jarvis geraete neu pcnode` und
+`jarvis geraete recht pcnode pc_anzeige an`, am Mac `jarvis secrets set pc_knoten` mit
+Tailnet-Adresse und diesem Token.
+
+## 4. PC: einschalten
+In `jarvis.toml`: `host = "127.0.0.1"`, `phone_host = "<Tailnet-Adresse>"`, die Zeile
+`phone_token = false` löschen und
+
+    [geraete]
+    aktiv = true
+
+Core neu starten.
+
+## 5. Prüfen
+- iPhone und Mac antworten; `jarvis geraete liste` zeigt "zuletzt gesehen".
+- Ein Aufruf vom iPhone ohne Token wird abgelehnt.
+
+## Verloren, gestohlen, zurück
+- Sperren (wirkt sofort): `jarvis geraete widerrufen iphone`.
+- Neues Token: `jarvis geraete erneuern iphone`.
+- Alles wie vorher: `[geraete] aktiv = false`, Core neu starten.
+
+## Rechte (Vorgabe: keine)
+`jarvis geraete recht <name> <recht> an|aus`
+
+| Recht | Erlaubt |
+|---|---|
+| `ton` | Sprachaufnahme nach dem Weckwort zum PC |
+| `aktionen` | Der PC darf auf diesem Gerät freigegebene Aktionen ausführen |
+| `kamerabild` | Ein Foto von diesem Gerät an den PC, je mit Rückfrage |
+| `pc_anzeige` | HUD und Spotify am PC zeigen |

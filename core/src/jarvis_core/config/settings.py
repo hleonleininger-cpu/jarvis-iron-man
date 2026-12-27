@@ -335,6 +335,16 @@ class DiscordConfig(BaseModel):
     server: list[str] = ["weather", "notes"]
 
 
+class DevicesConfig(BaseModel):
+    """Abschnitt `[geraete]` (ADR-047): eigene Token je Gerät. Standardmäßig aus."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # An: andere Geräte brauchen für jede /v1/*-Anfrage ihr eigenes Token (`jarvis geraete neu`);
+    # `api_token` gilt dann nur noch auf diesem Rechner.
+    aktiv: bool = False
+
+
 class VoiceConfig(BaseModel):
     """Abschnitt `[voice]` in jarvis.toml (M2, ADR-023). Der Sprachclient ist standardmäßig aus."""
 
@@ -343,8 +353,9 @@ class VoiceConfig(BaseModel):
     enabled: bool = False
     # Adresse des Cores; wie ollama_base_url nur eigener Rechner, Heimnetz oder Tailnet.
     core_url: str = "http://127.0.0.1:8765"
-    # Am Mac als Client des PC-Cores (ADR-048): das eigene Token `geraet_mac` statt `api_token`.
-    mac_token: bool = False
+    # Als Client eines anderen Cores (ADR-047): das Token dieses Geräts (Eintrag `geraet_token`)
+    # statt `api_token`. Es geht nur an diesen Rechner oder ins Tailnet.
+    geraet_token: bool = False
     # "auto" (nur Deutsch und Englisch) riet oft die falsche Sprache. "en", "hi" (Hindi) und "pt"
     # (brasilianisches Portugiesisch): verstehen, antworten und sprechen in dieser Sprache; feste
     # Befehle bleiben deutsch. Nach dem Wechsel einmal `jarvis voice setup` (lädt die Stimme).
@@ -452,6 +463,15 @@ class VoiceConfig(BaseModel):
             )
         return value.rstrip("/")
 
+    @model_validator(mode="after")
+    def _device_token_only_in_tailnet(self) -> "VoiceConfig":
+        if self.geraet_token and not is_listen_host(urlsplit(self.core_url).hostname or ""):
+            raise ValueError(
+                "Mit geraet_token muss voice.core_url auf diesen Rechner oder ins Tailnet zeigen "
+                "(100.x.y.z oder *.ts.net), sonst ginge das Token unverschlüsselt durchs Netz."
+            )
+        return self
+
 
 class ConfigFileMissing(Exception):
     """Die über JARVIS_CONFIG genannte Datei fehlt (deutsche Meldung)."""
@@ -533,9 +553,8 @@ class Settings(BaseSettings):
     # Masters Entscheidung 17.12.: false = das Handy braucht kein Token. Dann darf JEDES Gerät im
     # Tailnet JARVIS bedienen; erlaubt nur für eine Tailscale-Adresse (100.64.0.0/10).
     phone_token: bool = True
-    # Geräte-Token des Mac (ADR-048). An: andere Geräte brauchen für /v1/* immer ein gültiges
-    # Token (`geraet_mac` oder `api_token`), auch bei phone_token = false. Aus: wie bisher.
-    mac_token: bool = False
+    # Eigene Token je Gerät (ADR-047). Aus: wie bisher.
+    geraete: DevicesConfig = DevicesConfig()
 
     @field_validator("phone_host")
     @classmethod
@@ -559,6 +578,15 @@ class Settings(BaseSettings):
         open_phone = None if self.phone_token else self.phone_host
         if open_phone and ipaddress.ip_address(open_phone) not in tailnet:
             raise ValueError("phone_token = false geht nur mit einer Tailscale-Adresse.")
+        return self
+
+    @model_validator(mode="after")
+    def _devices_need_a_token_everywhere(self) -> Self:
+        if self.geraete.aktiv and not self.phone_token:
+            raise ValueError(
+                "[geraete] aktiv = true verlangt auch vom iPhone ein Token: phone_token = false "
+                "entfernen und dem iPhone eines geben (jarvis geraete neu iphone)."
+            )
         return self
 
     @field_validator("host")

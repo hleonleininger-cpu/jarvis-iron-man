@@ -68,7 +68,7 @@ function renderMarkdown(container, text) {
 async function call(method, path, body, signal) {
   let response = await fetch(path, { method, signal, headers: headers(body !== undefined), body: body === undefined ? undefined : JSON.stringify(body) });
   if (response.status === 401) {
-    const token = window.prompt("Zugangstoken für JARVIS (jarvis secrets generate api_token):");
+    const token = window.prompt("Zugangstoken für JARVIS (api_token oder das Token dieses Geräts):");
     if (!token) return response;
     try { localStorage.setItem(TOKEN_KEY, token.trim()); } catch (_) { /* nur für diese Anfrage */ }
     response = await fetch(path, { method, signal, headers: { ...headers(body !== undefined), Authorization: "Bearer " + token.trim() }, body: body === undefined ? undefined : JSON.stringify(body) });

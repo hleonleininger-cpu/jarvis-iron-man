@@ -16,6 +16,7 @@ import urllib.request
 import webbrowser
 from collections.abc import Callable
 from contextlib import suppress
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -40,6 +41,7 @@ from jarvis_core.agent import (
     diagnose,
     resolve_model_name,
 )
+from jarvis_core.agent.geraete import RIGHTS, DeviceRegistry
 from jarvis_core.audit import AuditError, AuditLog
 from jarvis_core.cli import autostart as autostart_task
 from jarvis_core.cli import selfcare as selfcare_cli
@@ -104,6 +106,8 @@ app.add_typer(evals_app, name="evals")
 evals_app.command("verlauf")(selfcare_cli.evals_history)
 secrets_app = typer.Typer(help="Zugangsdaten im OS-Schlüsselbund", no_args_is_help=True)
 app.add_typer(secrets_app, name="secrets")
+devices_app = typer.Typer(help="Eigene Geräte und ihre Token (ADR-047)", no_args_is_help=True)
+app.add_typer(devices_app, name="geraete")
 app.add_typer(tools_app, name="tools")
 browser_app = typer.Typer(help="Browser-Steuerung (M5.5)", no_args_is_help=True)
 app.add_typer(browser_app, name="browser")
@@ -1089,8 +1093,6 @@ def secrets_generate(name: str = typer.Argument(..., help="api_token")) -> None:
         raise typer.Exit(2 if name not in SECRETS else 1) from None
     typer.echo(token)
     where = "Im Web-Client bzw. auf dem iPhone einmal eingeben"
-    if name == "geraet_mac":
-        where = "Am Mac einmal eingeben mit: jarvis secrets set geraet_mac"
     typer.echo(
         f"Gespeichert. {where}; es wird nicht wieder angezeigt (neu erzeugen ersetzt es).",
         err=True,
@@ -1113,6 +1115,90 @@ def secrets_status() -> None:
     """Zeigt nur, ob Secrets gesetzt sind (nie den Wert)."""
     for name in SECRETS:
         typer.echo(f"{name}: {secret_state(name)}")
+
+
+def _devices() -> tuple[DeviceRegistry, Settings]:
+    settings = _settings(INTERACTIVE_LOG_LEVEL)
+    return DeviceRegistry(settings.data_dir), settings
+
+
+def _show_token(token: str, settings: Settings) -> None:
+    typer.echo(token)
+    typer.echo(
+        "Nur jetzt sichtbar. Am Mac einmal eingeben mit: jarvis secrets set geraet_token "
+        "(iPhone: in Kurzbefehle und Browser eintragen).",
+        err=True,
+    )
+    if not settings.geraete.aktiv:
+        typer.echo(
+            "Noch ausgeschaltet. Einschalten in jarvis.toml: [geraete] aktiv = true, dann den "
+            "Core neu starten.",
+            err=True,
+        )
+
+
+def _device_change[T](change: Callable[[], T]) -> T:
+    try:
+        return change()
+    except ValueError as exc:
+        typer.echo(f"Fehler: {exc}", err=True)
+        raise typer.Exit(2) from None
+
+
+@devices_app.command("neu")
+def devices_new(name: str = typer.Argument(..., help="z. B. mac oder iphone")) -> None:
+    """Gibt einem Gerät ein eigenes Token und zeigt es EINMAL an. Rechte hat es noch keine."""
+    registry, settings = _devices()
+    _show_token(_device_change(lambda: registry.create(name)), settings)
+
+
+@devices_app.command("erneuern")
+def devices_renew(name: str) -> None:
+    """Neues Token; das alte gilt sofort nicht mehr. Die Rechte bleiben."""
+    registry, settings = _devices()
+    _show_token(_device_change(lambda: registry.renew(name)), settings)
+
+
+@devices_app.command("widerrufen")
+def devices_revoke(name: str) -> None:
+    """Sperrt das Gerät sofort, auch ohne Neustart des Core."""
+    registry, _ = _devices()
+    if not registry.revoke(name):
+        typer.echo(f"Kein Gerät '{name}'.", err=True)
+        raise typer.Exit(1)
+    typer.echo("widerrufen")
+
+
+@devices_app.command("recht")
+def devices_right(
+    name: str,
+    recht: str = typer.Argument(..., help=", ".join(RIGHTS)),
+    wert: str = typer.Argument(..., help="an oder aus"),
+) -> None:
+    """Gibt oder nimmt einem Gerät genau ein Recht."""
+    if wert not in ("an", "aus"):
+        typer.echo("Fehler: an oder aus.", err=True)
+        raise typer.Exit(2)
+    registry, _ = _devices()
+    _device_change(lambda: registry.set_right(name, recht, wert == "an"))
+    typer.echo("gespeichert")
+
+
+@devices_app.command("liste")
+def devices_list() -> None:
+    """Name, Rechte, angelegt und zuletzt gesehen; nie ein Token."""
+    registry, settings = _devices()
+
+    def when(stamp: float | None) -> str:
+        return "nie" if stamp is None else datetime.fromtimestamp(stamp).strftime("%d.%m.%Y %H:%M")
+
+    for device in registry.devices():
+        rights = ", ".join(sorted(device.rechte)) or "keine"
+        typer.echo(
+            f"{device.name}: Rechte {rights}; angelegt {when(device.angelegt)}; "
+            f"zuletzt gesehen {when(device.gesehen)}"
+        )
+    typer.echo(f"Token-Pflicht: {'an' if settings.geraete.aktiv else 'aus'}", err=True)
 
 
 def _eval_tasks(directory: Path | None) -> tuple[list[EvalTask], Path]:
