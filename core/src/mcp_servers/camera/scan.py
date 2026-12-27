@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 import httpx2
 
 from mcp_servers.camera import mac
+from mcp_servers.ollama_names import cloud_refusal, is_cloud_model
 from mcp_servers.screen import vision
 
 SOURCE = Path(__file__).with_name("scan.swift")
@@ -102,6 +103,8 @@ async def summarize(
     failed = mac.CameraError("Das lokale Modell antwortet nicht.")
     if urlsplit(url).hostname not in vision.LOOPBACK:  # der Text bleibt auf diesem Rechner
         raise failed
+    if is_cloud_model(model):
+        raise mac.CameraError(cloud_refusal(model))
     body = {
         "model": model,
         "stream": False,

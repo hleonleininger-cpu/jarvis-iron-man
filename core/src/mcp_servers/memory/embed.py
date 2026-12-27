@@ -9,6 +9,8 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable, Sequence
 
+from mcp_servers.ollama_names import cloud_refusal, is_cloud_model
+
 DEFAULT_URL = "http://127.0.0.1:11434/v1"
 DEFAULT_MODEL = "nomic-embed-text"
 TIMEOUT_SECONDS = 20.0
@@ -70,6 +72,8 @@ def make_embedder(base_url: str = DEFAULT_URL, model: str = DEFAULT_MODEL) -> Em
     """Funktion, die Texte in Vektoren verwandelt. Wirft EmbedError statt anderer Fehler."""
     if not is_local_url(base_url):
         raise ValueError(f"Embeddings nur von einem Rechner im eigenen Netz, nicht von {base_url}.")
+    if is_cloud_model(model):
+        raise ValueError(cloud_refusal(model))
     # Ohne System-Proxy: Texte aus dem Gedächtnis gehen nie über einen Proxy.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 

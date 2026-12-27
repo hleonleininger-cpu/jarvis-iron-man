@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 
 import httpx2
 
+from mcp_servers.ollama_names import cloud_refusal, is_cloud_model
 from mcp_servers.screen.adapter import ScreenError
 
 LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
@@ -31,6 +32,8 @@ async def describe(
         raise ScreenError(
             "Das Bild bleibt auf diesem Rechner: Das Bildmodell muss unter 127.0.0.1 laufen."
         )
+    if is_cloud_model(model):
+        raise ScreenError(cloud_refusal(model))
     body = {
         "model": model,
         "stream": False,

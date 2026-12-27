@@ -81,6 +81,7 @@ from jarvis_core.mcp_hub.hub import AWAY_MESSAGE, SCREEN_OFF_MESSAGE, USER_DECLI
 from jarvis_core.mcp_hub.select import Selection, ToolSelector
 from jarvis_core.policy import RiskClass
 from jarvis_core.status import MAX_TEXT, StatusBus
+from mcp_servers.ollama_names import cloud_refusal, is_cloud_model
 
 # Kein Werbebanner von Pydantic AI auf stdout/stderr.
 os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
@@ -2678,6 +2679,8 @@ def _ollama_model(name: str, settings: Settings) -> OpenAIChatModel:
     """Lokales Ollama-Modell. Ohne `model_thinking` bekommt es `reasoning_effort="none"`: Ollama
     schaltet das Nachdenken von Modellen wie qwen3.5 sonst von selbst ein, und ein 4B-Modell
     braucht dafür auf kleinen Geräten Minuten (/plan lief in das 300-s-Limit)."""
+    if is_cloud_model(name):  # auch ein Name, der an der Konfiguration vorbei kommt
+        raise ValueError(cloud_refusal(name))
     model_settings = (
         None if settings.model_thinking else OpenAIChatModelSettings(openai_reasoning_effort="none")
     )
