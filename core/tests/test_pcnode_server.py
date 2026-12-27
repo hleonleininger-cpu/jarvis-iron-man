@@ -123,3 +123,17 @@ def test_status_and_stop(monkeypatch: pytest.MonkeyPatch) -> None:
     assert server.status_data(send)["modell"] == "qwen"
     assert server.stop_data(send)["abgebrochen"] == 2
     assert seen == ["GET http://100.64.1.2:8765/health", "POST http://100.64.1.2:8765/v1/stop"]
+
+
+@pytest.mark.parametrize("text", ["/neu", " /NEW "])
+def test_the_model_cannot_start_a_new_session_on_the_pc(
+    monkeypatch: pytest.MonkeyPatch, text: str
+) -> None:
+    """ "/neu" löst am PC die Mail-Sperre der Sitzung. `pc_auftrag` ruft das Modell auf, und es
+    darf sich diese Sperre nicht selbst lösen."""
+    _access(monkeypatch)
+
+    def send(method: str, url: str, token: str, body: dict[str, object] | None, t: float) -> bytes:
+        raise AssertionError("darf nicht gesendet werden")
+
+    assert server.order_data(text, send)["grund"] == "invalid_input"

@@ -282,6 +282,7 @@ def take_due_data(
     due = store().take_due_reminders(now, only_timers=nur_timer)
     return {
         "ok": True,
+        "bestaetigen": True,  # der Core meldet mit `bestaetigt`, was angekommen ist
         "erinnerungen": [
             {"id": n.id, "text": n.text, "zeitpunkt": _local(n.remind_at)}
             for n in due

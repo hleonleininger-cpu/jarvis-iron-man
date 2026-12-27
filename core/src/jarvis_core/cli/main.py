@@ -702,6 +702,7 @@ def _start_reminders(settings: Settings, audit: AuditLog) -> Callable[[], None] 
                     when = reminder.when[11:] if len(reminder.when) >= 16 else reminder.when
                     sys.stdout.write(f"\n⏰ Erinnerung ({when}): {_printable(reminder.text)}\ndu> ")
                     sys.stdout.flush()
+                    watcher.taken(reminder)
         finally:
             task.cancel()
             with suppress(asyncio.CancelledError):

@@ -38,6 +38,7 @@ MAX_BYTES = 200_000
 MAX_TEXT = 2_000
 SESSION_ID = "mac-zentrale"
 ORDER_PATH = "/v1/ask"
+NEW_SESSION_WORDS = ("/neu", "/new")  # wie im Core
 PRIVATE_SUFFIXES = (".local", ".lan", ".home.arpa", ".internal", ".ts.net")
 TAILNET = ipaddress.ip_network("100.64.0.0/10")
 
@@ -146,6 +147,9 @@ def order_data(text: str, send: Send = http_send) -> dict[str, Any]:
     text = text.strip()
     if not text or len(text) > MAX_TEXT:
         return _fail(f"Der Auftrag muss 1 bis {MAX_TEXT} Zeichen lang sein.", "invalid_input")
+    # Am PC löst ein neues Gespräch die Mail-Sperre; das Modell darf sie sich nicht selbst lösen.
+    if text.lower() in NEW_SESSION_WORDS:
+        return _fail("Ein neues Gespräch am PC beginnt nur der Nutzer selbst.", "invalid_input")
     data = _call(
         "POST", ORDER_PATH, {"text": text, "session_id": SESSION_ID}, send, TIMEOUT_SECONDS
     )

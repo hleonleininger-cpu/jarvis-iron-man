@@ -89,6 +89,11 @@ class ReminderWatcher:
         self._recent: deque[tuple[int, Reminder]] = deque(maxlen=RECENT_MAX)
         self._counter = 0
         self._remote_seen = float("-inf")
+        # J-020: Bestätigt wird erst, was ein Zuhörer wirklich genommen hat (`taken`), und nur bei
+        # Servern, die das verlangen. Ohne das holt sie nach kurzer Zeit noch einmal ab.
+        self._unconfirmed: dict[Reminder, str] = {}  # -> Server
+        self._to_confirm: dict[str, set[int]] = {}  # Server -> Nummern
+        self._taken = asyncio.Event()
 
     @property
     def enabled(self) -> bool:
@@ -107,10 +112,19 @@ class ReminderWatcher:
         return self._counter, [(n, r) for n, r in self._recent if n > after]
 
     def _deliver(self, reminder: Reminder) -> None:
-        self._counter += 1
-        self._recent.append((self._counter, reminder))
+        # Noch einmal abgeholt (niemand hatte sie genommen): fürs Handy nicht doppelt führen.
+        if reminder not in self._unconfirmed or all(r != reminder for _, r in self._recent):
+            self._counter += 1
+            self._recent.append((self._counter, reminder))
         for queue in list(self._listeners):
             queue.put_nowait(reminder)
+
+    def taken(self, reminder: Reminder) -> None:
+        """Ein Zuhörer hat die Meldung wirklich weitergegeben (gesendet, ausgegeben, abgeholt)."""
+        server = self._unconfirmed.pop(reminder, None)
+        if server is not None:
+            self._to_confirm.setdefault(server, set()).add(reminder.id)
+            self._taken.set()
 
     def announce(self, text: str) -> None:
         """Eine Meldung ohne Erinnerung dahinter (Routinen, Warnungen) an alle Zuhörer."""
@@ -132,9 +146,11 @@ class ReminderWatcher:
             try:
                 async with McpHub(self._servers, self._audit, "-", log_dir=self._log_dir) as hub:
                     while True:
+                        await self._confirm_taken(hub)
                         if self.listening:
                             await self._poll_once(hub)
-                        await asyncio.sleep(self._poll)
+                        with contextlib.suppress(TimeoutError):
+                            await asyncio.wait_for(self._taken.wait(), self._poll)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
@@ -152,20 +168,25 @@ class ReminderWatcher:
                 worth_recording=_delivered,
                 args={"nur_timer": True} if self._quiet is not None and self._quiet() else None,
             )
-            reminders = parse_reminders(data)
-            for reminder in reminders:
+            confirmable = _as_dict(data).get("bestaetigen") is True
+            for reminder in parse_reminders(data):
                 log.info("reminder_delivered", server=server, listeners=len(self._listeners))
+                if confirmable:
+                    self._unconfirmed[reminder] = server
                 self._deliver(reminder)
-            if reminders:
-                await self._confirm(hub, server, cfg.reminders, [r.id for r in reminders])
 
-    async def _confirm(self, hub: McpHub, server: str, tool: str, ids: list[int]) -> None:
-        """Erst nach der Zustellung an die Zuhörer sagt der Server "angesagt" (J-020). Gelingt das
+    async def _confirm_taken(self, hub: McpHub) -> None:
+        """Erst nach der Übergabe an einen Zuhörer sagt der Server "angesagt" (J-020). Gelingt das
         nicht, kommt die Erinnerung nach kurzer Zeit noch einmal: lieber doppelt als verloren."""
-        try:
-            await hub.call_internal(
-                server, tool, RiskClass.WRITE_LOCAL, worth_recording=lambda _: False,
-                args={"bestaetigt": ids},
-            )  # fmt: skip
-        except Exception as exc:
-            log.warning("reminder_confirm_failed", error=type(exc).__name__)
+        self._taken.clear()
+        pending, self._to_confirm = self._to_confirm, {}
+        for server, ids in pending.items():
+            tool = self._servers[server].reminders
+            assert tool is not None
+            try:
+                await hub.call_internal(
+                    server, tool, RiskClass.WRITE_LOCAL, worth_recording=lambda _: False,
+                    args={"bestaetigt": sorted(ids)},
+                )  # fmt: skip
+            except Exception as exc:
+                log.warning("reminder_confirm_failed", error=type(exc).__name__)

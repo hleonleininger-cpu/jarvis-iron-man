@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -178,7 +179,9 @@ async def test_watcher_confirms_a_reminder_after_handing_it_out(tmp_path: Path) 
     task = asyncio.create_task(watcher.run())
     try:
         with watcher.listen() as queue:
-            assert (await asyncio.wait_for(queue.get(), 15)).text == "Müll"
+            reminder = await asyncio.wait_for(queue.get(), 15)
+            assert reminder.text == "Müll"
+            watcher.taken(reminder)
             for _ in range(100):
                 if _reminded(store, note.id) is not None:
                     break
@@ -272,3 +275,95 @@ def test_cli_dialog_prints_due_reminders(
     cli_main.chat(None)
     out = "".join(printed) + capfd.readouterr().out
     assert "⏰ Erinnerung" in out and "Tee aufgießen" in out
+
+
+# --------------------------------------------------------------- Bestätigung erst nach Übergabe
+class _FakeHub:
+    """Liefert je Abruf, was der Server gerade wartend hat, und leert die Liste dabei."""
+
+    def __init__(self, *answers: dict[str, object]) -> None:
+        self.answers = list(answers)
+        self.calls: list[dict[str, object] | None] = []
+
+    async def call_internal(
+        self, server: str, tool: str, risk: object, worth_recording: object = None,
+        args: dict[str, object] | None = None,
+    ) -> dict[str, object]:  # fmt: skip
+        self.calls.append(args)
+        return self.answers.pop(0) if self.answers else {"ok": True, "erinnerungen": []}
+
+
+def _item(note_id: int, text: str) -> dict[str, object]:
+    return {"id": note_id, "text": text, "zeitpunkt": "2026-11-12T18:00"}
+
+
+def _watcher(tmp_path: Path) -> ReminderWatcher:
+    settings, _ = _settings(tmp_path)
+    return ReminderWatcher(settings.mcp_servers, AuditLog(settings.audit_db_path))
+
+
+@pytest.mark.anyio
+async def test_a_server_without_confirmation_is_never_fetched_twice(tmp_path: Path) -> None:
+    """`take_updates` und `take_warnings` leeren beim Abholen: ein zweiter Aufruf als
+    "Bestätigung" verschluckt, was inzwischen dazugekommen ist."""
+    watcher = _watcher(tmp_path)
+    hub = _FakeHub(
+        {"ok": True, "erinnerungen": [_item(1, "A")]},
+        {"ok": True, "erinnerungen": [_item(2, "B")]},
+    )
+    with watcher.listen() as queue:
+        await watcher._poll_once(hub)  # pyright: ignore[reportPrivateUsage,reportArgumentType]
+        watcher.taken(queue.get_nowait())
+        await watcher._poll_once(hub)  # pyright: ignore[reportPrivateUsage,reportArgumentType]
+        assert queue.get_nowait().text == "B"
+    assert hub.calls == [None, None]
+
+
+@pytest.mark.anyio
+async def test_a_queued_reminder_is_not_confirmed_until_a_listener_takes_it(
+    tmp_path: Path,
+) -> None:
+    watcher = _watcher(tmp_path)
+    due: dict[str, object] = {"ok": True, "bestaetigen": True, "erinnerungen": [_item(7, "Müll")]}
+    hub = _FakeHub(due)
+    with watcher.listen() as queue:
+        await watcher._poll_once(hub)  # pyright: ignore[reportPrivateUsage,reportArgumentType]
+        assert hub.calls == [None]  # liegt nur in der Warteschlange: noch nichts bestätigt
+        watcher.taken(queue.get_nowait())
+        await watcher._confirm_taken(hub)  # pyright: ignore[reportPrivateUsage,reportArgumentType]
+    assert hub.calls == [None, {"bestaetigt": [7]}]
+
+
+@pytest.mark.anyio
+async def test_a_reminder_handed_out_again_is_not_listed_twice_for_the_phone(
+    tmp_path: Path,
+) -> None:
+    watcher = _watcher(tmp_path)
+    due: dict[str, object] = {"ok": True, "bestaetigen": True, "erinnerungen": [_item(7, "Müll")]}
+    hub = _FakeHub(due, due)
+    watcher.touch_remote()
+    await watcher._poll_once(hub)  # pyright: ignore[reportPrivateUsage,reportArgumentType]
+    await watcher._poll_once(hub)  # pyright: ignore[reportPrivateUsage,reportArgumentType]
+    assert [r.text for _, r in watcher.recent(0)[1]] == ["Müll"]
+
+
+def test_the_note_server_asks_for_a_confirmation(store: NoteStore) -> None:
+    store.add("Müll", None, remind_at=NOW + timedelta(minutes=5))
+    assert server.take_due_data(NOW + timedelta(minutes=10))["bestaetigen"] is True
+
+
+def test_events_stream_and_meldungen_confirm_what_they_handed_out(tmp_path: Path) -> None:
+    settings, notes_file = _settings(tmp_path)
+    store = NoteStore(notes_file)
+    note = store.add("Müll", None, remind_at=datetime.now(UTC) - timedelta(seconds=1))
+    app = create_app(
+        settings, TestModel(), "test", keepalive_seconds=0.5, reminder_poll_seconds=0.2
+    )
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        deadline = time.monotonic() + 30
+        while not client.get("/v1/meldungen").json()["meldungen"]:
+            assert time.monotonic() < deadline
+            time.sleep(0.2)
+        while _reminded(store, note.id) is None:
+            assert time.monotonic() < deadline
+            time.sleep(0.2)
