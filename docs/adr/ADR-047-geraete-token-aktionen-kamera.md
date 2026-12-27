@@ -1,6 +1,6 @@
 # ADR-047: Geräte-Token, Aktionen am Mac, Kamerabild zum PC
 
-**Status:** Vorschlag (Schritt S1 aus ADR-046, 27.12.2026). Nichts davon ist gebaut, freigegeben oder
+**Status:** angenommen (Master, 27.12.2026), mit den Antworten im Abschnitt „Freigaben vom 27.12.2026“.
 eingeschaltet. ADR-046 liegt auf dem Zweig `claude/m14-team`; die Nummern A1 bis A19, S1 bis S8 und
 die Kriterien 1 bis 17 stammen von dort.
 
@@ -283,3 +283,20 @@ Jede Frage einzeln mit Ja oder Nein. Ohne Antwort gilt Nein.
 - Nicht Teil dieses Entwurfs: Migration (S5), Reisemodus und Abgleich (S6).
 - Offen für den Bau: Zertifikate im Tailnet (HTTPS) als zweite Schicht, und ob `jarvis geraete` die
   Rechte in `geraete.json` oder in `jarvis.toml` hält.
+
+## Freigaben vom 27.12.2026 (Master: „Ja, wie empfohlen“)
+| Frage | Antwort |
+|---|---|
+| 1 Eigener Schlüssel je Gerät | Ja |
+| 2 Auch das iPhone braucht einen (ersetzt `phone_token = false` vom 17.12., sobald eingeschaltet) | Ja |
+| 3 Aufgabe läuft ohne Mac höchstens 10 Minuten weiter | Ja |
+| 4 PC darf am Mac Apps, Lautstärke, Musik, Mitteilungen steuern | Ja |
+| 5 Ohne Rückfrage, wenn selbst verlangt | Ja |
+| 6 Foto verschlüsselt zum PC, mit Rückfrage | Ja |
+| 7 „Hey Jarvis“ und Kamerasatz ohne Rückfrage | **Nein**, bis die Stimmprüfung am Gerät geprüft ist |
+| 8 Sprachaufnahme nach „Hey Jarvis“ zum PC | Ja |
+
+**Freigegeben ist damit der Bau** dieser Punkte. Eingeschaltet wird am Gerät durch Master.
+
+**Nicht gefragt und damit nicht freigegeben:** die Anzeige am Mac direkt vom PC (Weg B, ändert ADR-024),
+die Datenmigration (S5), der Reisemodus mit Abgleich (S6) und das Cloud-Modell im Reisemodus.
