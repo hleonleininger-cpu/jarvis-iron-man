@@ -6,6 +6,8 @@ port = 8765
 # weiter alles ohne Token, von außen nur mit `jarvis secrets generate api_token`.
 # phone_host = "100.x.y.z"
 # phone_token = false   # Handy ohne Token: dann darf JEDES Gerät in deinem Tailnet JARVIS bedienen
+# mac_token = true      # ADR-048, am PC: andere Geräte nur mit Token, der Mac mit seinem eigenen
+#                       # (`jarvis secrets generate geraet_mac`). Gilt dann auch fürs Handy.
 ollama_base_url = "http://127.0.0.1:11434/v1"
 ## Modell am PC mit Rückfall auf den Mac (ADR-032): oben die Tailnet-Adresse des PCs eintragen,
 ## `model` auf das PC-Modell setzen und hier das Mac-Modell als Rückfall. Antwortet der PC nicht,
@@ -78,6 +80,8 @@ context_tokens = 8192
 # Standardmäßig aus. Unterbrechen per Stimme ("voice") nur mit Kopfhörern sinnvoll.
 # [voice]
 # enabled = true
+# core_url = "http://127.0.0.1:8765"  # Core auf einem anderen Rechner: dessen Tailnet-Adresse
+# mac_token = true         # Mac als Client: Token `geraet_mac` statt `api_token` (ADR-048)
 # language = "de"          # de, en, hi (Hindi), pt (Brasilien) oder auto (rät oft falsch);
 #                          # nach dem Wechsel einmal "jarvis voice setup" (lädt die Stimme)
 # tts_metallic = false     # true: Stimme wie Ultron schon beim Start

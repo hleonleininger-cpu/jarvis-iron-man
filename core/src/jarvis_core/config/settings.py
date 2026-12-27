@@ -343,6 +343,8 @@ class VoiceConfig(BaseModel):
     enabled: bool = False
     # Adresse des Cores; wie ollama_base_url nur eigener Rechner, Heimnetz oder Tailnet.
     core_url: str = "http://127.0.0.1:8765"
+    # Am Mac als Client des PC-Cores (ADR-048): das eigene Token `geraet_mac` statt `api_token`.
+    mac_token: bool = False
     # "auto" (nur Deutsch und Englisch) riet oft die falsche Sprache. "en", "hi" (Hindi) und "pt"
     # (brasilianisches Portugiesisch): verstehen, antworten und sprechen in dieser Sprache; feste
     # Befehle bleiben deutsch. Nach dem Wechsel einmal `jarvis voice setup` (lädt die Stimme).
@@ -531,6 +533,9 @@ class Settings(BaseSettings):
     # Masters Entscheidung 17.12.: false = das Handy braucht kein Token. Dann darf JEDES Gerät im
     # Tailnet JARVIS bedienen; erlaubt nur für eine Tailscale-Adresse (100.64.0.0/10).
     phone_token: bool = True
+    # Geräte-Token des Mac (ADR-048). An: andere Geräte brauchen für /v1/* immer ein gültiges
+    # Token (`geraet_mac` oder `api_token`), auch bei phone_token = false. Aus: wie bisher.
+    mac_token: bool = False
 
     @field_validator("phone_host")
     @classmethod

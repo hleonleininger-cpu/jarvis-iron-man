@@ -86,6 +86,11 @@ SECRETS: dict[str, SecretSpec] = {
     "ntfy": SecretSpec("ntfy", (SecretField("token", "ntfy-Thema (Zufallsname)", hidden=True),)),
     # Zugangstoken für die API (ADR-011); am besten mit `jarvis secrets generate api_token`.
     "api_token": SecretSpec("api_token", (SecretField("token", "API-Zugangstoken", hidden=True),)),
+    # Eigenes Token des Mac als Client am PC-Core (ADR-048), nicht das `api_token`: am PC erzeugen
+    # (erneuern = neu erzeugen, widerrufen = löschen), am Mac mit `jarvis secrets set` eintragen.
+    "geraet_mac": SecretSpec(
+        "geraet_mac", (SecretField("token", "Geräte-Token des Mac", hidden=True),)
+    ),
     # Telegram-Bot (M17.9, ADR-038); Master legt den Bot bei @BotFather selbst an.
     "telegram_token": SecretSpec(
         "telegram_token", (SecretField("token", "Bot-Token von @BotFather", hidden=True),)
@@ -99,7 +104,7 @@ SECRETS: dict[str, SecretSpec] = {
         "cloud_api_key", (SecretField("token", "API-Schlüssel des Cloud-Anbieters", hidden=True),)
     ),
 }
-GENERATABLE = ("api_token", "ntfy")
+GENERATABLE = ("api_token", "geraet_mac", "ntfy")
 
 
 class SecretsError(Exception):

@@ -1088,9 +1088,11 @@ def secrets_generate(name: str = typer.Argument(..., help="api_token")) -> None:
         typer.echo(f"Fehler: {exc}", err=True)
         raise typer.Exit(2 if name not in SECRETS else 1) from None
     typer.echo(token)
+    where = "Im Web-Client bzw. auf dem iPhone einmal eingeben"
+    if name == "geraet_mac":
+        where = "Am Mac einmal eingeben mit: jarvis secrets set geraet_mac"
     typer.echo(
-        "Gespeichert. Im Web-Client bzw. auf dem iPhone einmal eingeben; es wird nicht wieder "
-        "angezeigt (neu erzeugen ersetzt es).",
+        f"Gespeichert. {where}; es wird nicht wieder angezeigt (neu erzeugen ersetzt es).",
         err=True,
     )
 
