@@ -93,6 +93,7 @@ class PeerMirror:
         self._lines = lines
         self._access = access
         self._seen = False  # es wurde etwas gespiegelt: beim Abbruch den Zustand zurücksetzen
+        self._connected = False  # es kam etwas an: die Wartezeit beginnt wieder kurz
 
     @property
     def enabled(self) -> bool:
@@ -128,7 +129,7 @@ class PeerMirror:
             return
         self._seen = False
         for kind, data in (("thinking", {"active": False}), ("mic", {"on": False}),
-                           ("state", {"state": "WARTET"})):  # fmt: skip
+                           ("state", {"state": "WARTET"}), ("agent", {"name": ""})):  # fmt: skip
             self._bus.publish(kind, **data)
 
     async def follow(self, url: str, token: str) -> int:
@@ -136,6 +137,7 @@ class PeerMirror:
         count = 0
         block: list[str] = []
         async for line in self._lines(url, token):
+            self._connected = True
             if line:
                 block.append(line)
                 continue
@@ -159,13 +161,15 @@ class PeerMirror:
                 await asyncio.sleep(CONFIG_RETRY_SECONDS)
                 continue
             warned = False
+            self._connected = False
             try:
-                if await self.follow(*access):
-                    delay = RETRY_MIN_SECONDS
+                await self.follow(*access)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
                 log.info("spiegel_disconnected", error=type(exc).__name__)
             self.reset()
+            if self._connected:  # auch nach einem Abbruch: so endet jeder Schlaf oder Neustart
+                delay = RETRY_MIN_SECONDS
             await asyncio.sleep(delay)
             delay = min(delay * 2, RETRY_MAX_SECONDS)

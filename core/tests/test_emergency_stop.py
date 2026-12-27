@@ -385,6 +385,27 @@ def test_serve_writes_and_removes_the_pid_file(
     assert seen == [str(os.getpid())] and not (cli_env / "d" / "jarvis.pid").exists()
 
 
+def test_a_late_ending_server_leaves_the_successors_pid_file(
+    cli_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Neustart, während der alte Server noch ausläuft: seine PID-Datei gehört schon dem neuen,
+    sonst fände `jarvis stop` einen hängenden Server nicht mehr."""
+    import uvicorn
+
+    pid_file = cli_env / "d" / "jarvis.pid"
+
+    def restarted_meanwhile(*_args: object, **_kwargs: object) -> None:
+        pid_file.write_text("12345", encoding="utf-8")
+
+    def nothing(*_args: object, **_kwargs: object) -> None:
+        return None
+
+    monkeypatch.setattr(uvicorn, "run", restarted_meanwhile)
+    monkeypatch.setattr(cli_main, "_ensure_port_free", nothing)
+    assert CliRunner().invoke(cli_main.app, ["serve"]).exit_code == 0
+    assert pid_file.read_text(encoding="utf-8") == "12345"
+
+
 def test_is_jarvis_process_survives_non_utf8_tasklist_output(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

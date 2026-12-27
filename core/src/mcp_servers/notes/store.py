@@ -161,9 +161,14 @@ class NoteStore:
             for statement in (*_HABIT_SCHEMA, _QUOTE_SCHEMA):
                 conn.execute(statement)
             existing = {row[1] for row in conn.execute("PRAGMA table_info(notes)")}
-            for column, kind in _EXTRA_COLUMNS:
-                if column not in existing:
-                    conn.execute(f"ALTER TABLE notes ADD COLUMN {column} {kind}")
+            if any(column not in existing for column, _ in _EXTRA_COLUMNS):
+                # Unter Schreibsperre noch einmal nachsehen: ein zweiter Prozess ergänzt
+                # dieselbe alte Datei vielleicht gerade.
+                conn.execute("BEGIN IMMEDIATE")
+                existing = {row[1] for row in conn.execute("PRAGMA table_info(notes)")}
+                for column, kind in _EXTRA_COLUMNS:
+                    if column not in existing:
+                        conn.execute(f"ALTER TABLE notes ADD COLUMN {column} {kind}")
 
     @contextmanager
     def _connect(self) -> Generator[sqlite3.Connection]:

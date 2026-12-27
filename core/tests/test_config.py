@@ -222,7 +222,7 @@ def test_serve_announces_its_address(
 
     started: list[tuple[str, int]] = []
 
-    def fake_run(app: object, host: str, port: int, log_config: object) -> None:
+    def fake_run(app: object, host: str, port: int, **_kwargs: object) -> None:
         started.append((host, port))
 
     monkeypatch.setattr(uvicorn, "run", fake_run)

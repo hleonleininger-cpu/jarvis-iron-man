@@ -104,7 +104,7 @@ def test_errors_never_contain_token_or_address(monkeypatch: pytest.MonkeyPatch) 
 
     outcomes: list[tuple[server.Send, str]] = [
         (forbidden, "forbidden"), (down, "unreachable"), (slow, "timeout"),
-        (_fixed(b"[]"), "bad_response"), (_fixed(b"kein json"), "unreachable"),
+        (_fixed(b"[]"), "bad_response"), (_fixed(b"kein json"), "unklar"),
     ]  # fmt: skip
     for send, reason in outcomes:
         result = server.order_data("test", send)
@@ -123,3 +123,15 @@ def test_status_and_stop(monkeypatch: pytest.MonkeyPatch) -> None:
     assert server.status_data(send)["modell"] == "qwen"
     assert server.stop_data(send)["abgebrochen"] == 2
     assert seen == ["GET http://100.64.1.2:8765/health", "POST http://100.64.1.2:8765/v1/stop"]
+
+
+@pytest.mark.parametrize("answer", [b'{"antwort": "Lautst', b"<html>"])
+def test_a_cut_off_answer_to_an_order_leaves_it_open(
+    monkeypatch: pytest.MonkeyPatch, answer: bytes
+) -> None:
+    """Reißt das Netz mitten in der Antwort ab, hat der PC den Auftrag schon bekommen. "Nicht
+    erreichbar" lüde zum Wiederholen ein."""
+    _access(monkeypatch)
+    result = server.order_data("Öffne Disziplin", _fixed(answer))
+    assert result["grund"] == "unklar" and "erst nachsehen" in result["fehler"]
+    assert server.status_data(_fixed(answer))["grund"] == "unreachable"

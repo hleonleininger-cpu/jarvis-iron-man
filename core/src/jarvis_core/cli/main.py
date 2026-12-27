@@ -210,6 +210,9 @@ def voice_text() -> None:
 # Interaktive Befehle melden Fehler selbst in Klartext; Warnungen als JSON-Zeile wären doppelt.
 INTERACTIVE_LOG_LEVEL = "ERROR"
 OLLAMA_DEFAULT_CONTEXT = 4096  # ohne OLLAMA_CONTEXT_LENGTH nutzt Ollama über /v1 diesen Wert
+# Beim Beenden so lange auf laufende Antworten warten. `/v1/events` endet nie von selbst: ohne Frist
+# blieb der Core nach Strg+C am Leben, und HUD und Sprachclient hingen am alten Prozess.
+SHUTDOWN_SECONDS = 5
 
 
 def _audit(path: Path) -> AuditLog:
@@ -340,12 +343,23 @@ def serve(
             )
             sockets = [_listen(settings.host, settings.port)]
             sockets.append(_listen(settings.phone_host, settings.port))
-            uvicorn.Server(uvicorn.Config(app_, log_config=None)).run(sockets=sockets)
+            config = uvicorn.Config(
+                app_, log_config=None, timeout_graceful_shutdown=SHUTDOWN_SECONDS
+            )
+            uvicorn.Server(config).run(sockets=sockets)
         else:
-            uvicorn.run(app_, host=settings.host, port=settings.port, log_config=None)
+            uvicorn.run(
+                app_,
+                host=settings.host,
+                port=settings.port,
+                log_config=None,
+                timeout_graceful_shutdown=SHUTDOWN_SECONDS,
+            )
     finally:
-        with suppress(OSError):
-            pid_file.unlink()
+        with suppress(OSError, ValueError):
+            # Ein inzwischen neu gestarteter Server hat die Datei schon überschrieben.
+            if pid_file.read_text(encoding="utf-8") == str(os.getpid()):
+                pid_file.unlink()
 
 
 @app.command("wache")

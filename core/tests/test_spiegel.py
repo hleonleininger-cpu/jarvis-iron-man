@@ -179,3 +179,39 @@ def test_access_needs_only_the_address(monkeypatch: pytest.MonkeyPatch) -> None:
     assert spiegel.load_access() == ("http://100.116.251.1:8765", "geheim")
     values.clear()
     assert spiegel.load_access() is None
+
+
+async def test_retry_delay_starts_over_after_a_working_connection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ein schlafender oder neu gestarteter Mac beendet den Strom immer mit einem Fehler. Zählte
+    das als Fehlversuch, wartete der PC nach ein paar Neustarts jedes Mal 30 s."""
+    waits: list[float] = []
+
+    async def fake_sleep(seconds: float) -> None:
+        waits.append(seconds)
+        if len(waits) == 4:
+            raise asyncio.CancelledError
+
+    async def fake(url: str, token: str) -> AsyncIterator[str]:
+        for line in block("state", '{"state": "WARTET"}'):
+            yield line
+        raise ConnectionError("weg")
+
+    monkeypatch.setattr(spiegel.asyncio, "sleep", fake_sleep)
+    peer = PeerMirror(
+        MirrorConfig(aktiv=True), StatusBus(), fake, lambda: ("http://100.64.1.2:8765", "t")
+    )
+    with pytest.raises(asyncio.CancelledError):
+        await peer.run()
+    assert waits == [spiegel.RETRY_MIN_SECONDS] * 4
+
+
+def test_reset_also_forgets_who_was_speaking() -> None:
+    """Reißt die Verbindung im Teammeeting ab, bliebe das HUD sonst in der Farbe des Agenten."""
+    peer, bus, _ = mirror()
+    peer.handle("agent", {"name": "Astra", "farbe": "blau"})
+    with bus.listen() as queue:
+        peer.reset()
+        sent = [queue.get_nowait() for _ in range(queue.qsize())]
+    assert {"name": ""} in [e.data for e in sent if e.kind == "agent"]

@@ -1,5 +1,6 @@
 """Sprachclient gegen den echten Core (ASGI, ohne Netz): Strom, Kanal "voice", Stopp, CLI."""
 
+import asyncio
 import sqlite3
 from collections.abc import AsyncGenerator
 from pathlib import Path
@@ -119,3 +120,45 @@ async def test_announcer_keeps_going_when_reading_fails() -> None:
     await announce_reminders(Core(), session)  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
     assert session.heard == ["eins", "zwei"]
     await announce_reminders(object(), session)  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
+
+
+async def test_a_core_that_falls_silent_is_noticed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Netz weg oder Rechner schläft: Niemand schließt die Verbindung. Ohne Grenze hörte der
+    Sprachclient nie wieder eine Erinnerung und wartete bis zu 5 Minuten auf eine Antwort."""
+    from jarvis_voice import core_client
+
+    monkeypatch.setattr(core_client, "SILENT_SECONDS", 0.3, raising=False)
+    monkeypatch.setattr(core_client, "RECONNECT_SECONDS", 0.05)
+    listening = 0
+    release = asyncio.Event()
+
+    async def silent_core(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        nonlocal listening
+        head = await reader.readuntil(b"\r\n\r\n")
+        writer.write(
+            b"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n"
+        )
+        if head.startswith(b"GET"):
+            listening += 1
+            if listening == 2:
+                writer.write(b'event: reminder\ndata: {"text": "Tee"}\n\n')
+        await writer.drain()
+        await release.wait()
+        writer.close()
+
+    server = await asyncio.start_server(silent_core, "127.0.0.1", 0)
+    client = HttpCoreClient(f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}")
+    stream = cast(AsyncGenerator[str], client.reminders())
+    try:
+        assert await asyncio.wait_for(anext(stream), 3) == "Tee"
+
+        async def answer() -> list[CoreEvent]:
+            return [event async for event in client.ask("Hallo", None)]
+
+        events = await asyncio.wait_for(answer(), 3)
+        assert [type(e).__name__ for e in events] == ["CoreError"]
+    finally:
+        release.set()
+        await stream.aclose()
+        await client.aclose()
+        server.close()

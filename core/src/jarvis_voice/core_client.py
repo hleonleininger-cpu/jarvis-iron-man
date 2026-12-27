@@ -18,6 +18,9 @@ from jarvis_voice.protocols import (
 )
 
 TIMEOUT_SECONDS = 300.0
+# Die Dauerströme bekommen alle 15 s ein Lebenszeichen. Bleibt es so lange aus, ist das Netz weg
+# oder der andere Rechner schläft; die Verbindung schließt dann niemand.
+SILENT_SECONDS = 45.0
 RECONNECT_SECONDS = 5.0  # /v1/events: nach einem Abbruch (Core neu gestartet) so bald neu
 
 
@@ -75,7 +78,10 @@ class HttpCoreClient:
         if session_id:
             body["session_id"] = session_id
         try:
-            async with self._http.stream("POST", "/v1/chat", json=body) as response:
+            timeout = httpx2.Timeout(SILENT_SECONDS, connect=5.0)
+            async with self._http.stream(
+                "POST", "/v1/chat", json=body, timeout=timeout
+            ) as response:
                 if response.status_code != 200:
                     yield CoreError(f"Der Core antwortete mit HTTP {response.status_code}.")
                     return
@@ -98,7 +104,7 @@ class HttpCoreClient:
         (Status, Rückfragen) wird hier übergangen."""
         while True:
             with contextlib.suppress(httpx2.HTTPError):
-                timeout = httpx2.Timeout(None, connect=5.0)  # Dauerstrom mit Lebenszeichen
+                timeout = httpx2.Timeout(SILENT_SECONDS, connect=5.0)
                 async with self._http.stream("GET", "/v1/events", timeout=timeout) as response:
                     if response.status_code == 200:
                         block: list[str] = []

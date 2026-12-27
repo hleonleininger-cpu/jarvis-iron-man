@@ -86,9 +86,15 @@ class AuditLog:
         with closing(self._connect()) as conn:  # `with conn` allein schließt nicht
             conn.execute(_SCHEMA)
             existing = {row[1] for row in conn.execute("PRAGMA table_info(audit)")}
-            for column in _TOOL_COLUMNS:
-                if column not in existing:
-                    conn.execute(f"ALTER TABLE audit ADD COLUMN {column} TEXT")
+            if any(column not in existing for column in _TOOL_COLUMNS):
+                # Unter Schreibsperre noch einmal nachsehen: ein zweiter Prozess ergänzt
+                # dieselbe alte Datei vielleicht gerade.
+                conn.execute("BEGIN IMMEDIATE")
+                existing = {row[1] for row in conn.execute("PRAGMA table_info(audit)")}
+                for column in _TOOL_COLUMNS:
+                    if column not in existing:
+                        conn.execute(f"ALTER TABLE audit ADD COLUMN {column} TEXT")
+                conn.execute("COMMIT")
 
     def _connect(self) -> sqlite3.Connection:
         return sqlite3.connect(self._path, isolation_level=None, timeout=10.0)

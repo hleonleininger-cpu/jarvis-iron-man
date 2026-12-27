@@ -1,5 +1,14 @@
 # Stand von JARVIS (24.12.2026)
 
+## Stand 27.12.2026 (Zweig `claude/v1-stabil`, nur mit Attrappen und lokalen Prozessen)
+
+Stabilität für 1.0: Der Core endet bei Strg+C jetzt auch mit offenem HUD oder Sprachclient (vorher
+lief er weiter, nach spätestens 5 s bricht er offene Verbindungen ab). Sprachclient merkt nach 45 s
+einen verstummten Core. Spiegel verbindet nach Abbrüchen wieder nach 2 s statt bis 30 s und setzt
+den sprechenden Agenten zurück. Eine abgeschnittene PC-Antwort gilt als "offen", nicht als "nicht
+erreichbar". Alte Datenbanken vertragen gleichzeitiges Öffnen. Alte `jarvis.toml`-Stände und alte
+SQLite-Dateien passen. Nicht am Gerät geprüft, Windows nicht geprüft.
+
 ## Stand 26.12.2026
 
 - `claude/m14-team`: Code 699bade, dazu nur Dokumentation. PC läuft 699bade.

@@ -38,6 +38,7 @@ MAX_BYTES = 200_000
 MAX_TEXT = 2_000
 SESSION_ID = "mac-zentrale"
 ORDER_PATH = "/v1/ask"
+UNREACHABLE = "Der PC ist nicht erreichbar (läuft sein Core, ist er im Tailnet?)."
 PRIVATE_SUFFIXES = (".local", ".lan", ".home.arpa", ".internal", ".ts.net")
 TAILNET = ipaddress.ip_network("100.64.0.0/10")
 
@@ -120,7 +121,7 @@ def _call(
             "invalid_input",
         )
     try:
-        data: Any = json.loads(send(method, url + path, token, body, timeout))
+        raw = send(method, url + path, token, body, timeout)
     except urllib.error.HTTPError as exc:
         if path == ORDER_PATH and exc.code in UNCLEAR_STATUS:
             return _fail(f"Der PC antwortet mit Status {exc.code}. {UNCLEAR}", "unklar")
@@ -134,9 +135,13 @@ def _call(
         hint = f" {UNCLEAR}" if path == ORDER_PATH else ""
         return _fail(f"Der PC hat nicht rechtzeitig geantwortet.{hint}", "timeout")
     except (OSError, ValueError):
-        return _fail(
-            "Der PC ist nicht erreichbar (läuft sein Core, ist er im Tailnet?).", "unreachable"
-        )
+        return _fail(UNREACHABLE, "unreachable")
+    try:
+        data: Any = json.loads(raw)
+    except ValueError:  # z. B. mitten in der Antwort abgerissen: angekommen war der Auftrag
+        if path == ORDER_PATH:
+            return _fail(f"Die Antwort des PCs ist unvollständig. {UNCLEAR}", "unklar")
+        return _fail(UNREACHABLE, "unreachable")
     if not isinstance(data, dict):
         return _fail("Unerwartete Antwort vom PC.", "bad_response")
     return cast("dict[str, Any]", data)
