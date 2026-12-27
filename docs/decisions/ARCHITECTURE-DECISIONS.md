@@ -11,7 +11,7 @@ Eine neue Entscheidung bekommt dort eine eigene ADR; kein zweites ADR-System.
 | 005, 006, 011, 018 | Rückfragen, Schlüsselbund, Token, Not-Aus |
 | 022 | Sub-Agenten lokal, nur auf Zuruf |
 | 027, 028 | Updates nur melden; Bauaufträge nur mit Rückfrage |
-| 032, 034 | Mac Zentrale, PC Gehirn; Status-Spiegel |
+| 046 (ersetzt 032), 034 | PC Zentrale und Gehirn, Mac Client; Status-Spiegel |
 | 035 | NVIDIA als Cloud-Hauptmodell, Mail bleibt lokal |
 | 041 | Kamera nach dem Weckwort |
 
@@ -24,7 +24,7 @@ die Machbarkeit. Master entscheidet Vision und besondere Freigaben. GitHub ist d
 ## Fünf Entscheidungen (Stand 26.12.2026)
 | Nr. | Frage | Stand | Quelle |
 |---|---|---|---|
-| E1 | Welcher Core führt die persönlichen Daten? | nicht ausdrücklich entschieden; Arbeitsannahme: Mac. Gefordert ist ein gemeinsamer Projekt- und Aufgabenstatus für beide Geräte | Architektenauftrag §5 |
+| E1 | Welcher Core führt die persönlichen Daten? | **entschieden: der PC** (ADR-046, 27.12.) | Master |
 | E2 | PC als Mission Control, Mac als kompakter Sprach- und Bedienclient | **entschieden: ja** | Architektenauftrag §5 |
 | E3 | Astra, Neon, Qwen neben den Spezialisten behalten? | Spezialisten ATHENA, FORGE, GUARDIAN, CIPHER, ORACLE, NEXUS **entschieden**; zu Astra, Neon, Qwen nichts gesagt. Arbeitsannahme: bleiben | Architektenauftrag §4 B4 |
 | E4 | Darf JARVIS ohne Rückfrage bauen und übernehmen? | nicht geändert; es gilt: nein (ADR-028, Policy) | Architektenauftrag §7: Sicherheitsentscheidungen bleiben |
