@@ -25,6 +25,7 @@ from pydantic_settings import (
 
 from jarvis_core.config.selfcare import BackupConfig, WatchdogConfig
 from jarvis_core.policy import RiskClass
+from mcp_servers.ollama_names import cloud_refusal, is_cloud_model
 
 # Wildcard-Adressen würden den Server in jedem Netz erreichbar machen (ADR-003).
 # Pfad der Konfigurationsdatei; ohne Angabe `jarvis.toml` im aktuellen Ordner.
@@ -198,6 +199,19 @@ class McpServerConfig(BaseModel):
 
     command: str
     args: list[str] = []
+
+    @field_validator("args")
+    @classmethod
+    def _local_models_only(cls, value: list[str]) -> list[str]:
+        for index, arg in enumerate(value):
+            flag, equals, name = arg.partition("=")
+            if flag not in ("--bildmodell", "--embed-modell"):
+                continue
+            name = name if equals else "".join(value[index + 1 : index + 2])
+            if is_cloud_model(name):
+                raise ValueError(cloud_refusal(name))
+        return value
+
     # Umgebungsvariablen für den Server-Prozess (keine Secrets; die liegen im Schlüsselbund).
     env: dict[str, str] = {}
     tools: dict[str, RiskClass]
@@ -621,6 +635,13 @@ class Settings(BaseSettings):
                 "(keine Cloud-Modelle)."
             )
         return value.rstrip("/")
+
+    @field_validator("model", "model_fast", "model_strong", "model_fallback", "embed_model")
+    @classmethod
+    def _local_model_name(cls, value: str | None) -> str | None:
+        if value is not None and is_cloud_model(value):
+            raise ValueError(cloud_refusal(value))
+        return value
 
     @model_validator(mode="after")
     def _fallback_is_complete(self) -> Self:

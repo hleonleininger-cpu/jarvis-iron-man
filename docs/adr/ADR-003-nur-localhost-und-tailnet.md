@@ -24,6 +24,10 @@ können, der Core darf aber nie offen im Internet oder im Heimnetz stehen.
   `ollama_base_url` ab, die nicht auf diesen Rechner, das Heimnetz (private Adressen, `.local`,
   Rechnernamen ohne Domain) oder das Tailnet (`100.64.0.0/10`, `.ts.net`) zeigt. Anfragen an
   Ollama ignorieren System-Proxys (HTTP_PROXY), damit Gesprächsinhalte das Netz nicht verlassen.
+- Ollama reicht manche Modelle auch über die lokale Adresse an seine Cloud weiter. Namen mit dem
+  Tag `cloud` oder `…-cloud` werden deshalb überall abgelehnt, wo ein lokales Modell erwartet wird
+  (27.12.2026). Ein umbenanntes oder kopiertes Cloud-Modell erkennt diese Namensregel nicht: beim
+  Ollama-Server zusätzlich `OLLAMA_NO_CLOUD=1` setzen.
 
 ## Konsequenzen
 - Kein Port-Forwarding, keine öffentliche Angriffsfläche.

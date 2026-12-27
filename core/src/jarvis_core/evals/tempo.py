@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 import httpx2
 
 from jarvis_core.config.settings import is_private_host
+from mcp_servers.ollama_names import cloud_refusal, is_cloud_model
 
 # Feste Aufträge: kurz, mittel, lang (der lange ähnelt einer Anfrage mit Werkzeugliste).
 PROMPTS: tuple[tuple[str, str], ...] = (
@@ -123,6 +124,8 @@ def measure(
     now: Callable[[], datetime] = datetime.now,
 ) -> Result:
     url = native_url(base_url)
+    if is_cloud_model(model):
+        raise TempoError(cloud_refusal(model))
     warm = _ask(post, url, model, "Sag Hallo.", num_ctx)  # lädt das Modell, zählt nicht
     loading = _seconds(warm.get("load_duration"))
     samples: list[Sample] = []

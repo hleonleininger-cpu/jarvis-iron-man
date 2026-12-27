@@ -79,6 +79,7 @@ from jarvis_core.secrets import (
     secret_state,
     store_secret,
 )
+from mcp_servers.ollama_names import cloud_refusal, is_cloud_model
 
 app = typer.Typer(help="JARVIS Core", no_args_is_help=True, add_completion=False)
 
@@ -1235,6 +1236,9 @@ def evals_run(
     """Lässt die Aufgaben gegen Agent + Ollama laufen (Attrappen, kein Netz außer Ollama)."""
     settings = _settings(INTERACTIVE_LOG_LEVEL)
     model_name = model or resolve_model_name(settings)
+    if is_cloud_model(model_name):
+        typer.echo(f"Fehler: {cloud_refusal(model_name)}", err=True)
+        raise typer.Exit(2)
     tasks, base = _eval_tasks(directory)
     if only:
         unknown = [i for i in only if i not in {t.id for t in tasks}]
