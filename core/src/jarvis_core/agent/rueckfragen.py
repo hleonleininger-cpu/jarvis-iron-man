@@ -1,4 +1,4 @@
-"""Offene Rückfragen und angenommene Anfrage-Nummern, dauerhaft (ADR-047).
+"""Offene Rückfragen und angenommene Anfrage-Nummern, dauerhaft (ADR-049).
 
 Eine Datei im Datenordner wie `heartbeat.json`, nur mit Metadaten: nie Vorschau, Frage, Argumente
 oder Nachrichtentext. Aus ihr wird nichts ausgeführt und nichts fortgesetzt; sie sagt nur, was war.

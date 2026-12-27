@@ -1,4 +1,4 @@
-"""S3 (ADR-046, ADR-047): Rückfragen überdauern einen Neustart, gelten danach nie als Ja, und eine
+"""S3 (ADR-046, ADR-049): Rückfragen überdauern einen Neustart, gelten danach nie als Ja, und eine
 wiederholte Nachricht mit derselben Anfrage-Nummer läuft nicht noch einmal."""
 
 import asyncio

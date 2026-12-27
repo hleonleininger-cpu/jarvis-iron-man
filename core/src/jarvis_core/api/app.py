@@ -85,7 +85,7 @@ class ChatRequest(BaseModel):
     discord: bool = False  # wie Telegram (M17.15)
     # Ohne Angabe gilt das gemeinsame Gespräch "haupt" (M8.7); die ID steht im `done`-Ereignis.
     session_id: str | None = Field(default=None, pattern=SESSION_ID_PATTERN)
-    # Anfrage-Nummer (ADR-047): dieselbe Nummer läuft nur einmal. Ohne sie wie bisher.
+    # Anfrage-Nummer (ADR-049): dieselbe Nummer läuft nur einmal. Ohne sie wie bisher.
     request_id: str | None = Field(default=None, pattern=REQUEST_ID_PATTERN)
 
     @field_validator("message")

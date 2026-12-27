@@ -6,7 +6,7 @@ Die CLI wartet ohne Timeout: dort sitzt der Nutzer vor der Rückfrage und `input
 ohnehin, eine späte Antwort darf nicht stillschweigend verworfen werden.
 
 Mit Zeitgrenze entscheidet zusätzlich die Wanduhr: ruhte der Rechner, zählt ein spätes Ja nicht.
-Ein `journal` (ADR-047, nur im Server) hält Metadaten der Fragen über einen Neustart fest.
+Ein `journal` (ADR-049, nur im Server) hält Metadaten der Fragen über einen Neustart fest.
 """
 
 import asyncio

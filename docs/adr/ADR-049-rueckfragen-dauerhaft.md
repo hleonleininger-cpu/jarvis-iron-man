@@ -1,4 +1,4 @@
-# ADR-047: Offene Rückfragen überdauern einen Neustart, Anfragen haben eine Nummer
+# ADR-049: Offene Rückfragen überdauern einen Neustart, Anfragen haben eine Nummer
 
 **Status:** gebaut als Schritt S3 aus ADR-046 (Kriterien 6 und 16, Befunde A14 und A17).
 Nur automatisch geprüft, an keinem Gerät. ADR-046 liegt auf `claude/m14-team`.
