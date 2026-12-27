@@ -280,3 +280,12 @@ Migrationsregeln für S5:
 6. Die Quelldaten am Mac bleiben unverändert, bis die Übertragung nachweislich gelungen ist. Nichts
    wird gelöscht oder überschrieben, bevor die Prüfung bestanden und der Rückweg beschrieben ist;
    danach braucht jedes Löschen Masters Freigabe.
+
+## Entscheidung zum Umfang von Version 1.0 (Master, 27.12.2026)
+Version 1.0 (Abnahme 06.01.2027) enthält den Umbau auf die PC-Zentrale.
+- Gebaut wird auf einem eigenen Zweig (`claude/v1-zentrale`). `claude/v1-kandidat` bleibt der
+  lauffähige Rückweg, bis der Umbau am Gerät geprüft ist.
+- Die Entscheidung legt den Umfang fest. Sie ist keine Freigabe für die einzelnen Änderungen an
+  Sicherheitsgrenzen (S2 Einschalten, S4 bis S8).
+- Risiko: PC-Gerätetests sind zurzeit ausgesetzt. Was bis zur Abnahme nicht am Gerät geprüft ist, wird
+  als PARTIAL ausgewiesen.
