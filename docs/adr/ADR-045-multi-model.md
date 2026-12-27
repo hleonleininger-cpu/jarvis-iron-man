@@ -27,13 +27,12 @@ die nativen APIs von Anthropic, OpenAI oder Google. Installiert sind `pydantic-a
 2.66.0 und `openai`; keine Pakete `anthropic` oder `google-genai`.
 
 ### Lücken, die heute schon bestehen
-- **L1 (wichtig): Ollama-Cloud-Modelle umgehen die Netzgrenze.** Ollama kann Modelle mit den
-  Endungen `:cloud` / `-cloud` über dieselbe lokale API bedienen und rechnet sie auf Servern des
-  Anbieters (Quelle: nur Suchauszüge, `docs.ollama.com` war nicht abrufbar). Die Konfiguration
-  prüft nur die Adresse, nicht den Modellnamen. Ein solcher Eintrag bei `model`, `model_fast`,
-  `model_fallback`, `embed_model` oder `--bildmodell` würde ADR-003, die Mail-Regel aus ADR-035
-  und "das Bild bleibt auf diesem Rechner" brechen. Empfehlung als eigener kleiner Auftrag: solche
-  Namen in der Konfiguration ablehnen, dazu `OLLAMA_NO_CLOUD=1` an jedem Ollama.
+- **L1 (wichtig): Ollama-Cloud-Modelle umgehen die Netzgrenze.** Ollama reicht Modelle mit dem Tag
+  `cloud` oder `…-cloud` über dieselbe lokale API an seine Server weiter (Quelltext fc2281e,
+  `internal/modelref`, `server/routes.go`). Im Stand b374f44 prüft die Konfiguration nur die
+  Adresse, nicht den Modellnamen. Die Namensprüfung ist auf `claude/v1-ollama-lokal` gebaut, noch
+  nicht zusammengeführt. **Rest:** Ein umbenanntes oder kopiertes Cloud-Modell (`remote_host` im
+  Manifest) erkennt sie nicht; dagegen hilft `OLLAMA_NO_CLOUD=1` an jedem Ollama.
 - **L2:** `cloud.base_url` nimmt jede https-Adresse, und es gibt nur das eine Geheimnis
   `cloud_api_key`. Wer die Adresse ändert, schickt den NVIDIA-Schlüssel an den neuen Host, und die
   weite Freigabe aus ADR-035 ("alles außer Mail") gälte dort mit. Nur eine Projektregel
@@ -158,7 +157,7 @@ Einstellungen (ohne Wohnort, Anrede, Name), nur Attrappen.
 - Kein neues System, ohne Konfiguration ändert sich nichts.
 - Neue Anbieter nützen zunächst wenig im Alltag: ohne Werkzeuge und Verlauf sind sie eine bessere
   Auskunft, kein besserer Assistent. Das ist der Preis der Datenschutzgrenze.
-- Reihenfolge, je ein Auftrag: (1) L1, (2) L2, (3) Register und Audit-Spalten, (4) Eval mit
+- Reihenfolge, je ein Auftrag: (1) L1 zusammenführen, (2) L2, (3) Register und Audit-Spalten, (4) Eval mit
   externem Modell, (5) erst nach Messung ein Anbieter.
 
 ## Verworfen

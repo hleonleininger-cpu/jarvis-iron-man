@@ -126,25 +126,29 @@ von ADR-045 im Audit.
 
 Mit der Freigaberegel aus ADR-045 (nur ausdrückliche Einzelfragen) läge der Verbrauch weit darunter.
 
-## Aufgabenverteilung: Prüfung der Hypothese
+## Aufgabenverteilung: Prüfung
 
-Die Aufteilung des Architekten lag weder im Auftrag noch im Repository vor. Geprüft ist die
-naheliegende Annahme; **bitte mit der echten abgleichen.**
+Vorgabe aus dem Auftrag, als Hypothese geprüft. Keine Zuordnung ist gemessen: es gab keine
+Modellaufrufe, und die Eval-Aufgaben prüfen Werkzeugwahl und Sicherheit, keine Güte bei Code,
+Analyse oder Bildern.
 
-| Annahme | Urteil |
-|---|---|
-| Ollama für Privates und Offline | Stimmt für D0. Aber heute nicht für alles Private: mit ADR-035 gehen D1-Daten an NVIDIA. Und "Ollama" ist nur ohne Cloud-Modelle privat (L1). |
-| Ollama nur für Einfaches | Widerspruch: Ollama ist auch Rückfall, Embedding, Bildschirmbild, Mail und Nachtschicht. Grenze ist die Hardware: 31 bis 38 s je Werkzeugfrage (`docs/SPRACHE-VERGLEICH.md`). |
-| Claude für Code | Als `claude_task` schon gelöst. Kein Grund für einen zweiten Code-Weg über die API. |
-| Claude für schwierige Analysen | Plausibel, aber unbelegt: die 64 Eval-Aufgaben prüfen Werkzeugwahl und Sicherheit, keine Tiefe. |
-| ChatGPT als Allrounder und für Bilder | Gemeint sein muss die OpenAI-API, nicht ChatGPT. Als Allrounder überflüssig, solange die Rolle besetzt ist. Bilder: Kandidat, aber es gibt noch keinen Bedarf im Code und keine Messung. |
-| Gemini für Video und lange Dokumente | Video: am besten belegt. Lange Dokumente: kein Alleinstellungsmerkmal mehr (Claude und OpenAI ebenfalls rund 1 Mio.). Private Videos und Dokumente dürfen trotzdem nicht hin. |
-| Jede Aufgabe an das stärkste Modell | Widerspruch: zuerst entscheidet die Datenklasse, dann die Messung, dann der Preis. |
-| Vier Anbieter gleichzeitig | Widerspruch: jeder bringt Schlüssel, Bedingungen, Kosten und Pflege. Höchstens einer zusätzlich, nach Messung. |
+| Vorgabe | Urteil | Was dagegen spricht oder fehlt |
+|---|---|---|
+| **Ollama:** lokal, Datenschutz, offline, schnelle Befehle | zum Teil | Lokal, Datenschutz, offline: ja, sofern keine Cloud-Modelle (L1). "Schnelle Befehle": die festen Befehle laufen **ohne** Modell; eine Werkzeugfrage ans lokale Modell dauerte 31 bis 38 s (`docs/SPRACHE-VERGLEICH.md`, 21.12.). Ollama trägt außerdem Mail, Bildschirmbild, Embeddings, Nachtschicht und Rückfall: die Rolle ist größer. Und mit ADR-035 gehen D1-Daten trotzdem an NVIDIA, das in der Vorgabe ganz fehlt. |
+| **Claude:** Programmierung, Architektur, Code-Review, technische Probleme | plausibel, anderer Weg | Programmieren läuft schon über `claude_task` (ADR-028, Abo, mit Rückfrage). Code-Review braucht den Code: als externer Chat-Anbieter bekäme Claude nach ADR-045 nur eine getippte Frage (D2), keine Dateien. Also Review über `claude_task`, kein zweiter Code-Weg über die API. |
+| **ChatGPT:** Analyse, Planung, Recherche, komplexe Probleme, Strukturierung | Widerspruch | Kein belegtes Alleinstellungsmerkmal; überschneidet sich mit Claude. Planung und Strukturierung eigener Aufgaben brauchen Gedächtnis, Aufgaben und Werkzeuge (D1), die ein neuer Anbieter nicht bekommt; der Planer bleibt lokal (ADR-020). Recherche: ein API-Modell sucht nicht von selbst, die Websuche des Anbieters kostet extra und schickt Suchbegriffe hinaus; JARVIS hat eine eigene Suche (ADR-015). Gemeint ist die kostenpflichtige API, nicht das ChatGPT-Abo. |
+| **Gemini:** Bildgenerierung | offen | Nicht allein: die OpenAI-API kann es auch (A). Für Gemini nur U. In JARVIS gibt es die Funktion nicht. |
+| **Gemini:** Bildverständnis | Widerspruch | Können Claude (S), OpenAI (A) und lokale Modelle ebenfalls. Bildschirm und Kamera sind D0 und bleiben lokal; für andere Bilder gibt es noch keinen Eingang. |
+| **Gemini:** Videoanalyse, multimodal | am besten belegt (A) | Nur bezahlte Stufe (unbezahlt: Nutzung zur Verbesserung, in EWR für API-Clients nicht zulässig, A). Private Videos nie. |
+
+Folgerung: Vier feste Zuständigkeiten sind nicht begründet. Zuerst entscheidet die Datenklasse, dann
+die Messung, dann der Preis. Vorschlag: Ollama für alles Private; Claude über `claude_task` wie
+bisher; höchstens **ein** zusätzlicher Anbieter, und nur für eine Fähigkeit, die lokal fehlt und
+gebraucht wird (heute am ehesten Videoanalyse, sofern Master sie will).
 
 ## Evaluationsplan
 
-1. **Vorbereiten (ohne Kosten):** L1 und L2 schließen; Audit-Spalten; bereinigte
+1. **Vorbereiten (ohne Kosten):** `claude/v1-ollama-lokal` (L1) zusammenführen, L2 schließen; Audit-Spalten; bereinigte
    Eval-Einstellungen; `vergleich` aus `claude/p-module` übernehmen. Tests nur mit Attrappen.
 2. **Ausgangswert:** `jarvis evals run --runs 3` mit dem lokalen Modell auf dem PC. Alle Läufe und
    Vergleiche finden auf dem PC statt.
@@ -167,7 +171,8 @@ Opus 5.6 rund 8 $, Astra rund 16 $. Mit Guthaben-Mindestbeträgen ab 5 USD (S, A
 
 Jeder Punkt einzeln; nichts folgt aus einem anderen.
 
-1. Kleiner Code-Auftrag zu L1 und L2 (keine Kosten; verschärft eine Grenze).
+1. `claude/v1-ollama-lokal` (L1, gebaut) zusammenführen, `OLLAMA_NO_CLOUD=1` an jedem Ollama setzen,
+   und einen kleinen Code-Auftrag zu L2.
 2. ADR-045 annehmen oder ändern, darin vor allem die Datenklassen.
 3. Kamera und Mac-Bildschirm unter ADR-046: ruhen lassen oder Bilder über das Tailnet zum PC
    erlauben (ändert eine Sicherheitsgrenze).
@@ -204,4 +209,7 @@ Nur Suchauszug:
 <https://code.claude.com/docs/en/legal-and-compliance> ·
 <https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data>
 
-Drittquellen bzw. ohne offizielle Seite (U): Ollama-Cloud-Abschaltung und Bilderzeugung.
+Quelltext gelesen: <https://github.com/ollama/ollama> (fc2281e, `internal/modelref`, `server/routes.go`,
+`docs/cloud.mdx`) für die Weiterleitung an die Ollama-Cloud.
+
+Drittquellen (U): Bilderzeugung mit Ollama.
