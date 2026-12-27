@@ -96,6 +96,7 @@ function confirmCard(data) {
       try {
         const response = await call("POST", "/v1/confirm/" + encodeURIComponent(data.id), { approve });
         button.textContent = response.ok ? label + " ✓" : label + " (zu spät)";
+        if (response.status === 410) note(card, (await response.json()).detail);
       } catch (_) {  // Netz weg: die Rückfrage ist noch offen, also noch einmal antworten lassen
         button.textContent = label + " (nicht gesendet, nochmal tippen)";
         for (const b of actions.querySelectorAll("button")) b.disabled = false;
@@ -106,14 +107,25 @@ function confirmCard(data) {
   card.append(text, actions);
 }
 
+const toldStale = new Set();  // verfallene Rückfragen ohne Karte nur einmal melden
+
+function note(card, text) {
+  const p = document.createElement("p");
+  p.textContent = text;
+  card.appendChild(p);
+}
+
 function closeCard(data) {
   const card = openCards.get(data.id);
+  if (data.veraltet && !card && !toldStale.has(data.id)) {
+    element("div", "info", "Eine Rückfrage (" + data.tool + ") ist veraltet, es wurde nichts ausgeführt. Bitte neu fragen.");
+  }
+  if (data.veraltet) toldStale.add(data.id);
   openCards.delete(data.id);
   if (card && !card.querySelector("button:disabled")) {  // noch unbeantwortet: erledigt anderswo
     for (const b of card.querySelectorAll("button")) b.disabled = true;
-    const note = document.createElement("p");
-    note.textContent = data.approved === null ? "(Zeit abgelaufen)" : "(anderswo beantwortet)";
-    card.appendChild(note);
+    if (data.veraltet) note(card, "(veraltet, nichts ausgeführt; bitte neu fragen)");
+    else note(card, data.approved === null ? "(Zeit abgelaufen)" : "(anderswo beantwortet)");
   }
 }
 

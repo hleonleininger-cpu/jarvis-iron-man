@@ -4,6 +4,9 @@ Nicht kalenderspezifisch: jedes Werkzeug, für das die Policy CONFIRM liefert, n
 CLI und API beantworten Anfragen über `resolve()`; ohne Antwort gilt nach dem Timeout "Nein".
 Die CLI wartet ohne Timeout: dort sitzt der Nutzer vor der Rückfrage und `input()` blockiert
 ohnehin, eine späte Antwort darf nicht stillschweigend verworfen werden.
+
+Mit Zeitgrenze entscheidet zusätzlich die Wanduhr: ruhte der Rechner, zählt ein spätes Ja nicht.
+Ein `journal` (ADR-047, nur im Server) hält Metadaten der Fragen über einen Neustart fest.
 """
 
 import asyncio
@@ -12,8 +15,12 @@ import uuid
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from typing import Protocol
 
 DEFAULT_TIMEOUT_SECONDS = 120.0
+
+# Stand einer Rückfrage im Journal
+OPEN, ANSWERED, EXPIRED, ABORTED = "offen", "beantwortet", "abgelaufen", "abgebrochen"
 
 
 @dataclass(frozen=True)
@@ -38,9 +45,17 @@ class ConfirmDone:
     approved: bool | None
 
 
+class Journal(Protocol):
+    def opened(self, request: ConfirmRequest) -> None: ...
+    def closed(self, request_id: str, status: str) -> None: ...
+
+
 class ConfirmationBroker:
     def __init__(self, timeout: float | None = DEFAULT_TIMEOUT_SECONDS) -> None:
         self.timeout = timeout
+        self.clock: Callable[[], float] = time.time
+        self.journal: Journal | None = None
+        self._expires: dict[str, float] = {}  # Wanduhr, nur mit Zeitgrenze
         self._pending: dict[str, asyncio.Future[bool]] = {}
         self._requests: dict[str, ConfirmRequest] = {}
         self._via: dict[str, str] = {}  # Weg der Antwort je Rückfrage ("screen", "voice")
@@ -107,23 +122,40 @@ class ConfirmationBroker:
         self._pending[request.id] = future
         self._requests[request.id] = request
         answer: bool | None = None
+        status = ABORTED  # alles außer Antwort und Zeitablauf: niemand wartet mehr
+        if self.timeout is not None:
+            self._expires[request.id] = self.clock() + self.timeout
         try:
+            if self.journal is not None:
+                self.journal.opened(request)
             emit(request)
             self._publish(request)
             answer = await asyncio.wait_for(future, self.timeout)
+            status = ANSWERED
             return answer, self._via.get(request.id, "screen")
         except TimeoutError:
+            status = EXPIRED
             return None, "screen"
         finally:
             self._pending.pop(request.id, None)
             self._requests.pop(request.id, None)
             self._via.pop(request.id, None)
+            self._expires.pop(request.id, None)
+            if self.journal is not None:
+                self.journal.closed(request.id, status)
             self._publish(ConfirmDone(request.id, answer))
 
     def resolve(self, request_id: str, approve: bool, via: str = "screen") -> bool:
-        """Beantwortet eine Anfrage (threadsicher). False, wenn unbekannt oder schon beantwortet."""
+        """Beantwortet eine Anfrage (threadsicher). False, wenn unbekannt, schon beantwortet oder
+        ein Ja zu spät kommt."""
         future = self._pending.pop(request_id, None)
         if future is None or future.done():
+            return False
+        expires = self._expires.get(request_id)
+        if approve and expires is not None and self.clock() > expires:
+            if self.journal is not None:
+                self.journal.closed(request_id, EXPIRED)
+            future.get_loop().call_soon_threadsafe(_expire, future)
             return False
         self._via[request_id] = via
         future.get_loop().call_soon_threadsafe(_set_result, future, approve)
@@ -138,3 +170,8 @@ class ConfirmationBroker:
 def _set_result(future: "asyncio.Future[bool]", value: bool) -> None:
     if not future.done():
         future.set_result(value)
+
+
+def _expire(future: "asyncio.Future[bool]") -> None:
+    if not future.done():
+        future.set_exception(TimeoutError())

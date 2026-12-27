@@ -35,7 +35,7 @@ from jarvis_core.agent import (
     is_valid_session_id,
 )
 from jarvis_core.agent.backup_job import BackupJob
-from jarvis_core.agent.confirmation import ConfirmDone, ConfirmRequest
+from jarvis_core.agent.confirmation import OPEN, ConfirmDone, ConfirmRequest
 from jarvis_core.agent.heartbeat import Finding, Heartbeat, HeartbeatState
 from jarvis_core.agent.heimnetz import HomeNetwork
 from jarvis_core.agent.muster import WINDOW_DAYS, find_patterns, suggestion
@@ -43,6 +43,13 @@ from jarvis_core.agent.nachtschicht import NightShift
 from jarvis_core.agent.push import Pusher
 from jarvis_core.agent.recording import RecordingError
 from jarvis_core.agent.routinen import Routine, RoutineScheduler, RoutineState
+from jarvis_core.agent.rueckfragen import (
+    ABORTED,
+    REQUEST_ID_PATTERN,
+    STALE,
+    Ledger,
+    LedgerError,
+)
 from jarvis_core.agent.spiegel import PeerMirror
 from jarvis_core.agent.tiles import TZ, TileService, widget_lines
 from jarvis_core.agent.waechter import PcWatchdog, take_sample
@@ -78,6 +85,8 @@ class ChatRequest(BaseModel):
     discord: bool = False  # wie Telegram (M17.15)
     # Ohne Angabe gilt das gemeinsame Gespräch "haupt" (M8.7); die ID steht im `done`-Ereignis.
     session_id: str | None = Field(default=None, pattern=SESSION_ID_PATTERN)
+    # Anfrage-Nummer (ADR-047): dieselbe Nummer läuft nur einmal. Ohne sie wie bisher.
+    request_id: str | None = Field(default=None, pattern=REQUEST_ID_PATTERN)
 
     @field_validator("message")
     @classmethod
@@ -92,6 +101,7 @@ class AskRequest(BaseModel):
 
     text: str = Field(min_length=1, max_length=2_000)
     session_id: str | None = Field(default=None, pattern=SESSION_ID_PATTERN)
+    request_id: str | None = Field(default=None, pattern=REQUEST_ID_PATTERN)
 
     @field_validator("text")
     @classmethod
@@ -105,6 +115,18 @@ ASK_NEEDS_CONFIRM = (
     "Dafür brauche ich eine Bestätigung, die hier nicht geht. Bitte am PC oder in der "
     "Web-Oberfläche fragen."
 )
+
+
+REPEATED_REPLY = "Diese Nachricht habe ich schon angenommen, sie läuft nicht noch einmal."
+CUT_OFF_REPLY = (
+    "Diese Nachricht wurde nicht zu Ende ausgeführt. Ich wiederhole nichts von selbst; bitte "
+    "prüfen, was schon geschehen ist, und neu fragen."
+)
+STALE_CONFIRM = (
+    "Die Rückfrage ist veraltet, es wurde nichts ausgeführt. Bitte die Aufgabe neu stellen."
+)
+# So lange erfährt ein neu verbundener Zuhörer von verfallenen Rückfragen.
+STALE_NOTICE_SECONDS = 3600.0
 
 
 class ConfirmAnswer(BaseModel):
@@ -309,6 +331,8 @@ def create_app(
         raise ValueError("Für diesen Server ist ein Zugangstoken nötig (ADR-011).")
     audit = AuditLog(settings.audit_db_path)
     service: ChatService = build_service(settings, audit, model=model, model_name=model_name)
+    ledger = Ledger(settings.data_dir / "rueckfragen.json")
+    service.broker.journal = ledger
     watcher = ReminderWatcher(
         settings.mcp_servers, audit, log_dir=settings.data_dir / "logs",
         quiet=service.reminders_quiet,  # Modus (M6.8): Aufgaben-Erinnerungen warten, kommen später
@@ -491,6 +515,25 @@ def create_app(
     async def health() -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
         return {"status": "ok", "version": __version__, "model": service.shown_model}
 
+    def claim(request_id: str | None) -> str | None:
+        """None: darf laufen. Sonst die Antwort auf die Wiederholung."""
+        if request_id is None:
+            return None
+        try:
+            earlier = ledger.claim(request_id)
+        except LedgerError:
+            raise HTTPException(
+                status_code=503,
+                detail="Nicht ausgeführt: Die Anfrage-Nummer ließ sich nicht speichern.",
+            ) from None
+        if earlier is None:
+            return None
+        return CUT_OFF_REPLY if earlier == ABORTED else REPEATED_REPLY
+
+    def finished(request_id: str | None, ok: bool) -> None:
+        if request_id is not None:
+            ledger.finish(request_id, ok)
+
     @app.post("/v1/chat", dependencies=guarded)
     async def chat(request: ChatRequest, http: Request) -> StreamingResponse:  # pyright: ignore[reportUnusedFunction]
         local = _is_loopback(http.client.host if http.client else "")
@@ -500,8 +543,20 @@ def create_app(
             channel, session_id, local = "telegram", "telegram", False
         elif request.discord:
             channel, session_id, local = "discord", "discord", False
+        if (repeated := claim(request.request_id)) is not None:
+
+            async def again() -> AsyncIterator[str]:
+                yield _sse("delta", {"text": repeated})
+                yield _sse(
+                    "done",
+                    {"model": service.model_name, "session_id": session_id, "neu": False,
+                     "doppelt": True},
+                )  # fmt: skip
+
+            return StreamingResponse(again(), media_type="text/event-stream", headers=SSE_HEADERS)
         if request.message.strip().lower() in NEW_SESSION_WORDS:
             service.sessions.clear(session_id)
+            finished(request.request_id, True)
 
             async def reset() -> AsyncIterator[str]:
                 yield _sse("delta", {"text": NEW_SESSION_REPLY})
@@ -546,8 +601,13 @@ def create_app(
                                  "question": question, "risk": risk, "voice_allowed": voice},
                             )  # fmt: skip
             except ChatError as exc:
+                finished(request.request_id, False)
                 yield _sse("error", {"message": str(exc)})
                 return
+            except BaseException:  # Client weg oder Server endet
+                finished(request.request_id, False)
+                raise
+            finished(request.request_id, True)
             yield _sse("done", {"model": answered, "session_id": session_id, "neu": fresh})
 
         return StreamingResponse(events(), media_type="text/event-stream", headers=SSE_HEADERS)
@@ -559,8 +619,16 @@ def create_app(
         werden abgelehnt, und die Antwort sagt, wo bestätigt werden muss. Fester Befehl wie
         "Suit up" oder "Status" geht ohne Modell."""
         session_id = request.session_id or SHARED_SESSION
+        if (repeated := claim(request.request_id)) is not None:
+            return {
+                "antwort": repeated,
+                "session_id": session_id,
+                "bestaetigung_noetig": False,
+                "doppelt": True,
+            }
         if request.text.strip().lower() in NEW_SESSION_WORDS:
             service.sessions.clear(session_id)
+            finished(request.request_id, True)
             return {
                 "antwort": NEW_SESSION_REPLY,
                 "session_id": session_id,
@@ -575,6 +643,7 @@ def create_app(
             accepted_at=service.stop_count,
             local=_is_loopback(http.client.host if http.client else ""),
         )
+        ok = False
         try:
             async for event in stream:
                 if isinstance(event, TextDelta):
@@ -582,8 +651,11 @@ def create_app(
                 elif isinstance(event, ConfirmRequested):
                     needs_confirm = True
                     service.broker.resolve(event.id, False)
+            ok = True
         except ChatError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from None
+        finally:
+            finished(request.request_id, ok)
         text = "".join(answer).strip()
         if needs_confirm:
             text = f"{text}\n{ASK_NEEDS_CONFIRM}".strip()
@@ -625,8 +697,34 @@ def create_app(
                 _check_voice_approval(pending, answer)
         via = "voice" if answer.via == "voice" else "screen"
         if not service.broker.resolve(request_id, answer.approve, via):
+            old = ledger.question(request_id)
+            here = _is_loopback(http.client.host if http.client else "")
+            if old is not None and old.status in STALE and (here or not old.only_here):
+                raise HTTPException(status_code=410, detail=STALE_CONFIRM)
             raise HTTPException(status_code=404, detail="Unbekannte oder bereits beantwortete ID.")
         return {"status": "ok"}
+
+    @app.get("/v1/confirm", dependencies=guarded)
+    async def confirmations(http: Request) -> dict[str, object]:  # pyright: ignore[reportUnusedFunction]
+        """Braucht es noch eine Antwort? Offene und erledigte Rückfragen, ohne Inhalte."""
+        here = _is_loopback(http.client.host if http.client else "")
+        waiting = [
+            (r.id, r.tool, r.risk, r.only_here, OPEN) for r in service.broker.open_requests()
+        ]
+        old = [(q.id, q.tool, q.risk, q.only_here, q.status) for q in ledger.settled()]
+        return {
+            "rueckfragen": [
+                {
+                    "id": request_id,
+                    "tool": tool,
+                    "risk": risk,
+                    "status": status,
+                    "antwort_noetig": status == OPEN,
+                }
+                for request_id, tool, risk, only_here, status in [*old, *waiting]
+                if here or not only_here
+            ]
+        }
 
     @app.post("/v1/screen", dependencies=guarded)
     async def screen(switch: ScreenSwitch, request: Request) -> dict[str, object]:  # pyright: ignore[reportUnusedFunction]
@@ -741,6 +839,13 @@ def create_app(
                 service.status.listen() as status_queue,
             ):
                 yield _sse("snapshot", dict(service.status.snapshot()))
+                for old in ledger.settled():  # während der Trennung oder beim Neustart verfallen
+                    recent = time.time() - old.since <= STALE_NOTICE_SECONDS
+                    if recent and old.status in STALE and (here or not old.only_here):
+                        yield _sse(
+                            "confirm_done",
+                            {"id": old.id, "approved": None, "veraltet": True, "tool": old.tool},
+                        )
                 for request in service.broker.open_requests():  # schon offene Rückfragen
                     confirm_queue.put_nowait(request)
                 merged = merge_queues(reminder_queue, confirm_queue, status_queue)
