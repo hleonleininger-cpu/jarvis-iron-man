@@ -55,7 +55,7 @@ from jarvis_core.agent.rueckfragen import (
 from jarvis_core.agent.spiegel import PeerMirror
 from jarvis_core.agent.tiles import TZ, TileService, widget_lines
 from jarvis_core.agent.waechter import PcWatchdog, take_sample
-from jarvis_core.api import hud, laeufe, spotify_show
+from jarvis_core.api import hud, laeufe, spotify_show, ton
 from jarvis_core.api.zugang import Lockout
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings, config_path
@@ -346,6 +346,7 @@ def create_app(
     keepalive_seconds: float = KEEPALIVE_SECONDS,
     api_token: str | None = None,
     reminder_poll_seconds: float | None = None,
+    transcribe: ton.Transcribe | None = None,
 ) -> FastAPI:
     """`api_token`: erwartetes Token für /v1/*; None = ohne Token (nur lokal zulässig)."""
     if (
@@ -439,6 +440,7 @@ def create_app(
 
     mirror = PeerMirror(settings.spiegel, service.status)
     runs = laeufe.Runs(RUN_CUT_OFF, KEEPALIVE)
+    recognizer = ton.Recognizer(transcribe)
 
     async def publish_profile() -> None:
         """Hardware-Profil fürs HUD (M3.10), einmal im Hintergrund: die Erkennung startet
@@ -886,6 +888,22 @@ def create_app(
     async def stop() -> dict[str, object]:  # pyright: ignore[reportUnusedFunction]
         """Not-Aus (ADR-018): bricht alle laufenden und wartenden Anfragen ab."""
         return {"status": "ok", "abgebrochen": service.emergency_stop("api")}
+
+    def with_right(http: Request, right: str) -> Device:
+        """Nur ein eigenes Gerät mit diesem Recht; ohne Token-Pflicht gibt es das nicht."""
+        device = _device_of(http)
+        if device is None or right not in device.rechte:
+            raise HTTPException(status_code=403, detail="Dafür fehlt dem Gerät das Recht.")
+        return device
+
+    @app.post("/v1/erkennen", dependencies=guarded)
+    async def recognize(http: Request) -> dict[str, object]:  # pyright: ignore[reportUnusedFunction]
+        """Sprachaufnahme eines Geräts nach seinem Weckwort erkennen (Recht `ton`)."""
+        with_right(http, "ton")
+        note_device(http)
+        text, language = await recognizer.recognize(await ton.read_limited(http, ton.MAX_BYTES))
+        service.record_event("voice", "erkennen", "READ", "ALLOW", "ok")
+        return {"text": text, "sprache": language}
 
     @app.post("/v1/voice/event", dependencies=guarded)
     async def voice_event(item: VoiceEvent) -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]

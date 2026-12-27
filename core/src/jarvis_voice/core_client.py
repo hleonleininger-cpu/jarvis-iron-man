@@ -16,6 +16,7 @@ from jarvis_voice.protocols import (
     CoreError,
     CoreEvent,
     CoreNotice,
+    Transcript,
 )
 
 TIMEOUT_SECONDS = 300.0
@@ -23,6 +24,8 @@ TIMEOUT_SECONDS = 300.0
 # oder der andere Rechner schläft; die Verbindung schließt dann niemand.
 SILENT_SECONDS = 45.0
 RECONNECT_SECONDS = 5.0  # /v1/events: nach einem Abbruch (Core neu gestartet) so bald neu
+# Spracherkennung am PC: danach erkennt dieser Rechner selbst ("Not-Aus" darf nicht warten).
+RECOGNIZE_SECONDS = 8.0
 
 
 def parse_sse(lines: list[str]) -> tuple[str, dict[str, object]] | None:
@@ -135,6 +138,23 @@ class HttpCoreClient:
                                 if text:
                                     yield text
             await asyncio.sleep(RECONNECT_SECONDS)
+
+    async def recognize(self, pcm: bytes) -> Transcript | None:
+        """Die Aufnahme am PC erkennen lassen (ADR-052). None: hier selbst erkennen."""
+        try:
+            response = await self._http.post(
+                "/v1/erkennen",
+                content=pcm,
+                headers={"content-type": "application/octet-stream"},
+                timeout=httpx2.Timeout(RECOGNIZE_SECONDS, connect=3.0),
+            )
+            if response.status_code != 200:
+                return None
+            data = response.json()
+            language = data.get("sprache")
+            return Transcript(str(data["text"]), language if language in ("de", "en") else None)
+        except (httpx2.HTTPError, ValueError, KeyError, AttributeError):
+            return None
 
     async def confirm(
         self, request_id: str, approve: bool, by_voice: bool, phrase: str | None = None

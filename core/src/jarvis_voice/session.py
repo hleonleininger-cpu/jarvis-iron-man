@@ -38,6 +38,7 @@ from jarvis_voice.protocols import (
     State,
     TextToSpeech,
     TextTyper,
+    Transcript,
     TurnDetector,
     VoiceActivity,
     WakeWordDetector,
@@ -151,6 +152,7 @@ class Parts:
     clap: ClapDetector | None = None  # Doppelklatschen als Start (M2.13)
     name_stt: SpeechToText | None = None  # "Hey Ultron"; None = aus
     hand: HandWatcher | None = None  # offene Hand stoppt die Ausgabe (M17.10); None = aus
+    remote_stt: SpeechToText | None = None  # Erkennung am PC, nur nach dem Weckwort (ADR-052)
     # Tonlage je Agent (M14.4): Eine Zeile "Astra: ..." spricht Astra.
     pitches: dict[str, float] = field(default_factory=lambda: dict(TEAM_PITCH))
 
@@ -263,6 +265,7 @@ class VoiceSession:
         self._dictation_window: object | None = None
         self._listen_after_wake = False
         self._waking = False
+        self._woken = False  # die laufende Aufnahme kam durch das Weckwort selbst
         # Einmal nach dem leisen Start gefragt, siehe run.py
         self.first_wake: FirstWake | None = None
         self._offering = False
@@ -369,6 +372,7 @@ class VoiceSession:
         self, state: State, timeout: float, seed: list[bytes] | None = None
     ) -> None:
         self._buffer.clear()
+        self._woken = False  # Folgefragen, Ja/Nein, Diktat: bleiben auf diesem Rechner
         self._heard = False
         self._speech_frames = 0
         self.parts.turn.reset()
@@ -485,9 +489,12 @@ class VoiceSession:
             if self._ring is not None:
                 self._ring.append(frame)
             clap = self.parts.clap
-            if self.parts.wake.process(frame) or (clap is not None and clap.process(frame, now)):
+            woken = self.parts.wake.process(frame)
+            if woken or (clap is not None and clap.process(frame, now)):
                 self._drop_name_audio()
+                offering = self.first_wake is not None  # dann folgt nur eine Ja/Nein-Frage
                 self._start_listening(now, with_context=True)
+                self._woken = woken and not offering
             elif self.parts.name_stt is not None:
                 self._collect_name(frame)
         elif self.state in (State.LISTENING, State.CONFIRM, State.DICTATION):
@@ -610,7 +617,8 @@ class VoiceSession:
         self.parts.turn.reset()
         if not self._dictating:  # beim Diktat bleibt die Anzeige "DIKTAT" und das Zuhören an
             self._set(State.THINKING)  # auch bei CONFIRM: nach einer Äußerung nicht weiter zuhören
-        self._spawn(self._process(pcm, self._cuts, dictation=self._dictating))
+        woken, self._woken = self._woken, False
+        self._spawn(self._process(pcm, self._cuts, dictation=self._dictating, woken=woken))
 
     def _maybe_barge_in(self, frame: bytes, now: float) -> None:
         """Unterbrechen per Stimme (nur `barge_in = "voice"`); Wake Word wird hier ignoriert."""
@@ -631,9 +639,11 @@ class VoiceSession:
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
-    async def _process(self, pcm: bytes, cuts: int, dictation: bool = False) -> None:
+    async def _process(
+        self, pcm: bytes, cuts: int, dictation: bool = False, woken: bool = False
+    ) -> None:
         try:
-            await self._recognize_and_answer(pcm, cuts, dictation)
+            await self._recognize_and_answer(pcm, cuts, dictation, woken)
         except asyncio.CancelledError:
             raise
         except (
@@ -645,9 +655,21 @@ class VoiceSession:
                 self._answer.set_result(None)
             self._to_waiting()
 
-    async def _recognize_and_answer(self, pcm: bytes, cuts: int, dictation: bool) -> None:
+    async def _recognize(self, pcm: bytes, woken: bool) -> Transcript:
+        remote = self.parts.remote_stt
+        if remote is None or not woken:
+            return await self.parts.stt.transcribe(pcm)
+        # Erst hier prüfen, dann senden: eine fremde Stimme verlässt diesen Rechner nicht.
+        speaker = self.parts.speaker
+        if speaker is not None and not await asyncio.to_thread(speaker.verify, pcm):
+            return Transcript("")
+        return await remote.transcribe(pcm)
+
+    async def _recognize_and_answer(
+        self, pcm: bytes, cuts: int, dictation: bool, woken: bool = False
+    ) -> None:
         """`cuts`: Stand der Unterbrechungen, als die Äußerung zu Ende war."""
-        transcript = await self.parts.stt.transcribe(pcm)
+        transcript = await self._recognize(pcm, woken)
         if self._turn is not None:
             self._turn.transcribed = self.clock()
         text = transcript.text.strip()

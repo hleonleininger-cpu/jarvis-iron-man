@@ -45,6 +45,12 @@ Core neu starten.
 - iPhone und Mac antworten; `jarvis geraete liste` zeigt "zuletzt gesehen".
 - Ein Aufruf vom iPhone ohne Token wird abgelehnt.
 
+## Zusatz: Spracherkennung am PC (ADR-052)
+1. PC: `jarvis geraete recht mac ton an`. Die Erkennung braucht am PC die Sprachpakete und das
+   Modell (`jarvis voice setup`); Core neu starten.
+2. Mac: unter `[voice]` `erkennung_am_pc = true` (`pre_roll_seconds` muss 0 sein).
+3. Nur der Satz direkt nach "Hey Jarvis" geht zum PC. Antwortet der PC nicht, erkennt der Mac selbst.
+
 ## Verloren, gestohlen, zurück
 - Sperren (wirkt sofort): `jarvis geraete widerrufen iphone`.
 - Neues Token: `jarvis geraete erneuern iphone`.

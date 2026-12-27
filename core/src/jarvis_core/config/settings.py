@@ -356,6 +356,9 @@ class VoiceConfig(BaseModel):
     # Als Client eines anderen Cores (ADR-047): das Token dieses Geräts (Eintrag `geraet_token`)
     # statt `api_token`. Es geht nur an diesen Rechner oder ins Tailnet.
     geraet_token: bool = False
+    # Die Äußerung direkt nach "Hey Jarvis" am PC erkennen lassen (ADR-047). Braucht am PC das
+    # Recht `ton` für dieses Gerät.
+    erkennung_am_pc: bool = False
     # "auto" (nur Deutsch und Englisch) riet oft die falsche Sprache. "en", "hi" (Hindi) und "pt"
     # (brasilianisches Portugiesisch): verstehen, antworten und sprechen in dieser Sprache; feste
     # Befehle bleiben deutsch. Nach dem Wechsel einmal `jarvis voice setup` (lädt die Stimme).
@@ -462,6 +465,17 @@ class VoiceConfig(BaseModel):
                 "voice.core_url muss auf diesen Rechner, das Heimnetz oder das Tailnet zeigen."
             )
         return value.rstrip("/")
+
+    @model_validator(mode="after")
+    def _remote_recognition_needs_a_device(self) -> "VoiceConfig":
+        if self.erkennung_am_pc and not self.geraet_token:
+            raise ValueError("erkennung_am_pc braucht geraet_token = true.")
+        if self.erkennung_am_pc and self.pre_roll_seconds > 0:
+            raise ValueError(
+                "erkennung_am_pc geht nicht mit pre_roll_seconds: Ton von vor dem Weckwort "
+                "verlässt diesen Rechner nicht (pre_roll_seconds = 0)."
+            )
+        return self
 
     @model_validator(mode="after")
     def _device_token_only_in_tailnet(self) -> "VoiceConfig":

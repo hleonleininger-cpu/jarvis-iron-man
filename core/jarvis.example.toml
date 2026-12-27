@@ -82,6 +82,7 @@ context_tokens = 8192
 # enabled = true
 # core_url = "http://127.0.0.1:8765"  # Core auf einem anderen Rechner: dessen Tailnet-Adresse
 # geraet_token = true      # Client eines anderen Cores: eigenes Token statt `api_token` (ADR-047)
+# erkennung_am_pc = true   # Satz direkt nach "Hey Jarvis" am PC erkennen (Recht `ton`, ADR-052)
 # language = "de"          # de, en, hi (Hindi), pt (Brasilien) oder auto (rät oft falsch);
 #                          # nach dem Wechsel einmal "jarvis voice setup" (lädt die Stimme)
 # tts_metallic = false     # true: Stimme wie Ultron schon beim Start

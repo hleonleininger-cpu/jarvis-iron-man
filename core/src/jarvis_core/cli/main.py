@@ -42,6 +42,7 @@ from jarvis_core.agent import (
     resolve_model_name,
 )
 from jarvis_core.agent.geraete import RIGHTS, DeviceRegistry
+from jarvis_core.api.ton import Transcribe
 from jarvis_core.audit import AuditError, AuditLog
 from jarvis_core.cli import autostart as autostart_task
 from jarvis_core.cli import selfcare as selfcare_cli
@@ -318,7 +319,7 @@ def serve(
     # davon, was sonst auf dem Rechner läuft.
     _ensure_port_free(settings.host, settings.port)
     try:
-        app_ = create_app(settings, api_token=token)
+        app_ = create_app(settings, api_token=token, transcribe=_device_transcribe(settings))
     except AuditError as exc:
         typer.echo(f"Fehler: {exc}", err=True)
         raise typer.Exit(1) from None
@@ -425,6 +426,24 @@ def memory_pflege() -> None:
     typer.echo(message, err=not ok)
     if not ok:
         raise typer.Exit(1)
+
+
+def _device_transcribe(settings: Settings) -> Transcribe | None:
+    """Spracherkennung für eigene Geräte (ADR-052); nur mit eingeschalteten Geräte-Token. Das
+    Modell lädt erst bei der ersten Aufnahme."""
+    if not settings.geraete.aktiv:
+        return None
+    from jarvis_voice.run import load_stt
+
+    stt = load_stt(settings)
+    if stt is None:
+        return None
+
+    async def transcribe(pcm: bytes) -> tuple[str, str | None]:
+        heard = await stt.transcribe(pcm)
+        return heard.text, heard.language
+
+    return transcribe
 
 
 def _pid_file(settings: Settings) -> Path:

@@ -33,6 +33,7 @@ from jarvis_voice.protocols import (
     WakeWordDetector,
     WindowWatcher,
 )
+from jarvis_voice.remote_stt import RemoteStt
 from jarvis_voice.session import FirstWake, Parts, VoiceSession
 from jarvis_voice.speaker import ProfileError, load_profile, profile_path
 
@@ -46,6 +47,27 @@ NAME_HINT = "Hey Ultron, Bildschirm lesen aus. Hey Ultron, stopp."
 def models_dir(settings: Settings) -> Path:
     path = settings.voice.models_dir
     return path if path.is_absolute() else settings.data_dir / path
+
+
+def load_stt(settings: Settings) -> "FasterWhisperStt | None":
+    """Nur die Spracherkennung (Telegram, Discord, Geräte am PC). None, wenn Pakete oder Modell
+    fehlen (`jarvis voice setup`)."""
+    from jarvis_voice.engines.whisper import FasterWhisperStt
+
+    config = settings.voice
+    key = f"whisper_{config.stt_model}"
+    try:
+        registry = load_registry()
+        if key not in registry:
+            return None
+        return FasterWhisperStt(
+            model_path(models_dir(settings), registry[key]),
+            config.stt_device,
+            "float16" if config.stt_device == "cuda" else "int8",
+            None if config.language == "auto" else config.language,
+        )
+    except (MissingPackage, ModelError):
+        return None
 
 
 class AudioIndicator(ConsoleIndicator):
@@ -161,6 +183,7 @@ def build_parts(settings: Settings, with_audio: bool = True) -> Parts:
         entry = voice_entry(registry, extra)
         voices[config.language] = model_path(directory, entry, f"{extra}.onnx")
     speaker = build_speaker(settings, directory, registry) if config.speaker_check else None
+    core = core_client(settings)
     typer: TextTyper | None = None
     watcher: WindowWatcher | None = None
     if with_audio:  # Tippen und Fensterwechsel nur im echten Betrieb
@@ -194,10 +217,11 @@ def build_parts(settings: Settings, with_audio: bool = True) -> Parts:
             else None
         ),
         tts=PiperTts(voices, config.tts_pitch, config.tts_metallic),
-        core=core_client(settings),
+        core=core,
         pitches=settings.team_pitches(),
         indicator=AudioIndicator(sink),
         speaker=speaker,
+        remote_stt=RemoteStt(core, stt) if config.erkennung_am_pc else None,
         typer=typer,
         window=watcher,
         clap=ClapDetector(config.clap_threshold) if config.clap_wake and with_audio else None,
