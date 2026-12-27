@@ -14,6 +14,11 @@ sie je Anfrage und hat sonst keine Verbindung zu ihnen.
   zurück und markiert sie in derselben Transaktion als zugestellt (jede genau einmal, auch bei
   zwei Abholern). In `jarvis.toml` steht es unter `reminders = "take_due_reminders"`; dem Modell
   wird es nie angeboten.
+- **Bestätigung (J-020, ergänzt am 27.12.2026):** Meldet der Server `"bestaetigen": true`, gilt eine
+  Erinnerung erst als zugestellt, wenn ein Zuhörer sie genommen hat (über den Stream abgeschickt,
+  im CLI ausgegeben, per `/v1/meldungen` abgeholt) und der Core das mit `bestaetigt` meldet. Sonst
+  kommt sie nach 60 s wieder. Server ohne dieses Feld werden nie ein zweites Mal aufgerufen. Ob der
+  Sprachclient sie wirklich vorgelesen hat, erfährt der Core nicht.
 - **Wächter im Core** (`agent/reminders.py`): hält eine eigene, dauerhafte Verbindung zu den
   Servern mit `reminders` und fragt alle 20 s nach, aber **nur, wenn jemand zuhört** (sonst ginge
   eine Erinnerung verloren; sie kommt dann beim nächsten Zuhörer, verspätet).

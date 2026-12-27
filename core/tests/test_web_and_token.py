@@ -252,3 +252,18 @@ def test_phone_host_must_be_a_tailnet_address(value: str) -> None:
 def test_phone_host_in_the_tailnet_still_loads(value: str) -> None:
     loaded = Settings(host="127.0.0.1", phone_host=value)
     assert (loaded.host, loaded.phone_host) == ("127.0.0.1", value)
+
+
+@pytest.mark.parametrize("word", ["/neu", " /New "])
+def test_ask_starts_a_new_session_like_chat_does(tmp_path: Path, word: str) -> None:
+    app = create_app(Settings(data_dir=tmp_path / "data"), TestModel(), "test")
+    client = TestClient(app, base_url="http://127.0.0.1")
+    client.post("/v1/ask", json={"text": "hallo", "session_id": "mac-zentrale"})
+    assert app.state.service.sessions.history("mac-zentrale")
+    reply = client.post("/v1/ask", json={"text": word, "session_id": "mac-zentrale"}).json()
+    assert reply == {
+        "antwort": "Neues Gespräch.",
+        "session_id": "mac-zentrale",
+        "bestaetigung_noetig": False,
+    }
+    assert not app.state.service.sessions.history("mac-zentrale")

@@ -559,6 +559,13 @@ def create_app(
         werden abgelehnt, und die Antwort sagt, wo bestätigt werden muss. Fester Befehl wie
         "Suit up" oder "Status" geht ohne Modell."""
         session_id = request.session_id or SHARED_SESSION
+        if request.text.strip().lower() in NEW_SESSION_WORDS:
+            service.sessions.clear(session_id)
+            return {
+                "antwort": NEW_SESSION_REPLY,
+                "session_id": session_id,
+                "bestaetigung_noetig": False,
+            }
         answer: list[str] = []
         needs_confirm = False
         stream = service.stream(
@@ -590,6 +597,8 @@ def create_app(
         zehn Minuten als Zuhörer, damit Erinnerungen auch ohne offenes HUD zugestellt werden."""
         watcher.touch_remote()
         stand, items = watcher.recent(max(nach, 0))
+        for _, item in items:
+            watcher.taken(item)  # mit dieser Antwort abgeholt
         return {
             "stand": stand,
             "meldungen": [
@@ -745,6 +754,7 @@ def create_app(
                         yield _sse(
                             "reminder", {"id": item.id, "text": item.text, "zeitpunkt": item.when}
                         )
+                        watcher.taken(item)  # erst hier ist sie beim Client abgeschickt
                     elif isinstance(item, ConfirmRequest):
                         if item.only_here and not here:
                             continue

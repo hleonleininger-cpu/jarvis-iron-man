@@ -135,3 +135,17 @@ def test_a_cut_off_answer_to_an_order_leaves_it_open(
     result = server.order_data("Öffne Disziplin", _fixed(answer))
     assert result["grund"] == "unklar" and "erst nachsehen" in result["fehler"]
     assert server.status_data(_fixed(answer))["grund"] == "unreachable"
+
+
+@pytest.mark.parametrize("text", ["/neu", " /NEW "])
+def test_the_model_cannot_start_a_new_session_on_the_pc(
+    monkeypatch: pytest.MonkeyPatch, text: str
+) -> None:
+    """ "/neu" löst am PC die Mail-Sperre der Sitzung. `pc_auftrag` ruft das Modell auf, und es
+    darf sich diese Sperre nicht selbst lösen."""
+    _access(monkeypatch)
+
+    def send(method: str, url: str, token: str, body: dict[str, object] | None, t: float) -> bytes:
+        raise AssertionError("darf nicht gesendet werden")
+
+    assert server.order_data(text, send)["grund"] == "invalid_input"
