@@ -1,5 +1,13 @@
 # Stand von JARVIS (24.12.2026)
 
+## Stand 27.12.2026 (Zweig `claude/v1-zentrale-bau`, nur mit Attrappen und lokalen Prozessen)
+
+Freigegebene Teile aus ADR-047 gebaut, **alle ausgeschaltet**: Token je Gerät (ADR-050, ersetzt den
+S2-Stand), Aufgabe läuft ohne Client höchstens 10 Minuten (ADR-051), Aufnahme nach dem Weckwort zum
+PC (ADR-052), Aktionen PC -> Mac aus fester Liste (ADR-053), Foto Mac -> PC mit Rückfrage (ADR-054).
+Einrichtung: `ANLEITUNG-GERAETE.md`. Volle Testreihe auf 6de287b (Linux): 4107 bestanden, 54
+übersprungen, 0 rot. An keinem Gerät geprüft.
+
 ## Stand 27.12.2026 (Zweig `claude/v1-stabil`, nur mit Attrappen und lokalen Prozessen)
 
 Stabilität für 1.0: Der Core endet bei Strg+C jetzt auch mit offenem HUD oder Sprachclient (vorher
