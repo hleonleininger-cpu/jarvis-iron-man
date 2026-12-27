@@ -26,8 +26,10 @@ class ConsoleIndicator:
 
 def core_client(settings: Settings) -> HttpCoreClient:
     token: str | None = None
+    # Mit Geräte-Token (ADR-048) nie ersatzweise das Haupt-Token: ohne Eintrag lehnt der Core ab.
+    entry = "geraet_mac" if settings.voice.mac_token else "api_token"
     with contextlib.suppress(SecretsError):
-        token = read_secret_field("api_token", "token")
+        token = read_secret_field(entry, "token")
     return HttpCoreClient(settings.voice.core_url, token)
 
 

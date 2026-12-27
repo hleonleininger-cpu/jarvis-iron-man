@@ -50,6 +50,7 @@ from jarvis_core.api import hud, spotify_show
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings, config_path
 from jarvis_core.hardware import detect_hardware, recommend
+from jarvis_core.secrets import SecretsError, read_secret_field
 from jarvis_core.selfcare import backup
 from jarvis_core.status import StatusEvent
 
@@ -123,6 +124,22 @@ class ScreenSwitch(BaseModel):
 
 class RecordingSwitch(BaseModel):
     on: bool
+
+
+def _bearer_matches(authorization: str | None, expected: bytes | None) -> bool:
+    scheme, _, value = (authorization or "").strip().partition(" ")
+    given = value.strip().encode() if scheme.lower() == "bearer" else b""
+    return bool(given) and expected is not None and hmac.compare_digest(given, expected)
+
+
+def _mac_token() -> bytes | None:
+    """Gültiges Geräte-Token (ADR-048), bei jeder Prüfung frisch: Widerruf wirkt sofort. Ist der
+    Schlüsselbund nicht lesbar, gilt keines."""
+    try:
+        token = read_secret_field("geraet_mac", "token")
+    except SecretsError:
+        return None
+    return token.encode() if token else None
 
 
 def _is_loopback(host: str) -> bool:
@@ -443,25 +460,32 @@ def create_app(
     async def authorized(
         request: Request, authorization: str | None = Header(default=None)
     ) -> None:
+        local = _is_loopback(request.client.host if request.client else "")
+        if settings.mac_token and not local:  # strenger als phone_token = false
+            if _bearer_matches(authorization, expected):
+                return
+            if _bearer_matches(authorization, _mac_token()):
+                request.state.mac_authorization = authorization  # für offene Ströme
+                return
+            raise unauthorized()
         if expected is None:
             return
         # Nur fürs Handy geöffnet (phone_host): Programme auf diesem Rechner brauchen kein Token.
-        local = _is_loopback(request.client.host if request.client else "")
         open_for_phone = local or not settings.phone_token
         if open_for_phone and settings.phone_host and not everyone_needs_token:
             return
         require_token(authorization)
 
+    def unauthorized() -> HTTPException:
+        return HTTPException(
+            status_code=401,
+            detail="Zugangstoken fehlt oder ist falsch.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     def require_token(authorization: str | None) -> None:
-        assert expected is not None
-        scheme, _, value = (authorization or "").strip().partition(" ")
-        given = value.strip().encode() if scheme.lower() == "bearer" else b"\0"
-        if not hmac.compare_digest(given, expected):
-            raise HTTPException(
-                status_code=401,
-                detail="Zugangstoken fehlt oder ist falsch.",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
+        if not _bearer_matches(authorization, expected):
+            raise unauthorized()
 
     async def same_site(
         origin: str | None = Header(default=None),
@@ -732,6 +756,7 @@ def create_app(
         nie Inhalte). Beim Verbinden kommt der aktuelle Stand als `snapshot`. Rückfragen, die
         Bildschirm- oder Kamerainhalt zeigen, gehen nur an dieses Gerät selbst."""
         here = _is_loopback(http.client.host if http.client else "")
+        device: str | None = getattr(http.state, "mac_authorization", None)
 
         async def events() -> AsyncIterator[str]:
             yield _sse("ready", {"erinnerungen": watcher.enabled})
@@ -746,6 +771,9 @@ def create_app(
                 merged = merge_queues(reminder_queue, confirm_queue, status_queue)
                 item: Reminder | ConfirmRequest | ConfirmDone | StatusEvent | None
                 async for item in with_keepalive(merged, keepalive_seconds):
+                    # Widerrufen oder erneuert: nichts mehr liefern, spätestens beim Lebenszeichen.
+                    if device is not None and not _bearer_matches(device, _mac_token()):
+                        return
                     if item is None:
                         yield KEEPALIVE
                     elif isinstance(item, StatusEvent):
