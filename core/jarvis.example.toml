@@ -334,7 +334,7 @@ disziplin_eintragen = "WRITE_REVERSIBLE"
 # [mcp_servers.pcnode.tools]
 # pc_auftrag = "WRITE_LOCAL"
 # pc_status = "READ"
-# pc_notaus = "WRITE_LOCAL"
+# pc_notaus = "WRITE_LOCAL"  # der Not-Aus hier ruft es dann auch von selbst am PC (nur stoppen)
 
 # Systemmonitor mit Warnungen (M4.9, M4.10) und Umrechnungen (M4.13). Nur lesend, kein Netz.
 [mcp_servers.system]

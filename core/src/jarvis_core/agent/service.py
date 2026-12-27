@@ -64,7 +64,7 @@ from jarvis_core.agent.router import DEFAULT_TOOL_MATCH, FAST, choose_tier
 from jarvis_core.agent.sessions import SessionStore
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings
-from jarvis_core.config.settings import CloudConfig, ModeConfig, RoleConfig
+from jarvis_core.config.settings import CloudConfig, McpServerConfig, ModeConfig, RoleConfig
 from jarvis_core.hardware import detect_hardware, power, recommend
 from jarvis_core.hardware.ollama import check_ollama
 from jarvis_core.mcp_hub import (
@@ -275,6 +275,7 @@ NIGHT_COMMANDS = frozenset(
     }
 )
 EMERGENCY_STOP_TOOL = "emergency_stop"  # Name des Audit-Eintrags (kein Werkzeug des Modells)
+PC_STOP_TOOL = "pc_notaus"  # Werkzeug von `pcnode`: Not-Aus am PC
 RECORDING_TOOL = "recording"  # Audit-Eintrag der Aufnahme (M4.14), ohne Inhalt
 SCREEN_SECONDS = 180.0  # so lange darf das lokale Bildmodell brauchen
 PROSPECT_SECONDS = 120.0  # Kartendienst (oft überlastet) und Gegenprobe im Web
@@ -507,6 +508,8 @@ class ChatService:
         modes: dict[str, ModeConfig] | None = None,
         team: dict[str, RoleConfig] | None = None,
         screen_file: Path | None = None,
+        pc_stop: tuple[str, McpServerConfig] | None = None,
+        log_dir: Path | None = None,
     ) -> None:
         # Status-Ereignisse fürs HUD (M3): was gerade läuft, nie Inhalte. Der Hub meldet seine
         # Werkzeugaufrufe auf denselben Bus.
@@ -562,6 +565,8 @@ class ChatService:
         self._tasks: set[asyncio.Task[None]] = set()
         self._stopped: set[asyncio.Task[None]] = set()
         self.stop_count = 0  # zählt Not-Aus-Auslösungen (siehe `stream`, Parameter accepted_at)
+        self._pc_stop_server, self._log_dir = pc_stop, log_dir
+        self._pc_stop: asyncio.Task[None] | None = None
         self.recording = FlowRecording(
             self.status,
             lambda channel, result: self.record_event(
@@ -691,7 +696,24 @@ class ChatService:
         )  # fmt: skip
         log.warning("emergency_stop", channel=channel, stopped=len(tasks))
         self.status.publish("stop", count=self.stop_count)
+        self._stop_pc()
         return len(tasks)
+
+    def _stop_pc(self) -> None:
+        """Not-Aus auch am PC, wenn `pc_notaus` eingetragen ist: derselbe Weg wie das Werkzeug,
+        er kann nur stoppen. Läuft nebenher, der Not-Aus hier wartet nie darauf. Läuft schon
+        einer, kommt keiner dazu (sonst liefe ein auf sich selbst zeigender Core im Kreis)."""
+        running = self._pc_stop is not None and not self._pc_stop.done()
+        if self._pc_stop_server is None or running:
+            return
+        self._pc_stop = asyncio.create_task(self._send_pc_stop(*self._pc_stop_server))
+
+    async def _send_pc_stop(self, server: str, cfg: McpServerConfig) -> None:
+        try:
+            async with McpHub({server: cfg}, self._audit, "-", log_dir=self._log_dir) as hub:
+                await hub.call_internal(server, PC_STOP_TOOL, RiskClass.WRITE_LOCAL)
+        except Exception as exc:
+            log.warning("pc_stop_failed", error=type(exc).__name__)
 
     async def stream(
         self,
@@ -2777,6 +2799,10 @@ def build_service(
         subagent_parallel=settings.subagent_parallel, status=hub.status or status,
         diagnose_models=_diagnose_models(name, settings), modes=settings.modi,
         team=settings.team,
+        pc_stop=next(
+            (item for item in settings.mcp_servers.items() if PC_STOP_TOOL in item[1].tools), None
+        ),
+        log_dir=settings.data_dir / "logs",
     )  # fmt: skip
 
 
