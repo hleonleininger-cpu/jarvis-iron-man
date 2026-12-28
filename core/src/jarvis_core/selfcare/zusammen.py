@@ -5,6 +5,8 @@ sondern darüber, was der Eintrag ist (`identity`, z. B. Text und Anlagezeit). G
 anderem Stand (`compare`) ist ein Konflikt und bleibt auf beiden Seiten, wie er ist.
 """
 
+import hashlib
+import json
 import sqlite3
 from collections import defaultdict
 from collections.abc import Callable, Sequence
@@ -105,6 +107,18 @@ def identity(table: Table, row: Row) -> tuple[Any, ...]:
 
 def content(table: Table, row: Row) -> tuple[Any, ...]:
     return tuple(normal(table, c, row.get(c)) for c in table.compare)
+
+
+def _checksum(values: tuple[Any, ...]) -> str:
+    return hashlib.sha256(json.dumps(values, ensure_ascii=False).encode()).hexdigest()
+
+
+def content_hash(table: Table, row: Row) -> str:
+    return _checksum(content(table, row))
+
+
+def anchor_hash(table: Table, row: Row) -> str:
+    return _checksum(anchor(table, row))
 
 
 @dataclass

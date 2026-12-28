@@ -1,5 +1,11 @@
 # Stand von JARVIS (24.12.2026)
 
+## Stand 28.12.2026 (Zweig `claude/v1-abgleich`, nur mit Testdaten)
+
+ADR-061: Konfliktverfahren für `jarvis abgleich`. Die Mac-Fassung wird am PC aufbewahrt und dort
+entschieden (`--fassungen`, `--uebernehmen`, `--behalten`), Regeln vom Gerät warten am PC, nur ein
+Lauf zugleich, verspätete Anfragen legen nichts doppelt an. An keinem Gerät geprüft.
+
 ## Stand 28.12.2026 (Zweig `claude/v1-disziplin`, nur mit nachgestellter App)
 
 ADR-059: "Status" nennt das Offene aus der Disziplin-App; Erinnerung alle
