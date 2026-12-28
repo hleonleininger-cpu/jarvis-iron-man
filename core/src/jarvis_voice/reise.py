@@ -4,15 +4,11 @@ Wechsel wird angesagt. Das Geräte-Token geht nur an den PC, `api_token` nur an 
 
 import asyncio
 import contextlib
-import ipaddress
-import socket
 import sys
 from collections.abc import AsyncGenerator, AsyncIterator, Callable
-from urllib.parse import urlsplit
 
 import httpx2
 
-from jarvis_core.config.settings import TAILNET, TAILNET_V6
 from jarvis_voice.core_client import HttpCoreClient
 from jarvis_voice.protocols import (
     CoreConfirm,
@@ -21,6 +17,7 @@ from jarvis_voice.protocols import (
     CoreEvent,
     Transcript,
 )
+from mcp_servers.tailnet import over_tailnet
 
 AWAY = "Getrennt vom PC, Reisemodus. "
 BACK = "Wieder mit dem PC verbunden. "
@@ -28,28 +25,6 @@ NOWHERE = "Der PC ist nicht erreichbar, und hier läuft kein Reise-Core."
 PROBE_SECONDS = 2.0
 WATCH_SECONDS = 10.0  # so oft schauen die Erinnerungen, ob der PC wieder da ist
 MAX_ASKED = 20
-
-
-def over_tailnet(url: str) -> bool:
-    """Ginge eine Verbindung dorthin über Tailscale? Geprüft ohne ein Paket zu senden. Unterwegs,
-    mit ausgeschaltetem Tailscale, ginge das Token sonst ins fremde Netz."""
-    parts = urlsplit(url)
-    host = parts.hostname or ""
-    if host == "localhost":
-        return True
-    with contextlib.suppress(ValueError):
-        if ipaddress.ip_address(host).is_loopback:
-            return True
-    try:
-        family, kind, proto, _, address = socket.getaddrinfo(
-            host, parts.port or 80, type=socket.SOCK_DGRAM
-        )[0]
-        with socket.socket(family, kind, proto) as probe:
-            probe.connect(address)
-            source = ipaddress.ip_address(probe.getsockname()[0])
-    except (OSError, ValueError):
-        return False
-    return source in TAILNET or source in TAILNET_V6
 
 
 class TravelCoreClient(HttpCoreClient):
@@ -65,16 +40,10 @@ class TravelCoreClient(HttpCoreClient):
         transport: httpx2.AsyncBaseTransport | None = None,
         route: Callable[[str], bool] = over_tailnet,
     ) -> None:
-        super().__init__(base_url, token, transport=transport)
+        super().__init__(base_url, token, transport=transport, route=route)
         self._here = HttpCoreClient(local_url, local_token, transport=transport)
         self.away = False
         self._asked: dict[str, bool] = {}  # Rückfrage -> kam sie vom Reise-Core?
-
-        async def guard(request: httpx2.Request) -> None:
-            if not route(base_url):
-                raise httpx2.ConnectError("Tailscale ist nicht verbunden.", request=request)
-
-        self._http.event_hooks = {"request": [guard]}  # gilt für jede Anfrage an den PC
 
     async def _pc_there(self) -> bool:
         try:

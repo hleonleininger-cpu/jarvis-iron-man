@@ -10,6 +10,7 @@ from jarvis_core.secrets import SecretsError, read_secret_field
 from jarvis_voice.core_client import HttpCoreClient
 from jarvis_voice.protocols import State
 from jarvis_voice.reise import TravelCoreClient
+from mcp_servers.tailnet import over_tailnet
 
 
 class ConsoleIndicator:
@@ -32,7 +33,8 @@ def core_client(settings: Settings) -> HttpCoreClient:
     with contextlib.suppress(SecretsError):
         token = read_secret_field(entry, "token")
     if not settings.voice.reisemodus:
-        return HttpCoreClient(settings.voice.core_url, token)
+        route = over_tailnet if settings.voice.geraet_token else None
+        return HttpCoreClient(settings.voice.core_url, token, route=route)
     own: str | None = None
     with contextlib.suppress(SecretsError):
         own = read_secret_field("api_token", "token")

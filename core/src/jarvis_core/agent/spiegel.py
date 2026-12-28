@@ -24,6 +24,7 @@ import structlog
 from jarvis_core.config.settings import MirrorConfig, is_private_host
 from jarvis_core.secrets.store import SecretsError, read_secret_field
 from jarvis_core.status import FIELDS, StatusBus, StatusError, Value
+from mcp_servers.tailnet import over_tailnet
 
 log = structlog.get_logger("jarvis.spiegel")
 SECRET: Final = "mac_spiegel"
@@ -50,6 +51,8 @@ def load_access() -> tuple[str, str] | None:
 
 async def http_lines(url: str, token: str) -> AsyncIterator[str]:
     """Zeilen von `/v1/events` des anderen Cores; endet bei Abbruch, Fehlerstatus wirft."""
+    if "." in token and not over_tailnet(url):  # ein Geräte-Token (ADR-047)
+        raise ConnectionError("Tailscale ist nicht verbunden.")
     timeout = httpx2.Timeout(SILENT_SECONDS, connect=5.0)  # Dauerstrom mit Lebenszeichen
     async with (
         httpx2.AsyncClient(timeout=timeout, trust_env=False) as client,

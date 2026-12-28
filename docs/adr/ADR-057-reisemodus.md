@@ -17,7 +17,9 @@ Gerät. Der Abgleich steht in ADR-058.
   kurz gefragt. Fehlt er, geht sie an den Core hier, **nur wenn** der `reise` meldet. Angesagt wird
   "Getrennt vom PC, Reisemodus." und später "Wieder mit dem PC verbunden."
 - Das Geräte-Token geht nur an den PC und nur über eine Tailscale-Adresse (ohne Tailscale geht gar
-  nichts hinaus), `api_token` nur an diesen Rechner.
+  nichts hinaus), `api_token` nur an diesen Rechner. Dieselbe Prüfung vor jeder Anfrage gilt auch
+  ohne Reisemodus für jeden Sender eines Geräte-Tokens (Sprachclient, `jarvis abgleich`, `pcnode`,
+  Spiegel).
 - Rückfragen werden dem Core beantwortet, der gefragt hat. Der Not-Aus geht an beide.
   Erinnerungen hört der Client immer nur von einem Core.
 

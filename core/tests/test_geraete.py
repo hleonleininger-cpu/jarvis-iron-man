@@ -322,9 +322,16 @@ def test_the_device_token_goes_only_into_the_tailnet(url: str, ok: bool) -> None
         assert VoiceConfig(core_url=url).core_url == url  # aus: wie bisher
 
 
-def test_pcnode_sends_a_device_token_only_into_the_tailnet() -> None:
+def test_pcnode_sends_a_device_token_only_into_the_tailnet(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from mcp_servers.pcnode import server as pcnode
 
+    # Hier zählt die Adresse; den Weg bei ausgeschaltetem Tailscale prüft test_token_weg.py.
+    def connected(url: str) -> bool:
+        return True
+
+    monkeypatch.setattr(pcnode, "over_tailnet", connected)
     sent: list[str] = []
 
     def send(method: str, url: str, token: str, body: Any, timeout: float) -> bytes:

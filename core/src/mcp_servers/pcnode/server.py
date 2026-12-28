@@ -27,6 +27,7 @@ from keyring.errors import KeyringError
 from mcp.server.mcpserver import MCPServer
 
 from mcp_servers.redirect import UNCLEAR, UNCLEAR_STATUS, NoRedirect
+from mcp_servers.tailnet import over_tailnet
 
 KEYRING_SERVICE = "jarvis"
 KEYRING_ENTRY = "pc_knoten"
@@ -134,6 +135,8 @@ def _call(
     # Ein Geräte-Token (<kennung>.<geheimnis>, ADR-047) geht nie unverschlüsselt ins Heimnetz.
     if "." in token and not is_tailnet_or_local(parts.hostname or ""):
         return _fail("Mit Geräte-Token muss die PC-Adresse im Tailnet liegen.", "invalid_input")
+    if "." in token and not over_tailnet(url):
+        return _fail("Tailscale ist nicht verbunden; nichts wurde gesendet.", "not_connected")
     try:
         raw = send(method, url + path, token, body, timeout)
     except urllib.error.HTTPError as exc:

@@ -6,7 +6,7 @@ import contextlib
 import json
 import time
 import uuid
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from typing import Any
 
 import httpx2
@@ -78,6 +78,8 @@ class HttpCoreClient:
         token: str | None = None,
         kind: str = "voice",
         transport: httpx2.AsyncBaseTransport | None = None,  # nur für Tests
+        # Mit Geräte-Token: vor jeder Anfrage prüfen, ob der Weg über Tailscale führt (ADR-047).
+        route: Callable[[str], bool] | None = None,
     ) -> None:
         # "voice", "telegram" oder "discord": danach richtet der Core Kanal und Rechte aus
         self._kind = kind
@@ -90,6 +92,13 @@ class HttpCoreClient:
             base_url=base_url, headers=headers, trust_env=False, transport=transport,
             timeout=httpx2.Timeout(TIMEOUT_SECONDS, connect=5.0),
         )  # fmt: skip
+        if route is not None:
+
+            async def guard(request: httpx2.Request) -> None:
+                if not route(base_url):
+                    raise httpx2.ConnectError("Tailscale ist nicht verbunden.", request=request)
+
+            self._http.event_hooks = {"request": [guard]}
 
     async def ask(self, text: str, session_id: str | None) -> AsyncGenerator[CoreEvent]:
         # Jede Anfrage hat eine Nummer (ADR-049): sie läuft höchstens einmal.

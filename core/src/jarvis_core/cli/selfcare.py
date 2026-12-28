@@ -15,6 +15,7 @@ from jarvis_core.config import Settings, config_path
 from jarvis_core.evals import Report, verlauf
 from jarvis_core.secrets import SECRETS, SecretsError, read_secret_field, secret_state
 from jarvis_core.selfcare import abgleich, backup, fehler, umzug, updates, wiederaufbau
+from mcp_servers.tailnet import over_tailnet
 
 backup_app = typer.Typer(help="Backups (M13.3)", no_args_is_help=True)
 
@@ -197,17 +198,22 @@ def sync_command(
             "Der Abgleich braucht [voice] geraet_token = true und das Token "
             "(jarvis secrets set geraet_token)."
         )
-    # Lokal importiert: nur dieser Befehl braucht den Sprachclient (Prüfung des Tailscale-Wegs).
-    from jarvis_voice.reise import over_tailnet
-
     url = (
         settings.voice.core_url
     )  # durch geraet_token auf diesen Rechner oder das Tailnet beschränkt
     if not over_tailnet(url):
         raise _fail("Tailscale ist nicht verbunden; es wurde nichts gesendet.")
     headers = {"Authorization": f"Bearer {token}"}
+
+    def guard(request: httpx2.Request) -> None:  # vor jeder Anfrage: Tailscale kann ausfallen
+        if not over_tailnet(url):
+            raise httpx2.ConnectError("Tailscale ist nicht verbunden.", request=request)
+
     try:
-        with httpx2.Client(base_url=url, headers=headers, trust_env=False, timeout=60.0) as client:
+        with httpx2.Client(
+            base_url=url, headers=headers, trust_env=False, timeout=60.0,
+            event_hooks={"request": [guard]},
+        ) as client:  # fmt: skip
             outcome = abgleich.run(
                 Path.home() / ".jarvis", settings.data_dir, abgleich.HttpPc(client),
                 execute=execute, now=datetime.now(), restart=restart,
