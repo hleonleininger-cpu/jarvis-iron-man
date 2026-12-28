@@ -307,7 +307,8 @@ class Heartbeat:
             findings += deadlines(data)
         if cfg.wetter:
             findings += weather_warnings(data)
-        findings += homework(data)
+        if not cfg.disziplin_stunden:  # sonst nennt die Erinnerung sie schon (ADR-059)
+            findings += homework(data)
         pushed = nudge(data, cfg.anstupsen_stunden, self._last_activity())
         if pushed is not None:
             findings.append(pushed)

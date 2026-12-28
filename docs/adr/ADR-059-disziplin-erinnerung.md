@@ -23,3 +23,5 @@ App geprüft, an keinem Gerät. Setzt Masters Wunsch vom 28.12.2026 um.
 - Ein Sprachclient mit altem Stand weist sich nicht aus und bekommt die Erinnerung nicht.
 - Auch ein Sprachclient im Schlafmodus spricht sie, wie andere Meldungen (M4.13).
 - "Zuhört" heißt verbunden, nicht: Master ist im Raum.
+- Ist die Erinnerung an (`disziplin_stunden > 0`), entfällt der ältere Hausaufgaben-Hinweis des Heartbeats,
+  auch „Neu in der Disziplin-App“. Sonst hörte Master dieselbe Aufgabe doppelt (Masters Wunsch, 28.12.).

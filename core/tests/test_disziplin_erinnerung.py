@@ -345,3 +345,18 @@ async def test_server_reminds_a_connected_voice_client(
         stream.cancel()
         await asyncio.gather(stream, return_exceptions=True)
     assert (b"Wasser trinken" in b"".join(body)) is heard
+
+
+@pytest.mark.anyio
+async def test_no_second_homework_notice_while_the_reminder_is_on(tmp_path: Path) -> None:
+    """Master hörte Hausaufgaben sonst doppelt: als alten Hinweis und in der Erinnerung."""
+    entry = {"id": "h1", "v": {"subject": "Mathe", "title": "Blatt", "due": "2020-01-01"}}
+    with_reminder = Beat(tmp_path / "an", disziplin_stunden=2)
+    with_reminder.school = _school(entry)
+    await with_reminder.at(0)
+    assert with_reminder.sent == [] and len(with_reminder.spoken) == 1
+
+    without = Beat(tmp_path / "aus")
+    without.school = _school(entry)
+    await without.at(0)
+    assert any("Mathe Blatt" in text for text in without.sent)
