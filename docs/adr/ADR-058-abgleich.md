@@ -3,6 +3,8 @@
 **Status:** gebaut, **ausgeschaltet** (kein Gerät hat das Recht). Freigegeben: ADR-047, Freigaben
 vom 28.12.2026. Nur mit Testdaten geprüft, an keinem Gerät.
 
+Ergänzt durch ADR-061 (Konfliktverfahren): Konflikte und Regeln werden am PC entschieden.
+
 ## Entscheidung
 - Kein Schema-Umbau (Befund A18). Die Speicher vergeben Nummern nie neu (`AUTOINCREMENT`). Der Mac
   merkt sich nach jedem gegengeprüften Lauf je Eintrag beide Nummern und Prüfsummen
@@ -28,7 +30,7 @@ vom 28.12.2026. Nur mit Testdaten geprüft, an keinem Gerät.
 ## Sicherheit
 Gedächtnistexte werden nur in der Form angenommen, die `remember` erzeugt (eine Zeile, höchstens
 1000 Zeichen), weil gemerkte Regeln in der Systemanweisung stehen. Der Inhalt selbst wird nicht
-geprüft: Eine Regel vom Gerät gilt am PC ohne Rückfrage.
+geprüft. Eine Regel vom Gerät wartet am PC auf eine Entscheidung im Terminal (ADR-061).
 Mit dem Recht darf das Gerät alle Notizen, Gedächtnis- und Projekteinträge des PC lesen und
 ergänzen oder ändern, ohne Rückfrage. Ein gestohlenes Token mit diesem Recht also auch; Widerruf
 wie bei jedem Gerät. Deshalb eigenes Recht, das Master einzeln setzt.

@@ -6,6 +6,7 @@ Die Einstellungen kommen aus cli.main (erst beim Aufruf importiert, sonst Import
 import contextlib
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import httpx2
 import typer
@@ -14,7 +15,15 @@ from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings, config_path
 from jarvis_core.evals import Report, verlauf
 from jarvis_core.secrets import SECRETS, SecretsError, read_secret_field, secret_state
-from jarvis_core.selfcare import abgleich, backup, fehler, umzug, updates, wiederaufbau
+from jarvis_core.selfcare import (
+    abgleich,
+    backup,
+    fassungen,
+    fehler,
+    umzug,
+    updates,
+    wiederaufbau,
+)
 from mcp_servers.tailnet import over_tailnet
 
 backup_app = typer.Typer(help="Backups (M13.3)", no_args_is_help=True)
@@ -185,11 +194,22 @@ def sync_command(
         "--neu-beginnen",
         help="Gemerkten Stand übergehen: was nur eine Seite hat, bekommt auch die andere",
     ),
+    show: bool = typer.Option(
+        False, "--fassungen", help="Aufbewahrte Fassungen dieses Rechners zeigen"
+    ),
+    take: str | None = typer.Option(None, "--uebernehmen", help="Fassung übernehmen (z. B. a:1)"),
+    keep: str | None = typer.Option(
+        None, "--behalten", help="Eintrag behalten, Fassung nur aufheben"
+    ),
 ) -> None:
     """Am Mac: Aufgaben, Erinnerungen, Gedächtnis und Projekte mit dem PC abgleichen. Ohne
-    --ausfuehren nur Probelauf. Löscht nie."""
+    --ausfuehren nur Probelauf. Löscht nie. --fassungen, --uebernehmen und --behalten wirken nur
+    auf diesem Rechner; Konflikte und neue Regeln werden am PC entschieden."""
     settings = _settings()
     check_own_files(settings)
+    if show or take or keep:
+        _versions(settings, take, keep)
+        return
     token = None
     with contextlib.suppress(SecretsError):
         token = read_secret_field("geraet_token", "token")
@@ -232,6 +252,40 @@ def sync_command(
             typer.echo(f"  {line}")
     if outcome.way_back is not None:
         typer.echo(f"Stand des Mac vorher: {outcome.way_back}")
+
+
+def _versions(settings: Settings, take: str | None, keep: str | None) -> None:
+    """Zeigen (mit Inhalt, nur im Terminal) oder eine Entscheidung ausführen (Audit ohne Inhalt)."""
+    home = Path.home() / ".jarvis"
+    ref = take or keep
+    if ref is not None:
+        if take and keep:
+            raise _fail("--uebernehmen oder --behalten, nicht beides.")
+        try:
+            fassungen.decide(home, ref, take=take is not None, now=datetime.now())
+        except fassungen.DecisionError as exc:
+            raise _fail(str(exc)) from None
+        audit_note(settings, "abgleich_entscheidung", "WRITE_LOCAL", "ok")
+        typer.echo(f"{ref}: {'übernommen' if take else 'behalten'}. Nichts wurde gelöscht.")
+        return
+    found = fassungen.listing(home)
+    if not found:
+        typer.echo("Keine Fassungen auf diesem Rechner.")
+    for v in found:
+        status = {None: "OFFEN", "ersetzt": "früherer Stand"}.get(v.decision, v.decision)
+        typer.echo(f"{v.ref}  {v.kind}, vom {v.side.upper()}, {v.created}, {status}")
+        row = fassungen.read_current(home, v)
+        if row is not None:
+            now_values = {c: row.get(c) for c in (*v.table.identity[:2], *v.values)}
+            typer.echo(f"  Eintrag jetzt: {_shown(now_values)}")
+        else:
+            typer.echo("  Eintrag jetzt: nicht vorhanden")
+        typer.echo(f"  Fassung:       {_shown(v.values)}")
+
+
+def _shown(values: dict[str, Any]) -> str:
+    """Eine Zeile; Steuerzeichen aus Einträgen erreichen das Terminal nicht."""
+    return ", ".join(f"{k}={v!r}" for k, v in values.items() if v is not None) or "-"
 
 
 # ------------------------------------------------------------------ M13.5 Messsystem

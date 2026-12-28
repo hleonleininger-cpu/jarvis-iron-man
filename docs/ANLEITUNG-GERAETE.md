@@ -84,7 +84,9 @@ Core neu starten.
 2. PC: `jarvis geraete recht mac abgleich an`.
 3. Fehlt der PC, sagt JARVIS "Getrennt vom PC, Reisemodus".
 4. Wieder zu Hause, am Mac: `jarvis abgleich`, die Meldung lesen, dann
-   `jarvis abgleich --ausfuehren`. Offene Punkte von Hand klären.
+   `jarvis abgleich --ausfuehren`. Konflikte und neue Regeln danach am PC entscheiden:
+   `jarvis abgleich --fassungen`, dann `--uebernehmen <Kennung>` oder `--behalten <Kennung>`
+   (ADR-061), am Mac noch einmal abgleichen.
 5. Zurück: `[reise]` und `reisemodus` entfernen, am PC das Recht `abgleich` wieder `aus`.
 
 Daten einmalig vom Mac zum PC bringen: ADR-056 (`jarvis umzug`).
