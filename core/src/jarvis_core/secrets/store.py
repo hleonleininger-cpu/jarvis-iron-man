@@ -86,6 +86,11 @@ SECRETS: dict[str, SecretSpec] = {
     "ntfy": SecretSpec("ntfy", (SecretField("token", "ntfy-Thema (Zufallsname)", hidden=True),)),
     # Zugangstoken für die API (ADR-011); am besten mit `jarvis secrets generate api_token`.
     "api_token": SecretSpec("api_token", (SecretField("token", "API-Zugangstoken", hidden=True),)),
+    # Mac-HUD zeigt den PC (ADR-055): die eine Adresse seines Cores. Liest nur der Rust-Teil des
+    # HUD; das Token dazu ist `geraet_token`. Ohne diesen Eintrag spricht das HUD nur localhost.
+    "hud_pc": SecretSpec(
+        "hud_pc", (SecretField("url", "Adresse des PC-Cores, http://<Tailscale-IP>:8765"),)
+    ),
     # Das eigene Token dieses Geräts als Client eines anderen Cores (ADR-047). Ausgegeben wird es
     # nur dort mit `jarvis geraete neu`; `api_token` bleibt dem eigenen Core.
     "geraet_token": SecretSpec(

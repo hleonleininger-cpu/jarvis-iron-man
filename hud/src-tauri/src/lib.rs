@@ -8,6 +8,7 @@
 
 mod core;
 mod sse;
+mod ziel;
 
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
@@ -25,6 +26,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 use crate::core::{local_base, Core, DEFAULT_CORE_URL};
 use crate::sse::ServerEvent;
+use crate::ziel::{choose, read_keychain};
 
 /// Vormachen (M4.14) kann der Core nur unter Windows. Den Bildschirm liest er auch am Mac (M17.3).
 const RECORDING: bool = !cfg!(target_os = "macos");
@@ -116,6 +118,8 @@ struct Hud {
 struct Connection {
     connected: bool,
     problem: Option<String>,
+    /// "lokal" oder "pc": welchen Core das HUD zeigt.
+    peer: &'static str,
 }
 
 #[derive(Clone, Serialize)]
@@ -175,6 +179,7 @@ fn events_start(app: AppHandle, hud: State<'_, Hud>) {
     let core = hud.core.clone();
     let screen = hud.screen.clone();
     let recording = hud.recording.clone();
+    let peer = if core.wants_pc() { "pc" } else { "lokal" };
     let task = tauri::async_runtime::spawn(async move {
         let mut delay = RETRY_MIN;
         loop {
@@ -186,8 +191,10 @@ fn events_start(app: AppHandle, hud: State<'_, Hud>) {
                         if let Some(on) = screen_switch_of(&event) {
                             screen.store(on, Ordering::SeqCst);
                         }
-                        // nur frische Meldungen: ein neu gestartetes HUD am PC bleibt sichtbar
-                        let fresh = event.event != "snapshot" || cfg!(target_os = "macos");
+                        // nur frische Meldungen: ein neu gestartetes HUD am PC bleibt sichtbar.
+                        // Ein Fenster am PC verschiebt nie das HUD am Mac.
+                        let fresh = peer != "pc"
+                            && (event.event != "snapshot" || cfg!(target_os = "macos"));
                         if let Some(open) = flag_of(&event, "app_window").filter(|_| fresh) {
                             set_beside(&app, open);
                         }
@@ -213,6 +220,7 @@ fn events_start(app: AppHandle, hud: State<'_, Hud>) {
                             Connection {
                                 connected: true,
                                 problem: None,
+                                peer,
                             },
                         );
                     },
@@ -231,6 +239,7 @@ fn events_start(app: AppHandle, hud: State<'_, Hud>) {
                 Connection {
                     connected: false,
                     problem: Some(problem),
+                    peer,
                 },
             );
             tokio::time::sleep(delay).await;
@@ -928,7 +937,8 @@ pub fn run() {
             None,
         ))
         .manage(Hud {
-            core: Arc::new(Core::new(base)),
+            // Am Mac mit dem Eintrag `hud_pc` der PC im Tailnet (ADR-055), sonst wie bisher.
+            core: Arc::new(Core::new(base, choose(read_keychain))),
             events: Mutex::new(None),
             stop_label: Mutex::new(String::new()),
             chats: Mutex::new(HashMap::new()),

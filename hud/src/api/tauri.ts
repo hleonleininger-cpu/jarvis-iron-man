@@ -4,11 +4,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { ServerEvent } from "./sse";
-import type { DesktopHandlers, Listener, Transport } from "./transport";
+import type { DesktopHandlers, Listener, Peer, Transport } from "./transport";
 
 interface Connection {
   connected: boolean;
   problem: string | null;
+  peer?: Peer;
 }
 
 interface ChatEvent extends ServerEvent {
@@ -38,7 +39,7 @@ export function createTauriTransport(): Transport {
     subscribe(onEvent, onConnection) {
       const pending = [
         listen<ServerEvent>("hud://server", (e) => onEvent(e.payload)),
-        listen<Connection>("hud://connection", (e) => onConnection(e.payload.connected, e.payload.problem ?? undefined)),
+        listen<Connection>("hud://connection", (e) => onConnection(e.payload.connected, e.payload.problem ?? undefined, e.payload.peer)),
       ];
       // Erst zuhören, dann den Strom starten (sonst gehen ready/snapshot verloren).
       void Promise.all(pending).then(() => invoke("events_start"));

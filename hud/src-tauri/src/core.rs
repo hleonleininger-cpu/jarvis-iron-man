@@ -1,13 +1,15 @@
-//! Zugang zum JARVIS-Core. Nur dieser Rechner (ADR-003): die Adresse muss auf 127.0.0.1,
-//! localhost oder ::1 zeigen. Die Webview spricht nie selbst mit dem Core (ADR-024), deshalb gibt
-//! es keinen Browser-Origin und der CSRF-Schutz des Core bleibt unverändert. Ein Zugangstoken
-//! (`require_api_token = true`) kann das HUD noch nicht senden (ADR-024).
+//! Zugang zum JARVIS-Core. Ohne Eintrag nur dieser Rechner (ADR-003): die Adresse muss auf
+//! 127.0.0.1, localhost oder ::1 zeigen, und es geht kein Token mit. Am Mac mit dem
+//! Schlüsselbund-Eintrag `hud_pc` stattdessen der PC im Tailnet mit Geräte-Token (ADR-055,
+//! `ziel.rs`). Die Webview spricht nie selbst mit dem Core (ADR-024), deshalb gibt es keinen
+//! Browser-Origin und der CSRF-Schutz des Core bleibt unverändert.
 
 use std::time::Duration;
 
 use futures_util::StreamExt;
 
 use crate::sse::{ServerEvent, SseParser};
+use crate::ziel::{routed_over_tailnet, Pc, Target};
 
 pub const DEFAULT_CORE_URL: &str = "http://127.0.0.1:8765";
 const LOCAL_HOSTS: [&str; 3] = ["127.0.0.1", "localhost", "[::1]"];
@@ -38,6 +40,13 @@ pub fn local_base(raw: &str) -> Result<String, String> {
             .map_err(|_| format!("Ungültiger Port: {port}"))?;
     }
     Ok(format!("http://{rest}"))
+}
+
+async fn sent(request: Result<reqwest::RequestBuilder, String>, timeout: Duration) -> bool {
+    let Ok(request) = request else {
+        return false;
+    };
+    matches!(request.timeout(timeout).send().await, Ok(response) if response.status().is_success())
 }
 
 /// Sammelt Bytes und gibt nur vollständige UTF-8-Zeichen weiter (Stücke enden mitten im Zeichen).
@@ -76,8 +85,10 @@ impl Utf8Buffer {
     }
 }
 
-pub fn problem_of(status: u16) -> String {
+pub fn problem_of(status: u16, pc: bool) -> String {
     match status {
+        401 if pc => "Der PC lehnt das Geräte-Token ab.".into(),
+        403 if pc => "Der PC erlaubt das von diesem Gerät aus nicht.".into(),
         401 => "Der Core verlangt ein Zugangstoken; das HUD kann noch keins senden (localhost ohne Token nutzen).".into(),
         403 => "Der Core lehnt die Anfrage ab.".into(),
         _ => format!("Der Core antwortet mit Status {status}."),
@@ -88,23 +99,63 @@ pub fn problem_of(status: u16) -> String {
 /// er bei offener Verbindung, merkt das HUD es so nach spätestens 45 s.
 const READ_TIMEOUT: Duration = Duration::from_secs(45);
 
+pub const NO_TAILSCALE: &str = "Tailscale ist nicht verbunden.";
+
 pub struct Core {
-    /// Err: die eingestellte Adresse war nicht lokal; dann geht keine Anfrage hinaus, und das HUD
-    /// zeigt den Grund (statt still zu verschwinden).
-    base: Result<String, String>,
+    /// Core auf diesem Rechner. Err: die eingestellte Adresse war nicht lokal; dann geht keine
+    /// Anfrage hinaus, und das HUD zeigt den Grund (statt still zu verschwinden).
+    local: Result<String, String>,
+    target: Target,
     http: reqwest::Client,
 }
 
 impl Core {
-    pub fn new(base: Result<String, String>) -> Self {
+    pub fn new(local: Result<String, String>, target: Target) -> Self {
         let http = reqwest::Client::builder()
-            .no_proxy() // localhost nie über einen Proxy
+            .no_proxy() // localhost und Tailnet nie über einen Proxy
             .redirect(reqwest::redirect::Policy::none()) // nie auf einen anderen Host umleiten lassen
             .connect_timeout(Duration::from_secs(3))
             .read_timeout(READ_TIMEOUT)
             .build()
             .expect("HTTP-Client");
-        Self { base, http }
+        Self {
+            local,
+            target,
+            http,
+        }
+    }
+
+    /// Ist der PC eingetragen (auch wenn der Eintrag nicht benutzbar ist)?
+    pub fn wants_pc(&self) -> bool {
+        !matches!(self.target, Target::Local)
+    }
+
+    fn local_request(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+    ) -> Result<reqwest::RequestBuilder, String> {
+        let base = self.local.as_ref().map_err(Clone::clone)?;
+        Ok(self.http.request(method, format!("{base}{path}")))
+    }
+
+    /// Anfrage an den PC, nur über Tailscale und mit dem Token als verdeckte Kopfzeile.
+    fn pc_request(
+        &self,
+        pc: &Pc,
+        method: reqwest::Method,
+        path: &str,
+    ) -> Result<reqwest::RequestBuilder, String> {
+        if !routed_over_tailnet(pc.address) {
+            return Err(NO_TAILSCALE.into());
+        }
+        let mut bearer = reqwest::header::HeaderValue::from_str(&format!("Bearer {}", pc.token))
+            .map_err(|_| "Das Geräte-Token ist unbrauchbar.".to_string())?;
+        bearer.set_sensitive(true);
+        Ok(self
+            .http
+            .request(method, format!("{}{path}", pc.base))
+            .header(reqwest::header::AUTHORIZATION, bearer))
     }
 
     fn request(
@@ -112,15 +163,25 @@ impl Core {
         method: reqwest::Method,
         path: &str,
     ) -> Result<reqwest::RequestBuilder, String> {
-        let base = self.base.as_ref().map_err(Clone::clone)?;
-        Ok(self.http.request(method, format!("{base}{path}")))
+        match &self.target {
+            Target::Local => self.local_request(method, path),
+            Target::Pc(pc) => self.pc_request(pc, method, path),
+            Target::Broken(problem) => Err(problem.clone()),
+        }
     }
 
+    /// Not-Aus am angezeigten Core. Zeigt das HUD den PC, gilt er zusätzlich dem Core auf diesem
+    /// Rechner (ohne Token); gemeldet wird das Ergebnis des angezeigten.
     pub async fn stop(&self, timeout: Duration) -> bool {
-        let Ok(request) = self.request(reqwest::Method::POST, "/v1/stop") else {
-            return false;
-        };
-        matches!(request.timeout(timeout).send().await, Ok(response) if response.status().is_success())
+        let shown = sent(self.request(reqwest::Method::POST, "/v1/stop"), timeout);
+        if !self.wants_pc() {
+            return shown.await;
+        }
+        let here = sent(
+            self.local_request(reqwest::Method::POST, "/v1/stop"),
+            timeout,
+        );
+        futures_util::future::join(shown, here).await.0
     }
 
     /// Bildschirm-Schalter (M4.8). true, wenn der Core ihn gesetzt hat.
@@ -183,7 +244,7 @@ impl Core {
             .await
             .map_err(|_| "Der Core ist nicht erreichbar.".to_string())?;
         if !response.status().is_success() {
-            return Err(problem_of(response.status().as_u16()));
+            return Err(problem_of(response.status().as_u16(), self.wants_pc()));
         }
         on_open();
         let mut parser = SseParser::default();
@@ -207,7 +268,7 @@ impl Core {
             .await
             .map_err(|_| "Der Core ist nicht erreichbar.".to_string())?;
         if !response.status().is_success() {
-            return Err(problem_of(response.status().as_u16()));
+            return Err(problem_of(response.status().as_u16(), self.wants_pc()));
         }
         response
             .json()
@@ -265,6 +326,42 @@ mod tests {
                 "{bad} hätte abgelehnt werden müssen"
             );
         }
+    }
+
+    fn pc_core(address: &str) -> Core {
+        let address: std::net::SocketAddr = address.parse().unwrap();
+        Core::new(
+            Ok(DEFAULT_CORE_URL.into()),
+            Target::Pc(Pc {
+                base: format!("http://{address}"),
+                address,
+                token: "abc.geheim".into(),
+            }),
+        )
+    }
+
+    /// Ohne Weg über Tailscale entsteht gar keine Anfrage, also auch keine mit Token.
+    #[test]
+    fn no_request_to_the_pc_without_the_tailnet_route() {
+        let core = pc_core("127.0.0.1:8765");
+        assert_eq!(core.events_request().unwrap_err(), NO_TAILSCALE);
+    }
+
+    #[test]
+    fn a_broken_entry_sends_nothing_at_all() {
+        let core = Core::new(Ok(DEFAULT_CORE_URL.into()), Target::Broken("kaputt".into()));
+        assert_eq!(core.events_request().unwrap_err(), "kaputt");
+        assert!(core.chat_request("Hallo", None).is_err());
+    }
+
+    #[test]
+    fn the_local_core_gets_no_token() {
+        let core = Core::new(Ok(DEFAULT_CORE_URL.into()), Target::Local);
+        let request = core.events_request().unwrap().build().unwrap();
+        assert!(request
+            .headers()
+            .get(reqwest::header::AUTHORIZATION)
+            .is_none());
     }
 
     #[test]

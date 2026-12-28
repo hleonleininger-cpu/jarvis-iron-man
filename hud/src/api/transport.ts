@@ -9,6 +9,9 @@ export type { ServerEvent } from "./sse";
 
 export type Listener = (event: ServerEvent) => void;
 
+/** Welchen Core das HUD zeigt: den auf diesem Rechner oder den des PCs (ADR-055). */
+export type Peer = "lokal" | "pc";
+
 /** Nur in der Desktop-App: Overlay, Hinweise (z. B. belegtes Kürzel), Not-Aus per Kürzel/Tray. */
 export interface DesktopHandlers {
   overlay: (on: boolean) => void;
@@ -18,7 +21,7 @@ export interface DesktopHandlers {
 
 export interface Transport {
   /** Dauerstrom /v1/events (Status, Rückfragen, Erinnerungen); verbindet sich selbst neu. */
-  subscribe(onEvent: Listener, onConnection: (connected: boolean, problem?: string) => void): () => void;
+  subscribe(onEvent: Listener, onConnection: (connected: boolean, problem?: string, peer?: Peer) => void): () => void;
   /** Eine Chat-Anfrage; Ereignisse wie bei /v1/chat. Endet mit `done` oder `error`. */
   chat(message: string, sessionId: string | null, onEvent: Listener, signal?: AbortSignal): Promise<void>;
   confirm(id: string, approve: boolean): Promise<boolean>;

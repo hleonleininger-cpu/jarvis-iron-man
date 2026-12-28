@@ -69,6 +69,14 @@ Core neu starten.
 3. Am Mac fragen: "Schau mal durch die Kamera". Am Mac erscheint ein Fenster; erst "Ja" nimmt das
    Foto auf. Ohne Klick binnen 30 Sekunden gilt "Nein".
 
+## Zusatz: HUD am Mac zeigt den PC (ADR-055)
+1. Schritte 1, 3 und 4 oben (Token `mac`, `[geraete] aktiv = true` am PC, `geraet_token` am Mac).
+2. Mac: `jarvis secrets set hud_pc`, als Adresse `http://<Tailscale-IP des PC>:8765` (nur die IP,
+   `tailscale ip -4` am PC).
+3. HUD-App neu starten. Die Rückfrage von macOS zum Schlüsselbund bestätigen. Oben steht
+   "PC verbunden" oder "Getrennt vom PC." mit dem Grund.
+4. Zurück: `jarvis secrets delete hud_pc`, HUD neu starten.
+
 ## Verloren, gestohlen, zurück
 - Sperren (wirkt sofort): `jarvis geraete widerrufen iphone`.
 - Neues Token: `jarvis geraete erneuern iphone`.

@@ -1,7 +1,7 @@
 // Zustand des HUD als reine Funktion (Reducer): Ereignisse vom Core rein, Anzeige raus.
 // Alles hier ist ohne Browser testbar.
 
-import type { ServerEvent } from "./api/transport";
+import type { Peer, ServerEvent } from "./api/transport";
 
 export const MAX_ACTIVITIES = 30;
 export const MAX_MESSAGES = 200;
@@ -32,6 +32,8 @@ export interface Message {
 export interface HudState {
   connected: boolean;
   problem: string | null;
+  /** Wessen Core das ist (ADR-055). */
+  peer: Peer;
   voiceState: string | null;
   mic: boolean | null;
   voiceSeenAt: number | null;
@@ -74,6 +76,7 @@ export interface HudState {
 export const initialState: HudState = {
   connected: false,
   problem: null,
+  peer: "lokal",
   voiceState: null,
   mic: null,
   voiceSeenAt: null,
@@ -105,7 +108,7 @@ export const initialState: HudState = {
 export const ERROR_SHOWN_MS = 5000;
 
 export type Action =
-  | { type: "connection"; connected: boolean; problem?: string | undefined }
+  | { type: "connection"; connected: boolean; problem?: string | undefined; peer?: Peer | undefined }
   | { type: "server"; event: ServerEvent; now: number }
   | { type: "chat_start"; message: string }
   | { type: "chat"; event: ServerEvent; now?: number }
@@ -301,7 +304,13 @@ function applyChat(state: HudState, { event, data }: ServerEvent, now: number | 
 export function reducer(state: HudState, action: Action): HudState {
   switch (action.type) {
     case "connection":
-      return { ...state, connected: action.connected, problem: action.connected ? null : (action.problem ?? null) };
+    {
+      const peer = action.peer ?? "lokal";
+      const problem = action.problem ?? null;
+      // Zeigt das HUD den PC, steht "getrennt" immer vorne: nie mit dem eigenen Core verwechseln.
+      const shown = peer === "pc" ? `Getrennt vom PC.${problem ? ` ${problem}` : ""}` : problem;
+      return { ...state, peer, connected: action.connected, problem: action.connected ? null : shown };
+    }
     case "server":
       return applyServer(state, action.event, action.now);
     case "chat_start":
