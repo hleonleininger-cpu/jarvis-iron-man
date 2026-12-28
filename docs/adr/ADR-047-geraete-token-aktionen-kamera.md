@@ -300,3 +300,15 @@ Jede Frage einzeln mit Ja oder Nein. Ohne Antwort gilt Nein.
 
 **Nicht gefragt und damit nicht freigegeben:** die Anzeige am Mac direkt vom PC (Weg B, ändert ADR-024),
 die Datenmigration (S5), der Reisemodus mit Abgleich (S6) und das Cloud-Modell im Reisemodus.
+
+## Freigaben vom 28.12.2026 (Master: „Ja“)
+Gefragt war nach dem Ja für die Anzeige am Mac direkt vom PC, den Datenumzug und den Reisemodus.
+Freigegeben ist damit der **Bau**, standardmäßig aus:
+- **Anzeige (ändert ADR-024):** Das HUD am Mac darf genau eine eingetragene Tailnet-Adresse ansprechen,
+  mit Geräte-Token. Sonst weiter nur localhost.
+- **Datenumzug (S5):** Inventar, Werkzeug mit Probelauf und Integritätsprüfung. Die Quelle bleibt
+  unverändert, nichts wird gelöscht oder überschrieben.
+- **Reisemodus mit Abgleich (S6):** lokales Modell, gleiche Speicher, kein zweites State-System.
+
+**Nicht freigegeben:** das Cloud-Modell im Reisemodus, das Ausführen des Umzugs mit echten Daten und das
+Einschalten am Gerät. Beides Letztere macht Master selbst oder bestätigt es dann einzeln.
