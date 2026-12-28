@@ -19,7 +19,7 @@ Datenverlust (8) erst, wenn die Verbindung trägt.
 | 6 | 4 | Neu verbinden | WLAN am Mac an | Aktueller Stand sichtbar | teilweise | NOT STARTED |
 | 7 | 6 | Keine Doppelten | Während 2 bis 4 auf doppelte Einträge achten; dieselbe Frage nach Abbruch | Alles genau einmal | `test_rueckfragen_dauerhaft` | NOT STARTED |
 | 8 | 5 | PC-Neustart | Offene Rückfrage, PC-Core neu starten | Nichts wird ausgeführt, Stand stimmig | `test_rueckfragen_dauerhaft` | NOT STARTED |
-| 9 | 8 | Umzug und Abgleich | Probelauf, Meldung lesen; echt erst nach eigenem Ja | Zahlen stimmen, Quelle unverändert | `test_umzug`, `test_abgleich` | NOT STARTED |
+| 9 | 8 | Umzug und Abgleich | Probelauf, Meldung lesen; Konflikt mit `jarvis abgleich --fassungen` ansehen; echt erst nach eigenem Ja | Zahlen stimmen, beide Fassungen erhalten, Quelle unverändert | `test_umzug`, `test_abgleich`, `test_abgleich_konflikte` | NOT STARTED |
 
 Verteilung: Tag 2 Reihe 1 bis 3, Tag 3 Reihe 4 bis 8, Tag 4 Reihe 9. Was nicht am Gerät lief, bleibt
 in 1.0 offen ausgewiesen.

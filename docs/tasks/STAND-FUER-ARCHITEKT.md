@@ -36,3 +36,9 @@ zwei kleine Wünsche und Abnahme. Was nicht am Gerät lief, gilt als PARTIAL.
 3. Welche Geräteprüfung darf für die Abnahme am 31.12. nicht fehlen?
 
 Einzelheiten: `BERICHT-2026-12-27.md`, `TESTPLAN-30-MIN.md`, `../adr/ADR-046`, `047`, `060`.
+
+## Nachtrag 28.12.: Aufträge 1 bis 3
+1. ADR-060 um den Veröffentlichungsprozess ergänzt (nichts aktiviert).
+2. Abgleich mit Konfliktverfahren (ADR-061) und Tests, in `claude/v1-zentrale`; 4220 bestanden, 54
+   übersprungen. Am Gerät nicht geprüft. Grenzen stehen im ADR.
+3. `TESTPLAN-ABNAHME.md`: neun Prüfungen aus ADR-046 (von Master bestätigt).
