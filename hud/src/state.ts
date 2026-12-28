@@ -307,8 +307,9 @@ export function reducer(state: HudState, action: Action): HudState {
     {
       const peer = action.peer ?? "lokal";
       const problem = action.problem ?? null;
-      // Zeigt das HUD den PC, steht "getrennt" immer vorne: nie mit dem eigenen Core verwechseln.
-      const shown = peer === "pc" ? `Getrennt vom PC.${problem ? ` ${problem}` : ""}` : problem;
+      // Ist ein PC eingetragen, steht "getrennt" immer vorne: nie mit ihm verwechseln.
+      const lead = peer === "pc" ? "Getrennt vom PC." : peer === "reise" ? "Getrennt, Reisemodus." : null;
+      const shown = lead ? `${lead}${problem ? ` ${problem}` : ""}` : problem;
       return { ...state, peer, connected: action.connected, problem: action.connected ? null : shown };
     }
     case "server":

@@ -9,8 +9,9 @@ export type { ServerEvent } from "./sse";
 
 export type Listener = (event: ServerEvent) => void;
 
-/** Welchen Core das HUD zeigt: den auf diesem Rechner oder den des PCs (ADR-055). */
-export type Peer = "lokal" | "pc";
+/** Welchen Core das HUD zeigt: den hier, den des PCs (ADR-055) oder ohne PC den Reise-Core
+ *  hier (ADR-057). */
+export type Peer = "lokal" | "pc" | "reise";
 
 /** Nur in der Desktop-App: Overlay, Hinweise (z. B. belegtes Kürzel), Not-Aus per Kürzel/Tray. */
 export interface DesktopHandlers {

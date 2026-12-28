@@ -238,7 +238,10 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   const ring = ringOf(state, current);
   const brain = !overlay && !showFull(settings.view);
   const full = !overlay && !brain;
-  const linked = state.peer === "pc" ? "PC verbunden" : "Core verbunden";
+  const travelling = state.peer === "reise";
+  const linked = travelling ? "Getrennt, Reisemodus" : state.peer === "pc" ? "PC verbunden" : "Core verbunden";
+  // Die Gehirn-Ansicht blendet "verbunden" aus; den Reisemodus nie.
+  const hushed = brain && state.connected && !travelling;
   const meeting = !overlay && inMeeting(state, current);
   const threeD = !webglFailed && full && wants3d(settings.threeD);
   // Situatives HUD (M3.7): was gerade wichtig ist, steht vorn; im Overlay nur das.
@@ -305,12 +308,12 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
       <header className="top">
         {brain ? null : <h1>J.A.R.V.I.S.</h1>}
         <span
-          className={`link link-${state.connected ? "up" : "down"}`}
+          className={`link link-${state.connected && !travelling ? "up" : "down"}`}
           title={state.connected ? linked : undefined}
-          role={brain && state.connected ? "img" : undefined}
-          aria-label={brain && state.connected ? linked : undefined}
+          role={hushed ? "img" : undefined}
+          aria-label={hushed ? linked : undefined}
         >
-          {brain && state.connected ? "" : state.connected ? linked : (state.problem ?? "Verbinde …")}
+          {hushed ? "" : state.connected ? linked : (state.problem ?? "Verbinde …")}
         </span>
         {state.mode !== "normal" ? (
           <span className="mode-badge" title="Aktiver Modus. Ändert nur Antwortstil und Erinnerungen, nie Rechte.">

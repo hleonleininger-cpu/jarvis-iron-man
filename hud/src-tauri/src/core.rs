@@ -3,7 +3,9 @@
 //! Schlüsselbund-Eintrag `hud_pc` stattdessen der PC im Tailnet mit Geräte-Token (ADR-055,
 //! `ziel.rs`). Die Webview spricht nie selbst mit dem Core (ADR-024), deshalb gibt es keinen
 //! Browser-Origin und der CSRF-Schutz des Core bleibt unverändert.
+//! Reisemodus (ADR-057): Fehlt der PC und läuft hier ein Reise-Core, zeigt das HUD diesen.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use futures_util::StreamExt;
@@ -100,6 +102,9 @@ pub fn problem_of(status: u16, pc: bool) -> String {
 const READ_TIMEOUT: Duration = Duration::from_secs(45);
 
 pub const NO_TAILSCALE: &str = "Tailscale ist nicht verbunden.";
+const PROBE: Duration = Duration::from_secs(2);
+/// So oft fragt das HUD im Reisemodus, ob der PC wieder da ist.
+const LOOK_FOR_PC: Duration = Duration::from_secs(10);
 
 pub struct Core {
     /// Core auf diesem Rechner. Err: die eingestellte Adresse war nicht lokal; dann geht keine
@@ -107,6 +112,8 @@ pub struct Core {
     local: Result<String, String>,
     target: Target,
     http: reqwest::Client,
+    /// Reisemodus: Anfragen gehen an den Core hier, bis der PC wieder antwortet.
+    away: AtomicBool,
 }
 
 impl Core {
@@ -122,6 +129,7 @@ impl Core {
             local,
             target,
             http,
+            away: AtomicBool::new(false),
         }
     }
 
@@ -158,6 +166,56 @@ impl Core {
             .header(reqwest::header::AUTHORIZATION, bearer))
     }
 
+    /// Antwortet der PC (über Tailscale)? Jede Antwort zählt, auch eine Ablehnung.
+    pub async fn pc_there(&self) -> bool {
+        let Target::Pc(pc) = &self.target else {
+            return false;
+        };
+        match self.pc_request(pc, reqwest::Method::GET, "/health") {
+            Ok(request) => request.timeout(PROBE).send().await.is_ok(),
+            Err(_) => false,
+        }
+    }
+
+    /// Meldet sich der Core hier als Reise-Core? Nur dann darf er den PC vertreten: er nutzt nie
+    /// ein Cloud-Modell.
+    async fn travel_core_there(&self) -> bool {
+        let Ok(request) = self.local_request(reqwest::Method::GET, "/health") else {
+            return false;
+        };
+        let Ok(response) = request.timeout(PROBE).send().await else {
+            return false;
+        };
+        let body: serde_json::Value = response.json().await.unwrap_or_default();
+        body["reise"] == "1"
+    }
+
+    /// Legt vor jedem Verbinden fest, welcher Core gezeigt wird: "lokal", "pc" oder "reise".
+    pub async fn choose_side(&self) -> &'static str {
+        if !self.wants_pc() {
+            return "lokal";
+        }
+        let away = matches!(self.target, Target::Pc(_))
+            && !self.pc_there().await
+            && self.travel_core_there().await;
+        self.away.store(away, Ordering::SeqCst);
+        if away {
+            "reise"
+        } else {
+            "pc"
+        }
+    }
+
+    /// Kommt zurück, sobald der PC wieder antwortet.
+    pub async fn pc_returns(&self) {
+        loop {
+            tokio::time::sleep(LOOK_FOR_PC).await;
+            if self.pc_there().await {
+                return;
+            }
+        }
+    }
+
     fn request(
         &self,
         method: reqwest::Method,
@@ -165,23 +223,29 @@ impl Core {
     ) -> Result<reqwest::RequestBuilder, String> {
         match &self.target {
             Target::Local => self.local_request(method, path),
+            Target::Pc(_) if self.away.load(Ordering::SeqCst) => self.local_request(method, path),
             Target::Pc(pc) => self.pc_request(pc, method, path),
             Target::Broken(problem) => Err(problem.clone()),
         }
     }
 
-    /// Not-Aus am angezeigten Core. Zeigt das HUD den PC, gilt er zusätzlich dem Core auf diesem
-    /// Rechner (ohne Token); gemeldet wird das Ergebnis des angezeigten.
+    /// Not-Aus. Ist ein PC eingetragen, gilt er dem PC und dem Core auf diesem Rechner (ohne
+    /// Token); gemeldet wird das Ergebnis des angezeigten.
     pub async fn stop(&self, timeout: Duration) -> bool {
-        let shown = sent(self.request(reqwest::Method::POST, "/v1/stop"), timeout);
-        if !self.wants_pc() {
-            return shown.await;
+        let post = reqwest::Method::POST;
+        let Target::Pc(pc) = &self.target else {
+            return sent(self.request(post, "/v1/stop"), timeout).await;
+        };
+        let (there, here) = futures_util::future::join(
+            sent(self.pc_request(pc, post.clone(), "/v1/stop"), timeout),
+            sent(self.local_request(post, "/v1/stop"), timeout),
+        )
+        .await;
+        if self.away.load(Ordering::SeqCst) {
+            here
+        } else {
+            there
         }
-        let here = sent(
-            self.local_request(reqwest::Method::POST, "/v1/stop"),
-            timeout,
-        );
-        futures_util::future::join(shown, here).await.0
     }
 
     /// Bildschirm-Schalter (M4.8). true, wenn der Core ihn gesetzt hat.
@@ -362,6 +426,64 @@ mod tests {
             .headers()
             .get(reqwest::header::AUTHORIZATION)
             .is_none());
+    }
+
+    /// Ein eigener Core als Attrappe: beantwortet jede Anfrage mit `body`.
+    fn health_server(body: &'static str) -> String {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { break };
+                let _ = stream.read(&mut [0u8; 2048]);
+                let head = "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\nconnection: close";
+                let _ = write!(
+                    stream,
+                    "{head}\r\ncontent-length: {}\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        format!("http://{address}")
+    }
+
+    fn away_from_pc(local: String) -> Core {
+        let address: std::net::SocketAddr = "127.0.0.1:1".parse().unwrap(); // kein Tailnet-Weg
+        Core::new(
+            Ok(local),
+            Target::Pc(Pc {
+                base: format!("http://{address}"),
+                address,
+                token: "abc.geheim".into(),
+            }),
+        )
+    }
+
+    #[test]
+    fn without_the_pc_only_a_travel_core_takes_over_and_gets_no_token() {
+        let core = away_from_pc(health_server(r#"{"status":"ok","reise":"1"}"#));
+        assert_eq!(tauri::async_runtime::block_on(core.choose_side()), "reise");
+        let request = core.events_request().unwrap().build().unwrap();
+        assert_eq!(request.url().host_str(), Some("127.0.0.1"));
+        assert!(request
+            .headers()
+            .get(reqwest::header::AUTHORIZATION)
+            .is_none());
+
+        let core = away_from_pc(health_server(r#"{"status":"ok"}"#));
+        assert_eq!(tauri::async_runtime::block_on(core.choose_side()), "pc");
+        assert_eq!(core.events_request().unwrap_err(), NO_TAILSCALE);
+    }
+
+    #[test]
+    fn a_local_or_broken_target_never_switches() {
+        let local = health_server(r#"{"status":"ok","reise":"1"}"#);
+        let core = Core::new(Ok(local.clone()), Target::Local);
+        assert_eq!(tauri::async_runtime::block_on(core.choose_side()), "lokal");
+        let core = Core::new(Ok(local), Target::Broken("kaputt".into()));
+        assert_eq!(tauri::async_runtime::block_on(core.choose_side()), "pc");
+        assert_eq!(core.events_request().unwrap_err(), "kaputt");
     }
 
     #[test]

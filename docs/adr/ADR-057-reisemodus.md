@@ -20,7 +20,14 @@ Gerät. Der Abgleich steht in ADR-058.
 - Rückfragen werden dem Core beantwortet, der gefragt hat. Der Not-Aus geht an beide.
   Erinnerungen hört der Client immer nur von einem Core.
 
+- HUD am Mac (mit `hud_pc`, ADR-055): Fehlt der PC und meldet der Core hier `reise`, zeigt es
+  diesen und oben in jeder Ansicht "Getrennt, Reisemodus". Alle 10 s sieht es nach dem PC.
+
 ## Grenzen
+- Das HUD sendet an den Core hier kein Token: Mit `require_api_token = true` bleibt es bei
+  "Getrennt" (401).
+- Eine im Reisemodus gestellte Rückfrage, die erst nach der Rückkehr zum PC im HUD beantwortet
+  wird, kommt nicht an (das HUD meldet das); ausgeführt wird dann nichts.
 - Ollama leitet ein umbenanntes Cloud-Modell weiter, ohne dass der Name es verrät. Am Mac deshalb
   `OLLAMA_NO_CLOUD=1` setzen.
 - Werkzeuge, die ins Internet gehen (Wetter, Websuche), laufen nur, wenn du sie in `reise.server`

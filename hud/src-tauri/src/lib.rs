@@ -12,10 +12,12 @@ mod ziel;
 
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
+use std::pin::pin;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use futures_util::future;
 use serde::{Deserialize, Serialize};
 use tauri::async_runtime::JoinHandle;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
@@ -118,7 +120,7 @@ struct Hud {
 struct Connection {
     connected: bool,
     problem: Option<String>,
-    /// "lokal" oder "pc": welchen Core das HUD zeigt.
+    /// "lokal", "pc" oder "reise" (PC fehlt, Reise-Core hier): welchen Core das HUD zeigt.
     peer: &'static str,
 }
 
@@ -179,53 +181,60 @@ fn events_start(app: AppHandle, hud: State<'_, Hud>) {
     let core = hud.core.clone();
     let screen = hud.screen.clone();
     let recording = hud.recording.clone();
-    let peer = if core.wants_pc() { "pc" } else { "lokal" };
     let task = tauri::async_runtime::spawn(async move {
         let mut delay = RETRY_MIN;
         loop {
+            let peer = core.choose_side().await;
             let opened = AtomicBool::new(false);
-            let result = core
-                .stream(
-                    core.events_request(),
-                    |event: ServerEvent| {
-                        if let Some(on) = screen_switch_of(&event) {
-                            screen.store(on, Ordering::SeqCst);
+            let stream = core.stream(
+                core.events_request(),
+                |event: ServerEvent| {
+                    if let Some(on) = screen_switch_of(&event) {
+                        screen.store(on, Ordering::SeqCst);
+                    }
+                    // nur frische Meldungen: ein neu gestartetes HUD am PC bleibt sichtbar.
+                    // Ein Fenster am PC verschiebt nie das HUD am Mac.
+                    let fresh =
+                        peer != "pc" && (event.event != "snapshot" || cfg!(target_os = "macos"));
+                    if let Some(open) = flag_of(&event, "app_window").filter(|_| fresh) {
+                        set_beside(&app, open);
+                    }
+                    // "Öffne JARVIS am PC" holt es auch dann, wenn es zurückgetreten ist
+                    if event.event == "show" {
+                        if let Some(hud) = app.try_state::<Hud>() {
+                            hud.beside.store(false, Ordering::SeqCst);
                         }
-                        // nur frische Meldungen: ein neu gestartetes HUD am PC bleibt sichtbar.
-                        // Ein Fenster am PC verschiebt nie das HUD am Mac.
-                        let fresh = peer != "pc"
-                            && (event.event != "snapshot" || cfg!(target_os = "macos"));
-                        if let Some(open) = flag_of(&event, "app_window").filter(|_| fresh) {
-                            set_beside(&app, open);
-                        }
-                        // "Öffne JARVIS am PC" holt es auch dann, wenn es zurückgetreten ist
-                        if event.event == "show" {
-                            if let Some(hud) = app.try_state::<Hud>() {
-                                hud.beside.store(false, Ordering::SeqCst);
-                            }
-                        }
-                        if let Some(on) = flag_of(&event, "recording") {
-                            recording.store(on, Ordering::SeqCst);
-                        }
-                        if wakes_window(&event) {
-                            show_main(&app);
-                        }
-                        emit(&app, "hud://server", event)
-                    },
-                    || {
-                        opened.store(true, Ordering::SeqCst);
-                        emit(
-                            &app,
-                            "hud://connection",
-                            Connection {
-                                connected: true,
-                                problem: None,
-                                peer,
-                            },
-                        );
-                    },
-                )
-                .await;
+                    }
+                    if let Some(on) = flag_of(&event, "recording") {
+                        recording.store(on, Ordering::SeqCst);
+                    }
+                    if wakes_window(&event) {
+                        show_main(&app);
+                    }
+                    emit(&app, "hud://server", event)
+                },
+                || {
+                    opened.store(true, Ordering::SeqCst);
+                    emit(
+                        &app,
+                        "hud://connection",
+                        Connection {
+                            connected: true,
+                            problem: None,
+                            peer,
+                        },
+                    );
+                },
+            );
+            // Im Reisemodus nebenher nach dem PC sehen; ist er zurück, sofort dorthin.
+            let result = if peer == "reise" {
+                match future::select(pin!(stream), pin!(core.pc_returns())).await {
+                    future::Either::Left((result, _)) => result,
+                    future::Either::Right(_) => continue,
+                }
+            } else {
+                stream.await
+            };
             let problem = match result {
                 Ok(()) => "Die Verbindung zum Core ist abgerissen.".to_string(),
                 Err(problem) => problem,

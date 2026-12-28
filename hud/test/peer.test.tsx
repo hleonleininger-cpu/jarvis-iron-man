@@ -55,6 +55,18 @@ describe("Anzeige vom PC", () => {
     expect(link()).toContain("Getrennt vom PC.");
   });
 
+  it("zeigt den Reisemodus in jeder Ansicht als getrennt", () => {
+    for (const view of ["voll", "gehirn"] as const) {
+      render(view);
+      act(() => connect(true, undefined, "reise"));
+      expect(link()).toBe("Getrennt, Reisemodus");
+      // Nicht die Klasse, die die Gehirn-Ansicht ausblendet.
+      expect(container.querySelector(".top .link-up")).toBeNull();
+      act(() => connect(false, "Der Core ist nicht erreichbar.", "reise"));
+      expect(link()).toBe("Getrennt, Reisemodus. Der Core ist nicht erreichbar.");
+    }
+  });
+
   it("bleibt ohne PC bei der bisherigen Anzeige", () => {
     render("voll");
     act(() => connect(true, undefined, "lokal"));
