@@ -12,7 +12,8 @@ import typer
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings, config_path
 from jarvis_core.evals import Report, verlauf
-from jarvis_core.selfcare import backup, fehler, updates, wiederaufbau
+from jarvis_core.secrets import SECRETS, secret_state
+from jarvis_core.selfcare import backup, fehler, umzug, updates, wiederaufbau
 
 backup_app = typer.Typer(help="Backups (M13.3)", no_args_is_help=True)
 
@@ -114,6 +115,64 @@ def backup_restore(
         raise _fail(str(exc)) from None
     audit_note(settings, "backup_restore", "WRITE_REVERSIBLE", "ok")
     typer.echo(f"{len(restored)} Dateien wiederhergestellt aus {path.name}.")
+
+
+# ------------------------------------------------------------------ Datenumzug (ADR-056)
+umzug_app = typer.Typer(help="Datenumzug Mac -> PC (ADR-056)", no_args_is_help=True)
+
+
+def check_own_files(settings: Settings) -> None:
+    named = umzug.own_files({name: cfg.args for name, cfg in settings.mcp_servers.items()})
+    if named:
+        raise _fail(
+            f"In jarvis.toml nutzt {', '.join(named)} eine eigene Datei (--datei). "
+            "Umzug und Abgleich kennen nur die Dateien in ~/.jarvis; nichts geändert."
+        )
+
+
+@umzug_app.command("inventar")
+def move_inventory() -> None:
+    """Am Mac: jedes Element mit Ziel oder Grund. Ändert nichts, zeigt keine Inhalte."""
+    for line in umzug.inventory(backup_roots(_settings())):
+        typer.echo(line)
+    typer.echo("Schlüsselbund (wird nie übertragen; am PC neu eintragen):")
+    for name in SECRETS:
+        state = secret_state(name)
+        if state != "nicht gesetzt":
+            typer.echo(f"  {name}: {state}")
+
+
+@umzug_app.command("einspielen")
+def move_in(
+    file: Path = typer.Argument(..., help="Sicherung des Mac (jarvis backup jetzt)"),
+    execute: bool = typer.Option(False, "--ausfuehren", help="Wirklich schreiben"),
+) -> None:
+    """Am PC: fügt an, was fehlt. Ohne --ausfuehren nur Probelauf; nie löschen, nie
+    überschreiben."""
+    settings = _settings()
+    check_own_files(settings)
+    try:
+        report = umzug.migrate(file, backup_roots(settings), execute=execute, now=datetime.now())
+    except umzug.MigrationError as exc:
+        if execute:
+            audit_note(settings, "umzug", "WRITE_REVERSIBLE", "failed")
+        raise _fail(str(exc)) from None
+    if execute:
+        audit_note(settings, "umzug", "WRITE_REVERSIBLE", "ok")
+    typer.echo("Eingespielt und gegengeprüft." if execute else "Probelauf, nichts geschrieben.")
+    for key, count in report.new.items():
+        typer.echo(f"  {key}: {count} neu, {report.present.get(key, 0)} schon da")
+    for title, lines in (
+        ("Neue Dateien", report.copied),
+        ("Nicht übernommen", report.skipped),
+        ("KONFLIKTE (bitte ansehen, nichts davon wurde geändert)", report.conflicts),
+    ):
+        if lines:
+            typer.echo(f"{title}:")
+            for line in lines:
+                typer.echo(f"  {line}")
+    if report.way_back is not None:
+        typer.echo(f"Stand des PC vorher: {report.way_back}")
 
 
 # ------------------------------------------------------------------ M13.5 Messsystem
