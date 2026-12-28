@@ -8,11 +8,15 @@ Schlüssel selbst ein und probiert aus. Einrichtung: `docs/ANLEITUNG-GERAETE.md`
 Reihenfolge nach Nutzen: zuerst, was alles andere blockiert. Schlägt ein Tag fehl, bleibt der Rest
 liegen, bis der Fehler behoben ist.
 
-## Tag 1: Nichts kaputt, Schlüssel (PC und Mac)
-1. Umbaustand einspielen, alles ausgeschaltet. Je eine Frage am PC und am Mac, eine Erinnerung.
-2. Schlüssel für Mac und iPhone ausgeben und eintragen, einschalten.
-3. Mac und iPhone bekommen Antworten. Ein Aufruf ohne Schlüssel wird abgelehnt.
-4. Not-Aus vom Mac: Der PC stoppt.
+## Tag 1: Nichts kaputt, Schlüssel (PC, Mac, iPhone)
+Reihenfolge einhalten: Schlüssel erst einschalten, wenn der Mac auf dem neuen Stand ist. Sonst kommt
+er nicht mehr an den PC.
+1. Umbaustand am PC einspielen, alles aus. Eine Frage, eine Erinnerung, die Anzeige ansehen.
+2. Umbaustand am Mac einspielen, alles aus. Eine Frage, eine Erinnerung.
+3. iPhone ins Tailnet holen (auch sein Not-Aus braucht danach den Schlüssel).
+4. Schlüssel für Mac und iPhone ausgeben und eintragen, dann am PC einschalten.
+5. Mac und iPhone bekommen Antworten. Ein Aufruf ohne Schlüssel wird abgelehnt.
+6. Not-Aus vom Mac und vom iPhone: Der PC stoppt.
 
 ## Tag 2: Mac als Client
 1. Mac spricht, der PC antwortet.
