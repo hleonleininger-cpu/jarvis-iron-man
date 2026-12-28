@@ -192,7 +192,9 @@ class HttpCoreClient:
         while True:
             with contextlib.suppress(httpx2.HTTPError):
                 timeout = httpx2.Timeout(SILENT_SECONDS, connect=5.0)
-                async with self._http.stream("GET", "/v1/events", timeout=timeout) as response:
+                async with self._http.stream(
+                    "GET", "/v1/events", params={"stimme": "true"}, timeout=timeout
+                ) as response:  # "stimme": hier wird vorgelesen (ADR-059)
                     if response.status_code == 200:
                         block: list[str] = []
                         async for line in response.aiter_lines():

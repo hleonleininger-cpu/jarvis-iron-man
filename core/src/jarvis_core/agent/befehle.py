@@ -3084,6 +3084,8 @@ class Data:
     mode: str = "normal"
     home: str | None = None
     spans: list[tuple[str, datetime, datetime, bool]] | None = None  # alle Termine (Countdown)
+    goals: dict[str, Any] | None = None  # disziplin_lesen "ziele"; None: kein Server (ADR-059)
+    school: dict[str, Any] | None = None  # disziplin_heute, für "Status"
 
 
 def _list(value: object) -> list[dict[str, Any]]:
@@ -3178,8 +3180,8 @@ def homework_text(result: object) -> str | None:
     return "\n".join(lines)
 
 
-def water_text(result: object) -> str | None:
-    """Heute getrunkenes Wasser aus dem Tageslog von disziplin_heute."""
+def _day_log(result: object) -> dict[str, Any] | None:
+    """Tageslog von heute aus disziplin_heute; leer: noch nichts eingetragen, None: nicht lesbar."""
     answer: dict[str, Any] = result if isinstance(result, dict) else {}  # pyright: ignore[reportUnknownVariableType]
     if answer.get("ok") is not True or "tageslog" not in answer:
         return None
@@ -3188,10 +3190,125 @@ def water_text(result: object) -> str | None:
         log = cast("dict[str, Any]", log)["v"]
     if log is not None and not isinstance(log, dict):
         return None
-    ml = cast("dict[str, Any]", log or {}).get("water") or 0
+    return cast("dict[str, Any]", log or {})
+
+
+def water_text(result: object) -> str | None:
+    """Heute getrunkenes Wasser aus dem Tageslog von disziplin_heute."""
+    log = _day_log(result)
+    if log is None:
+        return None
+    ml = log.get("water") or 0
     if not isinstance(ml, int | float):
         return None
     return f"Heute sind {int(ml)} ml Wasser eingetragen."
+
+
+# Disziplin-App (ADR-059): was heute noch offen ist, für "Status" und die Erinnerung.
+EVENING_FROM = 19  # der Abendcheck zählt erst ab dieser Uhrzeit als offen
+MAX_HOMEWORK_SAID = 3
+MAX_HOMEWORK_TITLE = 60
+
+
+def _amount(value: object, factor: int = 1) -> str:
+    return f"{cast('float', value) / factor:.2f}".rstrip("0").rstrip(".").replace(".", ",")
+
+
+def _open_goals(result: object) -> list[tuple[str, str]] | None:
+    """Offene Tagesziele als (Name, Stand) aus disziplin_lesen "ziele"; None: nicht lesbar."""
+    answer: dict[str, Any] = result if isinstance(result, dict) else {}  # pyright: ignore[reportUnknownVariableType]
+    values: object = answer.get("daten")
+    if answer.get("ok") is not True or not isinstance(values, dict):
+        return None
+    daten = cast("dict[str, Any]", values)
+    found: list[tuple[str, str]] = []
+    known = False
+    for name, key, factor, unit in (
+        ("Wasser", "wasser_ml", 1000, "Liter"),
+        ("Lernen", "lernen_min", 1, "Minuten"),
+    ):
+        have, goal = daten.get(key), daten.get(key.replace("_", "_ziel_"))
+        if isinstance(have, int | float) and isinstance(goal, int | float):
+            known = True
+            if have < goal:
+                said = f"{_amount(have, factor)} von {_amount(goal, factor)} {unit}"
+                found.append((name, said))
+    for name, key in (("Sport", "sport_erledigt"), ("Lesen", "lesen_erledigt")):
+        done = daten.get(key)
+        if isinstance(done, bool):
+            known = True
+            if not done:
+                found.append((name, ""))
+    if not known:
+        return None
+    return [] if daten.get("alle_erreicht") is True else found
+
+
+def _homework_names(result: object) -> list[str] | None:
+    """Offene Hausaufgaben, nächste Frist zuerst. Titel sind Fremdinhalt: ohne Steuerzeichen und
+    Umbrüche, gekürzt. None: nicht lesbar."""
+    entries = open_homework(result)
+    if entries is None:
+        return None
+    entries.sort(key=lambda e: str(e.get("due") or "9999"))
+    names: list[str] = []
+    for entry in entries[:MAX_HOMEWORK_SAID]:
+        parts = f"{entry.get('subject') or ''} {entry.get('title') or ''}"
+        names.append(" ".join(_plain(parts).split())[:MAX_HOMEWORK_TITLE] or "ohne Titel")
+    if len(entries) > MAX_HOMEWORK_SAID:
+        names.append(f"und {len(entries) - MAX_HOMEWORK_SAID} weitere")
+    return names
+
+
+def _evening_open(school: object, now: datetime) -> bool:
+    log = _day_log(school)
+    if log is None or now.hour < EVENING_FROM:
+        return False
+    evening: object = log.get("evening")
+    return not (isinstance(evening, dict) and cast("dict[str, Any]", evening).get("done") is True)
+
+
+def discipline_line(goals: object, school: object, now: datetime) -> str:
+    """Zeile für "Status": das Offene, oder ehrlich, warum es fehlt."""
+    found = _open_goals(goals)
+    if found is None:
+        answer: dict[str, Any] = goals if isinstance(goals, dict) else {}  # pyright: ignore[reportUnknownVariableType]
+        return str(answer.get("fehler") or "Die Disziplin-App konnte ich nicht lesen.")
+    parts = [f"{name} {said}".strip() for name, said in found]
+    homework = _homework_names(school)
+    if homework is None:
+        parts.append("Hausaufgaben nicht lesbar")
+    elif homework:
+        parts.append(f"Hausaufgaben: {', '.join(homework)}")
+    if _evening_open(school, now):
+        parts.append("Abendcheck")
+    return "; ".join(parts) or "alles erledigt"
+
+
+def discipline_reminder(goals: object, school: object, now: datetime, address: str) -> str | None:
+    """Gesprochene Erinnerung an das Offene. None: nichts offen oder die App ist nicht lesbar."""
+    found = _open_goals(goals)
+    if found is None:
+        return None
+    parts: list[str] = []
+    for name, said in found:
+        detail = f" ({said})" if said else ""
+        parts.append(
+            f"du musst noch Wasser trinken{detail}"
+            if name == "Wasser"
+            else f"{name} ist offen{detail}"
+        )
+    if _evening_open(school, now):
+        parts.append("der Abendcheck fehlt noch")
+    sentences: list[str] = []
+    if parts:
+        head = ", ".join(parts[:-1])
+        sentences.append(f"{head} und {parts[-1]}." if head else f"{parts[-1]}.")
+    homework = _homework_names(school)
+    if homework:
+        sentences.append(f"{'Offene' if sentences else 'offene'} Hausaufgaben: "
+                         f"{'; '.join(homework)}.")  # fmt: skip
+    return f"{address}, {' '.join(sentences)}" if sentences else None
 
 
 def running_timers(result: object) -> list[dict[str, Any]]:
@@ -3647,17 +3764,18 @@ def status_text(data: Data) -> str:
     """Systemlast, Termine, Aufgaben, Timer, Gewohnheiten und Modus als kurze Liste."""
     habits = _open_habits(data)
     habit_line = NO_DATA if habits is None else (", ".join(habits) if habits else "alle erledigt")
-    return "\n".join(
-        [
-            "Status",
-            f"- System: {_system_line(data)}",
-            f"- Termine: {_event_lines(data)}",
-            f"- Aufgaben: {_task_line(data)}",
-            f"- Timer: {_timer_line(data)}",
-            f"- Gewohnheiten offen: {habit_line}",
-            f"- Modus: {data.mode}",
-        ]
-    )
+    lines = [
+        "Status",
+        f"- System: {_system_line(data)}",
+        f"- Termine: {_event_lines(data)}",
+        f"- Aufgaben: {_task_line(data)}",
+        f"- Timer: {_timer_line(data)}",
+        f"- Gewohnheiten offen: {habit_line}",
+        f"- Modus: {data.mode}",
+    ]
+    if data.goals is not None:
+        lines.insert(-1, f"- Disziplin-App: {discipline_line(data.goals, data.school, data.now)}")
+    return "\n".join(lines)
 
 
 def _running_or_next(data: Data) -> tuple[bool, dict[str, Any]] | None:

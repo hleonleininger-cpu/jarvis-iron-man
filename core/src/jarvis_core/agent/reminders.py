@@ -80,6 +80,7 @@ class ReminderWatcher:
         self._log_dir = log_dir
         self._poll = poll_seconds
         self._listeners: set[asyncio.Queue[Reminder]] = set()
+        self._voices: set[asyncio.Queue[Reminder]] = set()  # davon Sprachclients (ADR-059)
         # Modus (M6.8): solange `quiet` wahr ist, holt der Wächter nur Timer ab. Die übrigen
         # Erinnerungen bleiben unzugestellt beim Server (nichts geht verloren, auch nicht bei
         # einem Neustart) und kommen nach dem Modus.
@@ -102,6 +103,17 @@ class ReminderWatcher:
     @property
     def listening(self) -> bool:
         return bool(self._listeners) or time.monotonic() - self._remote_seen < REMOTE_SECONDS
+
+    @property
+    def voice_listening(self) -> bool:
+        """Hört gerade ein Sprachclient zu? HUD und Handy zählen hier nicht."""
+        return bool(self._voices)
+
+    def speak(self, text: str) -> None:
+        """Nur an Sprachclients (ADR-059): kein Eintrag im Meldungsprotokoll fürs Handy, und wer
+        gerade nicht zuhört, bekommt es auch später nicht."""
+        for queue in list(self._voices):
+            queue.put_nowait(Reminder(0, text[:MAX_TEXT_LENGTH], ""))
 
     def touch_remote(self) -> None:
         """Ein Handy hat nachgefragt: Erinnerungen und Routinen laufen weiter, auch ohne HUD."""
@@ -131,14 +143,17 @@ class ReminderWatcher:
         self._deliver(Reminder(0, text[:MAX_TEXT_LENGTH], ""))
 
     @contextlib.contextmanager
-    def listen(self) -> Generator[asyncio.Queue[Reminder]]:
+    def listen(self, spoken: bool = False) -> Generator[asyncio.Queue[Reminder]]:
         """Zuhören, solange der with-Block läuft; liefert eine Queue mit Erinnerungen."""
         queue: asyncio.Queue[Reminder] = asyncio.Queue()
         self._listeners.add(queue)
+        if spoken:
+            self._voices.add(queue)
         try:
             yield queue
         finally:
             self._listeners.discard(queue)
+            self._voices.discard(queue)
 
     async def run(self) -> None:
         """Läuft bis zum Abbruch; Fehler führen zu einem neuen Versuch, nie zum Ende."""

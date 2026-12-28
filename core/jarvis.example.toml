@@ -580,6 +580,10 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 # ruhe_bis = "07:00"
 # anstupsen_stunden = 4  # 0 = aus: nach so vielen Stunden ohne Anfrage ein Hinweis auf Fälliges
 # muster = true  # schlägt eine Routine vor, wenn du dieselbe Übersicht regelmäßig abrufst (M7.10)
+## Disziplin-App (ADR-059): alle 2 Stunden gesprochen, was dort heute noch offen ist. Nur an einen
+## Sprachclient, nie aufs Handy. Braucht [mcp_servers.disziplin] mit disziplin_heute und
+## disziplin_lesen. 0 = aus. "Status" nennt das Offene auch ohne diesen Eintrag.
+# disziplin_stunden = 2
 #
 ## Meldung aufs Handy (ADR-030): neutrale ntfy-Benachrichtigung, wenn der Heartbeat etwas findet.
 ## Zuerst `jarvis secrets generate ntfy`, dann das Thema in der ntfy-App auf dem iPhone abonnieren.

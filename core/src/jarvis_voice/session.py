@@ -181,6 +181,7 @@ PLAIN_ANNOUNCEMENTS = (
     "Wochenrückblick:",
     "Monatsrückblick:",
     "Jahresrückblick:",
+    "Master, ",  # Erinnerung an die Disziplin-App (ADR-059)
 )
 
 

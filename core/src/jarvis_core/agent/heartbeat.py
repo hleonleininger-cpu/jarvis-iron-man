@@ -5,6 +5,9 @@ Alle paar Minuten schaut JARVIS nach, ob etwas ansteht: überschneidende Termine
 ruhig"). Jede Meldung kommt je Anlass nur einmal (Schlüssel in `heartbeat.json`, ohne Inhalte).
 In der Ruhezeit, im Modus "stumm" und ohne Zuhörer bleibt es still; die Prüfung läuft beim
 nächsten Takt wieder. Alles ohne Modell, nur aus echten Werkzeugdaten.
+
+Disziplin-App (ADR-059): alle `disziplin_stunden` gesprochen, was dort noch offen ist. Nur an
+Sprachclients, nie aufs Handy; verpasste Erinnerungen werden nicht nachgeholt.
 """
 
 import asyncio
@@ -33,6 +36,8 @@ KEEP_DAYS = (
 HORIZON = timedelta(hours=36)  # so weit voraus sucht die Kollisionsprüfung
 MAX_PER_TICK = 3  # nie ein Schwall von Meldungen auf einmal
 MAX_TITLE = 60
+DISCIPLINE_KEY = "disziplin"
+SLACK = timedelta(minutes=1)  # ein Takt, der knapp zu früh kommt, zählt
 STORM_WORDS = ("gewitter", "starker regen", "heftige", "starker schneefall", "gefrierend", "hagel")
 WIND_KMH = 60.0
 COLD_C = -5.0
@@ -54,6 +59,7 @@ class Data:
     tasks: dict[str, Any] | None = None  # Antwort von list_notes
     weather: dict[str, Any] | None = None  # Antwort von get_weather
     disziplin: dict[str, Any] | None = None  # Antwort von disziplin_heute (Hausaufgaben)
+    ziele: dict[str, Any] | None = None  # Antwort von disziplin_lesen "ziele" (ADR-059)
     home: str | None = None
 
 
@@ -220,6 +226,9 @@ class HeartbeatState:
     def seen(self, key: str) -> bool:
         return key in self._seen
 
+    def last(self, key: str) -> datetime | None:
+        return self._seen.get(key)
+
     def add(self, key: str, now: datetime) -> None:
         self._seen[key] = now
         cutoff = now - timedelta(days=KEEP_DAYS)
@@ -247,6 +256,9 @@ class Heartbeat:
         patterns: Callable[[datetime], list[Finding]] | None = None,
         now: Callable[[], datetime] = lambda: datetime.now(TZ),
         push: Callable[[str], None] | None = None,
+        speak: Callable[[str], None] | None = None,
+        voice: Callable[[], bool] = lambda: False,
+        address: str = "Master",
     ) -> None:
         self._config = config
         self._state = state
@@ -259,6 +271,9 @@ class Heartbeat:
         self._patterns_day: date | None = None
         self._now = now
         self._push = push  # Meldung aufs Handy (ADR-030); geht auch ohne Zuhörer hinaus
+        self._speak = speak  # nur an Sprachclients (ADR-059)
+        self._voice = voice
+        self._address = address
 
     @property
     def enabled(self) -> bool:
@@ -315,4 +330,20 @@ class Heartbeat:
             log.info("heartbeat_warned", art=finding.key.split(":", 1)[0])
         if patterns is not None and all(self._state.seen(p.key) for p in patterns):
             self._patterns_day = data.now.date()  # einmal am Tag genügt
-        return sent
+        return sent + self._remind_discipline(data)
+
+    def _remind_discipline(self, data: Data) -> int:
+        """Gemerkt wird nur, wann zuletzt gesprochen wurde, nie was offen war."""
+        hours = self._config.disziplin_stunden
+        if hours <= 0 or self._speak is None or not self._voice():
+            return 0
+        last = self._state.last(DISCIPLINE_KEY)
+        if last is not None and data.now - last < timedelta(hours=hours) - SLACK:
+            return 0
+        text = befehle.discipline_reminder(data.ziele, data.disziplin, data.now, self._address)
+        if text is None:
+            return 0
+        self._speak(text)
+        self._state.add(DISCIPLINE_KEY, data.now)
+        log.info("heartbeat_warned", art=DISCIPLINE_KEY)
+        return 1

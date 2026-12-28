@@ -89,6 +89,27 @@ Core neu starten.
 
 Daten einmalig vom Mac zum PC bringen: ADR-056 (`jarvis umzug`).
 
+## Zusatz: Erinnerung an die Disziplin-App (ADR-059)
+Am PC (auf dem Core, mit dem der Sprachclient verbunden ist):
+1. Neuen Stand holen. Auch auf jedem Gerät mit Sprachclient, sonst hört es die Erinnerung nicht.
+2. `jarvis secrets set disziplin` (Adresse der Funktion `jarvis-heute` und ihr Geheimnis). Schon
+   erledigt, wenn "Hausaufgaben" die App liest.
+3. `jarvis.toml`: `[mcp_servers.disziplin]` wie in `jarvis.example.toml`; unter
+   `[mcp_servers.disziplin.tools]` müssen `disziplin_heute = "READ"` und
+   `disziplin_lesen = "READ"` stehen.
+4. `jarvis.toml`:
+   ```toml
+   [heartbeat]
+   aktiv = true
+   disziplin_stunden = 2
+   ```
+   Steht `[heartbeat]` schon da, nur die Zeile `disziplin_stunden = 2` ergänzen.
+5. Core und Sprachclient neu starten.
+6. Prüfen: "Status" sagen. Die Zeile "Disziplin-App:" nennt das Offene oder den Grund, warum es
+   fehlt. Die erste Erinnerung kommt nach spätestens 15 Minuten (`minuten`), nicht von 22 bis 7
+   Uhr und nicht im Modus "stumm" oder Fokus.
+7. Zurück: `disziplin_stunden = 0` oder Zeile löschen, Core neu starten.
+
 ## Verloren, gestohlen, zurück
 - Sperren (wirkt sofort): `jarvis geraete widerrufen iphone`.
 - Neues Token: `jarvis geraete erneuern iphone`.

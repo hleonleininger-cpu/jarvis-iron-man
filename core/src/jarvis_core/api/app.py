@@ -414,13 +414,18 @@ def create_app(
     beat = Heartbeat(
         settings.heartbeat,
         HeartbeatState(settings.data_dir / "heartbeat.json"),
-        lambda: service.heartbeat_data(settings.heartbeat.wetter),
+        lambda: service.heartbeat_data(
+            settings.heartbeat.wetter, goals=settings.heartbeat.disziplin_stunden > 0
+        ),
         watcher.announce,
         lambda: watcher.listening,
         quiet=service.reminders_quiet,
         last_activity=lambda: service.last_activity,
         patterns=pattern_findings,
         push=pusher.send if pusher.enabled else None,
+        speak=watcher.speak,
+        voice=lambda: watcher.voice_listening,
+        address=service.address,
     )
 
     backups = BackupJob(
@@ -498,6 +503,7 @@ def create_app(
     )
     app.state.service = service  # für Tests und Werkzeuge, die den laufenden Service brauchen
     app.state.watcher = watcher
+    app.state.heartbeat = beat
     app.state.laeufe = runs
     app.state.fernaktionen = actions
     app.state.settings = settings
@@ -1070,11 +1076,12 @@ def create_app(
 
     @app.get("/v1/events", dependencies=guarded)
     async def events_stream(  # pyright: ignore[reportUnusedFunction]
-        http: Request, nur: Literal["aktionen"] | None = None
+        http: Request, nur: Literal["aktionen"] | None = None, stimme: bool = False
     ) -> StreamingResponse:
         """Dauerhafter Stream für Meldungen ohne Anfrage: Erinnerungen (ADR-013), Rückfragen
         (auch auf einem anderen Gerät beantwortbar) und Status-Ereignisse fürs HUD (M3, ADR-024;
-        nie Inhalte). Beim Verbinden kommt der aktuelle Stand als `snapshot`. Rückfragen, die
+        nie Inhalte). `stimme`: ein Sprachclient, er liest vor (ADR-059). Beim Verbinden kommt der
+        aktuelle Stand als `snapshot`. Rückfragen, die
         Bildschirm- oder Kamerainhalt zeigen, gehen nur an dieses Gerät selbst."""
         here = _is_loopback(http.client.host if http.client else "")
 
@@ -1091,7 +1098,7 @@ def create_app(
         async def events() -> AsyncIterator[str]:
             yield _sse("ready", {"erinnerungen": watcher.enabled})
             with (
-                watcher.listen() as reminder_queue,
+                watcher.listen(spoken=stimme) as reminder_queue,
                 service.broker.listen() as confirm_queue,
                 service.status.listen() as status_queue,
             ):

@@ -183,6 +183,9 @@ class HeartbeatConfig(BaseModel):
     # M7.10: schlägt eine Routine vor, wenn du dieselbe Übersicht an mindestens vier der letzten
     # 14 Tage um dieselbe Zeit abrufst. Nur Werkzeugname und Uhrzeit, nie Inhalte.
     muster: bool = True
+    # ADR-059: alle so vielen Stunden gesprochen erinnern, was in der Disziplin-App noch offen ist
+    # (nur an einen Sprachclient, nie aufs Handy). 0 = aus.
+    disziplin_stunden: int = Field(default=0, ge=0, le=12)
 
 
 class MirrorConfig(BaseModel):

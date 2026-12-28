@@ -1,5 +1,11 @@
 # Stand von JARVIS (24.12.2026)
 
+## Stand 28.12.2026 (Zweig `claude/v1-disziplin`, nur mit nachgestellter App)
+
+ADR-059: "Status" nennt das Offene aus der Disziplin-App; Erinnerung alle
+`[heartbeat] disziplin_stunden` nur an Sprachclients, **ausgeschaltet** (Vorgabe 0). Einrichtung:
+`ANLEITUNG-GERAETE.md`. An keinem Gerät geprüft.
+
 ## Stand 27.12.2026 (Zweig `claude/v1-zentrale-bau`, nur mit Attrappen und lokalen Prozessen)
 
 Freigegebene Teile aus ADR-047 gebaut, **alle ausgeschaltet**: Token je Gerät (ADR-050, ersetzt den

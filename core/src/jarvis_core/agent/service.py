@@ -1476,6 +1476,10 @@ class ChatService:
             data.habits = await hub.read_tool("list_habits", {})
         if request.befehl is befehle.Befehl.LERNSTAND and hub.has_read_tool("lern_status"):
             data.academy = await hub.read_tool("lern_status", {})
+        if request.befehl is befehle.Befehl.STATUS and hub.has_read_tool("disziplin_lesen"):
+            # Immer live aus der App (ADR-059); "{}" heißt: eingerichtet, aber nicht lesbar.
+            data.goals = await hub.read_tool("disziplin_lesen", {"bereich": "ziele"}) or {}
+            data.school = await hub.read_tool("disziplin_heute", {})
         if needs_weather and hub.has_read_tool("get_weather"):
             data.weather = await hub.read_tool("get_weather", {"ort": self.home})
         return data
@@ -1643,7 +1647,7 @@ class ChatService:
             return befehle.evening_text(data)
         return befehle.period_text(data, art)
 
-    async def heartbeat_data(self, weather: bool) -> heartbeat.Data | None:
+    async def heartbeat_data(self, weather: bool, goals: bool = False) -> heartbeat.Data | None:
         """Rohdaten für den Heartbeat (M7.4): Termine der nächsten 36 Stunden, Aufgaben, Wetter
         (höchstens stündlich neu). None, wenn gerade eine Anfrage läuft."""
         from jarvis_core.agent import tiles
@@ -1651,6 +1655,7 @@ class ChatService:
         wanted = ("list_events", "list_notes", "disziplin_heute") + (
             ("get_weather",) if weather and self.home else ()
         )
+        wanted += ("disziplin_lesen",) if goals else ()
         token = current_channel.set("system")
         try:
             async with self.idle_turn(self.hub.servers_for(wanted)) as free:
@@ -1669,6 +1674,8 @@ class ChatService:
                     data.tasks = await self.hub.read_tool("list_notes", {})
                 if self.hub.has_read_tool("disziplin_heute"):
                     data.disziplin = await self.hub.read_tool("disziplin_heute", {})
+                if goals and self.hub.has_read_tool("disziplin_lesen"):
+                    data.ziele = await self.hub.read_tool("disziplin_lesen", {"bereich": "ziele"})
                 cached = self._weather_cache
                 if weather and self.home and self.hub.has_read_tool("get_weather"):
                     if cached is None or now - cached[0] >= timedelta(hours=1):
