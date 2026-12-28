@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import sqlite3
 import stat
 from collections.abc import MutableMapping
@@ -77,7 +78,8 @@ def test_only_the_hash_is_stored(tmp_path: Any) -> None:
     path = tmp_path / "data" / "geraete.json"
     raw = path.read_text(encoding="utf-8")
     assert kennung in raw and secret not in raw and len(secret) >= 43  # 256 Bit
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    if os.name != "nt":  # Windows kennt diese Rechte nicht, dort schützt das Benutzerprofil
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
     device = registry.check(token)
     assert device is not None and device.name == "mac" and device.rechte == frozenset()
 
