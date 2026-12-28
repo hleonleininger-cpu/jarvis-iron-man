@@ -8,6 +8,16 @@ Schlüssel selbst ein und probiert aus. Einrichtung: `docs/ANLEITUNG-GERAETE.md`
 Reihenfolge nach Nutzen: zuerst, was alles andere blockiert. Schlägt ein Tag fehl, bleibt der Rest
 liegen, bis der Fehler behoben ist.
 
+## Zeitplan (Master, 28.12.: Version 1.0 bis 31.12.)
+| Datum | Inhalt |
+|---|---|
+| 28.12. | Tag 1 |
+| 29.12. | Tag 2, dazu Disziplin-App einspielen und prüfen |
+| 30.12. | Tag 3 und Tag 4 |
+| 31.12. | höchstens zwei kleine Wünsche, kurz prüfen, 1.0 festhalten |
+
+Was bis dahin nicht am Gerät lief, wird in 1.0 als PARTIAL ausgewiesen.
+
 ## Tag 1: Nichts kaputt, Schlüssel (PC, Mac, iPhone)
 Reihenfolge einhalten: Schlüssel erst einschalten, wenn der Mac auf dem neuen Stand ist. Sonst kommt
 er nicht mehr an den PC.
