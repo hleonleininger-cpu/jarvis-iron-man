@@ -592,7 +592,10 @@ def create_app(
 
     @app.get("/health")
     async def health() -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
-        return {"status": "ok", "version": __version__, "model": service.shown_model}
+        found = {"status": "ok", "version": __version__, "model": service.shown_model}
+        if settings.reise.aktiv:  # daran erkennt ein Client den Reise-Core (ADR-057)
+            found["reise"] = "1"
+        return found
 
     def claim(request_id: str | None) -> str | None:
         """None: darf laufen. Sonst die Antwort auf die Wiederholung."""

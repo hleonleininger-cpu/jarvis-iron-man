@@ -362,6 +362,9 @@ class VoiceConfig(BaseModel):
     enabled: bool = False
     # Adresse des Cores; wie ollama_base_url nur eigener Rechner, Heimnetz oder Tailnet.
     core_url: str = "http://127.0.0.1:8765"
+    # Reisemodus (ADR-057): fehlt der PC, fragt der Sprachclient den Core auf diesem Rechner, wenn
+    # der sich als Reise-Core meldet ([reise] aktiv), und sagt "Getrennt vom PC, Reisemodus".
+    reisemodus: bool = False
     # Als Client eines anderen Cores (ADR-047): das Token dieses Geräts (Eintrag `geraet_token`)
     # statt `api_token`. Es geht nur an diesen Rechner oder ins Tailnet.
     geraet_token: bool = False
@@ -493,6 +496,12 @@ class VoiceConfig(BaseModel):
         return self
 
     @model_validator(mode="after")
+    def _travel_needs_a_device(self) -> "VoiceConfig":
+        if self.reisemodus and not self.geraet_token:
+            raise ValueError("voice.reisemodus braucht geraet_token = true (Client des PC).")
+        return self
+
+    @model_validator(mode="after")
     def _actions_need_a_device(self) -> "VoiceConfig":
         if (self.aktionen or self.kamera_an_pc) and not self.geraet_token:
             raise ValueError("voice.aktionen und voice.kamera_an_pc brauchen geraet_token = true.")
@@ -506,6 +515,23 @@ class VoiceConfig(BaseModel):
                 "(100.x.y.z oder *.ts.net), sonst ginge das Token unverschlüsselt durchs Netz."
             )
         return self
+
+
+class TravelConfig(BaseModel):
+    """Abschnitt `[reise]` (ADR-057): dieser Core ist der Reise-Core am Mac. An: nur Modelle auf
+    diesem Rechner, nie ein Cloud-Modell, nur die genannten Werkzeug-Server."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    aktiv: bool = False
+    server: list[str] = ["notes", "memory", "projekte", "system"]
+
+    @field_validator("server")
+    @classmethod
+    def _never_forge(cls, value: list[str]) -> list[str]:
+        if "forge" in value:
+            raise ValueError("reise.server: forge startet Claude Code, ein Cloud-Modell.")
+        return value
 
 
 class ConfigFileMissing(Exception):
@@ -576,6 +602,7 @@ class Settings(BaseSettings):
     team: dict[str, RoleConfig] = {}
     # Cloud-Stufe (M1.6, ADR-021): ein abgeschaltetes Gerüst, standardmäßig aus und ohne Anbieter.
     cloud: CloudConfig = CloudConfig()
+    reise: TravelConfig = TravelConfig()  # ADR-057
     # Sprachclient (M2, ADR-023): standardmäßig aus.
     voice: VoiceConfig = VoiceConfig()
     telegram: TelegramConfig = TelegramConfig()
@@ -718,6 +745,30 @@ class Settings(BaseSettings):
     def _fallback_is_complete(self) -> Self:
         if bool(self.ollama_fallback_url) != bool(self.model_fallback):
             raise ValueError("ollama_fallback_url und model_fallback gehören zusammen.")
+        return self
+
+    @model_validator(mode="after")
+    def _travel_core_stays_here(self) -> Self:
+        """Hier statt an den Aufrufstellen: kein Weg (Server, Chat, Sprache) kommt daran vorbei."""
+        if not self.reise.aktiv:
+            return self
+        for url in (self.ollama_base_url, self.ollama_fallback_url):
+            host = (urlsplit(url).hostname or "") if url else "localhost"
+            try:
+                here = ipaddress.ip_address(_dotted(host)).is_loopback
+            except ValueError:
+                here = host == "localhost"
+            if not here:
+                raise ValueError(
+                    "Reisemodus ([reise] aktiv): ollama_base_url und ollama_fallback_url müssen "
+                    "auf diesen Rechner zeigen (127.0.0.1)."
+                )
+        self.cloud = CloudConfig()
+        self.mcp_servers = {
+            name: server
+            for name, server in self.mcp_servers.items()
+            if name in self.reise.server and "mcp_servers.forge" not in server.args
+        }
         return self
 
     @model_validator(mode="after")

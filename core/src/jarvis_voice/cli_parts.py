@@ -9,6 +9,7 @@ from jarvis_core.config import Settings
 from jarvis_core.secrets import SecretsError, read_secret_field
 from jarvis_voice.core_client import HttpCoreClient
 from jarvis_voice.protocols import State
+from jarvis_voice.reise import TravelCoreClient
 
 
 class ConsoleIndicator:
@@ -30,7 +31,14 @@ def core_client(settings: Settings) -> HttpCoreClient:
     entry = "geraet_token" if settings.voice.geraet_token else "api_token"
     with contextlib.suppress(SecretsError):
         token = read_secret_field(entry, "token")
-    return HttpCoreClient(settings.voice.core_url, token)
+    if not settings.voice.reisemodus:
+        return HttpCoreClient(settings.voice.core_url, token)
+    own: str | None = None
+    with contextlib.suppress(SecretsError):
+        own = read_secret_field("api_token", "token")
+    return TravelCoreClient(
+        settings.voice.core_url, token, f"http://127.0.0.1:{settings.port}", own
+    )
 
 
 class NullSink:

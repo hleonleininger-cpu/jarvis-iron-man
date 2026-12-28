@@ -72,7 +72,13 @@ def to_event(name: str, data: dict[str, object]) -> CoreEvent | None:
 
 
 class HttpCoreClient:
-    def __init__(self, base_url: str, token: str | None = None, kind: str = "voice") -> None:
+    def __init__(
+        self,
+        base_url: str,
+        token: str | None = None,
+        kind: str = "voice",
+        transport: httpx2.AsyncBaseTransport | None = None,  # nur für Tests
+    ) -> None:
         # "voice", "telegram" oder "discord": danach richtet der Core Kanal und Rechte aus
         self._kind = kind
         headers = {"Authorization": f"Bearer {token}"} if token else {}
@@ -81,7 +87,7 @@ class HttpCoreClient:
         self.open_requests: set[str] = set()
         # trust_env=False: Gespräche gehen nie über einen System-Proxy.
         self._http = httpx2.AsyncClient(
-            base_url=base_url, headers=headers, trust_env=False,
+            base_url=base_url, headers=headers, trust_env=False, transport=transport,
             timeout=httpx2.Timeout(TIMEOUT_SECONDS, connect=5.0),
         )  # fmt: skip
 
