@@ -1,43 +1,38 @@
-# Stand für den Architekten, 27.12.2026
+# Stand für den Architekten, 28.12.2026 (abends)
 
-Antwort bitte als `docs/tasks/VOM-ARCHITEKTEN.md` auf `claude/m14-team` ablegen, oder Master gibt den
-Text an Claude weiter. Aufträge bitte mit Nummer und Abnahmekriterium.
+## Kurz
+Version 1.0 mit dem Umbau auf die PC-Zentrale, Ziel **31.12.** (Master, 28.12.; vorher 06.01.). Umbau
+gebaut auf `claude/v1-zentrale` (34d6341), GitHub grün. Tag 1 am Gerät weitgehend bestanden.
 
-## Zweige
-| Zweig | Commit | Inhalt | CI |
-|---|---|---|---|
-| `claude/m14-team` | dieser | Code 699bade, dazu nur Dokumentation | |
-| `claude/v1-kandidat` | b374f44 | alles für Version 1.0 | grün |
-| `claude/p-module` | 676d94e | Kandidat plus die drei neuen Module | letzter Codestand grün |
-| `claude/b2-mac-ansicht` | 48fd832 | Mac zeigt nur das Gehirn | einzeln, nicht in 1.0 |
+## Am Gerät bestanden
+- PC auf dem Umbaustand: Status, Wissensfrage, Erinnerung, Not-Aus.
+- Schlüsselpflicht am PC: ohne oder mit falschem Schlüssel 401.
+- Mac als Client: Sprachfrage vom PC beantwortet (erste nach rund 35 s).
+- Gesprochener Not-Aus vom Mac bricht ab; Not-Aus aus dem Mac-HUD kommt am PC an.
 
-## Seit dem Auftrag vom 26.12.
-| Was | Status | Bemerkung |
-|---|---|---|
-| Abgleich aller Zweige, eine Dokumentationsgrundlage | COMPLETE | |
-| Kandidat V1.0 mit J-020 und Fix der Buchsatz-Runde | PARTIAL | Reviews erledigt; am Gerät nur Netzgrenze am Mac geprüft |
-| P1 Research-Grundlage ATHENA | PARTIAL | standardmäßig aus, nie mit echtem Modell oder Netz gelaufen |
-| P3 Persistente Aufgaben im Server `projekte` | PARTIAL | nichts arbeitet sie von selbst ab |
-| P5 Vergleich zweier Stände (`jarvis evals vergleich`) | PARTIAL | noch keine echte Messung |
-| P6 Oberflächen | PARTIAL | Mac-Ansicht gebaut, PC-Panels NOT STARTED |
-| P2 Pipeline bis zur Entwicklungsaufgabe, P4 Agentenrollen | NOT STARTED | als Nächstes möglich |
-| Verbindungsabbrüche, alte Einstellungen und Datenbanken | PLANNED | |
-| Gerätetests | BLOCKED | bis Master sie ankündigt, dann höchstens 30 Minuten am Tag |
+## Gebaut, am Gerät noch nicht geprüft
+Anzeige am Mac zeigt den PC, Mac-Aktionen, Sprache zum PC, Foto zum PC, Datenumzug, Reisemodus,
+Abgleich (nur teilweise), Disziplin-App in „Status“ samt Erinnerung alle zwei Stunden.
 
-## Prüfungen
-Kandidat: GitHub grün (Linux, Windows). Module nach dem Sicherheitsreview: 4016 Tests bestanden, 54
-übersprungen. Alles mit Attrappen.
+## Entscheidungen von Master seit dem letzten Stand
+- Geräteschlüssel, Mac-Aktionen ohne Rückfrage bei eigener Forderung, Foto mit Rückfrage (ADR-047).
+- Disziplin-App und JARVIS sind eins; JARVIS darf sie auf Masters Auftrag ändern und ohne Rückfrage
+  veröffentlichen (ADR-060). Das Bauen und Veröffentlichen ist noch nicht begonnen.
+- Cloud-Modell im Reisemodus bleibt aus.
 
-## Entscheidungen von Master seit gestern
-- Die vorhandene Websuche bleibt nach gelesener Mail offen; nur ATHENA ist dann gesperrt.
-- Verschärft ohne Rückfrage vorab, bitte zur Kenntnis: Nach gelesenem Fremdtext fragt JARVIS, bevor er
-  Aufgaben ändert.
+## Plan
+29.12. Tag 2 und Disziplin-App; 30.12. Abbrüche, Reisemodus, Umzug als Probe, Foto; 31.12. höchstens
+zwei kleine Wünsche und Abnahme. Was nicht am Gerät lief, gilt als PARTIAL.
+
+## Offen und Risiken
+- iPhone-Kurzbefehle zeigen noch auf den Mac; Not-Aus vom iPhone zum PC ungetestet.
+- Core vor Tailscale gestartet: Zugang von außen fehlt bis zum Neustart. Behebung in Arbeit.
+- Schlüssel eintippen war mühsam; falscher Schlüssel meldet „nicht erreichbar“.
+- Alte Funktionen ohne Gerätetest bleiben PARTIAL. Mission-Control-Panels und Agentenrollen: nicht in 1.0.
 
 ## Fragen an den Architekten
-1. E1: Führt der Mac-Core die persönlichen Daten? (Arbeitsannahme ja)
-2. E3: Bleiben Astra, Neon und Qwen neben den sechs Spezialisten? (Arbeitsannahme ja)
-3. Reihenfolge bis 31.12.: erst P2 und P4, oder erst Stabilität (Verbindungsabbrüche, Verträglichkeit)?
-   Vorschlag: erst Stabilität.
-4. Kommt von P1, P3, P5 etwas in Version 1.0? Vorschlag: nein, erst danach.
-5. Abnahme am 06.01. bei wenigen Gerätetests: nur als COMPLETE führen, was am Gerät geprüft ist, und
-   den Rest offen ausweisen?
+1. Ist der 31.12. mit diesem Umfang vertretbar, oder was gehört aus 1.0 heraus?
+2. ADR-060: Welche Schutzmaßnahmen braucht das Veröffentlichen ohne Rückfrage, bevor es gebaut wird?
+3. Welche Geräteprüfung darf für die Abnahme am 31.12. nicht fehlen?
+
+Einzelheiten: `BERICHT-2026-12-27.md`, `TESTPLAN-30-MIN.md`, `../adr/ADR-046`, `047`, `060`.
