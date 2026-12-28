@@ -21,6 +21,7 @@ from jarvis_core.config.settings import (
     TravelConfig,
     VoiceConfig,
 )
+from jarvis_core.policy import RiskClass
 from jarvis_voice.cli_parts import core_client
 from jarvis_voice.core_client import HttpCoreClient
 from jarvis_voice.protocols import CoreConfirm, CoreDelta, CoreError, CoreEvent
@@ -222,3 +223,40 @@ def test_the_voice_client_uses_it_only_when_switched_on(tmp_path: Path) -> None:
         voice=VoiceConfig(core_url=PC, geraet_token=True, reisemodus=True),
     )
     assert isinstance(core_client(on), TravelCoreClient)
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--ollama-url", "http://192.168.178.20:11434/v1"],
+        ["--ollama-url=http://pc:11434/v1"],
+        ["--ollama-u", "http://100.64.0.1:11434/v1"],  # argparse nimmt Abkürzungen an
+    ],
+)
+def test_a_travel_core_sends_no_memory_to_another_computer(args: list[str]) -> None:
+    """Unterwegs gehört dieselbe Heimnetz-Adresse einem fremden Rechner."""
+    memory = McpServerConfig(command="python", args=["-m", "mcp_servers.memory", *args], tools={})
+    with pytest.raises(ValidationError, match="Reisemodus"):
+        Settings(reise=TravelConfig(aktiv=True), mcp_servers={"memory": memory})
+    assert Settings(mcp_servers={"memory": memory}).mcp_servers  # ohne Reisemodus wie bisher
+
+
+def test_a_travel_core_may_use_ollama_on_this_computer() -> None:
+    memory = McpServerConfig(
+        command="python",
+        args=["-m", "mcp_servers.memory", "--ollama-url", "http://127.0.0.1:11434/v1"],
+        tools={},
+    )
+    assert Settings(reise=TravelConfig(aktiv=True), mcp_servers={"memory": memory}).mcp_servers
+
+
+@pytest.mark.parametrize(
+    "found",
+    [
+        McpServerConfig(command="python", args=["-mmcp_servers.forge"], tools={}),
+        McpServerConfig(command="bau", tools={"claude_task": RiskClass.IRREVERSIBLE}),
+    ],
+)
+def test_forge_is_recognised_under_any_name(found: McpServerConfig) -> None:
+    settings = Settings(reise=TravelConfig(aktiv=True), mcp_servers={"system": found})
+    assert settings.mcp_servers == {}

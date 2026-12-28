@@ -26,6 +26,9 @@ vom 28.12.2026. Nur mit Testdaten geprüft, an keinem Gerät.
   `~/.jarvis` nach `<data_dir>/umzug/vorher/`; der Mac ebenso. Audit ohne Inhalte.
 
 ## Sicherheit
+Gedächtnistexte werden nur in der Form angenommen, die `remember` erzeugt (eine Zeile, höchstens
+1000 Zeichen), weil gemerkte Regeln in der Systemanweisung stehen. Der Inhalt selbst wird nicht
+geprüft: Eine Regel vom Gerät gilt am PC ohne Rückfrage.
 Mit dem Recht darf das Gerät alle Notizen, Gedächtnis- und Projekteinträge des PC lesen und
 ergänzen oder ändern, ohne Rückfrage. Ein gestohlenes Token mit diesem Recht also auch; Widerruf
 wie bei jedem Gerät. Deshalb eigenes Recht, das Master einzeln setzt.

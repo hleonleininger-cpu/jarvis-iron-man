@@ -8,7 +8,8 @@ Gerät. Der Abgleich steht in ADR-058.
 - Der vorhandene Core am Mac ist der Reise-Core, mit denselben Speichern. `[reise] aktiv = true`
   (Vorgabe aus) erzwingt in den Einstellungen selbst, für jeden Weg:
   - kein Cloud-Modell (`[cloud]` gilt nicht, auch nicht `/cloud` oder als Hauptmodell);
-  - `ollama_base_url` und `ollama_fallback_url` nur auf diesem Rechner, sonst Konfigurationsfehler;
+  - `ollama_base_url`, `ollama_fallback_url` und `--ollama-url` eines Servers nur auf diesem
+    Rechner, sonst Konfigurationsfehler;
   - nur die Werkzeug-Server aus `reise.server` (Vorgabe `notes`, `memory`, `projekte`, `system`);
     `forge` nie, weil es Claude Code startet. PC-Werkzeuge gibt es damit nicht.
   - `/health` meldet `reise`.

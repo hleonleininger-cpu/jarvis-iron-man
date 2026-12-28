@@ -7,6 +7,7 @@ import zipfile
 from contextlib import closing
 from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import IO, Any
 
 import pytest
 from typer.testing import CliRunner
@@ -332,3 +333,45 @@ def test_a_server_with_its_own_file_stops_the_move(
     assert result.exit_code == 1
     assert "--datei" in result.output
     assert not (home / ".jarvis").exists()
+
+
+def test_a_broken_copy_leaves_no_half_file_and_names_the_way_back(
+    mac: dict[str, Path], pc: dict[str, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (mac["home"] / "journal").mkdir()
+    (mac["home"] / "journal" / "a.md").write_text("erster Tag", encoding="utf-8")
+    (mac["home"] / "journal" / "b.md").write_text("zweiter Tag " * 100, encoding="utf-8")
+    notes(pc).add("vom PC", None, now=T2)
+    archive = package(mac, tmp_path / "zips")
+    real_open = Path.open
+
+    class Full:
+        def __init__(self, handle: IO[bytes]) -> None:
+            self.handle = handle
+
+        def __enter__(self) -> "Full":
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            self.handle.close()
+
+        def write(self, data: bytes) -> int:
+            self.handle.write(data[:5])
+            raise OSError(28, "Platte voll")
+
+    def full_disk(self: Path, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
+        handle = real_open(self, mode, *args, **kwargs)
+        return Full(handle) if mode == "xb" and self.name == "b.md" else handle
+
+    monkeypatch.setattr(Path, "open", full_disk)
+    with pytest.raises(umzug.MigrationError) as caught:
+        run(archive, pc)
+    monkeypatch.setattr(Path, "open", real_open)
+
+    assert not (pc["home"] / "journal" / "b.md").exists(), "halbe Datei bliebe für immer"
+    saved = next((pc["data"] / "umzug" / "vorher").glob("*.zip"))
+    assert str(saved) in str(caught.value)
+    listed = next((pc["data"] / "umzug").glob("protokoll-*.json")).read_text(encoding="utf-8")
+    assert json.loads(listed)["dateien"] == ["home/journal/a.md"]
+    assert run(archive, pc).verified
+    assert (pc["home"] / "journal" / "b.md").read_text(encoding="utf-8").startswith("zweiter")

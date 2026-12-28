@@ -13,7 +13,8 @@ Freigaben vom 28.12.2026 (Anzeige). An keinem Mac ausprobiert.
 - Vor jeder Anfrage wird geprüft, ob das System dorthin über eine Tailscale-Adresse ginge. Sonst
   geht nichts hinaus, und das HUD zeigt "Getrennt vom PC. Tailscale ist nicht verbunden."
 - Eingetragen, aber kaputt (Adresse, Token, Zugriff): keine Anfrage, auch kein stiller Wechsel auf
-  den eigenen Core; die Anzeige nennt den Grund.
+  den eigenen Core; die Anzeige nennt den Grund. Einzige Ausnahme: Der Not-Aus geht ohne Token an
+  den Core auf diesem Rechner und meldet trotzdem keinen Erfolg.
 - Verbunden steht "PC verbunden", sonst immer "Getrennt vom PC. <Grund>".
 - Der Not-Aus aus dem HUD gilt dem PC und zusätzlich (ohne Token) dem Core auf diesem Rechner.
 - Fenster-Ereignisse des PCs verschieben das HUD am Mac nicht.

@@ -19,6 +19,8 @@ Testdaten geprüft. Ausführen mit echten Daten macht Master selbst oder bestät
   - `jarvis.toml`, Laufzustände, Timer: nicht übernommen. Schlüsselbund: am PC neu eintragen.
 - Vor dem Schreiben eine geprüfte Sicherung des PC (nur `~/.jarvis`), danach eine Gegenprobe: ein
   zweiter Durchgang darf nichts mehr zu tun finden. Ein erneuter Lauf fügt nichts doppelt an.
+- Bricht der Lauf ab, bleibt keine halb geschriebene Datei liegen; die Meldung nennt die Sicherung,
+  das Protokoll die bis dahin angelegten Dateien.
 - Meldungen und Protokoll nennen Nummern, Felder und Zahlen, nie Inhalte.
 - Nutzt ein Server in `jarvis.toml` eigene Ablagen (`--datei`, `--journal`, `--entwuerfe`), bricht
   der Befehl ab.

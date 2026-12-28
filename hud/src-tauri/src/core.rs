@@ -233,8 +233,15 @@ impl Core {
     /// Token); gemeldet wird das Ergebnis des angezeigten.
     pub async fn stop(&self, timeout: Duration) -> bool {
         let post = reqwest::Method::POST;
-        let Target::Pc(pc) = &self.target else {
-            return sent(self.request(post, "/v1/stop"), timeout).await;
+        let pc = match &self.target {
+            Target::Pc(pc) => pc,
+            Target::Local => return sent(self.request(post, "/v1/stop"), timeout).await,
+            // Unbrauchbarer Eintrag: den Core hier trotzdem anhalten, aber keinen Erfolg melden,
+            // denn der PC wurde nicht erreicht.
+            Target::Broken(_) => {
+                sent(self.local_request(post, "/v1/stop"), timeout).await;
+                return false;
+            }
         };
         let (there, here) = futures_util::future::join(
             sent(self.pc_request(pc, post.clone(), "/v1/stop"), timeout),
@@ -484,6 +491,30 @@ mod tests {
         let core = Core::new(Ok(local), Target::Broken("kaputt".into()));
         assert_eq!(tauri::async_runtime::block_on(core.choose_side()), "pc");
         assert_eq!(core.events_request().unwrap_err(), "kaputt");
+    }
+
+    /// Ein unbrauchbarer Eintrag sperrt Anzeige und Chat, aber nie den Not-Aus auf diesem Rechner.
+    #[test]
+    fn a_broken_entry_still_stops_the_core_on_this_computer() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let local = format!("http://{}", listener.local_addr().unwrap());
+        let (seen, requests) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { break };
+                let mut buffer = [0u8; 2048];
+                let read = stream.read(&mut buffer).unwrap_or(0);
+                let _ = seen.send(String::from_utf8_lossy(&buffer[..read]).to_lowercase());
+                let _ = write!(stream, "HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n");
+            }
+        });
+        let core = Core::new(Ok(local), Target::Broken("kaputt".into()));
+        let done = tauri::async_runtime::block_on(core.stop(Duration::from_secs(2)));
+        assert!(!done, "der PC wurde nicht erreicht: nie Erfolg melden");
+        let request = requests.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(request.starts_with("post /v1/stop"), "{request}");
+        assert!(!request.contains("authorization"));
     }
 
     #[test]

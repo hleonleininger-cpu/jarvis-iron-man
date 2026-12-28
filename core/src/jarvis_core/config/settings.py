@@ -81,6 +81,25 @@ def is_listen_host(host: str) -> bool:
     return ip.is_loopback or _in_tailnet(ip)
 
 
+def _on_this_computer(url: str) -> bool:
+    host = urlsplit(url).hostname or ""
+    try:
+        return ipaddress.ip_address(_dotted(host)).is_loopback
+    except ValueError:
+        return host == "localhost"
+
+
+def _ollama_urls(args: list[str]) -> list[str]:
+    """Werte von `--ollama-url` bzw. `--ollama` in Server-Argumenten; argparse nimmt auch
+    Abkürzungen wie `--ollama-u` an."""
+    found: list[str] = []
+    for index, arg in enumerate(args):
+        flag, equals, value = arg.partition("=")
+        if flag.startswith("--ol") and "--ollama-url".startswith(flag):
+            found.append(value if equals else "".join(args[index + 1 : index + 2]))
+    return found
+
+
 class ModeConfig(BaseModel):
     """Profil eines Modus (M6.8, [modi.match] usw. in jarvis.toml). Ein Modus ändert nie Rechte."""
 
@@ -753,12 +772,7 @@ class Settings(BaseSettings):
         if not self.reise.aktiv:
             return self
         for url in (self.ollama_base_url, self.ollama_fallback_url):
-            host = (urlsplit(url).hostname or "") if url else "localhost"
-            try:
-                here = ipaddress.ip_address(_dotted(host)).is_loopback
-            except ValueError:
-                here = host == "localhost"
-            if not here:
+            if url and not _on_this_computer(url):
                 raise ValueError(
                     "Reisemodus ([reise] aktiv): ollama_base_url und ollama_fallback_url müssen "
                     "auf diesen Rechner zeigen (127.0.0.1)."
@@ -767,8 +781,17 @@ class Settings(BaseSettings):
         self.mcp_servers = {
             name: server
             for name, server in self.mcp_servers.items()
-            if name in self.reise.server and "mcp_servers.forge" not in server.args
+            # forge auch unter anderem Namen: am Modulnamen oder am Werkzeug erkannt
+            if name in self.reise.server
+            and not any("mcp_servers.forge" in arg for arg in server.args)
+            and "claude_task" not in server.tools
         }
+        for name, server in self.mcp_servers.items():
+            if not all(_on_this_computer(url) for url in _ollama_urls(server.args)):
+                raise ValueError(
+                    f"Reisemodus ([reise] aktiv): mcp_servers.{name} muss das Ollama auf diesem "
+                    "Rechner nutzen (127.0.0.1)."
+                )
         return self
 
     @model_validator(mode="after")

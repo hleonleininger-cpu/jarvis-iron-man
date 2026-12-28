@@ -30,6 +30,8 @@ SYNCED = (NOTES, MEMORIES, ITEMS)
 STATE_FILE = "abgleich-stand.json"
 MAX_TEXT = 100_000
 MAX_CHANGES = 5_000
+MAX_MEMORY_TEXT = 1_000  # wie `remember` (memory-Server)
+MAX_CENTS = 100_000_000  # wie der projekte-Server
 _LOCAL_ONLY = ("embedding", "embed_model")  # rechnet jeder Rechner selbst
 Entry = dict[str, Any]  # mac, pc: Nummern; anker_mac, anker_pc, stand: Prüfsummen
 State = dict[str, list[Entry]]
@@ -186,8 +188,9 @@ def _check(table: Table, values: dict[str, Any], new: bool) -> None:
         if value is None:
             ok = ok and column not in required
         elif column in ("priority", "amount_cents"):
-            ok = ok and type(value) is int and (column != "priority" or 1 <= value <= 3)
-        elif not isinstance(value, str) or len(value) > MAX_TEXT:
+            low, high = (1, 3) if column == "priority" else (0, MAX_CENTS)
+            ok = ok and type(value) is int and low <= value <= high
+        elif not isinstance(value, str) or len(value) > MAX_TEXT or not _storable(value):
             ok = False
         elif column in ("created", "updated", "done_at", "remind_at", "reminded_at"):
             ok = ok and _parses(datetime.fromisoformat, value)
@@ -199,11 +202,23 @@ def _check(table: Table, values: dict[str, Any], new: bool) -> None:
         ok = ok and values.get("kind") is None  # keine Timer
     if table is MEMORIES and "kind" in values:
         ok = ok and values["kind"] in KINDS
+    if table is MEMORIES and isinstance(text := values.get("text"), str):
+        # Gemerkte Regeln stehen in der Systemanweisung: nur die Form, die `remember` erzeugt.
+        ok = ok and len(text) <= MAX_MEMORY_TEXT and text == " ".join(text.split())
     if table is ITEMS:
         ok = ok and values.get("kind", IDEA) in (IDEA, LEAD)
         ok = ok and values.get("status", IDEA_STATUS[0]) in (*IDEA_STATUS, *LEAD_STATUS)
     if not ok:
         raise SyncError(f"Unzulässige Werte für {table.key}; nichts geschrieben.")
+
+
+def _storable(value: str) -> bool:
+    """Ein einzelnes Surrogat ist gültiges JSON, aber nicht speicherbar."""
+    try:
+        value.encode()
+    except UnicodeEncodeError:
+        return False
+    return True
 
 
 def _parses(parse: Any, value: str) -> bool:

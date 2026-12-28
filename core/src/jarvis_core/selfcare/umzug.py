@@ -6,6 +6,7 @@ oder gelöscht; vor dem Schreiben entsteht eine Sicherung des PC. Ohne `execute`
 Meldungen nennen Dateien, Nummern, Felder und Zahlen, nie Inhalte.
 """
 
+import contextlib
 import hashlib
 import json
 import sqlite3
@@ -103,9 +104,17 @@ def _contents(path: Path) -> dict[str, list[str]]:
 def _place(source: Path, target: Path) -> None:
     """Kopiert nur, wenn es das Ziel nicht gibt ("x"): nie über Vorhandenes."""
     target.parent.mkdir(parents=True, exist_ok=True)
-    with source.open("rb") as src, target.open("xb") as dst:
-        while chunk := src.read(backup.CHUNK):
-            dst.write(chunk)
+    with source.open("rb") as src:
+        dst = target.open("xb")  # scheitert, wenn es die Datei gibt: dann bleibt sie unberührt
+        try:
+            with dst:
+                while chunk := src.read(backup.CHUNK):
+                    dst.write(chunk)
+        except BaseException:
+            # Nur die eben selbst angelegte Datei: halb gälte sie beim nächsten Lauf als "am PC
+            # anders" und würde nie mehr vollständig.
+            target.unlink(missing_ok=True)
+            raise
 
 
 def _merge_database(
@@ -278,9 +287,15 @@ def migrate(
                 _protocol(roots, writes, stamp)
                 _verify(unpacked, names, roots, report, stamp)
         except (OSError, sqlite3.Error) as exc:
-            done = "Ein Teil kann schon angefügt sein; ein neuer Lauf fügt nichts doppelt an."
+            done = ""
+            if execute:
+                done = "Ein Teil kann schon angefügt sein; ein neuer Lauf fügt nichts doppelt an."
+                if report.way_back is not None:
+                    done += f" Stand des PC vorher: {report.way_back}"
+                with contextlib.suppress(OSError):  # z. B. Platte voll: der Grund bleibt oben
+                    _protocol(roots, _Writes(files=writes.files), stamp)  # ohne Zeilen
             raise MigrationError(
-                f"Umzug abgebrochen ({type(exc).__name__}). {done if execute else ''}".strip()
+                f"Umzug abgebrochen ({type(exc).__name__}). {done}".strip()
             ) from None
     return report
 
