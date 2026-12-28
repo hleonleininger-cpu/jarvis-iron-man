@@ -9,6 +9,7 @@ Reihenfolge nach Nutzen: zuerst, was alles andere blockiert. Schlägt ein Tag fe
 liegen, bis der Fehler behoben ist.
 
 ## Zeitplan (Master, 28.12.: Version 1.0 bis 31.12.)
+Die neun Abnahmeprüfungen mit Status stehen in `TESTPLAN-ABNAHME.md`.
 | Datum | Inhalt |
 |---|---|
 | 28.12. | Tag 1 |

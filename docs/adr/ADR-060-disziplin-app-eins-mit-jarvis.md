@@ -21,3 +21,31 @@ Veröffentlichen NOT STARTED.
 
 ## Hinweis
 Jeder Merge nach `main` geht bei der App automatisch in Produktion (README der App).
+
+## Veröffentlichungsprozess (Auftrag des Architekten, 28.12.2026)
+Dokumentiert, **nicht gebaut und nicht aktiviert**. Es gibt weder einen Schalter noch einen Auftrag, der
+heute etwas in der App veröffentlichen kann. Die Entscheidung „ohne Rückfrage“ bleibt; die Stufen unten
+sind Prüfungen, die JARVIS selbst bestehen muss, keine zusätzlichen Nachfragen.
+
+### Ablauf, jede Stufe muss bestehen, sonst Abbruch mit Meldung
+1. **Auftrag:** nur von Master an seinem Gerät. Ausschalter in `jarvis.toml`, Vorgabe aus.
+2. **Zweig:** nie direkt auf `main`.
+3. **Tests:** `npm test` und `npm run build`; bei Änderungen an der Oberfläche auch `npm run e2e`.
+   Kein vorhandener Test darf gelöscht, übersprungen oder abgeschwächt werden.
+4. **Änderungsprüfung:** Ein zweiter, unabhängiger Lauf liest den Diff gegen den Auftrag und gegen die
+   Freigabegrenzen. Passt etwas nicht, wird nicht veröffentlicht.
+5. **Sicherung:** Vorher Export der App-Daten (die App hat Export und tägliche Stände) und Notieren der
+   laufenden Version. Ohne gelungene Sicherung keine Veröffentlichung.
+6. **Veröffentlichen:** Merge nach `main` (geht bei Vercel sofort online).
+7. **Nachprüfung:** Seite lädt, Stand entspricht dem Merge. Sonst sofort Rückweg.
+8. **Bericht:** Was geändert wurde, Version davor und danach.
+
+### Rückweg
+- Sofort die vorige Vercel-Version wieder ausliefern, danach den Merge auf `main` rückgängig machen
+  (neuer Commit, kein Force-Push).
+- Der Rückweg stellt nur den Code wieder her, nicht die Daten. Deshalb sind Datenänderungen ausgenommen.
+
+### Freigabegrenzen: nie ohne Masters ausdrückliches Ja
+Datenbank-Migrationen und alles, was Daten ändert oder löscht; Edge Functions; Anmeldung,
+Zugriffsregeln (RLS) und Push; Geheimnisse und Umgebungsvariablen; neue Abhängigkeiten; neue Kosten oder
+Dienste; Änderungen an den Tests oder an diesem Prozess selbst.
