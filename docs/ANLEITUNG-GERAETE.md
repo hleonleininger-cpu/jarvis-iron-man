@@ -77,6 +77,18 @@ Core neu starten.
    "PC verbunden" oder "Getrennt vom PC." mit dem Grund.
 4. Zurück: `jarvis secrets delete hud_pc`, HUD neu starten.
 
+## Zusatz: Reisemodus und Abgleich (ADR-057, ADR-058)
+1. Mac, `jarvis.toml`: `ollama_base_url = "http://127.0.0.1:11434/v1"` (Modell am Mac; keine
+   Adresse des PC), `[reise]` mit `aktiv = true`, unter `[voice]` `reisemodus = true`. Ollama mit
+   `OLLAMA_NO_CLOUD=1` starten. Das lokale Modell vorher laden.
+2. PC: `jarvis geraete recht mac abgleich an`.
+3. Fehlt der PC, sagt JARVIS "Getrennt vom PC, Reisemodus".
+4. Wieder zu Hause, am Mac: `jarvis abgleich`, die Meldung lesen, dann
+   `jarvis abgleich --ausfuehren`. Offene Punkte von Hand klären.
+5. Zurück: `[reise]` und `reisemodus` entfernen, am PC das Recht `abgleich` wieder `aus`.
+
+Daten einmalig vom Mac zum PC bringen: ADR-056 (`jarvis umzug`).
+
 ## Verloren, gestohlen, zurück
 - Sperren (wirkt sofort): `jarvis geraete widerrufen iphone`.
 - Neues Token: `jarvis geraete erneuern iphone`.
@@ -91,3 +103,4 @@ Core neu starten.
 | `aktionen` | Der PC darf auf diesem Gerät freigegebene Aktionen ausführen |
 | `kamerabild` | Ein Foto von diesem Gerät an den PC, je mit Rückfrage |
 | `pc_anzeige` | HUD und Spotify am PC zeigen |
+| `abgleich` | Notizen, Gedächtnis und Projekte des PC lesen und ergänzen |

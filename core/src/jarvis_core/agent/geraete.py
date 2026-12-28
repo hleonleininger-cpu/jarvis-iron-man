@@ -20,8 +20,9 @@ from pathlib import Path
 from typing import Any, cast
 
 # aktionen: Ziel für Aktionen am Mac; kamerabild: Foto an den PC; ton: Sprachaufnahme zum PC;
-# pc_anzeige: HUD und Spotify am PC zeigen (für den Knoten `pcnode`).
-RIGHTS = ("aktionen", "kamerabild", "ton", "pc_anzeige")
+# pc_anzeige: HUD und Spotify am PC zeigen (für den Knoten `pcnode`); abgleich: Notizen,
+# Gedächtnis und Projekte des PC lesen und ergänzen (Reisemodus, ADR-058).
+RIGHTS = ("aktionen", "kamerabild", "ton", "pc_anzeige", "abgleich")
 NAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 SEEN_EVERY_SECONDS = 60.0
 _NO_HASH = "0" * 64  # Vergleich auch bei unbekannter Kennung, damit die Zeit nichts verrät

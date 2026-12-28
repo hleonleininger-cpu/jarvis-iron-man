@@ -7,13 +7,14 @@ import contextlib
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import httpx2
 import typer
 
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings, config_path
 from jarvis_core.evals import Report, verlauf
-from jarvis_core.secrets import SECRETS, secret_state
-from jarvis_core.selfcare import backup, fehler, umzug, updates, wiederaufbau
+from jarvis_core.secrets import SECRETS, SecretsError, read_secret_field, secret_state
+from jarvis_core.selfcare import abgleich, backup, fehler, umzug, updates, wiederaufbau
 
 backup_app = typer.Typer(help="Backups (M13.3)", no_args_is_help=True)
 
@@ -173,6 +174,58 @@ def move_in(
                 typer.echo(f"  {line}")
     if report.way_back is not None:
         typer.echo(f"Stand des PC vorher: {report.way_back}")
+
+
+# ------------------------------------------------------------------ Abgleich (ADR-058)
+def sync_command(
+    execute: bool = typer.Option(False, "--ausfuehren", help="Wirklich schreiben"),
+    restart: bool = typer.Option(
+        False,
+        "--neu-beginnen",
+        help="Gemerkten Stand übergehen: was nur eine Seite hat, bekommt auch die andere",
+    ),
+) -> None:
+    """Am Mac: Aufgaben, Erinnerungen, Gedächtnis und Projekte mit dem PC abgleichen. Ohne
+    --ausfuehren nur Probelauf. Löscht nie."""
+    settings = _settings()
+    check_own_files(settings)
+    token = None
+    with contextlib.suppress(SecretsError):
+        token = read_secret_field("geraet_token", "token")
+    if not settings.voice.geraet_token or not token:
+        raise _fail(
+            "Der Abgleich braucht [voice] geraet_token = true und das Token "
+            "(jarvis secrets set geraet_token)."
+        )
+    # Lokal importiert: nur dieser Befehl braucht den Sprachclient (Prüfung des Tailscale-Wegs).
+    from jarvis_voice.reise import over_tailnet
+
+    url = (
+        settings.voice.core_url
+    )  # durch geraet_token auf diesen Rechner oder das Tailnet beschränkt
+    if not over_tailnet(url):
+        raise _fail("Tailscale ist nicht verbunden; es wurde nichts gesendet.")
+    headers = {"Authorization": f"Bearer {token}"}
+    try:
+        with httpx2.Client(base_url=url, headers=headers, trust_env=False, timeout=60.0) as client:
+            outcome = abgleich.run(
+                Path.home() / ".jarvis", settings.data_dir, abgleich.HttpPc(client),
+                execute=execute, now=datetime.now(), restart=restart,
+            )  # fmt: skip
+    except abgleich.SyncError as exc:
+        audit_note(settings, "abgleich", "WRITE_LOCAL", "failed")
+        raise _fail(str(exc)) from None
+    if execute:
+        audit_note(settings, "abgleich", "WRITE_LOCAL", "ok")
+    head = "Abgeglichen und gegengeprüft." if outcome.verified else "Nicht alles abgeglichen."
+    typer.echo(head if execute else "Probelauf, nichts geschrieben.")
+    typer.echo(f"  an den PC: {outcome.to_pc}\n  auf den Mac: {outcome.to_mac}")
+    if outcome.open_points:
+        typer.echo("OFFEN (nichts davon wurde geändert oder gelöscht):")
+        for line in outcome.open_points:
+            typer.echo(f"  {line}")
+    if outcome.way_back is not None:
+        typer.echo(f"Stand des Mac vorher: {outcome.way_back}")
 
 
 # ------------------------------------------------------------------ M13.5 Messsystem

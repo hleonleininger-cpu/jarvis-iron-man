@@ -124,6 +124,7 @@ notion_app = typer.Typer(help="Notion einrichten (nur Lesen)", no_args_is_help=T
 app.add_typer(notion_app, name="notion")
 app.add_typer(selfcare_cli.backup_app, name="backup")
 app.add_typer(selfcare_cli.umzug_app, name="umzug")
+app.command("abgleich")(selfcare_cli.sync_command)
 app.command("analyse")(selfcare_cli.analyse_command)
 app.command("wiederaufbau")(selfcare_cli.rebuild_command)
 app.command("updates")(selfcare_cli.updates_command)

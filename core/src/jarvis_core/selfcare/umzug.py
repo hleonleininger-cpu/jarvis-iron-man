@@ -272,7 +272,7 @@ def migrate(
         writes = _Writes()
         try:
             if execute:
-                report.way_back = _secure_target(roots, now)
+                report.way_back = secure_home(roots["home"], roots["data"], now)
             _transfer(unpacked, names, roots, report, writes, execute, stamp)
             if execute:
                 _protocol(roots, writes, stamp)
@@ -285,19 +285,19 @@ def migrate(
     return report
 
 
-def _secure_target(roots: dict[str, Path], now: datetime) -> Path | None:
-    """Der Rückweg: eine geprüfte Sicherung dessen, was der Umzug am PC ändern kann (~/.jarvis).
-    Konfiguration und Audit ändert er nicht; sie bleiben auch beim Zurückspielen unberührt."""
-    home = {"home": roots["home"]}
-    if not any((roots["home"] / item).exists() for item in backup.ITEMS["home"]):
-        return None  # am PC ist noch nichts
+def secure_home(home: Path, data_dir: Path, now: datetime) -> Path | None:
+    """Der Rückweg für Umzug und Abgleich: eine geprüfte Sicherung dessen, was beide ändern können
+    (~/.jarvis). Konfiguration und Audit ändern sie nicht; die bleiben auch beim Zurückspielen
+    unberührt. None, wenn es noch nichts zu sichern gibt."""
+    if not any((home / item).exists() for item in backup.ITEMS["home"]):
+        return None
     try:
-        result = backup.create_backup(roots["data"] / FOLDER / "vorher", home, now)
+        result = backup.create_backup(data_dir / FOLDER / "vorher", {"home": home}, now)
         check = backup.verify_backup(result.path)
     except backup.BackupError as exc:
-        raise MigrationError(f"Keine Sicherung des PC möglich, nichts geschrieben: {exc}") from None
+        raise MigrationError(f"Keine Sicherung möglich, nichts geschrieben: {exc}") from None
     if not check.ok:
-        raise MigrationError("Die Sicherung des PC ist fehlerhaft, nichts geschrieben.")
+        raise MigrationError("Die Sicherung ist fehlerhaft, nichts geschrieben.")
     return result.path
 
 

@@ -82,11 +82,25 @@ def normal(table: Table, column: str, value: Any) -> Any:
         return str(value).casefold()
     if table is NOTES and column == "priority":  # alte Zeilen haben keine: gilt als normal
         return value or 2
+    # Erledigt und zugestellt zählen als Ja oder Nein: eine Erinnerung, die auf beiden Rechnern
+    # geklingelt hat, ist kein Konflikt, nur weil die Uhrzeiten abweichen.
+    if table is NOTES and column in ("done_at", "reminded_at"):
+        return value is not None
     return value
 
 
-def identity(table: Table, row: Row) -> tuple[Any, ...]:
+def anchor(table: Table, row: Row) -> tuple[Any, ...]:
+    """Was sich an einem Eintrag nie ändert: daran erkennt der Abgleich seine Nummer wieder."""
     return tuple(normal(table, c, row.get(c)) for c in table.identity)
+
+
+def identity(table: Table, row: Row) -> tuple[Any, ...]:
+    """Woran derselbe Eintrag auf zwei Rechnern erkannt wird."""
+    if table is NOTES and row.get("repeat"):
+        # Wird eine wiederkehrende Aufgabe auf beiden Rechnern erledigt, legt jeder die nächste
+        # an: gleiche Fälligkeit ist dann derselbe Eintrag, auch mit anderer Anlagezeit.
+        return (row.get("text"), row.get("repeat"), row.get("due"), row.get("kind"))
+    return anchor(table, row)
 
 
 def content(table: Table, row: Row) -> tuple[Any, ...]:

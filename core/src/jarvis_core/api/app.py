@@ -62,7 +62,7 @@ from jarvis_core.api.zugang import Lockout
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings, config_path
 from jarvis_core.hardware import detect_hardware, recommend
-from jarvis_core.selfcare import backup
+from jarvis_core.selfcare import abgleich, backup, umzug
 from jarvis_core.status import StatusEvent
 
 
@@ -933,6 +933,40 @@ def create_app(
             raise unauthorized()
         if right not in device.rechte:
             raise HTTPException(status_code=403, detail="Dafür fehlt dem Gerät das Recht.")
+
+    def sync_home(http: Request) -> tuple[Path, str]:
+        """Nur ein eigenes Gerät mit dem Recht `abgleich` (ADR-058)."""
+        device = with_right(http, "abgleich")
+        if umzug.own_files({name: cfg.args for name, cfg in settings.mcp_servers.items()}):
+            raise HTTPException(
+                status_code=409, detail="Am PC nutzt ein Server eine eigene Datei (--datei)."
+            )
+        return Path.home() / ".jarvis", device.name
+
+    @app.get("/v1/abgleich", dependencies=guarded)
+    async def sync_export(http: Request) -> dict[str, list[dict[str, Any]]]:  # pyright: ignore[reportUnusedFunction]
+        home, device = sync_home(http)
+        service.record_event("api", f"geraet_{device}", "READ", "ALLOW", "ok")
+        service.record_event("api", "abgleich_lesen", "READ", "ALLOW", "ok")
+        return await asyncio.to_thread(abgleich.export, home)
+
+    @app.post("/v1/abgleich", dependencies=guarded)
+    async def sync_apply(changes: dict[str, Any], http: Request) -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
+        """Fügt an und ändert, löscht nie. Davor eine Sicherung der Ablagen am PC."""
+        home, device = sync_home(http)
+        service.record_event("api", f"geraet_{device}", "WRITE_LOCAL", "ALLOW", "ok")
+
+        def write() -> None:
+            umzug.secure_home(home, settings.data_dir, datetime.now())
+            abgleich.apply(home, changes)
+
+        try:
+            await asyncio.to_thread(write)
+        except (abgleich.SyncError, umzug.MigrationError) as exc:
+            service.record_event("api", "abgleich_schreiben", "WRITE_LOCAL", "ALLOW", "error")
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        service.record_event("api", "abgleich_schreiben", "WRITE_LOCAL", "ALLOW", "ok")
+        return {"status": "ok"}
 
     @app.post("/v1/erkennen", dependencies=guarded)
     async def recognize(http: Request) -> dict[str, object]:  # pyright: ignore[reportUnusedFunction]
