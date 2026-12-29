@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from typing import Any
 
 MEDIA = ("start_pause", "weiter", "zurueck", "stopp")
+DIRECTIONS = ("lauter", "leiser")  # ein Schritt, von Master am 29.12.2026 freigegeben
 ACTIONS = ("app", "lautstaerke", "medien", "mitteilung")
 MAX_NAME = 64
 MAX_TEXT = 200
@@ -15,10 +16,14 @@ def check(action: str, args: Mapping[str, Any]) -> dict[str, Any]:
     """Die geprüften Argumente; ValueError bei unbekannter Aktion, fremdem Feld oder Wert."""
     fields = {"app": "name", "lautstaerke": "prozent", "medien": "befehl", "mitteilung": "text"}
     field = fields.get(action)
+    if action == "lautstaerke" and "richtung" in args:
+        field = "richtung"
     if field is None or set(args) != {field}:
         raise ValueError("Unbekannte Aktion oder unbekanntes Feld.")
     value = args[field]
-    if action == "lautstaerke":
+    if field == "richtung":
+        ok = value in DIRECTIONS
+    elif action == "lautstaerke":
         ok = type(value) is int and 0 <= value <= 100
     elif action == "medien":
         ok = value in MEDIA

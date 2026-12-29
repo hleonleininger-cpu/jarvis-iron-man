@@ -45,6 +45,10 @@ NOT_FROM_HERE = "Aktionen am Mac nehme ich nur von dir am PC oder am Mac selbst 
 _AT_MAC = r"(?:am|auf dem|auf meinem) (?:mac ?book(?: air)?|mac|laptop)"
 _PREFIX = re.compile(rf"^{_AT_MAC}\s*[:,]?\s+", re.IGNORECASE)
 _INFIX = re.compile(rf"\s+{_AT_MAC}\b", re.IGNORECASE)
+# Whisper hört "am Mac" gern als "am Markt", "am Mack" oder "am Markoff 30" (gemessen 29.12.).
+_MISHEARD = re.compile(
+    r"\s+(?:am|an) (?:mark(?:t|e)?|mack)(?P<auf>\s?(?:auf|off))?\b", re.IGNORECASE
+)
 _MUSIC = r"(?:die )?(?:musik|wiedergabe)"
 _ORDERS: tuple[tuple[re.Pattern[str], str, str | None], ...] = tuple(
     (re.compile(pattern, re.IGNORECASE), action, value)
@@ -62,6 +66,12 @@ _ORDERS: tuple[tuple[re.Pattern[str], str, str | None], ...] = tuple(
             "lautstaerke",
             None,
         ),
+        (
+            r"(?:mach(?:e)? )?(?:(?:die musik|den ton|es) )?"
+            r"(?:(?:etwas|ein bisschen|ein wenig) )?(?P<v>lauter|leiser)",
+            "richtung",
+            None,
+        ),
         (rf"(?:pausiere|stoppe?) {_MUSIC}|{_MUSIC} (?:aus|pause|stopp?)", "medien", "stopp"),
         (rf"{_MUSIC} (?:weiter|an)|spiel(?:e)? {_MUSIC}(?: weiter)?", "medien", "start_pause"),
         (r"(?:das )?nächste[sr]? (?:lied|titel|song)", "medien", "weiter"),
@@ -73,7 +83,19 @@ _ORDERS: tuple[tuple[re.Pattern[str], str, str | None], ...] = tuple(
 
 
 def parse_order(message: str) -> Order | None:
-    """Nur wenn der ganze Satz genau so ein Auftrag mit "am Mac" ist."""
+    """Nur wenn der ganze Satz genau so ein Auftrag mit "am Mac" ist. Ein verhörtes "am Markt" zählt
+    nur, wenn der Satz damit eine App mit einem Wort, die Lautstärke oder Medien steuert; nie bei
+    einer Mitteilung, deren Text den Markt selbst nennen kann."""
+    order = _parse(message)
+    if order is not None or not _MISHEARD.search(message):
+        return order
+    order = _parse(_MISHEARD.sub(lambda m: " am Mac" + (" auf" if m["auf"] else ""), message, 1))
+    if order is None or order[0] == "mitteilung":
+        return None
+    return None if order[0] == "app" and " " in order[1]["name"] else order
+
+
+def _parse(message: str) -> Order | None:
     text = heard_as_said(message).strip()
     text = re.sub(r"^bitte ", "", text, flags=re.IGNORECASE).rstrip(" .!")
     if _PREFIX.match(text):
@@ -88,6 +110,8 @@ def parse_order(message: str) -> Order | None:
         if found is None:
             continue
         value: Any = fixed if fixed is not None else found["v"]
+        if action == "richtung":
+            return "lautstaerke", check("lautstaerke", {"richtung": value.lower()})
         field = {"app": "name", "lautstaerke": "prozent", "medien": "befehl"}.get(action, "text")
         if action == "app" and re.search(r"\b(?:und|oder|dann)\b", value, re.IGNORECASE):
             return None
