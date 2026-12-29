@@ -558,8 +558,13 @@ class VoiceSession:
         elif self.parts.name_stt is not None:
             self._collect_name(frame)
 
+    def _set_resting(self, on: bool) -> None:
+        if on != self.resting:
+            self.resting = on
+            self._report("ruhe", on=on)  # der Core hält dann alles Selbstkommende zurück
+
     def _end_rest(self) -> None:
-        self.resting = False
+        self._set_resting(False)
         self._clapped_at = None
         self._after_clap.clear()
         self._waking = True
@@ -1027,16 +1032,17 @@ class VoiceSession:
         if self._hand_on and self.state is State.SPEAKING:
             self._spawn(self.interrupt())
 
-    async def announce(self, text: str) -> None:
+    async def announce(self, text: str, own: bool = False) -> None:
         """Erinnerung, Timer oder Wecker vorlesen (M4.13). Unterbricht nie: wartet, bis gerade
         nichts gehört, gedacht, gesprochen oder diktiert wird (höchstens ANNOUNCE_WAIT_STEPS
-        halbe Sekunden), und spricht dann. Im Schlafmodus spricht er auch (ein Wecker soll
-        wecken); das Mikrofon bleibt dabei zu."""
+        halbe Sekunden), und spricht dann. Bei Stummschaltung spricht er auch (ein Wecker soll
+        wecken), das Mikrofon bleibt dabei zu. In der Ruhe nach "Gute Nacht" nur `own`; die Ruhe
+        gilt danach weiter."""
         for _ in range(ANNOUNCE_WAIT_STEPS):
             if self.state in (State.WAITING, State.SLEEP) and not self._dictating:
                 break
             await asyncio.sleep(0.5)
-        if self.resting:  # in der Ruhe keine gesprochenen Meldungen
+        if self.resting and not own:  # in der Ruhe nur, was Master selbst gestellt hat
             return
         sleeping = self.state is State.SLEEP
         self.parts.indicator.cue("wake")
@@ -1164,8 +1170,8 @@ class VoiceSession:
         aus (`emergency=True`)."""
         if self.parts.clap_cancel is not None:
             self.parts.clap_cancel()
-        if self.state is State.SLEEP:  # das Mikrofon ist zu: am Zustand nichts ändern
-            self.parts.sink.stop()
+        if self.state is State.SLEEP:  # am Zustand nichts ändern, nur verstummen
+            self._hush()
             return
         self._end_dictation()
         await self._cut_off(emergency)
@@ -1193,7 +1199,7 @@ class VoiceSession:
     def sleep(self, rest: bool = False) -> None:
         """Mikrofon ganz schließen (harte Stummschaltung): nur `wake()` weckt. `rest` ("Gute
         Nacht") mit Klatschstart: stattdessen Ruhe, das Mikrofon bleibt fürs Klatschen offen."""
-        self.resting = rest and self.parts.clap_start is not None
+        self._set_resting(rest and self.parts.clap_start is not None)
         self.parts.sink.stop()
         current = asyncio.current_task()
         for task in list(self._tasks):  # laufende Antwort und Erkennung enden mit dem Mikrofon

@@ -88,9 +88,17 @@ Mit dem Schalter führt "Gute Nacht" (gesprochen, auch im Diktat) in die Ruhe:
 - Es arbeitet nur der Klatsch-Erkenner (Pegel, kein Modell). Erst nach einem Doppelklatschen hören
   Weckwort und "Hey Ultron" für 5 Sekunden hin; das Gehörte bleibt im Arbeitsspeicher. Mit
   Sprecherprüfung zählt nur die eigene Stimme, sonst bleibt es bei der Ruhe.
-- Vom Mikrofon geht nichts an Core, PC oder Netz. Keine gesprochenen Meldungen, Erinnerungen oder
-  Wecker; sie werden nicht nachgeholt. Die bestehenden Verbindungen des Sprachclients zu seinem Core
-  (Meldungen, Aktionen, Lebenszeichen) bleiben.
+- Vom Mikrofon geht nichts an Core, PC oder Netz. Die bestehenden Verbindungen des Sprachclients zu
+  seinem Core (Meldungen, Aktionen, Lebenszeichen) bleiben.
+- **Wecker, Timer und selbst gestellte Erinnerungen** (Quelle `take_due_reminders`) klingeln wie
+  sonst (Entscheidung des Nutzers vom 29.12., ebenso weitergegeben). Danach gilt die Ruhe weiter.
+  Ein "Stopp" per Stimme gibt es dort nicht: Strg+Alt+X beendet die Ansage, oder Klatschen und
+  "Hey Jarvis" holt JARVIS zurück.
+- **Was von selbst kommt** (Disziplin, Heartbeat, Warnungen, Routinen samt Morgen-Briefing) bleibt
+  stumm. Der Client meldet die Ruhe dem Core (`ruhe`), der ihm dann nur Selbstgestelltes schickt.
+  Hört sonst niemand, holt der Core Warnungen nicht ab (sie bleiben unzugestellt), Routinen und
+  Nachtbericht warten, der Heartbeat nimmt den Push aufs Handy, falls eingerichtet. Ist noch ein HUD
+  mit diesem Core verbunden (auch ausgeblendet), gehen Meldungen dorthin und gelten als zugestellt.
 - Beim Eintritt wird das HUD ausgeblendet (nicht beendet): am eigenen Core und am PC, falls er
   antwortet, über `POST /v1/hud/close` mit demselben Recht wie `/v1/hud/open` (`pc_anzeige`). Der PC
   wird dafür nicht geweckt und nie heruntergefahren oder in den Energiesparmodus geschickt.

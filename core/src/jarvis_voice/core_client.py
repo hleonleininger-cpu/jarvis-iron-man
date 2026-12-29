@@ -71,6 +71,17 @@ def to_event(name: str, data: dict[str, object]) -> CoreEvent | None:
     return None
 
 
+class Announcement(str):
+    """Text einer Meldung; `own`: selbst gestellt (klingelt auch in der Ruhe)."""
+
+    own: bool
+
+    def __new__(cls, text: str, own: bool = False) -> "Announcement":
+        made = super().__new__(cls, text)
+        made.own = own
+        return made
+
+
 class HttpCoreClient:
     def __init__(
         self,
@@ -87,6 +98,8 @@ class HttpCoreClient:
         self._aborting: set[asyncio.Task[None]] = set()
         # Nummern der gerade laufenden eigenen Anfragen: nur zu ihnen gibt es ein Foto (ADR-054).
         self.open_requests: set[str] = set()
+        self._kennung = uuid.uuid4().hex  # erkennt der Core an unserem Meldungsstrom wieder
+        self._resting = False
         self.on_stop: Callable[[], None] | None = None  # Not-Aus am Core
         # trust_env=False: Gespräche gehen nie über einen System-Proxy.
         self._http = httpx2.AsyncClient(
@@ -194,7 +207,10 @@ class HttpCoreClient:
             with contextlib.suppress(httpx2.HTTPError):
                 timeout = httpx2.Timeout(SILENT_SECONDS, connect=5.0)
                 async with self._http.stream(
-                    "GET", "/v1/events", params={"stimme": "true"}, timeout=timeout
+                    "GET",
+                    "/v1/events",
+                    params={"stimme": "true", "kennung": self._kennung},
+                    timeout=timeout,
                 ) as response:  # "stimme": hier wird vorgelesen (ADR-059)
                     if response.status_code == 200:
                         block: list[str] = []
@@ -204,12 +220,14 @@ class HttpCoreClient:
                                 continue
                             parsed = parse_sse(block)
                             block = []
+                            if parsed and parsed[0] == "ready" and self._resting:
+                                await self.status("ruhe", on=True)  # Core neu gestartet
                             if parsed and parsed[0] == "stop" and self.on_stop is not None:
                                 self.on_stop()
                             if parsed and parsed[0] == "reminder":
                                 text = str(parsed[1].get("text", "")).strip()
                                 if text:
-                                    yield text
+                                    yield Announcement(text, parsed[1].get("eigen") is True)
             await asyncio.sleep(RECONNECT_SECONDS)
 
     async def recognize(self, pcm: bytes) -> Transcript | None:
@@ -246,6 +264,9 @@ class HttpCoreClient:
     async def status(self, event: str, **fields: str | bool | int) -> None:
         """Meldet dem Core Zustand, Mikrofon oder Lebenszeichen fürs HUD (M3, ohne Inhalte).
         Kurze Frist: ein hängender Core darf das Zuhören nicht aufhalten."""
+        if event == "ruhe":
+            self._resting = fields.get("on") is True
+            fields["kennung"] = self._kennung
         with contextlib.suppress(httpx2.HTTPError):
             await self._http.post("/v1/voice/event", json={"event": event, **fields}, timeout=2.0)
 

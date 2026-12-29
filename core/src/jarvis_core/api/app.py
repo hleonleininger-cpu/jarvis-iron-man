@@ -200,6 +200,7 @@ VoiceState = Literal[
 # Welche Angabe zu welcher Art gehört; mehr nimmt der Core nicht an.
 _VOICE_FIELDS: dict[str, frozenset[str]] = {
     "quote_end": frozenset(),
+    "ruhe": frozenset({"on", "kennung"}),
     "dictation_start": frozenset(),
     "dictation_end": frozenset(),
     "state": frozenset({"state"}),
@@ -217,17 +218,18 @@ class VoiceEvent(BaseModel):
 
     event: Literal[
         "dictation_start", "dictation_end", "state", "mic", "level", "heartbeat", "agent",
-        "camera", "quote_end",
+        "camera", "quote_end", "ruhe",
     ]  # fmt: skip
     state: VoiceState | None = None
     on: bool | None = None
     level: int | None = Field(default=None, ge=0, le=7)
     source: Literal["mic", "speaker"] | None = None
     name: Literal["Jarvis", "Astra", "Neon", "Qwen", ""] | None = None  # leer = niemand mehr
+    kennung: str | None = Field(default=None, pattern="^[0-9a-f]{32}$")  # Ereignisstrom
 
     @model_validator(mode="after")
     def _fields_match_event(self) -> "VoiceEvent":
-        names = ("state", "on", "level", "source", "name")
+        names = ("state", "on", "level", "source", "name", "kennung")
         given = frozenset(name for name in names if getattr(self, name) is not None)
         if given != _VOICE_FIELDS[self.event]:
             raise ValueError(f"Für '{self.event}' passen diese Angaben nicht: {sorted(given)}")
@@ -389,7 +391,7 @@ def create_app(
         RoutineState(settings.data_dir / "routinen.json"),
         routine_text,
         lambda _routine, text: watcher.announce(text),
-        lambda: watcher.listening,
+        lambda: watcher.attentive,
         quiet=service.reminders_quiet,
         arm=service.arm_wake if any(r.wecken for r in settings.routinen) else None,
     )
@@ -407,7 +409,7 @@ def create_app(
         service.night,
         service.night_job,
         watcher.announce,
-        lambda: watcher.listening,
+        lambda: watcher.attentive,
     )
     pusher = Pusher(settings.push, name=settings.name)
     if settings.name != "JARVIS":
@@ -419,7 +421,7 @@ def create_app(
             settings.heartbeat.wetter, goals=settings.heartbeat.disziplin_stunden > 0
         ),
         watcher.announce,
-        lambda: watcher.listening,
+        lambda: watcher.attentive,
         quiet=service.reminders_quiet,
         last_activity=lambda: service.last_activity,
         patterns=pattern_findings,
@@ -446,7 +448,7 @@ def create_app(
         lambda: take_sample(settings.waechter.prozess_ram_gb),
         lambda: audit.verify_chain().ok,
         watcher.announce,
-        lambda: watcher.listening,
+        lambda: watcher.attentive,
         quiet=service.reminders_quiet,
         network=(
             HomeNetwork(settings.data_dir / "heimnetz.json").check
@@ -1011,6 +1013,8 @@ def create_app(
         match item.event:
             case "dictation_start" | "dictation_end":
                 service.record_event("voice", f"voice_{item.event}", "WRITE_LOCAL", "ALLOW", "ok")
+            case "ruhe":  # nach "Gute Nacht": diesem Client nur noch Selbstgestelltes
+                watcher.set_resting(item.kennung or "", bool(item.on))
             case "quote_end":  # niemand antwortet mehr auf "Satz merken" (J-027)
                 service.sessions.end_quotes()
             case "state":
@@ -1096,7 +1100,10 @@ def create_app(
 
     @app.get("/v1/events", dependencies=guarded)
     async def events_stream(  # pyright: ignore[reportUnusedFunction]
-        http: Request, nur: Literal["aktionen"] | None = None, stimme: bool = False
+        http: Request,
+        nur: Literal["aktionen"] | None = None,
+        stimme: bool = False,
+        kennung: str = "",
     ) -> StreamingResponse:
         """Dauerhafter Stream für Meldungen ohne Anfrage: Erinnerungen (ADR-013), Rückfragen
         (auch auf einem anderen Gerät beantwortbar) und Status-Ereignisse fürs HUD (M3, ADR-024;
@@ -1118,7 +1125,7 @@ def create_app(
         async def events() -> AsyncIterator[str]:
             yield _sse("ready", {"erinnerungen": watcher.enabled})
             with (
-                watcher.listen(spoken=stimme) as reminder_queue,
+                watcher.listen(spoken=stimme, kennung=kennung[:32]) as reminder_queue,
                 service.broker.listen() as confirm_queue,
                 service.status.listen() as status_queue,
             ):
@@ -1143,9 +1150,12 @@ def create_app(
                     elif isinstance(item, StatusEvent):
                         yield _sse(item.kind, dict(item.data))
                     elif isinstance(item, Reminder):
-                        yield _sse(
-                            "reminder", {"id": item.id, "text": item.text, "zeitpunkt": item.when}
-                        )
+                        told: dict[str, object] = {
+                            "id": item.id,
+                            "text": item.text,
+                            "zeitpunkt": item.when,
+                        }
+                        yield _sse("reminder", told | ({"eigen": True} if item.own else {}))
                         watcher.taken(item)  # erst hier ist sie beim Client abgeschickt
                     elif isinstance(item, ConfirmRequest):
                         if item.only_here and not here:

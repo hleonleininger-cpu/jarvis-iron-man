@@ -304,7 +304,7 @@ async def announce_reminders(core: object, session: VoiceSession) -> None:
     stream: AsyncIterator[str] = reminders()  # pyright: ignore[reportAssignmentType]
     async for text in stream:
         try:
-            await session.announce(text)
+            await session.announce(text, own=getattr(text, "own", False))
         except Exception as exc:  # Vorlesen gescheitert: weiter zuhören, nicht abstürzen
             print(f"Hinweis: Erinnerung nicht vorgelesen ({type(exc).__name__}).", file=sys.stderr)
 

@@ -47,8 +47,10 @@ Mikrofon zuhört.
 - **Klatschstart** (`klatsch_start = true`, nur Mac): Doppelklatschen, dann binnen 5 Sekunden
   "Hey Jarvis" oder "Hey Ultron" (mit `wake_ultron`) öffnet HUD, Startlied und HUD am PC.
   **Achtung:** Damit schließt "Gute Nacht" das Mikrofon nicht mehr. JARVIS ruht: das HUD verschwindet,
-  er spricht nichts (auch keinen Wecker) und reagiert nur auf Klatschen mit folgendem Namen. Soll das
-  Mikrofon zu sein, nimm Strg+Alt+S. Zum Ausblenden müssen HUD und Core am Mac und PC diesen Stand
+  er reagiert nur auf Klatschen mit folgendem Namen. Wecker, Timer und deine eigenen Erinnerungen
+  klingeln trotzdem; Hinweise, die von selbst kommen (auch das Morgen-Briefing), bleiben stumm. Ein
+  klingelnder Wecker lässt sich dort nicht mit "Stopp" beenden, nur mit Strg+Alt+X. Soll das Mikrofon
+  zu sein, nimm Strg+Alt+S. Zum Ausblenden müssen HUD und Core am Mac und PC diesen Stand
   haben. An keinem Gerät geprüft.
 - **Diktat:** "Diktiermodus an" (oder Strg+Alt+D). Das Gesprochene wird als Text in das gerade aktive
   Fenster getippt, ohne Zwischenablage und ohne Enter, Tab oder Steuerzeichen. Es endet mit

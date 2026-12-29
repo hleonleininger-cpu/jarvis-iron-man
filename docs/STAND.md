@@ -18,7 +18,8 @@ HUD nach vorn, Startlied, HUD am PC). Mit Mikrofon-, HUD- und PC-Verhalten an ke
 Schweigt der PC, kann der Mac ihn zu Hause per Wake-on-LAN wecken (`pc_wecken_mac` und
 `pc_wecken_router`, leer = aus; ADR-003 Ergänzung, `docs/ANLEITUNG-WECKEN.md`).
 Mit `klatsch_start` führt "Gute Nacht" in eine Ruhe mit offenem Mikrofon fürs Klatschen, HUD
-ausgeblendet, keine Ansagen (ADR-023 Ergänzung). Ohne den Schalter unverändert.
+ausgeblendet; nur Wecker, Timer und eigene Erinnerungen klingeln (ADR-023 Ergänzung). Ohne den
+Schalter unverändert.
 
 ## Stand 28.12.2026 (Zweig `claude/v1-abgleich`, nur mit Testdaten)
 
