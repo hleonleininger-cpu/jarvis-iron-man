@@ -332,3 +332,16 @@ async def test_no_answer_is_unclear_and_the_emergency_stop_drops_it(tmp_path: Pa
             stack.app.state.service.emergency_stop("api")
             await asyncio.wait_for(running, 10)
             assert not hub.answer(action.id, "mac", "ok")  # verworfen
+
+
+async def test_an_app_opened_at_the_mac_tells_the_hud_there(tmp_path: Path) -> None:
+    """Das HUD am Mac erfährt von einer Mac-Aktion, die eine App öffnet, und macht Platz. Andere
+    Aktionen sagen ihm nichts, und es sieht nie, welche App."""
+    async with _stack(tmp_path) as stack:
+        status = stack.app.state.service.status
+        with status.listen() as events:
+            await stack.ask("Zeig am Mac die Mitteilung geheimes Wort")
+            await stack.ask("Öffne Safari am Mac")
+            seen = [events.get_nowait() for _ in range(events.qsize())]
+        windows = [dict(e.data) for e in seen if e.kind == "mac_window"]
+        assert windows == [{"on": True}]
