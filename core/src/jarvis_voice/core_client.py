@@ -251,6 +251,15 @@ class HttpCoreClient:
         with contextlib.suppress(httpx2.HTTPError):
             await self._http.post("/v1/voice/event", json={"event": event})
 
+    async def start_song(self) -> dict[str, str]:
+        """Das feste Startlied (ADR-026). Ohne Antwort oder Recht: "aus"."""
+        try:
+            response = await self._http.post("/v1/startmusik", timeout=60.0)
+            data = response.json() if response.status_code == 200 else None
+        except (httpx2.HTTPError, ValueError):
+            data = None
+        return data if isinstance(data, dict) else {"status": "aus"}  # pyright: ignore[reportUnknownVariableType]
+
     async def stop(self) -> None:
         with contextlib.suppress(httpx2.HTTPError):  # Core hängt oder ist weg: `jarvis stop` hilft
             await self._http.post("/v1/stop", timeout=5.0)

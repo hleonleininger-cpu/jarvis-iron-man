@@ -430,6 +430,8 @@ class VoiceConfig(BaseModel):
     wake_ultron: bool = False
     clap_wake: bool = False
     clap_threshold: float = Field(default=0.3, ge=0.05, le=0.95)
+    # Nur Mac: Doppelklatschen, dann binnen 5 s "Hey Jarvis" öffnet HUD, Startlied und HUD am PC.
+    klatsch_start: bool = False
     # Wake Word mitten im Satz (M2.10): so viele Sekunden Audio vor dem Wake Word bleiben NUR im
     # Arbeitsspeicher und gehen mit in die Erkennung. 0 = aus (es wird dann nichts vorgehalten).
     pre_roll_seconds: float = Field(default=0.0, ge=0.0, le=15.0)

@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import functools
 import os
 import sys
 from collections.abc import AsyncIterator
@@ -11,6 +12,7 @@ from typing import TYPE_CHECKING
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings
 from jarvis_core.config.settings import VoiceConfig
+from jarvis_voice import klatschstart
 from jarvis_voice.clap import ClapDetector
 from jarvis_voice.cli_parts import ConsoleIndicator, NeverWake, NoSource, NullSink, core_client
 from jarvis_voice.core_client import HttpCoreClient
@@ -198,6 +200,9 @@ def build_parts(settings: Settings, with_audio: bool = True) -> Parts:
             typer, watcher = PynputTyper(), ForegroundWatcher()
         except MissingPackage:
             typer = None  # ohne pynput kein Diktat (und keine Tastenkürzel)
+    gesture = None
+    if with_audio and klatschstart.enabled(config, sys.platform):
+        gesture = functools.partial(klatschstart.open_all, core)
     return Parts(
         source=source,
         sink=sink,
@@ -228,7 +233,12 @@ def build_parts(settings: Settings, with_audio: bool = True) -> Parts:
         remote_stt=RemoteStt(core, stt) if config.erkennung_am_pc else None,
         typer=typer,
         window=watcher,
-        clap=ClapDetector(config.clap_threshold) if config.clap_wake and with_audio else None,
+        clap=(
+            ClapDetector(config.clap_threshold)
+            if with_audio and (config.clap_wake or gesture is not None)
+            else None
+        ),
+        clap_start=gesture,
         hand=build_hands(config) if with_audio else None,
     )
 

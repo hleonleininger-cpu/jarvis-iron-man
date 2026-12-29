@@ -100,6 +100,7 @@ context_tokens = 8192
 # wake_ultron = false      # "Hey Ultron" zusätzlich; in Bereitschaft wird dafür jeder gehörte
 #                          # Satz lokal erkannt (nichts davon wird gespeichert)
 # clap_wake = false        # Doppelklatschen als Start
+# klatsch_start = false    # nur Mac: Doppelklatschen, dann "Hey Jarvis" öffnet alles (ADR-026)
 # pre_roll_seconds = 0     # Gespräch vor dem Wake Word (Sekunden, nur im Arbeitsspeicher)
 # speaker_check = false    # nur Masters Stimme (erst `jarvis voice anlernen`)
 # speaker_threshold = 0.5

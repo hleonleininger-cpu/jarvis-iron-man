@@ -13,6 +13,9 @@ Dazu eine eng begrenzte Ausnahme ohne Rückfrage für genau dieses Startlied am 
 Nachtrag): `[startmusik] ohne_rueckfrage`, **Vorgabe aus**, eigene Route `POST /v1/startmusik`, neues
 Geräterecht `startmusik`. Solange sie aus ist, fragt JARVIS wie oben.
 
+Am Mac neu, ebenfalls **Vorgabe aus**: `[voice] klatsch_start` (Doppelklatschen, dann "Hey Jarvis":
+HUD nach vorn, Startlied, HUD am PC). Mit Mikrofon-, HUD- und PC-Verhalten an keinem Gerät geprüft.
+
 ## Stand 28.12.2026 (Zweig `claude/v1-abgleich`, nur mit Testdaten)
 
 ADR-061: Konfliktverfahren für `jarvis abgleich`. Die Mac-Fassung wird am PC aufbewahrt und dort

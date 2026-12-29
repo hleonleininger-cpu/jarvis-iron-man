@@ -85,3 +85,14 @@ auslösen.
 
 **Not-Aus:** bricht den wartenden oder laufenden Aufruf ab. Ein Befehl, der schon bei Spotify ist,
 lässt sich nicht zurückholen.
+
+## Nachtrag 29.12.2026: Doppelklatschen und "Hey Jarvis" (Vorgabe aus)
+
+`[voice] klatsch_start` (nur Mac): Doppelklatschen, dann binnen 5 Sekunden "Hey Jarvis". Klatschen
+allein startet dann nichts (auch nicht mit `clap_wake`), "Hey Jarvis" allein bleibt wie bisher. Mit
+Sprecherprüfung wird das Gehörte nach dem Klatschen (höchstens 2 Sekunden) erst geprüft; eine fremde
+Stimme bekommt nur das Zuhören. Ohne Sprecherprüfung gilt wie bisher bei "Hey Jarvis" jede Stimme.
+Im Schlafmodus ist das Mikrofon zu. Geöffnet wird nur über Vorhandenes: die App "JARVIS HUD" unter
+/Applications, `POST /v1/startmusik` (die Ausnahme oben samt Pause; ist sie aus, spielt die Geste
+nichts) und am PC `/v1/hud/open` mit dem vorhandenen Eintrag `pc_knoten` und Recht `pc_anzeige`. Kein
+Wecken des PC, keine neuen Rechte.
