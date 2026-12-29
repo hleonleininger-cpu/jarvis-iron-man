@@ -42,3 +42,12 @@ Einzelheiten: `BERICHT-2026-12-27.md`, `TESTPLAN-30-MIN.md`, `../adr/ADR-046`, `
 2. Abgleich mit Konfliktverfahren (ADR-061) und Tests, in `claude/v1-zentrale`; 4220 bestanden, 54
    übersprungen. Am Gerät nicht geprüft. Grenzen stehen im ADR.
 3. `TESTPLAN-ABNAHME.md`: neun Prüfungen aus ADR-046 (von Master bestätigt).
+
+## Vorgemerkt für nach Version 1.0 (Master, 29.12.)
+- Am Bildschirm einkreisen, wo geklickt werden muss.
+- Den Bildschirm fortlaufend mitverfolgen statt einzelner Aufnahmen (vorher klären: lokal oder Cloud,
+  Kosten, Datenschutz).
+
+## Masters Wünsche für 1.0 (Zweig `claude/v1-kern-ansicht`, aus, nicht am Gerät geprüft)
+1. Ansicht „Kern mit Team“ mit Startlied, ohne Rückfrage nur für diesen Titel am Mac (Master, 29.12.).
+2. Doppelklatschen und „Hey Jarvis“ öffnet alles.
