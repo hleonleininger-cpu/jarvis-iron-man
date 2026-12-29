@@ -1164,3 +1164,21 @@ html.overlay[data-scheme="rot"] body {
     width: min(58vh, 80vw);
   }
 }
+
+.settings .shortcuts dl {
+  margin: 6px 0 0;
+}
+.settings .shortcuts dl > div {
+  display: grid;
+  grid-template-columns: 5.5em 1fr;
+  gap: 8px;
+  margin: 3px 0;
+}
+.settings .shortcuts dt {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.settings .shortcuts dd {
+  margin: 0;
+  opacity: 0.85;
+}
