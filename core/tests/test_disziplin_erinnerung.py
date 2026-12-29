@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from pydantic_ai.models.test import TestModel
 
 from jarvis_core.agent import ChatService, ReminderWatcher, befehle, build_service
-from jarvis_core.agent.heartbeat import TZ, Data, Heartbeat, HeartbeatState
+from jarvis_core.agent.heartbeat import TZ, Data, DisciplineSite, Heartbeat, HeartbeatState
 from jarvis_core.api import create_app
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings
@@ -181,6 +181,7 @@ class Beat:
         self.spoken: list[str] = []
         self.pushed: list[str] = []
         self.collected = 0
+        self.shown = 0
         self.path = tmp_path / "h.json"
         self.heartbeat = Heartbeat(
             HeartbeatConfig(aktiv=True, **config),
@@ -193,7 +194,11 @@ class Beat:
             push=self.pushed.append,
             speak=self.spoken.append,
             voice=lambda: self.voice,
+            show=self.show,
         )
+
+    async def show(self) -> None:
+        self.shown += 1
 
     async def collect(self) -> Data:
         self.collected += 1
@@ -360,3 +365,91 @@ async def test_no_second_homework_notice_while_the_reminder_is_on(tmp_path: Path
     without.school = _school(entry)
     await without.at(0)
     assert any("Mathe Blatt" in text for text in without.sent)
+
+
+# Die Seite der App geht am Rechner mit auf (Masters Wunsch vom 29.12.2026), Vorgabe aus.
+
+
+def test_site_opens_rarely_and_never_at_night() -> None:
+    now = [NOW]
+    assert not DisciplineSite(HeartbeatConfig(), lambda: now[0]).claim()  # Vorgabe aus
+    site = DisciplineSite(HeartbeatConfig(disziplin_seite="Disziplin"), lambda: now[0])
+    assert site.claim(reminder=True)
+    assert not site.claim()  # gerade erst geöffnet: kein zweiter Tab
+    now[0] = NOW + timedelta(minutes=30)
+    assert site.claim()  # gefragt
+    now[0] = NOW + timedelta(hours=4)
+    assert not site.claim(reminder=True)  # von sich aus einmal am Tag
+    now[0] = NOW + timedelta(days=1)
+    assert site.claim(reminder=True)
+    now[0] = NOW.replace(hour=23)
+    assert not site.claim() and not site.claim(reminder=True)
+
+
+@pytest.mark.anyio
+async def test_reminder_shows_the_site_only_when_it_was_spoken(tmp_path: Path) -> None:
+    beat = Beat(tmp_path, disziplin_stunden=2)
+    beat.goals = DONE
+    assert await beat.at(0) == 0 and beat.shown == 0
+    beat.goals = _goals()
+    assert await beat.at(0.25) == 1 and beat.shown == 1
+
+
+def _opened(service: ChatService, monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, Any]]:
+    opened: list[tuple[str, Any]] = []
+
+    async def call(tool: str, args: dict[str, Any]) -> Any:
+        opened.append((tool, args))
+        return {"ok": True}
+
+    monkeypatch.setattr(service.hub, "call_internal_args", call)
+    return opened
+
+
+def _site_service(tmp_path: Path) -> ChatService:
+    # ganztägig wach, damit der Test zu jeder Uhrzeit läuft
+    config = HeartbeatConfig(disziplin_seite="Disziplin", ruhe_von="00:00", ruhe_bis="00:00")
+    return _service(tmp_path, heartbeat=config)
+
+
+async def _ask(service: ChatService, text: str, channel: str = "voice", local: bool = True) -> str:
+    said = ""
+    async for event in service.stream(text, channel=channel, local=local):
+        said += getattr(event, "text", "")
+    return said
+
+
+@pytest.mark.anyio
+async def test_status_opens_the_site_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    service = _site_service(tmp_path)
+    _fake_app(service, monkeypatch, _goals())
+    opened = _opened(service, monkeypatch)
+    assert "Wasser" in await _ask(service, "Status")
+    await _ask(service, "Status")
+    assert opened == [("open_site", {"name": "Disziplin"})]
+
+
+@pytest.mark.anyio
+async def test_status_opens_nothing_from_afar_or_after_the_stop(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = _site_service(tmp_path)
+    _fake_app(service, monkeypatch, _goals())
+    opened = _opened(service, monkeypatch)
+    await _ask(service, "Status", channel="telegram", local=False)
+    await _ask(service, "Status", channel="api", local=False)  # iPhone
+    service.emergency_stop("api")
+    await _ask(service, "Status")
+    await service.show_discipline(reminder=True)
+    assert opened == []
+
+
+@pytest.mark.anyio
+async def test_status_opens_nothing_by_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = _service(tmp_path)
+    _fake_app(service, monkeypatch, _goals())
+    opened = _opened(service, monkeypatch)
+    assert "Wasser" in await _ask(service, "Status")
+    assert opened == []

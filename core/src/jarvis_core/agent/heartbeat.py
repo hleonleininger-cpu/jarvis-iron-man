@@ -34,6 +34,7 @@ KEEP_DAYS = (
     30  # so lange gilt eine Meldung als gesehen (überfällige Aufgaben nicht alle 3 Tage neu)
 )
 HORIZON = timedelta(hours=36)  # so weit voraus sucht die Kollisionsprüfung
+SITE_GAP = timedelta(minutes=20)  # so lange gilt die Seite der Disziplin-App noch als offen
 MAX_PER_TICK = 3  # nie ein Schwall von Meldungen auf einmal
 MAX_TITLE = 60
 DISCIPLINE_KEY = "disziplin"
@@ -243,6 +244,34 @@ class HeartbeatState:
             log.warning("heartbeat_state_failed", error=type(exc).__name__)
 
 
+class DisciplineSite:
+    """Wann die Seite der Disziplin-App im Browser aufgehen darf, damit sich keine Tabs stapeln: auf
+    "Status" höchstens alle 20 Minuten, mit der Erinnerung einmal am Tag, nie in der Ruhezeit."""
+
+    def __init__(
+        self, config: HeartbeatConfig, now: Callable[[], datetime] = lambda: datetime.now(TZ)
+    ) -> None:
+        self.name = config.disziplin_seite.strip()
+        self._config = config
+        self._now = now
+        self._opened: datetime | None = None
+        self._reminded: date | None = None
+
+    def claim(self, reminder: bool = False) -> bool:
+        """Jetzt öffnen? Ein Ja zählt als geöffnet."""
+        now = self._now()
+        if not self.name or in_quiet_hours(now, self._config.ruhe_von, self._config.ruhe_bis):
+            return False
+        if self._opened is not None and now - self._opened < SITE_GAP:
+            return False
+        if reminder:
+            if self._reminded == now.date():
+                return False
+            self._reminded = now.date()
+        self._opened = now
+        return True
+
+
 class Heartbeat:
     def __init__(
         self,
@@ -259,6 +288,7 @@ class Heartbeat:
         speak: Callable[[str], None] | None = None,
         voice: Callable[[], bool] = lambda: False,
         address: str = "Master",
+        show: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
         self._config = config
         self._state = state
@@ -271,6 +301,7 @@ class Heartbeat:
         self._patterns_day: date | None = None
         self._now = now
         self._push = push  # Meldung aufs Handy (ADR-030); geht auch ohne Zuhörer hinaus
+        self._show = show  # Seite der Disziplin-App öffnen, wenn erinnert wurde
         self._speak = speak  # nur an Sprachclients (ADR-059)
         self._voice = voice
         self._address = address
@@ -331,7 +362,10 @@ class Heartbeat:
             log.info("heartbeat_warned", art=finding.key.split(":", 1)[0])
         if patterns is not None and all(self._state.seen(p.key) for p in patterns):
             self._patterns_day = data.now.date()  # einmal am Tag genügt
-        return sent + self._remind_discipline(data)
+        reminded = self._remind_discipline(data)
+        if reminded and self._show is not None:
+            await self._show()
+        return sent + reminded
 
     def _remind_discipline(self, data: Data) -> int:
         """Gemerkt wird nur, wann zuletzt gesprochen wurde, nie was offen war."""

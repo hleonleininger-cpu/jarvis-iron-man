@@ -186,6 +186,9 @@ class HeartbeatConfig(BaseModel):
     # ADR-059: alle so vielen Stunden gesprochen erinnern, was in der Disziplin-App noch offen ist
     # (nur an einen Sprachclient, nie aufs Handy). 0 = aus.
     disziplin_stunden: int = Field(default=0, ge=0, le=12)
+    # Name der Seite, die bei "Status" und bei dieser Erinnerung hier im Browser aufgeht. Die
+    # Adresse steht beim Server `seiten` (`--seite NAME=ADRESSE`). Leer = nichts öffnen.
+    disziplin_seite: str = Field(default="", max_length=60)
 
 
 class MirrorConfig(BaseModel):
