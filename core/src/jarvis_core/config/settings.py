@@ -432,6 +432,10 @@ class VoiceConfig(BaseModel):
     clap_threshold: float = Field(default=0.3, ge=0.05, le=0.95)
     # Nur Mac: Doppelklatschen, dann binnen 5 s "Hey Jarvis" öffnet HUD, Startlied und HUD am PC.
     klatsch_start: bool = False
+    # Schweigt der PC bei dieser Geste, weckt der Mac ihn (Wake-on-LAN, ADR-003 Nachtrag). Nur
+    # mit beiden Gerätenummern (PC-Netzwerkkarte, Router zu Hause); leer = aus.
+    pc_wecken_mac: str = Field(default="", repr=False)
+    pc_wecken_router: str = Field(default="", repr=False)
     # Wake Word mitten im Satz (M2.10): so viele Sekunden Audio vor dem Wake Word bleiben NUR im
     # Arbeitsspeicher und gehen mit in die Erkennung. 0 = aus (es wird dann nichts vorgehalten).
     pre_roll_seconds: float = Field(default=0.0, ge=0.0, le=15.0)

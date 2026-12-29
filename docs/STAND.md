@@ -15,6 +15,8 @@ Geräterecht `startmusik`. Solange sie aus ist, fragt JARVIS wie oben.
 
 Am Mac neu, ebenfalls **Vorgabe aus**: `[voice] klatsch_start` (Doppelklatschen, dann "Hey Jarvis":
 HUD nach vorn, Startlied, HUD am PC). Mit Mikrofon-, HUD- und PC-Verhalten an keinem Gerät geprüft.
+Schweigt der PC, kann der Mac ihn zu Hause per Wake-on-LAN wecken (`pc_wecken_mac` und
+`pc_wecken_router`, leer = aus; ADR-003 Ergänzung, `docs/ANLEITUNG-WECKEN.md`).
 
 ## Stand 28.12.2026 (Zweig `claude/v1-abgleich`, nur mit Testdaten)
 

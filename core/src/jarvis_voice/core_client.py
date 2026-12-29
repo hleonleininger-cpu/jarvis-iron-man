@@ -87,6 +87,7 @@ class HttpCoreClient:
         self._aborting: set[asyncio.Task[None]] = set()
         # Nummern der gerade laufenden eigenen Anfragen: nur zu ihnen gibt es ein Foto (ADR-054).
         self.open_requests: set[str] = set()
+        self.on_stop: Callable[[], None] | None = None  # Not-Aus am Core
         # trust_env=False: Gespräche gehen nie über einen System-Proxy.
         self._http = httpx2.AsyncClient(
             base_url=base_url, headers=headers, trust_env=False, transport=transport,
@@ -203,6 +204,8 @@ class HttpCoreClient:
                                 continue
                             parsed = parse_sse(block)
                             block = []
+                            if parsed and parsed[0] == "stop" and self.on_stop is not None:
+                                self.on_stop()
                             if parsed and parsed[0] == "reminder":
                                 text = str(parsed[1].get("text", "")).strip()
                                 if text:

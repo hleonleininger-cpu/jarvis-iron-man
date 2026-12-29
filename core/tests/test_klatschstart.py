@@ -1,7 +1,5 @@
 """Doppelklatschen und dann "Hey Jarvis" öffnet alles (`[voice] klatsch_start`, ADR-026)."""
 
-import asyncio
-import threading
 from typing import Any
 
 import pytest
@@ -87,37 +85,32 @@ class Core:
         return {"status": self.status_value}
 
 
+class Pc:
+    def __init__(self) -> None:
+        self.started = 0
+
+    def start(self) -> None:
+        self.started += 1
+
+
 async def test_opens_mac_hud_song_and_pc(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
     ran: list[list[str]] = []
-    pc: list[int] = []
     monkeypatch.setattr(klatschstart, "APP", tmp_path)
     monkeypatch.setattr(klatschstart, "_run", ran.append)
-    monkeypatch.setattr(klatschstart, "_open_on_pc", lambda: pc.append(1))
-    core = Core()
-    await klatschstart.open_all(core)
-    assert ran == [["/usr/bin/open", str(tmp_path)]] and core.asked == 1 and pc == [1]
+    core, pc = Core(), Pc()
+    await klatschstart.open_all(core, pc)
+    assert ran == [["/usr/bin/open", str(tmp_path)]] and core.asked == 1 and pc.started == 1
 
 
-async def test_a_missing_pc_or_hud_never_fails_or_holds_up_the_song(
+async def test_a_missing_hud_never_holds_up_the_song_or_the_pc(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
-    release = threading.Event()
-
-    def slow_and_broken() -> None:
-        release.wait(5)
-        raise OSError("PC aus")
-
-    monkeypatch.setattr(klatschstart, "APP", tmp_path / "fehlt")
     ran: list[list[str]] = []
+    monkeypatch.setattr(klatschstart, "APP", tmp_path / "fehlt")
     monkeypatch.setattr(klatschstart, "_run", ran.append)
-    monkeypatch.setattr(klatschstart, "_open_on_pc", slow_and_broken)
-    core = Core()
-    running = asyncio.create_task(klatschstart.open_all(core))
-    await asyncio.sleep(0.05)
-    assert core.asked == 1 and not running.done()  # das Lied wartet nicht auf den PC
-    release.set()
-    await running  # ohne Ausnahme
-    assert ran == []  # keine App, kein Start
+    core, pc = Core(), Pc()
+    await klatschstart.open_all(core, pc)
+    assert ran == [] and core.asked == 1 and pc.started == 1
 
 
 async def test_the_voice_client_asks_the_fixed_route() -> None:

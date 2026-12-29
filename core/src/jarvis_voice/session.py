@@ -153,6 +153,7 @@ class Parts:
     # `klatsch_start`: was Doppelklatschen + "Hey Jarvis" öffnet. Gesetzt heißt: Klatschen allein
     # startet das Zuhören nicht mehr.
     clap_start: Callable[[], Awaitable[None]] | None = None
+    clap_cancel: Callable[[], None] | None = None  # Warten auf den PC abbrechen
     name_stt: SpeechToText | None = None  # "Hey Ultron"; None = aus
     hand: HandWatcher | None = None  # offene Hand stoppt die Ausgabe (M17.10); None = aus
     remote_stt: SpeechToText | None = None  # Erkennung am PC, nur nach dem Weckwort (ADR-052)
@@ -503,6 +504,7 @@ class VoiceSession:
                 if clapped:
                     self._clapped_at, clapped = now, False
                     self._after_clap.clear()
+                    self._drop_name_audio()  # "Hey Ultron" beginnt nach dem Klatschen
                 elif self._clapped_at is not None:
                     self._after_clap.append(frame)
                 if woken and self._clapped_at is not None:
@@ -554,12 +556,14 @@ class VoiceSession:
         pcm = b"".join(self._name_frames)
         enough = self._name_speech >= NAME_MIN_SPEECH
         self._drop_name_audio()
+        since = None if self._clapped_at is None else self.clock() - self._clapped_at
+        armed = since is not None and since <= CLAP_WINDOW_SECONDS
         if enough and (self._name_task is None or self._name_task.done()):
-            self._name_task = asyncio.ensure_future(self._check_name(pcm))
+            self._name_task = asyncio.ensure_future(self._check_name(pcm, armed))
             self._tasks.add(self._name_task)
             self._name_task.add_done_callback(self._tasks.discard)
 
-    async def _check_name(self, pcm: bytes) -> None:
+    async def _check_name(self, pcm: bytes, armed: bool = False) -> None:
         assert self.parts.name_stt is not None
         try:
             rest = after_name((await self.parts.name_stt.transcribe(pcm)).text)
@@ -569,6 +573,11 @@ class VoiceSession:
             if speaker is not None and not await asyncio.to_thread(speaker.verify, pcm):
                 return
             now = self.clock()
+            if armed and self.parts.clap_start is not None:  # die Klatsch-Geste
+                self._clapped_at = None
+                self.parts.indicator.cue("wake")
+                await self.parts.clap_start()
+                return
             if not rest:
                 self._start_listening(now)
                 return
@@ -1106,6 +1115,8 @@ class VoiceSession:
         Anfrage wird beendet (der Strom wird geschlossen, der Core bricht sie dann ab). Den
         Not-Aus des Cores, der ALLE Anfragen aller Geräte abbricht, löst nur die Phrase "Not-Aus"
         aus (`emergency=True`)."""
+        if self.parts.clap_cancel is not None:
+            self.parts.clap_cancel()
         if self.state is State.SLEEP:  # das Mikrofon ist zu: am Zustand nichts ändern
             self.parts.sink.stop()
             return
@@ -1146,6 +1157,8 @@ class VoiceSession:
             self.parts.clap.reset()
         self._clapped_at = None
         self._after_clap.clear()
+        if self.parts.clap_cancel is not None:
+            self.parts.clap_cancel()
         self._set(State.SLEEP)
 
     def wake(self) -> None:

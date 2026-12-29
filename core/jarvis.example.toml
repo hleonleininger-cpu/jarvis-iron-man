@@ -101,6 +101,9 @@ context_tokens = 8192
 #                          # Satz lokal erkannt (nichts davon wird gespeichert)
 # clap_wake = false        # Doppelklatschen als Start
 # klatsch_start = false    # nur Mac: Doppelklatschen, dann "Hey Jarvis" öffnet alles (ADR-026)
+# PC aufwecken, wenn er bei dieser Geste schweigt (docs/ANLEITUNG-WECKEN.md). Leer = aus.
+# pc_wecken_mac = ""       # Netzwerkkarte des PCs (Kabel), z. B. "AA-BB-CC-DD-EE-FF"
+# pc_wecken_router = ""    # Router zu Hause: nur dort wird gesendet
 # pre_roll_seconds = 0     # Gespräch vor dem Wake Word (Sekunden, nur im Arbeitsspeicher)
 # speaker_check = false    # nur Masters Stimme (erst `jarvis voice anlernen`)
 # speaker_threshold = 0.5

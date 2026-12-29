@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings
 from jarvis_core.config.settings import VoiceConfig
-from jarvis_voice import klatschstart
+from jarvis_voice import klatschstart, wecken
 from jarvis_voice.clap import ClapDetector
 from jarvis_voice.cli_parts import ConsoleIndicator, NeverWake, NoSource, NullSink, core_client
 from jarvis_voice.core_client import HttpCoreClient
@@ -122,6 +122,13 @@ def name_filter(
     return FasterWhisperStt(model_path(directory, small), language="de", threads=1)
 
 
+def _note_wake(settings: Settings) -> None:
+    AuditLog(settings.audit_db_path).record_tool_call(
+        channel="voice", model="-", tool="pc_wecken", risk="WRITE_LOCAL",
+        decision="ALLOW", status="ok",
+    )  # fmt: skip
+
+
 def build_hands(config: VoiceConfig) -> HandWatcher | None:
     """Handstopp (M17.10), nur auf Wunsch und nur am Mac. Fehlt etwas, spricht JARVIS ohne ihn."""
     if not config.hand_stop:
@@ -200,9 +207,15 @@ def build_parts(settings: Settings, with_audio: bool = True) -> Parts:
             typer, watcher = PynputTyper(), ForegroundWatcher()
         except MissingPackage:
             typer = None  # ohne pynput kein Diktat (und keine Tastenkürzel)
-    gesture = None
+    gesture = pc = None
     if with_audio and klatschstart.enabled(config, sys.platform):
-        gesture = functools.partial(klatschstart.open_all, core)
+        pc = wecken.PcOpener(
+            config.pc_wecken_mac,
+            config.pc_wecken_router,
+            note=functools.partial(_note_wake, settings),
+        )
+        gesture = functools.partial(klatschstart.open_all, core, pc)
+        core.on_stop = pc.cancel
     return Parts(
         source=source,
         sink=sink,
@@ -239,6 +252,7 @@ def build_parts(settings: Settings, with_audio: bool = True) -> Parts:
             else None
         ),
         clap_start=gesture,
+        clap_cancel=None if pc is None else pc.cancel,
         hand=build_hands(config) if with_audio else None,
     )
 
@@ -326,6 +340,8 @@ async def run(settings: Settings, echo: object) -> None:
         await session.run()
     finally:
         announcer.cancel()
+        if parts.clap_cancel is not None:
+            parts.clap_cancel()
         device.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await device

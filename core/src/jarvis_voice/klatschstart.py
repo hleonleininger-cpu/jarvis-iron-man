@@ -1,8 +1,8 @@
 """Doppelklatschen und dann "Hey Jarvis" am Mac: HUD nach vorn, Startlied, HUD am PC.
 
-Nur vorhandene Wege: die App öffnen (wie jarvis-start.command), `POST /v1/startmusik` (ohne
-Rückfrage nur, wenn eingeschaltet; ADR-026) und `/v1/hud/open` am PC (wie der Mac-Start). Ein
-ausgeschalteter PC wird nicht geweckt; fehlt etwas, bleibt es still.
+Vorhandene Wege: die App öffnen (wie jarvis-start.command), `POST /v1/startmusik` (ohne
+Rückfrage nur, wenn eingeschaltet; ADR-026) und `/v1/hud/open` am PC (wie der Mac-Start).
+Schweigt der PC, weckt ihn `wecken.py`, wenn eingetragen; fehlt etwas, bleibt es still.
 """
 
 import asyncio
@@ -37,25 +37,21 @@ def _show_hud() -> None:
         print("Hinweis: JARVIS HUD liegt nicht unter /Applications.", file=sys.stderr)
 
 
-def _open_on_pc() -> None:
-    from mcp_servers.pcnode import server  # lokal: nur beim Mac mit eingerichtetem PC
-
-    server.hud_data(server.http_send)  # nicht eingerichtet oder aus: Ergebnis egal
-
-
 async def _song(core: SongClient) -> None:
     answer = await core.start_song()
     if answer.get("status") == "fehler":
         print(f"Hinweis: Startlied: {answer.get('text', '')}", file=sys.stderr)
 
 
-async def open_all(core: SongClient) -> None:
-    """Alles nebeneinander: ein langsamer oder fehlender PC hält weder Lied noch HUD auf."""
+class PcStarter(Protocol):
+    def start(self) -> object: ...
+
+
+async def open_all(core: SongClient, pc: PcStarter) -> None:
+    """HUD und Lied sofort; der PC läuft nebenher und hält nichts auf (auch nicht beim Wecken)."""
+    pc.start()
     results = await asyncio.gather(
-        asyncio.to_thread(_show_hud),
-        _song(core),
-        asyncio.to_thread(_open_on_pc),
-        return_exceptions=True,
+        asyncio.to_thread(_show_hud), _song(core), return_exceptions=True
     )
     for result in results:
         if isinstance(result, Exception):
