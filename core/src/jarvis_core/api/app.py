@@ -62,7 +62,7 @@ from jarvis_core.api import hud, laeufe, spotify_show, ton
 from jarvis_core.api.zugang import Lockout
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings, config_path
-from jarvis_core.hardware import detect_hardware, recommend
+from jarvis_core.hardware import detect_hardware, power, recommend
 from jarvis_core.hardware import geste as gesture
 from jarvis_core.selfcare import abgleich, backup, umzug
 from jarvis_core.status import StatusEvent
@@ -943,9 +943,14 @@ def create_app(
 
     @app.post("/v1/hud/close", dependencies=pc_action)
     async def hud_close() -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
-        """Das Gegenstück: HUDs an diesem Core ausblenden (nicht beenden), gleiches Recht."""
+        """Das Gegenstück ("Gute Nacht"), gleiches Recht: HUDs an diesem Core ausblenden, mit
+        `[geraete] gute_nacht_beendet` JARVIS an diesem PC ganz beenden."""
         service.status.publish("hide")
         service.record_event("api", "hud_close", "WRITE_LOCAL", "ALLOW", "ok")
+        if settings.geraete.gute_nacht_beendet:
+            ended = await asyncio.to_thread(power.end_jarvis)
+            status = "ok" if ended else "error"
+            service.record_event("api", "jarvis_ende", "WRITE_LOCAL", "ALLOW", status)
         return {"status": "ok"}
 
     @app.post("/v1/stop", dependencies=guarded)

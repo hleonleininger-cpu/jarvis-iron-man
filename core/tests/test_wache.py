@@ -277,8 +277,13 @@ def test_the_real_core_comes_back_after_a_kill_but_not_after_jarvis_stop(
 def test_pc_scripts_use_the_watch_and_mark_the_stop() -> None:
     start = (SCRIPTS / "jarvis-start-pc.ps1").read_text(encoding="utf-8-sig")
     stop = (SCRIPTS / "jarvis-stop-pc.ps1").read_text(encoding="utf-8-sig")
-    assert '"jarvis", "wache", "serve", "--fenster", "$StartUhr-$StoppUhr"' in start
-    assert '"jarvis", "wache", "voice", "run", "--fenster", "$StartUhr-$StoppUhr"' in start
+    assert '"jarvis", "wache", "serve" `' in start
+    assert '"jarvis", "wache", "voice", "run" `' in start
+    # Startet mit dem PC, egal wann (Master, 30.12.2026): kein Zeitfenster und keine festen Zeiten,
+    # ein verpasster Stopp um 22:30 würde einen späten Start gleich wieder beenden.
+    for gone in ("--fenster", "NurImFenster", "New-ScheduledTaskTrigger", "StartWhenAvailable"):
+        assert gone not in start
+    assert '"JARVIS Start"' in start and '"JARVIS Stop"' in start  # von Hand und für "Gute Nacht"
     # Erst die Marke, dann beenden: sonst hielte die Wache das Beenden für einen Absturz.
     assert 0 < stop.index(r".jarvis\not-aus") < stop.index("& taskkill")
 

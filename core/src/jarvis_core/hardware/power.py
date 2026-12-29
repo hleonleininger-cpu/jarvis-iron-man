@@ -42,3 +42,19 @@ def write_stop_marker(path: Path | None = None) -> bool:
     except OSError:
         return False
     return True
+
+
+def end_jarvis(platform: str = sys.platform) -> bool:
+    """Beendet JARVIS an diesem PC über die Aufgabe "JARVIS Stop" (jarvis-stop-pc.ps1). Als Aufgabe,
+    damit das Skript nicht mit dem Core endet, den es beendet. True, wenn sie gestartet wurde."""
+    if platform != "win32":
+        return False
+    try:
+        done = subprocess.run(  # noqa: S603 - fester Befehl ohne Eingaben
+            ["schtasks", "/Run", "/TN", "JARVIS Stop"],  # noqa: S607
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, check=False,
+            creationflags=NO_WINDOW,
+        )  # fmt: skip
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return done.returncode == 0

@@ -370,6 +370,9 @@ class DevicesConfig(BaseModel):
     aktiv: bool = False
     # Lokales Ollama-Modell mit Bildern für Fotos vom Mac (ADR-054). Ohne: kein Foto.
     bildmodell: str | None = None
+    # "Gute Nacht" am Mac beendet JARVIS an diesem Windows-PC ganz, statt nur das HUD auszublenden
+    # (ADR-023). Danach hat auch der Mac bis zum nächsten Start hier keinen Core mehr.
+    gute_nacht_beendet: bool = False
 
     @field_validator("bildmodell")
     @classmethod
