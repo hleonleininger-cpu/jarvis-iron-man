@@ -5,6 +5,7 @@ import asyncio
 import hmac
 import ipaddress
 import json
+import sys
 import time
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import aclosing, asynccontextmanager, suppress
@@ -910,6 +911,18 @@ def create_app(
         shown = await asyncio.to_thread(spotify_show.show)
         service.record_event("api", "spotify_show", "WRITE_LOCAL", "ALLOW", "ok")
         return {"status": "ok", "spotify": shown}
+
+    @app.post("/v1/startmusik", dependencies=guarded)
+    async def start_music(http: Request) -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
+        """Das feste Startlied des Mac-HUD (ADR-026). Ohne Parameter: Titel und Gerät stehen
+        fest. Am Gerät selbst nur, wenn dieser Core auf dem Mac läuft; sonst nur ein eigenes
+        Gerät mit dem Recht `startmusik`."""
+        if not _is_loopback(http.client.host if http.client else ""):
+            with_right(http, "startmusik")
+        elif sys.platform != "darwin":
+            raise HTTPException(status_code=403, detail="Das Startlied gibt es nur für den Mac.")
+        note_device(http)
+        return await service.start_song()
 
     @app.post("/v1/hud/open", dependencies=pc_action)
     async def hud_open() -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]

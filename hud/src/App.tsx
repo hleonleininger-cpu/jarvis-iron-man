@@ -213,7 +213,15 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
     songDue.current = false;
     if (settings.view !== "kern" || !settings.startMusic || now() - born.current > START_WINDOW_MS) return;
     const song = startSong(IS_MAC, state.peer);
-    if (song) send(song);
+    const say = () => {
+      if (song) send(song);
+    };
+    // Am Mac zuerst die eigene Route (ohne Rückfrage, nur wenn in jarvis.toml eingeschaltet).
+    if (!IS_MAC || !transport.startSong) return say();
+    void transport.startSong().then((answer) => {
+      if (answer?.status === "aus") say();
+      else if (answer?.status === "fehler") dispatch({ type: "notice", text: answer.text ?? "Das Startlied ging nicht." });
+    });
     // Nur das Verbinden löst aus; spätere Änderungen an den Einstellungen nicht.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.connected]);

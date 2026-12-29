@@ -4,7 +4,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { ServerEvent } from "./sse";
-import type { DesktopHandlers, Listener, Peer, Transport } from "./transport";
+import type { DesktopHandlers, Listener, Peer, StartSong, Transport } from "./transport";
 
 interface Connection {
   connected: boolean;
@@ -93,6 +93,14 @@ export function createTauriTransport(): Transport {
         return await Promise.race([invoke<boolean>("stop"), timeout]);
       } catch {
         return false;
+      }
+    },
+
+    async startSong() {
+      try {
+        return await invoke<StartSong>("start_song");
+      } catch {
+        return null;
       }
     },
 

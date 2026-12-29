@@ -44,6 +44,7 @@ class FakeTransport implements Transport {
   async tiles() {
     return {};
   }
+  startSong?: () => Promise<{ status: string; text?: string } | null>;
 }
 
 let container: HTMLDivElement;
@@ -206,5 +207,45 @@ describe("Startmusik", () => {
       throw new Error("gesperrt");
     };
     expect(claimStart({ getItem: locked, setItem: locked })).toBe(false);
+  });
+});
+
+describe("Startlied ohne Rückfrage (nur am Mac, wenn der Core es freigibt)", () => {
+  const start = async (answer: { status: string; text?: string } | null) => {
+    device.mac = true;
+    store({ view: "kern" });
+    mount();
+    let asked = 0;
+    transport.startSong = async () => {
+      asked += 1;
+      return answer;
+    };
+    await connect(true, "pc");
+    return asked;
+  };
+
+  it("nutzt die eigene Route und schickt dann keinen Satz", async () => {
+    expect(await start({ status: "spielt" })).toBe(1);
+    expect(transport.chats).toEqual([]);
+    unmount();
+  });
+
+  it("fragt wie bisher über den Chat, wenn der Core es nicht freigibt", async () => {
+    await start({ status: "aus" });
+    expect(transport.chats).toEqual([`${START_SONG} am Mac`]);
+    unmount();
+  });
+
+  it("sagt, warum nichts läuft, und versucht es nicht auf zweitem Weg", async () => {
+    await start({ status: "fehler", text: "Spotify ist am Mac nicht offen." });
+    expect(transport.chats).toEqual([]);
+    expect(container.querySelector(".caption")?.textContent).toContain("nicht offen");
+    unmount();
+  });
+
+  it("schickt ohne Antwort des Core nichts hinterher (es könnte schon laufen)", async () => {
+    await start(null);
+    expect(transport.chats).toEqual([]);
+    unmount();
   });
 });

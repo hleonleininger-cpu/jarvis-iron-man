@@ -88,14 +88,33 @@ def _mac_device(client: SpotifyClient, geraet: str) -> str:
     return device
 
 
-def play_data(suchbegriff: str, art: str, geraet: str = "") -> dict[str, Any]:
+def _is_original(title: str, artist: str, wanted: str, von: str) -> bool:
+    name = title.casefold()
+    wanted = wanted.casefold()
+    return artist.casefold() == von.casefold() and (
+        name == wanted or name.startswith(f"{wanted} - ")  # "... - Remastered"
+    )
+
+
+def _search(client: SpotifyClient, term: str, kind: str, von: str) -> list[Hit]:
+    """Ohne `von` wie bisher; mit `von` nur genau dieser Titel von genau diesem Künstler."""
+    if not von:
+        return client.search(term, kind)
+    hits = client.search(f"{term} {von}", kind)
+    return [h for h in hits if _is_original(h.name, h.artist, term, von)]
+
+
+def play_data(suchbegriff: str, art: str, geraet: str = "", von: str = "") -> dict[str, Any]:
     try:
         client = make_client()
         mac = _mac_device(client, geraet)
         key = (_term(suchbegriff), _kind(art))
-        hit = _previewed.pop(key, None)
+        playing = client.now_playing() if von else None
+        if playing and playing.playing and _is_original(playing.title, playing.artist, key[0], von):
+            return {"ok": True, "schon": True}
+        hit = None if von else _previewed.pop(key, None)
         if hit is None:
-            hits = client.search(*key)
+            hits = _search(client, *key, von)
             if not hits:
                 return _fail(SpotifyError("not_found"))
             hit = hits[0]
@@ -143,13 +162,15 @@ def preview_add_data(playlist: str) -> dict[str, Any]:
     return {"ok": True, "vorschau": f"'{playing.title}' kommt in die Playlist '{name}'."}
 
 
-def preview_play_data(suchbegriff: str, art: str, geraet: str = "") -> dict[str, Any]:
+def preview_play_data(
+    suchbegriff: str, art: str, geraet: str = "", von: str = ""
+) -> dict[str, Any]:
     """Zeigt den ersten Treffer, ohne etwas abzuspielen."""
     try:
         key = (_term(suchbegriff), _kind(art))
         client = make_client()
         mac = _mac_device(client, geraet)  # vor der Rückfrage: ohne Gerät wird nicht gefragt
-        hits = client.search(*key)
+        hits = _search(client, *key, von)
     except (SpotifyError, ValueError) as exc:
         return _fail(exc)
     if not hits:
@@ -203,16 +224,21 @@ def spotify_search(suchbegriff: str, art: str = "track") -> dict[str, Any]:
 
 
 @mcp.tool()
-def spotify_play(suchbegriff: str, art: str = "track", geraet: str = "") -> dict[str, Any]:
+def spotify_play(
+    suchbegriff: str, art: str = "track", geraet: str = "", von: str = ""
+) -> dict[str, Any]:
     """Spielt den ersten Treffer der Suche bei Spotify ab (art: track, artist, album, playlist).
-    geraet: "mac" nur, wenn ausdrücklich am Mac gespielt werden soll, sonst leer."""
-    return play_data(suchbegriff, art, geraet)
+    geraet: "mac" nur, wenn ausdrücklich am Mac gespielt werden soll, sonst leer.
+    von: nur genau diesen Titel dieses Künstlers spielen, sonst leer."""
+    return play_data(suchbegriff, art, geraet, von)
 
 
 @mcp.tool()
-def preview_spotify_play(suchbegriff: str, art: str = "track", geraet: str = "") -> dict[str, Any]:
+def preview_spotify_play(
+    suchbegriff: str, art: str = "track", geraet: str = "", von: str = ""
+) -> dict[str, Any]:
     """Vorschau für spotify_play (nur vom System genutzt)."""
-    return preview_play_data(suchbegriff, art, geraet)
+    return preview_play_data(suchbegriff, art, geraet, von)
 
 
 @mcp.tool()

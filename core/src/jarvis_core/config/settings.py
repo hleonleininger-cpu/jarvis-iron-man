@@ -539,6 +539,15 @@ class VoiceConfig(BaseModel):
         return self
 
 
+class StartSongConfig(BaseModel):
+    """Abschnitt `[startmusik]` (ADR-026): das feste Startlied des Mac-HUD. Standardmäßig fragt
+    JARVIS auch dafür."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ohne_rueckfrage: bool = False
+
+
 class TravelConfig(BaseModel):
     """Abschnitt `[reise]` (ADR-057): dieser Core ist der Reise-Core am Mac. An: nur Modelle auf
     diesem Rechner, nie ein Cloud-Modell, nur die genannten Werkzeug-Server."""
@@ -625,6 +634,7 @@ class Settings(BaseSettings):
     # Cloud-Stufe (M1.6, ADR-021): ein abgeschaltetes Gerüst, standardmäßig aus und ohne Anbieter.
     cloud: CloudConfig = CloudConfig()
     reise: TravelConfig = TravelConfig()  # ADR-057
+    startmusik: StartSongConfig = StartSongConfig()  # ADR-026
     # Sprachclient (M2, ADR-023): standardmäßig aus.
     voice: VoiceConfig = VoiceConfig()
     telegram: TelegramConfig = TelegramConfig()

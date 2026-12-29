@@ -337,6 +337,11 @@ async fn stop(app: AppHandle, hud: State<'_, Hud>) -> Result<bool, String> {
 }
 
 #[tauri::command]
+async fn start_song(hud: State<'_, Hud>) -> Result<serde_json::Value, String> {
+    hud.core.start_song().await
+}
+
+#[tauri::command]
 async fn tiles(hud: State<'_, Hud>) -> Result<serde_json::Value, String> {
     hud.core.tiles().await
 }
@@ -992,7 +997,8 @@ pub fn run() {
             shortcut_problems,
             overlay_state,
             overlay_hit,
-            tiles
+            tiles,
+            start_song
         ])
         .build(tauri::generate_context!())
         .expect("JARVIS HUD konnte nicht starten")

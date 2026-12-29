@@ -347,6 +347,25 @@ impl Core {
             .map_err(|_| "Die Kacheln waren unlesbar.".to_string())
     }
 
+    /// Das feste Startlied (ADR-026): POST ohne Inhalt. Lehnt der Core ab oder kennt er die
+    /// Route nicht, ist das "aus" (dann fragt das HUD wie bisher über den Chat).
+    pub async fn start_song(&self) -> Result<serde_json::Value, String> {
+        let request = self.request(reqwest::Method::POST, "/v1/startmusik")?;
+        let response = request
+            .timeout(Duration::from_secs(60))
+            .send()
+            .await
+            .map_err(|_| "Der Core ist nicht erreichbar.".to_string())?;
+        match response.status().as_u16() {
+            401 | 403 | 404 => Ok(serde_json::json!({ "status": "aus" })),
+            200 => response
+                .json()
+                .await
+                .map_err(|_| "Die Antwort war unlesbar.".to_string()),
+            status => Err(format!("Der Core antwortet mit Status {status}.")),
+        }
+    }
+
     pub fn events_request(&self) -> Result<reqwest::RequestBuilder, String> {
         self.request(reqwest::Method::GET, "/v1/events")
     }

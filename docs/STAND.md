@@ -9,6 +9,10 @@ Startmusik: beim ersten Verbinden je Programmstart schickt das HUD "Spiele Back 
 verloren. Dafür braucht der Core, den das Mac-HUD zeigt (mit `hud_pc` der PC), diesen Stand und den
 Eintrag. Nur mit Attrappen geprüft, an keinem Gerät.
 
+Dazu eine eng begrenzte Ausnahme ohne Rückfrage für genau dieses Startlied am Mac (ADR-026,
+Nachtrag): `[startmusik] ohne_rueckfrage`, **Vorgabe aus**, eigene Route `POST /v1/startmusik`, neues
+Geräterecht `startmusik`. Solange sie aus ist, fragt JARVIS wie oben.
+
 ## Stand 28.12.2026 (Zweig `claude/v1-abgleich`, nur mit Testdaten)
 
 ADR-061: Konfliktverfahren für `jarvis abgleich`. Die Mac-Fassung wird am PC aufbewahrt und dort
