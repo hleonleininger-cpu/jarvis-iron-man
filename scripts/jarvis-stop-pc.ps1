@@ -1,7 +1,7 @@
 ﻿# JARVIS am Windows-PC beenden: Core, Sprachclient und HUD samt Kindprozessen. Ollama bleibt an (sie
 # wird beim nächsten Start nur gestartet, wenn sie nicht läuft). Bau-Aufträge an Claude Code laufen
-# als eigener Läufer weiter und werden nicht angefasst. Läuft täglich um 22:30 (siehe
-# jarvis-start-pc.ps1 -Einrichten); von Hand jederzeit möglich.
+# als eigener Läufer weiter und werden nicht angefasst. Von Hand jederzeit
+# oder über die Aufgabe "JARVIS Stop" bei "Gute Nacht" (siehe jarvis-start-pc.ps1 -Einrichten).
 $ErrorActionPreference = "Continue"
 $Treffer = Get-CimInstance Win32_Process -Filter "Name like 'python%' or Name like 'jarvis%' or Name like 'uv%'" |
     Where-Object {

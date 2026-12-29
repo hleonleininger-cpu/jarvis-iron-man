@@ -797,6 +797,7 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 # [geraete]
 # aktiv = true
 # bildmodell = "qwen3-vl:4b"  # lokales Bildmodell am PC für Fotos vom Mac
+# gute_nacht_beendet = true   # "Gute Nacht" am Mac (mit klatsch_start) beendet JARVIS an diesem PC
 
 ## Startlied der HUD-Kern-Ansicht am Mac ohne Rückfrage (ADR-026, Nachtrag). Vorgabe: JARVIS fragt.
 ## Gilt nur für genau "Back in Black" von AC/DC auf SPOTIFY_MAC_DEVICE, nur beim Start des HUD.

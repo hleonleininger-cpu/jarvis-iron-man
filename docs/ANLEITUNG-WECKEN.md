@@ -12,10 +12,9 @@ Stand 29.12.2026: nur mit Attrappen geprüft, an keinem Gerät. Regeln: ADR-003,
 - Der Sperrbildschirm bleibt. Vor der Anmeldung startet JARVIS nicht und kein HUD kann darüber
   erscheinen. Eine automatische Anmeldung ist nicht gebaut.
 - Der Autostart (`scripts/jarvis-start-pc.ps1 -Einrichten`) gehört zu deinem Benutzer und startet
-  JARVIS nur **zwischen 14:00 und 22:30**. Außerhalb bleibt JARVIS nach dem Hochfahren aus.
+  JARVIS nach der Anmeldung, zu jeder Uhrzeit.
   `jarvis wache` startet nur nach Abstürzen neu, es ist kein Autostart.
-- Der Mac wartet 3 Minuten. Meldest du dich später an, öffnet der Autostart das HUD selbst
-  (im Zeitfenster).
+- Der Mac wartet 3 Minuten. Meldest du dich später an, öffnet der Autostart das HUD selbst.
 - Weckt Windows nur durch das Netz, kann es nach etwa 2 Minuten ohne Eingabe wieder schlafen.
 
 ## 1. Am PC

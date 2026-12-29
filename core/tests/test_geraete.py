@@ -5,6 +5,7 @@ import json
 import os
 import sqlite3
 import stat
+import subprocess
 from collections.abc import MutableMapping
 from typing import Any
 
@@ -22,6 +23,7 @@ from jarvis_core.api import create_app
 from jarvis_core.cli.main import app as cli
 from jarvis_core.config import Settings
 from jarvis_core.config.settings import DevicesConfig, VoiceConfig
+from jarvis_core.hardware import power
 from jarvis_core.secrets import SECRETS, store_secret
 from jarvis_voice import cli_parts
 from tests.test_calendar_server import MemoryKeyring
@@ -354,3 +356,32 @@ def test_hiding_the_hud_needs_the_same_right_as_showing_it(tmp_path: Any) -> Non
     assert client.post("/v1/hud/close", headers=_bearer(API_TOKEN)).status_code == 401
     registry.set_right("mac", "pc_anzeige", True)
     assert client.post("/v1/hud/close", headers=_bearer(token)).json() == {"status": "ok"}
+
+
+@pytest.mark.parametrize("on", [False, True])
+def test_good_night_ends_jarvis_only_when_switched_on(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, on: bool
+) -> None:
+    ended: list[bool] = []
+    monkeypatch.setattr("jarvis_core.hardware.power.end_jarvis", lambda: ended.append(True) or True)
+    registry = _registry(tmp_path)
+    token = registry.create("mac")
+    app = _app(tmp_path, geraete=DevicesConfig(aktiv=True, gute_nacht_beendet=on))
+    client = _client(app)
+    assert client.post("/v1/hud/close", headers=_bearer(token)).status_code == 403
+    assert ended == []  # ohne das Recht pc_anzeige nie
+    registry.set_right("mac", "pc_anzeige", True)
+    assert client.post("/v1/hud/close", headers=_bearer(token)).json() == {"status": "ok"}
+    assert ended == [True] * on
+
+
+def test_end_runs_only_the_fixed_stop_task(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[list[str]] = []
+
+    def run(command: list[str], **_: object) -> subprocess.CompletedProcess[bytes]:
+        seen.append(command)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(power.subprocess, "run", run)
+    assert power.end_jarvis("win32") and seen == [["schtasks", "/Run", "/TN", "JARVIS Stop"]]
+    assert not power.end_jarvis("darwin") and len(seen) == 1

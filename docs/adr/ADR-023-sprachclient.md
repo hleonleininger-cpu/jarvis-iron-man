@@ -103,3 +103,17 @@ Mit dem Schalter führt "Gute Nacht" (gesprochen, auch im Diktat) in die Ruhe:
   antwortet, über `POST /v1/hud/close` mit demselben Recht wie `/v1/hud/open` (`pc_anzeige`). Der PC
   wird dafür nicht geweckt und nie heruntergefahren oder in den Energiesparmodus geschickt.
 - Stummtaste (Strg+Alt+S) schließt das Mikrofon auch aus der Ruhe ganz. Strg+Alt+J weckt weiter.
+
+## Ergänzung 30.12.2026: Start mit dem PC, Ende mit "Gute Nacht"
+
+**Freigabe:** Master am 30.12. im Chat des PC-Arbeiters: JARVIS geht mit dem PC an, egal um welche
+Uhrzeit, und mit "Hey Jarvis, gute Nacht" von selbst aus.
+
+- Der Autostart am PC hat kein Zeitfenster (14:00 bis 22:30) und keine festen Zeiten mehr. Ein
+  verpasster Stopp um 22:30 würde sonst einen späten Start gleich wieder beenden.
+- `[geraete] gute_nacht_beendet` (Vorgabe aus, nur Windows): `POST /v1/hud/close` beendet JARVIS an
+  diesem PC über die Aufgabe "JARVIS Stop", mit demselben Recht `pc_anzeige`. Der PC selbst wird
+  nicht heruntergefahren.
+- Folge: Zeigt der Mac den Core am PC, hat er danach keinen Core. Klatschen und "Hey Jarvis" gehen
+  erst wieder, wenn JARVIS am PC läuft; Wecker und Timer dieses Core klingeln nicht.
+- Nicht am Gerät geprüft.
