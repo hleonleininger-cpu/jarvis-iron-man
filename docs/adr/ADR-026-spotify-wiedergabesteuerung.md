@@ -92,7 +92,8 @@ lässt sich nicht zurückholen.
 allein startet dann nichts (auch nicht mit `clap_wake`), "Hey Jarvis" allein bleibt wie bisher. Mit
 Sprecherprüfung wird das Gehörte nach dem Klatschen (höchstens 2 Sekunden) erst geprüft; eine fremde
 Stimme bekommt nur das Zuhören. Ohne Sprecherprüfung gilt wie bisher bei "Hey Jarvis" jede Stimme.
-Im Schlafmodus ist das Mikrofon zu. Geöffnet wird nur über Vorhandenes: die App "JARVIS HUD" unter
+Bei Stummschaltung ist das Mikrofon zu; nach "Gute Nacht" bleibt es mit diesem
+Schalter fürs Klatschen offen (ADR-023, Ergänzung). Geöffnet wird nur über Vorhandenes: die App "JARVIS HUD" unter
 /Applications, `POST /v1/startmusik` (die Ausnahme oben samt Pause; ist sie aus, spielt die Geste
 nichts) und am PC `/v1/hud/open` mit dem vorhandenen Eintrag `pc_knoten` und Recht `pc_anzeige`. Kein
 Wecken des PC, keine neuen Rechte.

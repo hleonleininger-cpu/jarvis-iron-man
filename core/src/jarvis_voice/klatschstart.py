@@ -43,6 +43,21 @@ async def _song(core: SongClient) -> None:
         print(f"Hinweis: Startlied: {answer.get('text', '')}", file=sys.stderr)
 
 
+class HudClient(Protocol):
+    async def hide_hud(self) -> None: ...
+
+
+def _hide_on_pc() -> None:
+    from mcp_servers.pcnode import server  # lokal: nur beim Mac mit eingerichtetem PC
+
+    server.hud_close_data(server.http_send)  # aus oder nicht eingerichtet: egal, nie wecken
+
+
+async def hide_all(core: HudClient) -> None:
+    """Ruhe: das HUD ausblenden, am Core dieses Rechners und am PC, falls er antwortet."""
+    await asyncio.gather(core.hide_hud(), asyncio.to_thread(_hide_on_pc), return_exceptions=True)
+
+
 class PcStarter(Protocol):
     def start(self) -> object: ...
 

@@ -208,6 +208,13 @@ fn events_start(app: AppHandle, hud: State<'_, Hud>) {
                     if let Some(on) = flag_of(&event, "recording") {
                         recording.store(on, Ordering::SeqCst);
                     }
+                    if hides_window(&event) {
+                        if let Some(window) = app.get_webview_window("main") {
+                            // wie beim X: sonst bliebe am Mac ein schwarzer Schreibtisch
+                            let _ = window.set_fullscreen(false);
+                            let _ = window.hide();
+                        }
+                    }
                     if wakes_window(&event) {
                         show_main(&app);
                     }
@@ -367,6 +374,11 @@ pub fn wakes_window(event: &ServerEvent) -> bool {
     event.event == "show"
         || (event.event == "state"
             && event.data.get("state").and_then(|v| v.as_str()) == Some("HÖRT ZU"))
+}
+
+/// "hide": Ruhe nach "Gute Nacht" (ADR-023). Nur ausblenden, Tray und Not-Aus-Kürzel bleiben.
+pub fn hides_window(event: &ServerEvent) -> bool {
+    event.event == "hide"
 }
 
 /// Feld `on` eines Zustands-Ereignisses (`kind`) oder seines Eintrags im Snapshot.
@@ -1127,6 +1139,8 @@ mod tests {
         assert!(!wakes_window(&event("state", "WARTET")));
         assert!(!wakes_window(&event("mic", "HÖRT ZU")));
         assert!(wakes_window(&event("show", "")));
+        assert!(hides_window(&event("hide", "")));
+        assert!(!hides_window(&event("state", "SCHLAF")));
     }
 
     #[test]

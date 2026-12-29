@@ -16,7 +16,7 @@ FRAME_SECONDS = FRAME_SAMPLES / SAMPLE_RATE
 
 
 class State(StrEnum):
-    SLEEP = "SCHLAF"  # Mikrofon ganz geschlossen, nur das Tastenkürzel weckt
+    SLEEP = "SCHLAF"  # Mikrofon zu (Ausnahme: Ruhe mit klatsch_start, ADR-023)
     WAITING = "WARTET"  # horcht nur auf das Wake Word
     LISTENING = "HÖRT ZU"
     THINKING = "DENKT"

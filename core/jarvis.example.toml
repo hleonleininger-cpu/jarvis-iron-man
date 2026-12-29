@@ -101,6 +101,7 @@ context_tokens = 8192
 #                          # Satz lokal erkannt (nichts davon wird gespeichert)
 # clap_wake = false        # Doppelklatschen als Start
 # klatsch_start = false    # nur Mac: Doppelklatschen, dann "Hey Jarvis" öffnet alles (ADR-026)
+#                          # Achtung: dann bleibt nach "Gute Nacht" das Mikrofon dafür offen
 # PC aufwecken, wenn er bei dieser Geste schweigt (docs/ANLEITUNG-WECKEN.md). Leer = aus.
 # pc_wecken_mac = ""       # Netzwerkkarte des PCs (Kabel), z. B. "AA-BB-CC-DD-EE-FF"
 # pc_wecken_router = ""    # Router zu Hause: nur dort wird gesendet

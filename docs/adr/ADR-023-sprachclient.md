@@ -75,3 +75,23 @@ ohne Kosten. Der Core ist ein Server; Mikrofon und Lautsprecher gehören auf den
 - **Kürzel und Klatschen (M2.13):** Globale Kürzel über pynput (Standard Strg+Alt+J/M/X/D, änderbar,
   leer = aus). Doppelklatschen ist reine Signalverarbeitung, standardmäßig aus und im Schlafmodus
   wirkungslos, weil das Mikrofon dort zu ist; das Kürzel weckt.
+
+## Ergänzung 29.12.2026: Ruhe nach "Gute Nacht" mit Klatschstart
+
+**Freigabe:** Entscheidung des Nutzers vom 29.12., dem Umsetzer über den auftraggebenden Agenten
+weitergegeben, nicht direkt geprüft. Sie wirkt nur mit `[voice] klatsch_start = true` (Vorgabe aus).
+Ohne den Schalter gilt oben Gesagtes unverändert: "Gute Nacht" schließt das Mikrofon.
+
+Mit dem Schalter führt "Gute Nacht" (gesprochen, auch im Diktat) in die Ruhe:
+
+- Das Mikrofon **bleibt offen**, und die Anzeige sagt das auch (`mic` an, Zustand SCHLAF).
+- Es arbeitet nur der Klatsch-Erkenner (Pegel, kein Modell). Erst nach einem Doppelklatschen hören
+  Weckwort und "Hey Ultron" für 5 Sekunden hin; das Gehörte bleibt im Arbeitsspeicher. Mit
+  Sprecherprüfung zählt nur die eigene Stimme, sonst bleibt es bei der Ruhe.
+- Vom Mikrofon geht nichts an Core, PC oder Netz. Keine gesprochenen Meldungen, Erinnerungen oder
+  Wecker; sie werden nicht nachgeholt. Die bestehenden Verbindungen des Sprachclients zu seinem Core
+  (Meldungen, Aktionen, Lebenszeichen) bleiben.
+- Beim Eintritt wird das HUD ausgeblendet (nicht beendet): am eigenen Core und am PC, falls er
+  antwortet, über `POST /v1/hud/close` mit demselben Recht wie `/v1/hud/open` (`pc_anzeige`). Der PC
+  wird dafür nicht geweckt und nie heruntergefahren oder in den Energiesparmodus geschickt.
+- Stummtaste (Strg+Alt+S) schließt das Mikrofon auch aus der Ruhe ganz. Strg+Alt+J weckt weiter.

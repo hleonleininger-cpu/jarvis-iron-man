@@ -343,3 +343,14 @@ def test_pcnode_sends_a_device_token_only_into_the_tailnet(
     store_secret("pc_knoten", url="http://100.64.0.1:8765", token="kenn.geheim")
     pcnode.status_data(send)
     assert sent
+
+
+def test_hiding_the_hud_needs_the_same_right_as_showing_it(tmp_path: Any) -> None:
+    registry = _registry(tmp_path)
+    token = registry.create("mac")
+    app = _app(tmp_path)
+    client = _client(app)
+    assert client.post("/v1/hud/close", headers=_bearer(token)).status_code == 403
+    assert client.post("/v1/hud/close", headers=_bearer(API_TOKEN)).status_code == 401
+    registry.set_right("mac", "pc_anzeige", True)
+    assert client.post("/v1/hud/close", headers=_bearer(token)).json() == {"status": "ok"}

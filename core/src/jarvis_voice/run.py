@@ -207,7 +207,7 @@ def build_parts(settings: Settings, with_audio: bool = True) -> Parts:
             typer, watcher = PynputTyper(), ForegroundWatcher()
         except MissingPackage:
             typer = None  # ohne pynput kein Diktat (und keine Tastenkürzel)
-    gesture = pc = None
+    gesture = pc = hide = None
     if with_audio and klatschstart.enabled(config, sys.platform):
         pc = wecken.PcOpener(
             config.pc_wecken_mac,
@@ -216,6 +216,7 @@ def build_parts(settings: Settings, with_audio: bool = True) -> Parts:
         )
         gesture = functools.partial(klatschstart.open_all, core, pc)
         core.on_stop = pc.cancel
+        hide = functools.partial(klatschstart.hide_all, core)
     return Parts(
         source=source,
         sink=sink,
@@ -253,6 +254,7 @@ def build_parts(settings: Settings, with_audio: bool = True) -> Parts:
         ),
         clap_start=gesture,
         clap_cancel=None if pc is None else pc.cancel,
+        clap_rest=hide,
         hand=build_hands(config) if with_audio else None,
     )
 

@@ -39,6 +39,7 @@ FIELDS: Final[dict[str, frozenset[str]]] = {
     "mode": frozenset({"name"}),  # aktiver Modus: normal, match, gym, school, focus (M6.8)
     "app_window": frozenset({"on"}),  # App geöffnet oder geschlossen: Platz daneben (M17.21)
     "show": frozenset(),  # HUD-Fenster nach vorn holen (Mac fragt beim Start, 22.12.)
+    "hide": frozenset(),  # HUD ausblenden: Ruhe nach "Gute Nacht" (ADR-023)
     "view": frozenset({"name"}),  # Ansicht per Sprache: system, termine, missionen, alles, ruhe
     "agent": frozenset({"name", "farbe"}),  # wer aus dem Team gerade spricht (M14.5)
     "model": frozenset({"name"}),  # welches Modell zuletzt geantwortet hat (ADR-035)

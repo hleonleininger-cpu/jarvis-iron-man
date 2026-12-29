@@ -263,6 +263,11 @@ class HttpCoreClient:
             data = None
         return data if isinstance(data, dict) else {"status": "aus"}  # pyright: ignore[reportUnknownVariableType]
 
+    async def hide_hud(self) -> None:
+        """Die Anzeigen am Core ausblenden (Ruhe nach "Gute Nacht")."""
+        with contextlib.suppress(httpx2.HTTPError):
+            await self._http.post("/v1/hud/close", timeout=5.0)
+
     async def stop(self) -> None:
         with contextlib.suppress(httpx2.HTTPError):  # Core hängt oder ist weg: `jarvis stop` hilft
             await self._http.post("/v1/stop", timeout=5.0)

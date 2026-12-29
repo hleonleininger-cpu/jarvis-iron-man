@@ -932,6 +932,13 @@ def create_app(
         service.record_event("api", "hud_open", "WRITE_LOCAL", "ALLOW", "ok")
         return {"status": "ok", "hud": shown}
 
+    @app.post("/v1/hud/close", dependencies=pc_action)
+    async def hud_close() -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
+        """Das Gegenstück: HUDs an diesem Core ausblenden (nicht beenden), gleiches Recht."""
+        service.status.publish("hide")
+        service.record_event("api", "hud_close", "WRITE_LOCAL", "ALLOW", "ok")
+        return {"status": "ok"}
+
     @app.post("/v1/stop", dependencies=guarded)
     async def stop() -> dict[str, object]:  # pyright: ignore[reportUnusedFunction]
         """Not-Aus (ADR-018): bricht alle laufenden und wartenden Anfragen ab."""

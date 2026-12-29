@@ -207,6 +207,13 @@ def hud_data(send: Send = http_send) -> dict[str, Any]:
     return {"ok": True, "hud": str(data.get("hud", ""))}
 
 
+def hud_close_data(send: Send = http_send) -> dict[str, Any]:
+    data = _call("POST", "/v1/hud/close", {}, send, STOP_TIMEOUT_SECONDS)
+    if data.get("ok") is False:
+        return data
+    return {"ok": True}
+
+
 def show_spotify_data(send: Send = http_send) -> dict[str, Any]:
     data = _call("POST", "/v1/spotify/show", {}, send, SHOW_TIMEOUT_SECONDS)
     if data.get("ok") is False:

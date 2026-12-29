@@ -25,7 +25,7 @@ Alle Befehle im Ordner `core` auf deinem Windows-PC, in der Eingabeaufforderung.
    - "Hey Jarvis" sagen: ein kurzer Ton, dann sprechen. Nach der Antwort bleibt das Mikrofon
      8 Sekunden offen (Folgefrage ohne Wake Word).
    - "Stopp" beendet das Sprechen. "Not-Aus" löst den Not-Aus des ganzen Cores aus.
-   - "Gute Nacht, Jarvis" schließt das Mikrofon ganz. Aufwecken mit Strg+Alt+J. "Flüstere" macht Antworten leise und kurz,
+   - "Gute Nacht, Jarvis" schließt das Mikrofon ganz (Ausnahme: `klatsch_start`, siehe unten). Aufwecken mit Strg+Alt+J. "Flüstere" macht Antworten leise und kurz,
      "Normal sprechen" stellt es zurück.
    - Strg+C beendet den Sprachclient.
 7. **Mit Kopfhörern** kannst du in `[voice]` `barge_in = "voice"` setzen: dann unterbricht deine
@@ -44,6 +44,12 @@ Mikrofon zuhört.
 - **Doppelklatschen** (`clap_wake = true`, `clap_threshold` 0,05 bis 0,95): zweimal kurz
   klatschen weckt wie das Wake Word. Es spricht auch auf andere kurze Knalle an, deshalb ist es aus.
   Im Schlafmodus ist das Mikrofon zu: dort weckt nur Strg+Alt+J.
+- **Klatschstart** (`klatsch_start = true`, nur Mac): Doppelklatschen, dann binnen 5 Sekunden
+  "Hey Jarvis" oder "Hey Ultron" (mit `wake_ultron`) öffnet HUD, Startlied und HUD am PC.
+  **Achtung:** Damit schließt "Gute Nacht" das Mikrofon nicht mehr. JARVIS ruht: das HUD verschwindet,
+  er spricht nichts (auch keinen Wecker) und reagiert nur auf Klatschen mit folgendem Namen. Soll das
+  Mikrofon zu sein, nimm Strg+Alt+S. Zum Ausblenden müssen HUD und Core am Mac und PC diesen Stand
+  haben. An keinem Gerät geprüft.
 - **Diktat:** "Diktiermodus an" (oder Strg+Alt+D). Das Gesprochene wird als Text in das gerade aktive
   Fenster getippt, ohne Zwischenablage und ohne Enter, Tab oder Steuerzeichen. Es endet mit
   "Diktat Ende", Strg+Alt+D, Fensterwechsel (nur unter Windows erkannt), "Gute Nacht" oder nach `dictation_idle_seconds` (60 s)
