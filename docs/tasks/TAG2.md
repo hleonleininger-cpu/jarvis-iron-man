@@ -20,3 +20,16 @@ Stand zum Einspielen: `claude/v1-zentrale` `cdb2c3a`. PC muss an sein (14:00 bis
 
 Die erste Erinnerung kommt innerhalb von zwei Stunden, zwischen 14 und 22 Uhr. Das musst du nicht abwarten.
 Bei einem Fehler: kurz beschreiben, weitermachen.
+
+## Ergebnis (29.12., gemeldet vom PC-Arbeiter)
+| Nr. | Stand | Bemerkung |
+|---|---|---|
+| 1 | bestanden | |
+| 2 | PARTIAL | Am PC keine Abfrage der App nach dem Abhaken belegt; nachholen |
+| 3 | bestanden | von Master bestätigt |
+| 4 | bestanden mit „am Laptop“ | „am Mac“ und „lauter/leiser“ nach Einspielen erneut prüfen |
+| 5 | bestanden | |
+| 6 | bestanden | von Master bestätigt |
+| 7 | zurückgestellt | Handy später |
+
+Gesprochene Erinnerung: noch nie gehört, am 30.12. zwischen 14 und 22 Uhr prüfen.
