@@ -13,7 +13,7 @@ Stand zum Einspielen: `claude/v1-zentrale` `cdb2c3a`. PC muss an sein (14:00 bis
 | 1 | „Hey Jarvis, wie ist der Status?“ | Offenes aus der Disziplin-App | |
 | 2 | In der App etwas abhaken, nach 10 Sekunden noch einmal fragen | Es fehlt in der Antwort | |
 | 3 | Anzeige am Mac ansehen, am PC etwas fragen | Anzeige zeigt den PC | |
-| 4 | „Öffne Safari am Mac“, „Mach lauter“ | Passiert am Mac ohne Rückfrage | |
+| 4 | „Öffne Safari am Mac“, „Stell die Lautstärke am Mac auf 30“ (genau so, mit „am Mac“) | Passiert am Mac ohne Rückfrage | |
 | 5 | „Hey Jarvis“ und eine Wissensfrage | Antwort kommt, Erkennung am PC | |
 | 6 | Am PC den Core beenden | Mac zeigt „getrennt“, keine erfundene Antwort | |
 | 7 | iPhone: Not-Aus | PC stoppt | zurückgestellt (Master, 29.12.) |
