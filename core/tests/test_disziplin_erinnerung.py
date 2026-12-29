@@ -374,16 +374,13 @@ def test_site_opens_rarely_and_never_at_night() -> None:
     now = [NOW]
     assert not DisciplineSite(HeartbeatConfig(), lambda: now[0]).claim()  # Vorgabe aus
     site = DisciplineSite(HeartbeatConfig(disziplin_seite="Disziplin"), lambda: now[0])
-    assert site.claim(reminder=True)
+    assert site.claim()
     assert not site.claim()  # gerade erst geöffnet: kein zweiter Tab
-    now[0] = NOW + timedelta(minutes=30)
-    assert site.claim()  # gefragt
-    now[0] = NOW + timedelta(hours=4)
-    assert not site.claim(reminder=True)  # von sich aus einmal am Tag
-    now[0] = NOW + timedelta(days=1)
-    assert site.claim(reminder=True)
+    for hours in (2, 4, 6):  # jede Erinnerung (alle 2 Stunden) öffnet
+        now[0] = NOW + timedelta(hours=hours)
+        assert site.claim()
     now[0] = NOW.replace(hour=23)
-    assert not site.claim() and not site.claim(reminder=True)
+    assert not site.claim()
 
 
 @pytest.mark.anyio
@@ -440,8 +437,22 @@ async def test_status_opens_nothing_from_afar_or_after_the_stop(
     await _ask(service, "Status", channel="api", local=False)  # iPhone
     service.emergency_stop("api")
     await _ask(service, "Status")
-    await service.show_discipline(reminder=True)
+    await service.show_discipline()
     assert opened == []
+
+
+@pytest.mark.anyio
+async def test_every_reminder_opens_the_site(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = _site_service(tmp_path)
+    opened = _opened(service, monkeypatch)
+    now = [NOW]
+    monkeypatch.setattr(service._discipline_site, "_now", lambda: now[0])  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+    for hours in (0, 2, 4):
+        now[0] = NOW + timedelta(hours=hours)
+        await service.show_discipline()
+    assert opened == [("open_site", {"name": "Disziplin"})] * 3
 
 
 @pytest.mark.anyio

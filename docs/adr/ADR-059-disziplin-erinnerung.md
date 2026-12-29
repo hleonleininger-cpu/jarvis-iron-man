@@ -32,7 +32,7 @@ App geprüft, an keinem Gerät. Setzt Masters Wunsch vom 28.12.2026 um.
   Adresse steht nur dort in `jarvis.toml`. Vorgabe leer, also aus.
 - Kein neues Werkzeug und kein neues Recht: `open_site`, das auch "Öffne Netflix" nutzt. Es wird nur
   geöffnet, nichts geklickt und nichts in der App geändert.
-- Gegen gestapelte Tabs: auf "Status" höchstens alle 20 Minuten, mit der Erinnerung einmal am Tag.
-  Nie in der Ruhezeit, nie nach dem Not-Aus bis zum Neustart, nie auf Anfragen vom Handy, über
+- Die App geht bei jeder Erinnerung auf (Masters Korrektur vom 30.12.), zusammen mit "Status" aber
+  höchstens alle 20 Minuten, damit sich keine Tabs stapeln. Nie in der Ruhezeit, nie nach dem Not-Aus bis zum Neustart, nie auf Anfragen vom Handy, über
   Telegram oder Discord. "Status" am Mac öffnet die App am PC, wenn dessen Core antwortet.
 - Ob ein Tab schon offen ist, sieht JARVIS nicht. Nicht am Gerät geprüft.

@@ -1649,14 +1649,14 @@ class ChatService:
             return befehle.evening_text(data)
         return befehle.period_text(data, art)
 
-    async def _open_discipline(self, reminder: bool = False) -> None:
+    async def _open_discipline(self) -> None:
         """Die Seite der Disziplin-App hier im Browser (ADR-059), mit dem Werkzeug für bekannte
         Seiten. Nach dem Not-Aus bis zum Neustart nicht mehr."""
         site = self._discipline_site
-        if site is not None and not self.wake_locked and site.claim(reminder):
+        if site is not None and not self.wake_locked and site.claim():
             await self.hub.call_internal_args("open_site", {"name": site.name})
 
-    async def show_discipline(self, reminder: bool = True) -> None:
+    async def show_discipline(self) -> None:
         """Dasselbe von der Erinnerung aus: nur, wenn gerade keine Anfrage läuft."""
         if self._discipline_site is None or not self._discipline_site.name:
             return
@@ -1664,7 +1664,7 @@ class ChatService:
         try:
             async with self.idle_turn(self.hub.servers_for(("open_site",))) as free:
                 if free:
-                    await self._open_discipline(reminder)
+                    await self._open_discipline()
         finally:
             current_channel.reset(token)
 

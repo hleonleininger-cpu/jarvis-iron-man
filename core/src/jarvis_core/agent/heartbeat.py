@@ -245,8 +245,8 @@ class HeartbeatState:
 
 
 class DisciplineSite:
-    """Wann die Seite der Disziplin-App im Browser aufgehen darf, damit sich keine Tabs stapeln: auf
-    "Status" höchstens alle 20 Minuten, mit der Erinnerung einmal am Tag, nie in der Ruhezeit."""
+    """Wann die Seite der Disziplin-App im Browser aufgehen darf, bei "Status" und bei jeder
+    Erinnerung. Höchstens alle 20 Minuten, damit sich keine Tabs stapeln, nie in der Ruhezeit."""
 
     def __init__(
         self, config: HeartbeatConfig, now: Callable[[], datetime] = lambda: datetime.now(TZ)
@@ -255,19 +255,14 @@ class DisciplineSite:
         self._config = config
         self._now = now
         self._opened: datetime | None = None
-        self._reminded: date | None = None
 
-    def claim(self, reminder: bool = False) -> bool:
+    def claim(self) -> bool:
         """Jetzt öffnen? Ein Ja zählt als geöffnet."""
         now = self._now()
         if not self.name or in_quiet_hours(now, self._config.ruhe_von, self._config.ruhe_bis):
             return False
         if self._opened is not None and now - self._opened < SITE_GAP:
             return False
-        if reminder:
-            if self._reminded == now.date():
-                return False
-            self._reminded = now.date()
         self._opened = now
         return True
 

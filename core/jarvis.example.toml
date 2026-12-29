@@ -584,9 +584,9 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 ## Sprachclient, nie aufs Handy. Braucht [mcp_servers.disziplin] mit disziplin_heute und
 ## disziplin_lesen. 0 = aus. "Status" nennt das Offene auch ohne diesen Eintrag.
 # disziplin_stunden = 2
-## Dazu die App hier im Browser öffnen, bei "Status" (höchstens alle 20 Minuten) und bei der
-## Erinnerung (einmal am Tag), nie in der Ruhezeit oder nach dem Not-Aus. Name wie beim Server
-## seiten: args = [..., "--seite", "Disziplin=https://adresse-der-app.example"]. Leer = aus.
+## Dazu die App hier im Browser öffnen, bei "Status" und bei jeder Erinnerung, höchstens alle
+## 20 Minuten, nie in der Ruhezeit oder nach dem Not-Aus. Name wie beim Server seiten:
+## args = [..., "--seite", "Disziplin=https://adresse-der-app.example"]. Leer = aus.
 # disziplin_seite = "Disziplin"
 #
 ## Meldung aufs Handy (ADR-030): neutrale ntfy-Benachrichtigung, wenn der Heartbeat etwas findet.
