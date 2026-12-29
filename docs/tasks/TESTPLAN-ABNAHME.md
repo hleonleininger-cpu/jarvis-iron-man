@@ -11,7 +11,7 @@ Datenverlust (8) erst, wenn die Verbindung trägt.
 
 | Reihe | Nr. | Test | Schritte | Erwartet | Automatisch | Am Gerät |
 |---|---|---|---|---|---|---|
-| 1 | 9 | Sicherheitsgrenzen | Schlüssel an; Aufruf ohne und mit falschem Schlüssel; Not-Aus vom Mac und iPhone | Abgelehnt; PC stoppt | `test_geraete`, `test_zentrale_review` | PARTIAL (Ablehnung und Mac bestanden 28.12., iPhone offen) |
+| 1 | 9 | Sicherheitsgrenzen | Schlüssel an; Aufruf ohne und mit falschem Schlüssel; Not-Aus vom Mac und iPhone | Abgelehnt; PC stoppt | `test_geraete`, `test_zentrale_review` | PARTIAL (Ablehnung und Mac bestanden 28.12., iPhone zurückgestellt (Master, 29.12.)) |
 | 2 | 1 | PC ohne Mac | Mac aus; am PC Frage und Erinnerung | Beides geht | vorhandene Core-Tests | PARTIAL (PC-Test 28.12. ohne Mac als Client, nicht mit ausgeschaltetem Mac) |
 | 3 | 7 | Mac zeigt „offline“ | PC-Core beenden; Anzeige und Sprache am Mac ansehen | „Getrennt“, keine falsche Antwort | `test_reisemodus`, HUD-Tests | NOT STARTED |
 | 4 | 2 | Mac während Aufgabe trennen | Lange Aufgabe am Mac starten, WLAN aus | Am PC kein Abbruch | `test_zentrale_review` (Aufgabe ohne Client) | NOT STARTED |

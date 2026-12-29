@@ -16,7 +16,7 @@ Stand zum Einspielen: `claude/v1-zentrale` `cdb2c3a`. PC muss an sein (14:00 bis
 | 4 | „Öffne Safari am Mac“, „Mach lauter“ | Passiert am Mac ohne Rückfrage | |
 | 5 | „Hey Jarvis“ und eine Wissensfrage | Antwort kommt, Erkennung am PC | |
 | 6 | Am PC den Core beenden | Mac zeigt „getrennt“, keine erfundene Antwort | |
-| 7 | iPhone: Not-Aus | PC stoppt | |
+| 7 | iPhone: Not-Aus | PC stoppt | zurückgestellt (Master, 29.12.) |
 
 Die erste Erinnerung kommt innerhalb von zwei Stunden, zwischen 14 und 22 Uhr. Das musst du nicht abwarten.
 Bei einem Fehler: kurz beschreiben, weitermachen.
