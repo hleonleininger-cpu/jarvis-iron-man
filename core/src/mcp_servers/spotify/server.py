@@ -72,9 +72,26 @@ def search_data(suchbegriff: str, art: str) -> dict[str, Any]:
     return {"ok": True, "treffer": [_hit(h) for h in hits], "hinweis": FOREIGN_NOTE}
 
 
-def play_data(suchbegriff: str, art: str) -> dict[str, Any]:
+def _mac_device(client: SpotifyClient, geraet: str) -> str:
+    """Leer ohne Ortsangabe. "mac": genau dieses Spotify-Gerät, nie ersatzweise ein anderes."""
+    wanted = geraet.strip().lower()
+    if not wanted:
+        return ""
+    if wanted != "mac":
+        raise ValueError("Als Gerät geht nur der Mac.")
+    name = os.environ.get("SPOTIFY_MAC_DEVICE", "").strip()
+    if not name:
+        raise SpotifyError("mac_not_configured")
+    device = client.device_named(name)
+    if not device:
+        raise SpotifyError("mac_not_open")
+    return device
+
+
+def play_data(suchbegriff: str, art: str, geraet: str = "") -> dict[str, Any]:
     try:
         client = make_client()
+        mac = _mac_device(client, geraet)
         key = (_term(suchbegriff), _kind(art))
         hit = _previewed.pop(key, None)
         if hit is None:
@@ -82,13 +99,16 @@ def play_data(suchbegriff: str, art: str) -> dict[str, Any]:
             if not hits:
                 return _fail(SpotifyError("not_found"))
             hit = hits[0]
-        on_pc = pc.play_on_pc(client, hit)
-        if not on_pc:
+        on_pc = not mac and pc.play_on_pc(client, hit)
+        if mac:
+            client.play(hit, mac)
+        elif not on_pc:
             client.play(hit)
     except (SpotifyError, ValueError) as exc:
         return _fail(exc)
     result = {"ok": True, "spielt": _hit(hit), "hinweis": FOREIGN_NOTE}
-    return {**result, "geraet": "PC"} if on_pc else result
+    where = "Mac" if mac else "PC" if on_pc else ""
+    return {**result, "geraet": where} if where else result
 
 
 def add_data(playlist: str) -> dict[str, Any]:
@@ -123,11 +143,13 @@ def preview_add_data(playlist: str) -> dict[str, Any]:
     return {"ok": True, "vorschau": f"'{playing.title}' kommt in die Playlist '{name}'."}
 
 
-def preview_play_data(suchbegriff: str, art: str) -> dict[str, Any]:
+def preview_play_data(suchbegriff: str, art: str, geraet: str = "") -> dict[str, Any]:
     """Zeigt den ersten Treffer, ohne etwas abzuspielen."""
     try:
         key = (_term(suchbegriff), _kind(art))
-        hits = make_client().search(*key)
+        client = make_client()
+        mac = _mac_device(client, geraet)  # vor der Rückfrage: ohne Gerät wird nicht gefragt
+        hits = client.search(*key)
     except (SpotifyError, ValueError) as exc:
         return _fail(exc)
     if not hits:
@@ -135,7 +157,8 @@ def preview_play_data(suchbegriff: str, art: str) -> dict[str, Any]:
     first = hits[0]
     _previewed[key] = first
     von = f" von {first.artist}" if first.artist else ""
-    return {"ok": True, "vorschau": f"Spotify spielt {first.kind} '{first.name}'{von}."}
+    where = " am Mac" if mac else ""
+    return {"ok": True, "vorschau": f"Spotify spielt {first.kind} '{first.name}'{von}{where}."}
 
 
 def _command(name: str) -> dict[str, Any]:
@@ -180,15 +203,16 @@ def spotify_search(suchbegriff: str, art: str = "track") -> dict[str, Any]:
 
 
 @mcp.tool()
-def spotify_play(suchbegriff: str, art: str = "track") -> dict[str, Any]:
-    """Spielt den ersten Treffer der Suche bei Spotify ab (art: track, artist, album, playlist)."""
-    return play_data(suchbegriff, art)
+def spotify_play(suchbegriff: str, art: str = "track", geraet: str = "") -> dict[str, Any]:
+    """Spielt den ersten Treffer der Suche bei Spotify ab (art: track, artist, album, playlist).
+    geraet: "mac" nur, wenn ausdrücklich am Mac gespielt werden soll, sonst leer."""
+    return play_data(suchbegriff, art, geraet)
 
 
 @mcp.tool()
-def preview_spotify_play(suchbegriff: str, art: str = "track") -> dict[str, Any]:
+def preview_spotify_play(suchbegriff: str, art: str = "track", geraet: str = "") -> dict[str, Any]:
     """Vorschau für spotify_play (nur vom System genutzt)."""
-    return preview_play_data(suchbegriff, art)
+    return preview_play_data(suchbegriff, art, geraet)
 
 
 @mcp.tool()

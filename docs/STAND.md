@@ -4,9 +4,10 @@
 
 Neue HUD-Ansicht "Kern mit Team" (Einstellungen, Ansicht; Vorgabe bleibt die Gehirn-Ansicht).
 Startmusik: beim ersten Verbinden je Programmstart schickt das HUD "Spiele Back in Black von AC/DC"
-über den normalen Chat (Spotify, Policy, Rückfrage), abschaltbar, **nur wenn das HUD den Core am
-selben Rechner zeigt**. Am Mac mit `hud_pc` spielt nichts: `spotify_play` kennt kein Ziel "dieser
-Mac", und die Liste der Aktionen PC -> Mac kann keinen Titel abspielen. An keinem Gerät geprüft.
+(am Mac mit "am Mac") über den normalen Chat (Spotify, Policy, Rückfrage), abschaltbar. Neu im Core:
+"Spiele ... am Mac" spielt nur auf `SPOTIFY_MAC_DEVICE` (ADR-026, Nachtrag); vorher ging das "am Mac"
+verloren. Dafür braucht der Core, den das Mac-HUD zeigt (mit `hud_pc` der PC), diesen Stand und den
+Eintrag. Nur mit Attrappen geprüft, an keinem Gerät.
 
 ## Stand 28.12.2026 (Zweig `claude/v1-abgleich`, nur mit Testdaten)
 

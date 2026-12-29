@@ -481,6 +481,8 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 # Mediensteuerung (control_media) geht auch ohne Konto.
 # Am Mac zusätzlich in env: SPOTIFY_PC_DEVICE = "<Name des PCs bei Spotify>", dann spielt
 # "Spiele ..." am PC, solange er wach ist.
+# "Spiele ... am Mac" (auch die Startmusik der HUD-Kern-Ansicht): in env beim Core, den das HUD
+# zeigt, SPOTIFY_MAC_DEVICE = "<Name des Mac bei Spotify>". Spielt nur dort, nie ersatzweise woanders.
 #
 # [mcp_servers.spotify]
 # command = "python"

@@ -12,7 +12,7 @@ import re
 import sys
 import unicodedata
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
 from typing import Any, cast
@@ -1663,7 +1663,19 @@ _PLAYLIST_ADD = re.compile(
 
 
 def spotify_entry(message: str) -> "Request | None":
-    """Lied, Radio und Playlist. `answers` trägt die Art für die Suche."""
+    """Lied, Radio und Playlist. `answers` trägt die Art für die Suche, `app` "mac", wenn der
+    Mac genannt ist (Lied und Radio)."""
+    there = _ON_MAC.search(message)
+    if there is not None:
+        rest = message[: there.start()] + message[there.end() :]
+        found = _spotify_request(rest)
+        if found is None or found.befehl is Befehl.PLAYLIST:
+            return _spotify_request(message)
+        return replace(found, app="mac")
+    return _spotify_request(message)
+
+
+def _spotify_request(message: str) -> "Request | None":
     added = _PLAYLIST_ADD.match(message)
     if added is not None:
         return Request(Befehl.PLAYLIST, text=(added.group(1) or added.group(2) or "JARVIS").strip())
@@ -2001,7 +2013,8 @@ class Request:
     answers: str = ""
     start: str = ""  # neuer Termin und Verschieben: JJJJ-MM-TTTHH:MM; Löschen: Tag JJJJ-MM-TT
     old_day: str = ""  # nur beim Verschieben: bisheriger Tag JJJJ-MM-TT
-    # Nachricht: "whatsapp" oder "sms"; Ausschalten: "mac", "pc" oder leer; Tippen: das Programm
+    # Nachricht: "whatsapp" oder "sms"; Ausschalten: "mac", "pc" oder leer; Tippen: das Programm;
+    # Lied und Radio: "mac", wenn dort gespielt werden soll
     app: str = ""
     to: str = ""  # Empfänger einer Nachricht (wie gesagt), Agent auf dem Board oder Zielwährung
     sender: str = ""  # nur bei einer Übergabe im Team: wer die Aufgabe weitergibt
@@ -2853,6 +2866,9 @@ def without_mac(message: str) -> str:
             return message
         rest = heard[: found.start()] + heard[found.end() :]
     there = parse_befehl(rest)
+    if there is not None and there.befehl in SPOTIFY_COMMANDS:
+        # Der Ort bleibt stehen: sonst liefe das Lied am PC (SPOTIFY_PC_DEVICE)
+        return message if prefix is None else f"{rest.rstrip(' .!?')} am Mac"
     return rest if there is not None and there.befehl in _DEVICE_COMMANDS else message
 
 

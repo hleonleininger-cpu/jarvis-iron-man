@@ -13,10 +13,10 @@ import { KernView } from "./components/KernView";
 import { TileGrid } from "./components/TileGrid";
 import { Visualizer } from "./components/Visualizer";
 import { loadSettings, saveSettings, type Settings } from "./settings";
-import { claimStart, START_SONG, START_WINDOW_MS } from "./startmusik";
+import { claimStart, START_WINDOW_MS, startSong } from "./startmusik";
 import { createSounds, type SoundName } from "./sound";
 import { wants3d } from "./hologram";
-import { keys } from "./keys";
+import { IS_MAC, keys } from "./keys";
 import { FloatingBall } from "./components/FloatingBall";
 import type { HitRect } from "./floating";
 import { focusOf, overlayPanels } from "./situation";
@@ -204,18 +204,16 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
       .finally(() => dispatch({ type: "chat_end" }));
   };
 
-  // Startmusik der Kern-Ansicht: einmal je Programmstart, beim ersten Verbinden. Zeigt das HUD den
-  // PC, geht nichts hinaus: die Musik liefe nicht sicher auf diesem Rechner.
+  // Startmusik der Kern-Ansicht: einmal je Programmstart, beim ersten Verbinden, als Satz im Chat.
   const born = useRef(now());
-  const startSong = useRef<boolean | null>(null);
+  const songDue = useRef<boolean | null>(null);
   useEffect(() => {
-    if (startSong.current === null) startSong.current = claimStart() && settings.view === "kern";
-    if (!startSong.current || !state.connected) return;
-    startSong.current = false;
+    if (songDue.current === null) songDue.current = claimStart() && settings.view === "kern";
+    if (!songDue.current || !state.connected) return;
+    songDue.current = false;
     if (settings.view !== "kern" || !settings.startMusic || now() - born.current > START_WINDOW_MS) return;
-    if (state.peer === "pc") {
-      dispatch({ type: "notice", text: "Startmusik läuft nicht: dieses HUD zeigt den PC, die Musik liefe nicht am Mac." });
-    } else send(START_SONG);
+    const song = startSong(IS_MAC, state.peer);
+    if (song) send(song);
     // Nur das Verbinden löst aus; spätere Änderungen an den Einstellungen nicht.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.connected]);

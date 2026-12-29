@@ -52,3 +52,12 @@ Lied, "Radio" und Playlist per festem Satz. Ein Radio gibt die Schnittstelle nic
 der Künstler. Neu sind die Rechte `playlist-read-private`, `playlist-modify-private`,
 `playlist-modify-public` und die Aufrufe Geräte lesen, Playlists lesen/anlegen, Titel hinzufügen.
 Gelöscht wird nichts; Hinzufügen fragt wie das Abspielen nach.
+
+## Nachtrag 29.12.2026: Ziel "am Mac"
+
+`spotify_play` hat den Parameter `geraet` ("mac" oder leer). "mac" sucht das Gerät
+`SPOTIFY_MAC_DEVICE` und spielt nur dort; ist es nicht eingetragen oder nicht offen, wird nichts
+abgespielt und nicht erst gefragt. Keine neuen Aufrufe, Rechte oder Risikoklassen: Policy, Vorschau
+und Rückfrage bleiben, die Vorschau nennt "am Mac". Die Liste der Aktionen PC -> Mac (ADR-053)
+bleibt unverändert. Anlass: die Startmusik der HUD-Kern-Ansicht und "Spiele ... am Mac", das bisher
+das "am Mac" verlor und mit `SPOTIFY_PC_DEVICE` am PC lief.

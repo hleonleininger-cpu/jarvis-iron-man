@@ -1,15 +1,23 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Listener, Peer, Transport } from "../src/api/transport";
 import { App } from "../src/App";
 import { cloudPoints, litOf, TEAM_SPOTS } from "../src/kern";
 import { DEFAULT_SETTINGS, loadSettings } from "../src/settings";
-import { claimStart, START_SONG } from "../src/startmusik";
+import { claimStart, START_SONG, startSong } from "../src/startmusik";
 import { initialState, reducer, type HudState } from "../src/state";
 import { TEAM } from "../src/team";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const device = vi.hoisted(() => ({ mac: false }));
+vi.mock("../src/keys", async (original) => ({
+  ...(await original<object>()),
+  get IS_MAC() {
+    return device.mac;
+  },
+}));
 
 class FakeTransport implements Transport {
   listener: Listener = () => {};
@@ -62,6 +70,7 @@ const button = (text: string) =>
 const label = (name: string) => container.querySelector(`.kern-label[data-agent="${name}"]`);
 
 beforeEach(() => {
+  device.mac = false;
   clock = 1000;
   localStorage.clear();
   sessionStorage.clear();
@@ -170,10 +179,17 @@ describe("Startmusik", () => {
     unmount();
   });
 
-  it("schickt nichts an den PC-Core und sagt warum", async () => {
-    expect(await visit("kern", "pc")).toEqual([]);
-    expect(container.querySelector(".caption")?.textContent).toContain("Startmusik läuft nicht");
+  it("am Mac nennt der Satz den Mac, auch wenn das HUD den PC zeigt", async () => {
+    device.mac = true;
+    expect(await visit("kern", "pc")).toEqual([`${START_SONG} am Mac`]);
     unmount();
+  });
+
+  it("nennt am Mac immer den Mac und schickt von anderswo nichts an den PC", () => {
+    expect(startSong(true, "lokal")).toBe(`${START_SONG} am Mac`);
+    expect(startSong(true, "reise")).toBe(`${START_SONG} am Mac`);
+    expect(startSong(false, "lokal")).toBe(START_SONG);
+    expect(startSong(false, "pc")).toBeNull();
   });
 
   it("kommt nicht Stunden später, wenn der Core erst dann erreichbar ist", async () => {

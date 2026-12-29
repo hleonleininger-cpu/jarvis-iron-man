@@ -2107,6 +2107,8 @@ class ChatService:
             if not artist:
                 return "Gerade läuft kein Lied, von dem ich ausgehen kann."
             tool, args = "spotify_play", {"suchbegriff": artist, "art": "artist"}
+        if command.app == "mac" and tool == "spotify_play":
+            args["geraet"] = "mac"
         result: Any = await self.hub.call_confirmed(tool, args)
         return (
             None
