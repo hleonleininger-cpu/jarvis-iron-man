@@ -11,7 +11,7 @@ import re
 import sys
 import time
 from collections import deque
-from collections.abc import Callable, Coroutine
+from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -150,6 +150,11 @@ class Parts:
     typer: TextTyper | None = None  # Diktiermodus (M2.12); None = nicht verfügbar
     window: WindowWatcher | None = None  # erkennt den Fensterwechsel beim Diktieren
     clap: ClapDetector | None = None  # Doppelklatschen als Start (M2.13)
+    # `klatsch_start`: was Doppelklatschen + "Hey Jarvis" öffnet. Gesetzt heißt: Klatschen allein
+    # startet das Zuhören nicht mehr.
+    clap_start: Callable[[], Awaitable[None]] | None = None
+    clap_cancel: Callable[[], None] | None = None  # Warten auf den PC abbrechen
+    clap_rest: Callable[[], Coroutine[Any, Any, None]] | None = None  # Ruhe: Anzeigen ausblenden
     name_stt: SpeechToText | None = None  # "Hey Ultron"; None = aus
     hand: HandWatcher | None = None  # offene Hand stoppt die Ausgabe (M17.10); None = aus
     remote_stt: SpeechToText | None = None  # Erkennung am PC, nur nach dem Weckwort (ADR-052)
@@ -157,6 +162,8 @@ class Parts:
     pitches: dict[str, float] = field(default_factory=lambda: dict(TEAM_PITCH))
 
 
+CLAP_WINDOW_SECONDS = 5.0  # so lange nach dem Klatschen zählt "Hey Jarvis" als Geste
+CLAP_AUDIO_FRAMES = int(2.0 / FRAME_SECONDS)  # so viel davor prüft die Sprecherprüfung
 FILLER_AFTER_SECONDS = 8.0  # so lange ohne Antwort, dann "Einen Moment."
 ANNOUNCE_WAIT_STEPS = 120  # höchstens eine Minute auf eine Pause warten
 _SHORT_UNITS = {
@@ -254,6 +261,10 @@ class VoiceSession:
         self._needs_execute = False  # laufende Rückfrage ist IRREVERSIBLE: nur "Ja, ausführen"
         self._wake_event = asyncio.Event()
         self._tasks: set[asyncio.Task[None]] = set()
+        # "Gute Nacht" mit Klatschstart: SCHLAF, aber das Mikrofon bleibt fürs Klatschen offen
+        self.resting = False
+        self._clapped_at: float | None = None
+        self._after_clap: deque[bytes] = deque(maxlen=CLAP_AUDIO_FRAMES)
         self._name_frames: list[bytes] = []  # Sprachfetzen für "Hey Ultron", nur im Speicher
         self._name_speech = self._name_quiet = 0
         self._name_task: asyncio.Task[None] | None = None
@@ -413,7 +424,7 @@ class VoiceSession:
         await self.parts.source.open()
         try:
             while True:
-                if self.state is State.SLEEP:
+                if self.state is State.SLEEP and not self.resting:
                     self.parts.source.close()
                     self._report("mic", on=False)
                     self._wake_event.clear()
@@ -430,7 +441,7 @@ class VoiceSession:
                 try:
                     async for frame in self.parts.source.frames():
                         await self.on_frame(frame)
-                        if self.state is State.SLEEP:
+                        if self.state is State.SLEEP and not self.resting:
                             break
                     else:
                         return  # Quelle zu Ende (Tests)
@@ -448,7 +459,7 @@ class VoiceSession:
             self.parts.source.close()
             self._report("mic", on=False)
             await asyncio.sleep(MIC_RETRY_SECONDS)
-            if self.state is State.SLEEP:
+            if self.state is State.SLEEP and not self.resting:
                 return
             self._report("mic", on=True)
             with contextlib.suppress(Exception):  # noch nicht verbunden: nächster Versuch
@@ -491,7 +502,23 @@ class VoiceSession:
                 self._ring.append(frame)
             clap = self.parts.clap
             woken = self.parts.wake.process(frame)
-            if woken or (clap is not None and clap.process(frame, now)):
+            clapped = not woken and clap is not None and clap.process(frame, now)
+            if self.parts.clap_start is not None:
+                if clapped:
+                    self._clapped_at, clapped = now, False
+                    self._after_clap.clear()
+                    self._drop_name_audio()  # "Hey Ultron" beginnt nach dem Klatschen
+                elif self._clapped_at is not None:
+                    self._after_clap.append(frame)
+                if woken and self._clapped_at is not None:
+                    recent = now - self._clapped_at <= CLAP_WINDOW_SECONDS
+                    self._clapped_at = None
+                    if recent:
+                        self._drop_name_audio()
+                        self._set(State.THINKING)
+                        self._spawn(self._clap_gesture(b"".join(self._after_clap), self._cuts))
+                        return
+            if woken or clapped:
                 self._drop_name_audio()
                 offering = self.first_wake is not None  # dann folgt nur eine Ja/Nein-Frage
                 self._start_listening(now, with_context=True)
@@ -503,6 +530,64 @@ class VoiceSession:
             self._listen(frame, now)
         elif self.state is State.SPEAKING:
             self._maybe_barge_in(frame, now)
+        elif self.resting:
+            self._rest_frame(frame, now)
+
+    def _rest_frame(self, frame: bytes, now: float) -> None:
+        """Ruhe: nur der Klatsch-Erkenner arbeitet. Erst danach, für wenige Sekunden, hören
+        Weckwort und "Hey Ultron" hin; sonst bleibt nichts liegen."""
+        clap = self.parts.clap
+        if clap is not None and clap.process(frame, now):
+            self._clapped_at = now
+            self._after_clap.clear()
+            self._drop_name_audio()
+            self.parts.wake.reset()
+            return
+        if self._clapped_at is None:
+            return
+        if now - self._clapped_at > CLAP_WINDOW_SECONDS:
+            self._clapped_at = None
+            self._after_clap.clear()
+            self._drop_name_audio()
+            return
+        self._after_clap.append(frame)
+        if self.parts.wake.process(frame):
+            self._clapped_at = None
+            self._drop_name_audio()
+            self._spawn(self._clap_gesture(b"".join(self._after_clap), self._cuts))
+        elif self.parts.name_stt is not None:
+            self._collect_name(frame)
+
+    def _set_resting(self, on: bool) -> None:
+        if on != self.resting:
+            self.resting = on
+            self._report("ruhe", on=on)  # der Core hält dann alles Selbstkommende zurück
+
+    def _end_rest(self) -> None:
+        self._set_resting(False)
+        self._clapped_at = None
+        self._after_clap.clear()
+        self._waking = True
+        self._to_waiting()
+        self._waking = False
+
+    async def _clap_gesture(self, pcm: bytes, cuts: int) -> None:
+        """Erst die Stimme prüfen; eine fremde bekommt nur, was "Hey Jarvis" immer tut."""
+        assert self.parts.clap_start is not None
+        speaker = self.parts.speaker
+        known = speaker is None or await asyncio.to_thread(speaker.verify, pcm)
+        if cuts != self._cuts:  # inzwischen unterbrochen
+            return
+        if not known:  # in der Ruhe passiert für eine fremde Stimme gar nichts
+            if not self.resting:
+                self._start_listening(self.clock())
+            return
+        self.parts.indicator.cue("wake")
+        if self.resting:
+            self._end_rest()
+        else:
+            self._to_waiting()
+        await self.parts.clap_start()
 
     def _collect_name(self, frame: bytes) -> None:
         """Sammelt einen Sprachfetzen und prüft ihn auf "Hey Ultron"."""
@@ -518,21 +603,30 @@ class VoiceSession:
         pcm = b"".join(self._name_frames)
         enough = self._name_speech >= NAME_MIN_SPEECH
         self._drop_name_audio()
+        since = None if self._clapped_at is None else self.clock() - self._clapped_at
+        armed = since is not None and since <= CLAP_WINDOW_SECONDS
         if enough and (self._name_task is None or self._name_task.done()):
-            self._name_task = asyncio.ensure_future(self._check_name(pcm))
+            self._name_task = asyncio.ensure_future(self._check_name(pcm, armed))
             self._tasks.add(self._name_task)
             self._name_task.add_done_callback(self._tasks.discard)
 
-    async def _check_name(self, pcm: bytes) -> None:
+    async def _check_name(self, pcm: bytes, armed: bool = False) -> None:
         assert self.parts.name_stt is not None
         try:
             rest = after_name((await self.parts.name_stt.transcribe(pcm)).text)
-            if rest is None or self.state is not State.WAITING:
+            if rest is None or not (self.state is State.WAITING or (self.resting and armed)):
                 return
             speaker = self.parts.speaker
             if speaker is not None and not await asyncio.to_thread(speaker.verify, pcm):
                 return
             now = self.clock()
+            if armed and self.parts.clap_start is not None:  # die Klatsch-Geste
+                self._clapped_at = None
+                self.parts.indicator.cue("wake")
+                if self.resting:
+                    self._end_rest()
+                await self.parts.clap_start()
+                return
             if not rest:
                 self._start_listening(now)
                 return
@@ -544,7 +638,8 @@ class VoiceSession:
         except asyncio.CancelledError:
             raise
         except Exception:  # Erkennung gescheitert: weiter auf das Wake Word warten
-            self._to_waiting()
+            if not self.resting:
+                self._to_waiting()
 
     def _start_listening(self, now: float, with_context: bool = False) -> None:
         """Wake Word, Doppelklatschen oder Tastenkürzel: ab jetzt zuhören."""
@@ -736,7 +831,7 @@ class VoiceSession:
             case Command.SLEEP:
                 await self.interrupt(listen_again=False)
                 await self._say(MESSAGES[self._language]["sleep"])
-                self.sleep()
+                self.sleep(rest=True)
             case Command.WHISPER_ON | Command.WHISPER_OFF:
                 self.whisper = command is Command.WHISPER_ON
                 self._after_reply()
@@ -937,15 +1032,18 @@ class VoiceSession:
         if self._hand_on and self.state is State.SPEAKING:
             self._spawn(self.interrupt())
 
-    async def announce(self, text: str) -> None:
+    async def announce(self, text: str, own: bool = False) -> None:
         """Erinnerung, Timer oder Wecker vorlesen (M4.13). Unterbricht nie: wartet, bis gerade
         nichts gehört, gedacht, gesprochen oder diktiert wird (höchstens ANNOUNCE_WAIT_STEPS
-        halbe Sekunden), und spricht dann. Im Schlafmodus spricht er auch (ein Wecker soll
-        wecken); das Mikrofon bleibt dabei zu."""
+        halbe Sekunden), und spricht dann. Bei Stummschaltung spricht er auch (ein Wecker soll
+        wecken), das Mikrofon bleibt dabei zu. In der Ruhe nach "Gute Nacht" nur `own`; die Ruhe
+        gilt danach weiter."""
         for _ in range(ANNOUNCE_WAIT_STEPS):
             if self.state in (State.WAITING, State.SLEEP) and not self._dictating:
                 break
             await asyncio.sleep(0.5)
+        if self.resting and not own:  # in der Ruhe nur, was Master selbst gestellt hat
+            return
         sleeping = self.state is State.SLEEP
         self.parts.indicator.cue("wake")
         self._unprompted = True
@@ -1006,7 +1104,7 @@ class VoiceSession:
         command = parse_command(text) if text else None
         if command is Command.SLEEP:
             self._end_dictation()
-            self.sleep()
+            self.sleep(rest=True)
             return
         if command in (Command.DICTATION_OFF, Command.STOP, Command.EMERGENCY):
             self._end_dictation()
@@ -1070,8 +1168,10 @@ class VoiceSession:
         Anfrage wird beendet (der Strom wird geschlossen, der Core bricht sie dann ab). Den
         Not-Aus des Cores, der ALLE Anfragen aller Geräte abbricht, löst nur die Phrase "Not-Aus"
         aus (`emergency=True`)."""
-        if self.state is State.SLEEP:  # das Mikrofon ist zu: am Zustand nichts ändern
-            self.parts.sink.stop()
+        if self.parts.clap_cancel is not None:
+            self.parts.clap_cancel()
+        if self.state is State.SLEEP:  # am Zustand nichts ändern, nur verstummen
+            self._hush()
             return
         self._end_dictation()
         await self._cut_off(emergency)
@@ -1096,8 +1196,10 @@ class VoiceSession:
             self._answer.set_result(None)  # sonst gälte der nächste Satz als Antwort darauf
         self._speech_frames = 0
 
-    def sleep(self) -> None:
-        """Mikrofon ganz schließen (Schlafmodus, harte Stummschaltung). Nur `wake()` weckt."""
+    def sleep(self, rest: bool = False) -> None:
+        """Mikrofon ganz schließen (harte Stummschaltung): nur `wake()` weckt. `rest` ("Gute
+        Nacht") mit Klatschstart: stattdessen Ruhe, das Mikrofon bleibt fürs Klatschen offen."""
+        self._set_resting(rest and self.parts.clap_start is not None)
         self.parts.sink.stop()
         current = asyncio.current_task()
         for task in list(self._tasks):  # laufende Antwort und Erkennung enden mit dem Mikrofon
@@ -1108,10 +1210,19 @@ class VoiceSession:
             self._ring.clear()  # nichts vom Mitgehörten bleibt im Schlaf zurück
         if self.parts.clap is not None:
             self.parts.clap.reset()
+        self._clapped_at = None
+        self._after_clap.clear()
+        if self.parts.clap_cancel is not None:
+            self.parts.clap_cancel()
         self._set(State.SLEEP)
+        if self.resting and self.parts.clap_rest is not None:
+            self._spawn(self.parts.clap_rest())
 
     def wake(self) -> None:
         """Tastenkürzel: aus dem Schlaf aufwecken (Mikrofon wird wieder geöffnet)."""
+        if self.resting:  # das Mikrofon ist schon offen
+            self._end_rest()
+            return
         self._wake_event.set()
         if self.state is not State.SLEEP:
             self._to_waiting()
@@ -1120,7 +1231,10 @@ class VoiceSession:
     def trigger_listen(self) -> None:
         """Tastenkürzel "zuhören": wie das Wake Word, weckt auch aus dem Schlaf und beendet
         eine laufende Antwort."""
-        if self.state is State.SLEEP:
+        if self.resting:
+            self._end_rest()
+            self._start_listening(self.clock())
+        elif self.state is State.SLEEP:
             self._listen_after_wake = True
             self.wake()
         elif self.state is State.WAITING:
@@ -1130,7 +1244,9 @@ class VoiceSession:
 
     def toggle_mute(self) -> None:
         """Tastenkürzel "stumm": Mikrofon ganz schließen oder wieder öffnen."""
-        if self.state is State.SLEEP:
+        if self.resting:  # stumm heißt zu: aus der Ruhe in den harten Schlaf
+            self.sleep()
+        elif self.state is State.SLEEP:
             self.wake()
         else:
             self.sleep()

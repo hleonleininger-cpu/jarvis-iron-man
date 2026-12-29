@@ -3,7 +3,8 @@
 Ein Klatschen ist ein kurzer, lauter Stoß (höchstens ca. 130 ms) mit leiser Umgebung davor und
 danach; Sprache ist länger laut. Zwei Stöße im Abstand von 0,15 bis 0,6 Sekunden gelten als
 Doppelklatschen. Nach einem Treffer ruht der Erkenner eine Sekunde. Der Erkenner arbeitet nur, wenn
-das Mikrofon ohnehin offen ist (nicht im Schlafmodus)."""
+das Mikrofon offen ist: nicht im Schlafmodus, mit `klatsch_start` aber in der Ruhe nach "Gute
+Nacht" (ADR-023)."""
 
 from jarvis_voice.audio import rms
 from jarvis_voice.protocols import FRAME_SECONDS

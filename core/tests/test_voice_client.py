@@ -111,7 +111,7 @@ async def test_announcer_keeps_going_when_reading_fails() -> None:
         def __init__(self) -> None:
             self.heard: list[str] = []
 
-        async def announce(self, text: str) -> None:
+        async def announce(self, text: str, own: bool = False) -> None:
             self.heard.append(text)
             if text == "eins":
                 raise RuntimeError("Lautsprecher weg")

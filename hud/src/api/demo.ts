@@ -31,6 +31,10 @@ export const DEMO_SCRIPT: Step[] = [
   voice(16000, "SPRICHT"),
   voice(24000, "BEREIT"),
   ...tool(26000, 3, "send_mail", "error", 1200),
+  voice(28000, "SPRICHT"),
+  { at: 28000, event: "agent", data: { name: "Astra", farbe: "violett" } },
+  { at: 32000, event: "agent", data: { name: "" } },
+  voice(32000, "BEREIT"),
   { at: 33000, event: "confirm", data: { id: "demo-1", tool: "create_event", preview: "Neuer Termin: Mathe Lernen, morgen 16:00 (Demo)", question: "Soll ich den Termin eintragen?", risk: "WRITE_REVERSIBLE" } },
 ];
 

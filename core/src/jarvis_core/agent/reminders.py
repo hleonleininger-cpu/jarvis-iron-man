@@ -11,7 +11,7 @@ import contextlib
 import time
 from collections import deque
 from collections.abc import Callable, Generator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +28,10 @@ POLL_SECONDS = 5.0  # Timer (M4.13) sollen höchstens wenige Sekunden zu spät k
 RETRY_SECONDS = 60.0  # nach einem Fehler (Server abgestürzt, Datei gesperrt)
 MAX_TEXT_LENGTH = 300
 RECENT_MAX = 50  # Meldungen, die ein Kurzbefehl (M8.4) noch nachträglich abholen kann
+# Das Abhol-Werkzeug der Notizen: nur was von dort kommt, hat Master selbst gestellt (Wecker,
+# Timer, Erinnerungen). Alles andere meldet sich von selbst.
+OWN_TOOL = "take_due_reminders"
+MAX_RESTING = 16
 REMOTE_SECONDS = 600.0  # so lange gilt ein Handy als Zuhörer, nachdem es zuletzt nachgefragt hat
 
 
@@ -36,6 +40,7 @@ class Reminder:
     id: int
     text: str
     when: str  # JJJJ-MM-TTTHH:MM, Europe/Berlin
+    own: bool = False  # selbst gestellt: klingelt auch in der Ruhe
 
 
 def _as_dict(value: object) -> dict[str, Any]:
@@ -81,6 +86,9 @@ class ReminderWatcher:
         self._poll = poll_seconds
         self._listeners: set[asyncio.Queue[Reminder]] = set()
         self._voices: set[asyncio.Queue[Reminder]] = set()  # davon Sprachclients (ADR-059)
+        # Sprachclients in der Ruhe nach "Gute Nacht" (ADR-023): Kennung ihres Stroms
+        self._kennungen: dict[asyncio.Queue[Reminder], str] = {}
+        self._resting: dict[str, None] = {}
         # Modus (M6.8): solange `quiet` wahr ist, holt der Wächter nur Timer ab. Die übrigen
         # Erinnerungen bleiben unzugestellt beim Server (nichts geht verloren, auch nicht bei
         # einem Neustart) und kommen nach dem Modus.
@@ -106,14 +114,31 @@ class ReminderWatcher:
 
     @property
     def voice_listening(self) -> bool:
-        """Hört gerade ein Sprachclient zu? HUD und Handy zählen hier nicht."""
-        return bool(self._voices)
+        """Hört gerade ein Sprachclient zu? HUD und Handy zählen hier nicht, ruhende auch nicht."""
+        return any(self._awake(queue) for queue in self._voices)
+
+    @property
+    def attentive(self) -> bool:
+        """Darf etwas, das von selbst kommt, jetzt als zugestellt gelten?"""
+        awake = any(self._awake(queue) for queue in self._listeners)
+        return awake or time.monotonic() - self._remote_seen < REMOTE_SECONDS
+
+    def _awake(self, queue: asyncio.Queue[Reminder]) -> bool:
+        return self._kennungen.get(queue) not in self._resting
+
+    def set_resting(self, kennung: str, on: bool) -> None:
+        self._resting.pop(kennung, None)
+        if on:
+            self._resting[kennung] = None
+            while len(self._resting) > MAX_RESTING:  # abgestürzte Clients sammeln sich nicht
+                del self._resting[next(iter(self._resting))]
 
     def speak(self, text: str) -> None:
         """Nur an Sprachclients (ADR-059): kein Eintrag im Meldungsprotokoll fürs Handy, und wer
         gerade nicht zuhört, bekommt es auch später nicht."""
         for queue in list(self._voices):
-            queue.put_nowait(Reminder(0, text[:MAX_TEXT_LENGTH], ""))
+            if self._awake(queue):
+                queue.put_nowait(Reminder(0, text[:MAX_TEXT_LENGTH], ""))
 
     def touch_remote(self) -> None:
         """Ein Handy hat nachgefragt: Erinnerungen und Routinen laufen weiter, auch ohne HUD."""
@@ -129,7 +154,8 @@ class ReminderWatcher:
             self._counter += 1
             self._recent.append((self._counter, reminder))
         for queue in list(self._listeners):
-            queue.put_nowait(reminder)
+            if reminder.own or self._awake(queue):
+                queue.put_nowait(reminder)
 
     def taken(self, reminder: Reminder) -> None:
         """Ein Zuhörer hat die Meldung wirklich weitergegeben (gesendet, ausgegeben, abgeholt)."""
@@ -143,10 +169,12 @@ class ReminderWatcher:
         self._deliver(Reminder(0, text[:MAX_TEXT_LENGTH], ""))
 
     @contextlib.contextmanager
-    def listen(self, spoken: bool = False) -> Generator[asyncio.Queue[Reminder]]:
+    def listen(self, spoken: bool = False, kennung: str = "") -> Generator[asyncio.Queue[Reminder]]:
         """Zuhören, solange der with-Block läuft; liefert eine Queue mit Erinnerungen."""
         queue: asyncio.Queue[Reminder] = asyncio.Queue()
         self._listeners.add(queue)
+        if kennung:
+            self._kennungen[queue] = kennung
         if spoken:
             self._voices.add(queue)
         try:
@@ -154,6 +182,7 @@ class ReminderWatcher:
         finally:
             self._listeners.discard(queue)
             self._voices.discard(queue)
+            self._kennungen.pop(queue, None)
 
     async def run(self) -> None:
         """Läuft bis zum Abbruch; Fehler führen zu einem neuen Versuch, nie zum Ende."""
@@ -176,6 +205,8 @@ class ReminderWatcher:
         for server, cfg in self._servers.items():
             if cfg.reminders is None:
                 continue
+            if cfg.reminders != OWN_TOOL and not self.attentive:
+                continue  # bleibt beim Server, nicht zugestellt
             data = await hub.call_internal(
                 server,
                 cfg.reminders,
@@ -185,6 +216,7 @@ class ReminderWatcher:
             )
             confirmable = _as_dict(data).get("bestaetigen") is True
             for reminder in parse_reminders(data):
+                reminder = replace(reminder, own=cfg.reminders == OWN_TOOL)
                 log.info("reminder_delivered", server=server, listeners=len(self._listeners))
                 if confirmable:
                     self._unconfirmed[reminder] = server

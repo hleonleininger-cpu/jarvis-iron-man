@@ -297,7 +297,7 @@ async def test_voice_client_identifies_itself(monkeypatch: pytest.MonkeyPatch) -
     assert await anext(stream) == "Hallo"
     await stream.aclose()
     await client.aclose()
-    assert seen == ["stimme=true"]
+    assert len(seen) == 1 and seen[0].startswith("stimme=true&kennung=")
 
 
 @pytest.mark.anyio

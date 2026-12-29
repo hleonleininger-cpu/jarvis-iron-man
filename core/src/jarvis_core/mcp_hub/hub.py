@@ -24,6 +24,7 @@ from pydantic_ai.toolsets import AbstractToolset
 from jarvis_core.audit import AuditLog
 from jarvis_core.config.settings import TEAM, McpServerConfig
 from jarvis_core.policy import Decision, PolicyContext, RiskClass, decide
+from jarvis_core.policy.engine import start_song_exempt
 from jarvis_core.status import MAX_TEXT, StatusBus
 
 log = structlog.get_logger("jarvis.mcp")
@@ -32,6 +33,8 @@ log = structlog.get_logger("jarvis.mcp")
 REMOTE_CHANNELS = ("telegram", "discord")  # kommen aus dem Internet (ADR-038, ADR-039)
 NIGHT_CHANNEL = "nacht"  # unbeaufsichtigte Nachtschicht-Aufträge (M7.12)
 current_channel: ContextVar[str] = ContextVar("jarvis_channel", default="cli")
+# Setzt nur `AgentService.start_song` (eigene Route); Chat, Modell und Aufgaben nie.
+current_start_song: ContextVar[bool] = ContextVar("jarvis_start_song", default=False)
 # "Schick eine Mail an mich": Empfänger ist die eigene Adresse, nie die vom Modell eingesetzte.
 mail_to_self: ContextVar[bool] = ContextVar("jarvis_mail_to_self", default=False)
 # Ergebnisse des laufenden Werkzeugaufrufs (für das Status-Ereignis `tool_end`, M3.8).
@@ -301,6 +304,7 @@ class McpHub:
         self.opened_here: set[str] = set()
         # Planläufe (M1.3): auch lokales Schreiben (Notizen, Gedächtnis) braucht Rückfrage, weil
         # Werkzeugergebnisse früherer Schritte Fremdinhalt tragen können.
+        self.start_song_free = False  # [startmusik] ohne_rueckfrage
         self.confirm_local_writes = False
         # Bildschirm-Schalter (M4.8): nur im Arbeitsspeicher, Standard aus. Server mit
         # `requires = "screen"` laufen nur, solange er an ist.
@@ -728,6 +732,14 @@ class McpHub:
             if guard is not None and guard.gesagt == name and name in cfg.im_gespraech_frei:
                 return await self._execute(
                     server, call_tool, name, args, risk, "ALLOW_CONVERSATION", channel
+                )
+            if (
+                self.start_song_free
+                and current_start_song.get()
+                and start_song_exempt(name, risk, args)
+            ):
+                return await self._execute(
+                    server, call_tool, name, args, risk, "ALLOW_STARTSONG", channel
                 )
             return await self._confirmed_call(server, call_tool, name, args, risk, channel)
         if guard is not None and guard.umleiten is not None:

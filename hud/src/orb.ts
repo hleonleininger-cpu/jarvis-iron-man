@@ -64,7 +64,7 @@ export function themeVars(scheme: Scheme): Record<string, string> {
 }
 
 export const THEME_KEYS = Object.keys(themeVars("blau"));
-export type View = "gehirn" | "voll";
+export type View = "gehirn" | "voll" | "kern";
 
 /** "nur die Kugel" oder alles. */
 export function showFull(view: View): boolean {

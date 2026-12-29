@@ -20,6 +20,12 @@ export interface DesktopHandlers {
   stopResult: (ok: boolean) => void;
 }
 
+/** Antwort von POST /v1/startmusik; "aus" auch, wenn der Core die Route nicht (für uns) hat. */
+export interface StartSong {
+  status: string;
+  text?: string;
+}
+
 export interface Transport {
   /** Dauerstrom /v1/events (Status, Rückfragen, Erinnerungen); verbindet sich selbst neu. */
   subscribe(onEvent: Listener, onConnection: (connected: boolean, problem?: string, peer?: Peer) => void): () => void;
@@ -30,6 +36,9 @@ export interface Transport {
   stop(timeoutMs?: number): Promise<boolean>;
   /** Live-Kacheln (M3.6), rohe Antwort von GET /v1/tiles; wirft, wenn der Core nicht antwortet. */
   tiles(): Promise<unknown>;
+  /** Nur in der Desktop-App: das feste Startlied über die eigene Route des Core (ADR-026).
+   * null: keine Antwort, es könnte also schon laufen. */
+  startSong?(): Promise<StartSong | null>;
   /** Nur in der Desktop-App: wo das sonst durchklickbare Overlay die Maus annimmt (M17.11). */
   overlayHit?(rects: HitRect[]): void;
   /** Nur in der Desktop-App vorhanden. */

@@ -1,5 +1,26 @@
 # Stand von JARVIS (24.12.2026)
 
+## Stand 29.12.2026 (Zweig `claude/v1-kern-ansicht`, nur im Demo-Modus und mit Tests)
+
+Neue HUD-Ansicht "Kern mit Team" (Einstellungen, Ansicht; Vorgabe bleibt die Gehirn-Ansicht).
+Startmusik: beim ersten Verbinden je Programmstart schickt das HUD "Spiele Back in Black von AC/DC"
+(am Mac mit "am Mac") über den normalen Chat (Spotify, Policy, Rückfrage), abschaltbar. Neu im Core:
+"Spiele ... am Mac" spielt nur auf `SPOTIFY_MAC_DEVICE` (ADR-026, Nachtrag); vorher ging das "am Mac"
+verloren. Dafür braucht der Core, den das Mac-HUD zeigt (mit `hud_pc` der PC), diesen Stand und den
+Eintrag. Nur mit Attrappen geprüft, an keinem Gerät.
+
+Dazu eine eng begrenzte Ausnahme ohne Rückfrage für genau dieses Startlied am Mac (ADR-026,
+Nachtrag): `[startmusik] ohne_rueckfrage`, **Vorgabe aus**, eigene Route `POST /v1/startmusik`, neues
+Geräterecht `startmusik`. Solange sie aus ist, fragt JARVIS wie oben.
+
+Am Mac neu, ebenfalls **Vorgabe aus**: `[voice] klatsch_start` (Doppelklatschen, dann "Hey Jarvis":
+HUD nach vorn, Startlied, HUD am PC). Mit Mikrofon-, HUD- und PC-Verhalten an keinem Gerät geprüft.
+Schweigt der PC, kann der Mac ihn zu Hause per Wake-on-LAN wecken (`pc_wecken_mac` und
+`pc_wecken_router`, leer = aus; ADR-003 Ergänzung, `docs/ANLEITUNG-WECKEN.md`).
+Mit `klatsch_start` führt "Gute Nacht" in eine Ruhe mit offenem Mikrofon fürs Klatschen, HUD
+ausgeblendet; nur Wecker, Timer und eigene Erinnerungen klingeln (ADR-023 Ergänzung). Ohne den
+Schalter unverändert.
+
 ## Stand 28.12.2026 (Zweig `claude/v1-abgleich`, nur mit Testdaten)
 
 ADR-061: Konfliktverfahren für `jarvis abgleich`. Die Mac-Fassung wird am PC aufbewahrt und dort

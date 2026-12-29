@@ -100,6 +100,11 @@ context_tokens = 8192
 # wake_ultron = false      # "Hey Ultron" zusätzlich; in Bereitschaft wird dafür jeder gehörte
 #                          # Satz lokal erkannt (nichts davon wird gespeichert)
 # clap_wake = false        # Doppelklatschen als Start
+# klatsch_start = false    # nur Mac: Doppelklatschen, dann "Hey Jarvis" öffnet alles (ADR-026)
+#                          # Achtung: dann bleibt nach "Gute Nacht" das Mikrofon dafür offen
+# PC aufwecken, wenn er bei dieser Geste schweigt (docs/ANLEITUNG-WECKEN.md). Leer = aus.
+# pc_wecken_mac = ""       # Netzwerkkarte des PCs (Kabel), z. B. "AA-BB-CC-DD-EE-FF"
+# pc_wecken_router = ""    # Router zu Hause: nur dort wird gesendet
 # pre_roll_seconds = 0     # Gespräch vor dem Wake Word (Sekunden, nur im Arbeitsspeicher)
 # speaker_check = false    # nur Masters Stimme (erst `jarvis voice anlernen`)
 # speaker_threshold = 0.5
@@ -481,6 +486,8 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 # Mediensteuerung (control_media) geht auch ohne Konto.
 # Am Mac zusätzlich in env: SPOTIFY_PC_DEVICE = "<Name des PCs bei Spotify>", dann spielt
 # "Spiele ..." am PC, solange er wach ist.
+# "Spiele ... am Mac" (auch die Startmusik der HUD-Kern-Ansicht): in env beim Core, den das HUD
+# zeigt, SPOTIFY_MAC_DEVICE = "<Name des Mac bei Spotify>". Spielt nur dort, nie ersatzweise woanders.
 #
 # [mcp_servers.spotify]
 # command = "python"
@@ -790,3 +797,10 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 # [geraete]
 # aktiv = true
 # bildmodell = "qwen3-vl:4b"  # lokales Bildmodell am PC für Fotos vom Mac
+
+## Startlied der HUD-Kern-Ansicht am Mac ohne Rückfrage (ADR-026, Nachtrag). Vorgabe: JARVIS fragt.
+## Gilt nur für genau "Back in Black" von AC/DC auf SPOTIFY_MAC_DEVICE, nur beim Start des HUD.
+## Zeigt das Mac-HUD den Core am PC, braucht der Mac zusätzlich das Recht:
+## jarvis geraete recht <name> startmusik an
+# [startmusik]
+# ohne_rueckfrage = true

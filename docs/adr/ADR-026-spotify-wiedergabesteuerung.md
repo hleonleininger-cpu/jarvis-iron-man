@@ -52,3 +52,48 @@ Lied, "Radio" und Playlist per festem Satz. Ein Radio gibt die Schnittstelle nic
 der Künstler. Neu sind die Rechte `playlist-read-private`, `playlist-modify-private`,
 `playlist-modify-public` und die Aufrufe Geräte lesen, Playlists lesen/anlegen, Titel hinzufügen.
 Gelöscht wird nichts; Hinzufügen fragt wie das Abspielen nach.
+
+## Nachtrag 29.12.2026: Ziel "am Mac"
+
+`spotify_play` hat den Parameter `geraet` ("mac" oder leer). "mac" sucht das Gerät
+`SPOTIFY_MAC_DEVICE` und spielt nur dort; ist es nicht eingetragen oder nicht offen, wird nichts
+abgespielt und nicht erst gefragt. Keine neuen Aufrufe, Rechte oder Risikoklassen: Policy, Vorschau
+und Rückfrage bleiben, die Vorschau nennt "am Mac". Die Liste der Aktionen PC -> Mac (ADR-053)
+bleibt unverändert. Anlass: die Startmusik der HUD-Kern-Ansicht und "Spiele ... am Mac", das bisher
+das "am Mac" verlor und mit `SPOTIFY_PC_DEVICE` am PC lief.
+
+## Nachtrag 29.12.2026: Startlied ohne Rückfrage (Ausnahme, Vorgabe aus)
+
+**Freigabe:** Entscheidung des Nutzers vom 29.12., dem Umsetzer über den auftraggebenden Agenten
+weitergegeben, nicht direkt geprüft. Deshalb ist die Ausnahme ausgeschaltet und wirkt erst, wenn
+Master selbst `[startmusik] ohne_rueckfrage = true` in `jarvis.toml` setzt.
+
+**Umfang:** ohne Rückfrage nur genau `spotify_play` mit Back in Black, AC/DC, Art Titel, Gerät Mac
+(`START_SONG_ARGS` in `policy/engine.py`). Ein Cover oder ein anderer Titel wird nie gespielt, läuft
+der Titel schon, wird er nicht neu gestartet. Der Hub lässt die Rückfrage nur weg, wenn zusätzlich
+der Aufruf aus `POST /v1/startmusik` stammt. Alle Verbote davor (Reise, Nacht, Fernkanal, DENY)
+gelten weiter, Audit-Entscheidung `ALLOW_STARTSONG`, ohne Titel. Chat, Sprache, Modell, Aufgaben,
+Nachtschicht, Telegram und Discord fragen wie bisher, auch für dasselbe Lied.
+
+**Schutz gegen Fälschen:** die Route nimmt keine Parameter. Ohne Token zählt sie nur an einem Core,
+der selbst auf einem Mac läuft; sonst braucht das Gerät sein eigenes Token mit dem neuen Recht
+`startmusik` (keines hat es von selbst; `api_token` und das iPhone-Token reichen nicht). Nach einem
+Treffer 10 Minuten keines mehr (nach Fehlern 20 Sekunden), im Speicher des Core: ein Neustart des
+Core setzt die Pause zurück. "Nur beim HUD-Start" stellt das HUD sicher, nicht der Core: ein Gerät
+mit dem Recht, oder ein Programm auf dem Mac, kann genau dieses eine Lied höchstens in diesem Takt
+auslösen.
+
+**Not-Aus:** bricht den wartenden oder laufenden Aufruf ab. Ein Befehl, der schon bei Spotify ist,
+lässt sich nicht zurückholen.
+
+## Nachtrag 29.12.2026: Doppelklatschen und "Hey Jarvis" (Vorgabe aus)
+
+`[voice] klatsch_start` (nur Mac): Doppelklatschen, dann binnen 5 Sekunden "Hey Jarvis". Klatschen
+allein startet dann nichts (auch nicht mit `clap_wake`), "Hey Jarvis" allein bleibt wie bisher. Mit
+Sprecherprüfung wird das Gehörte nach dem Klatschen (höchstens 2 Sekunden) erst geprüft; eine fremde
+Stimme bekommt nur das Zuhören. Ohne Sprecherprüfung gilt wie bisher bei "Hey Jarvis" jede Stimme.
+Bei Stummschaltung ist das Mikrofon zu; nach "Gute Nacht" bleibt es mit diesem
+Schalter fürs Klatschen offen (ADR-023, Ergänzung). Geöffnet wird nur über Vorhandenes: die App "JARVIS HUD" unter
+/Applications, `POST /v1/startmusik` (die Ausnahme oben samt Pause; ist sie aus, spielt die Geste
+nichts) und am PC `/v1/hud/open` mit dem vorhandenen Eintrag `pc_knoten` und Recht `pc_anzeige`. Kein
+Wecken des PC, keine neuen Rechte.

@@ -34,3 +34,21 @@ können, der Core darf aber nie offen im Internet oder im Heimnetz stehen.
 - Zugriffe über das Tailnet brauchen das Zugangstoken (ADR-011). Einzige Ausnahme ist Masters
   Schalter `phone_token = false` für die Handy-Adresse.
 - Der Core ist nur erreichbar, solange der PC läuft.
+
+## Ergänzung 29.12.2026: ein Wecksignal ins Heimnetz (Vorgabe aus)
+
+**Freigabe:** Entscheidung des Nutzers vom 29.12., dem Umsetzer über den auftraggebenden Agenten
+weitergegeben, nicht direkt geprüft. Ausgeschaltet, bis Master selbst die Werte einträgt.
+
+Der Mac darf ein Wake-on-LAN-Paket an den PC senden. Das ist die einzige Ausnahme:
+
+- nur als lokaler Rundruf (`255.255.255.255`, Port 9), nur an `[voice] pc_wecken_mac`;
+- nur, wenn der Router die Gerätenummer `pc_wecken_router` hat (also zu Hause);
+- nur durch die Geste "Doppelklatschen, dann Hey Jarvis/Ultron" (`klatsch_start`), nur wenn der PC
+  gar nicht antwortet (eine Absage heißt: er ist an), höchstens alle 5 Minuten;
+- danach bis 3 Minuten Warten im Hintergrund, dann das vorhandene `/v1/hud/open`. "Stopp", Not-Aus
+  (auch vom HUD), Schlafmodus und Beenden brechen ab;
+- Gerätenummern und Adressen stehen nie in Ausgaben, Logs oder Audit (Audit: nur `pc_wecken`).
+
+Es wird nichts empfangen und kein Dienst im Heimnetz geöffnet. Nicht gebaut: automatische Anmeldung
+am PC.

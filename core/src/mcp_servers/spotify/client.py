@@ -56,6 +56,10 @@ ALLOWED_REQUESTS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 ERROR_TEXTS: dict[str, str] = {
+    "mac_not_configured": (
+        "Der Mac ist für Spotify nicht eingetragen (SPOTIFY_MAC_DEVICE in jarvis.toml)."
+    ),
+    "mac_not_open": "Spotify ist am Mac nicht offen. Bitte dort öffnen und noch einmal sagen.",
     "missing_scope": (
         "Für Playlists braucht Spotify einmal eine neue Anmeldung: jarvis spotify login."
     ),

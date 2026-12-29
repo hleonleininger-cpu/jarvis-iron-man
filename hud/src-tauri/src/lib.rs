@@ -213,6 +213,13 @@ fn events_start(app: AppHandle, hud: State<'_, Hud>) {
                     if let Some(on) = flag_of(&event, "recording") {
                         recording.store(on, Ordering::SeqCst);
                     }
+                    if hides_window(&event) {
+                        if let Some(window) = app.get_webview_window("main") {
+                            // wie beim X: sonst bliebe am Mac ein schwarzer Schreibtisch
+                            let _ = window.set_fullscreen(false);
+                            let _ = window.hide();
+                        }
+                    }
                     if wakes_window(&event) {
                         show_main(&app);
                     }
@@ -342,6 +349,11 @@ async fn stop(app: AppHandle, hud: State<'_, Hud>) -> Result<bool, String> {
 }
 
 #[tauri::command]
+async fn start_song(hud: State<'_, Hud>) -> Result<serde_json::Value, String> {
+    hud.core.start_song().await
+}
+
+#[tauri::command]
 async fn tiles(hud: State<'_, Hud>) -> Result<serde_json::Value, String> {
     hud.core.tiles().await
 }
@@ -373,6 +385,11 @@ pub fn wakes_window(event: &ServerEvent) -> bool {
     event.event == "show"
         || (event.event == "state"
             && event.data.get("state").and_then(|v| v.as_str()) == Some("HÖRT ZU"))
+}
+
+/// "hide": Ruhe nach "Gute Nacht" (ADR-023). Nur ausblenden, Tray und Not-Aus-Kürzel bleiben.
+pub fn hides_window(event: &ServerEvent) -> bool {
+    event.event == "hide"
 }
 
 /// Feld `on` eines Zustands-Ereignisses (`kind`) oder seines Eintrags im Snapshot.
@@ -1003,7 +1020,8 @@ pub fn run() {
             shortcut_problems,
             overlay_state,
             overlay_hit,
-            tiles
+            tiles,
+            start_song
         ])
         .build(tauri::generate_context!())
         .expect("JARVIS HUD konnte nicht starten")
@@ -1132,6 +1150,8 @@ mod tests {
         assert!(!wakes_window(&event("state", "WARTET")));
         assert!(!wakes_window(&event("mic", "HÖRT ZU")));
         assert!(wakes_window(&event("show", "")));
+        assert!(hides_window(&event("hide", "")));
+        assert!(!hides_window(&event("state", "SCHLAF")));
     }
 
     #[test]

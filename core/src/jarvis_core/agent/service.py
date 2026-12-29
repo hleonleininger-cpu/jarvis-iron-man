@@ -79,9 +79,15 @@ from jarvis_core.mcp_hub import (
     mail_to_self,
     safe_tool_name,
 )
-from jarvis_core.mcp_hub.hub import AWAY_MESSAGE, SCREEN_OFF_MESSAGE, USER_DECLINED_MESSAGE
+from jarvis_core.mcp_hub.hub import (
+    AWAY_MESSAGE,
+    SCREEN_OFF_MESSAGE,
+    USER_DECLINED_MESSAGE,
+    current_start_song,
+)
 from jarvis_core.mcp_hub.select import Selection, ToolSelector
 from jarvis_core.policy import Decision, RiskClass, decide
+from jarvis_core.policy.engine import START_SONG_ARGS, START_SONG_TOOL
 from jarvis_core.status import MAX_TEXT, StatusBus
 from mcp_servers.ollama_names import cloud_refusal, is_cloud_model
 
@@ -278,6 +284,8 @@ NIGHT_COMMANDS = frozenset(
     }
 )
 EMERGENCY_STOP_TOOL = "emergency_stop"  # Name des Audit-Eintrags (kein Werkzeug des Modells)
+START_SONG_PAUSE_SECONDS = 600.0  # nach dem Startlied so lange keins mehr
+START_SONG_RETRY_SECONDS = 20.0  # nach einem Fehlschlag
 PC_STOP_TOOL = "pc_notaus"  # Werkzeug von `pcnode`: Not-Aus am PC
 RECORDING_TOOL = "recording"  # Audit-Eintrag der Aufnahme (M4.14), ohne Inhalt
 SCREEN_SECONDS = 180.0  # so lange darf das lokale Bildmodell brauchen
@@ -567,8 +575,9 @@ class ChatService:
         self._run_lock = asyncio.Lock()
         self._waiting = 0
         # Laufende und wartende Anfragen (für den Not-Aus) und die davon per Not-Aus beendeten.
-        self._tasks: set[asyncio.Task[None]] = set()
-        self._stopped: set[asyncio.Task[None]] = set()
+        self._tasks: set[asyncio.Task[Any]] = set()
+        self._stopped: set[asyncio.Task[Any]] = set()
+        self._start_song_free_at = 0.0  # monotone Uhr: vorher kein Startlied
         self.stop_count = 0  # zählt Not-Aus-Auslösungen (siehe `stream`, Parameter accepted_at)
         # Aktionen auf eigenen Geräten (ADR-053); nur der Server mit [geraete] setzt sie.
         self.fernaktionen: fernaktionen.ActionHub | None = None
@@ -724,6 +733,47 @@ class ChatService:
                 await hub.call_internal(server, PC_STOP_TOOL, RiskClass.WRITE_LOCAL)
         except Exception as exc:
             log.warning("pc_stop_failed", error=type(exc).__name__)
+
+    async def start_song(self) -> dict[str, str]:
+        """Das feste Startlied des Mac-HUD ohne Rückfrage (ADR-026, Nachtrag). `status`: aus
+        (nicht eingeschaltet), zu_oft, spielt, laeuft, abgebrochen (Not-Aus) oder fehler."""
+        if not self.hub.start_song_free:
+            return {"status": "aus"}
+        now = time.monotonic()
+        if now < self._start_song_free_at:
+            return {"status": "zu_oft"}
+        self._start_song_free_at = now + START_SONG_RETRY_SECONDS  # auch gegen Gleichzeitiges
+        task = asyncio.create_task(self._play_start_song(self.stop_count))
+        self._tasks.add(task)  # der Not-Aus bricht ihn ab
+        try:
+            said = await task
+        except asyncio.CancelledError:
+            if task not in self._stopped:
+                task.cancel()
+                raise
+            return {"status": "abgebrochen"}
+        finally:
+            self._tasks.discard(task)
+            self._stopped.discard(task)
+        if said["status"] in ("spielt", "laeuft"):
+            self._start_song_free_at = time.monotonic() + START_SONG_PAUSE_SECONDS
+        return said
+
+    async def _play_start_song(self, stop: int) -> dict[str, str]:
+        current_channel.set("api")  # gilt nur in diesem Lauf
+        queue: asyncio.Queue[StreamEvent | BaseException | None] = asyncio.Queue()
+        async with self._turn(queue), self.hub:
+            if stop != self.stop_count:
+                return {"status": "abgebrochen"}
+            current_start_song.set(True)
+            result: Any = await self.hub.call_confirmed(START_SONG_TOOL, dict(START_SONG_ARGS))
+        if not isinstance(result, dict):
+            said = result if isinstance(result, str) else "Spotify ist hier nicht verbunden."
+            return {"status": "fehler", "text": said}
+        data = cast("dict[str, Any]", result)
+        if data.get("ok") is not True:
+            return {"status": "fehler", "text": befehle.failure_text(data) or "Spotify-Fehler."}
+        return {"status": "laeuft" if data.get("schon") else "spielt"}
 
     async def stream(
         self,
@@ -2131,6 +2181,8 @@ class ChatService:
             if not artist:
                 return "Gerade läuft kein Lied, von dem ich ausgehen kann."
             tool, args = "spotify_play", {"suchbegriff": artist, "art": "artist"}
+        if command.app == "mac" and tool == "spotify_play":
+            args["geraet"] = "mac"
         result: Any = await self.hub.call_confirmed(tool, args)
         return (
             None
@@ -2915,6 +2967,7 @@ def build_service(
         settings.mcp_servers, audit, name, log_dir=settings.data_dir / "logs", status=status
     )
     hub.night_servers = frozenset(settings.nachtschicht.server)
+    hub.start_song_free = settings.startmusik.ohne_rueckfrage
     hub.remote_servers = {
         "telegram": frozenset(settings.telegram.server),
         "discord": frozenset(settings.discord.server),
