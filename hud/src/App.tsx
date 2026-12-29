@@ -9,15 +9,18 @@ import { SafeBoundary } from "./components/SafeBoundary";
 import { SettingsMenu } from "./components/SettingsMenu";
 import { StopButton } from "./components/StopButton";
 import { TeamView } from "./components/TeamView";
+import { KernView } from "./components/KernView";
 import { TileGrid } from "./components/TileGrid";
 import { Visualizer } from "./components/Visualizer";
 import { loadSettings, saveSettings, type Settings } from "./settings";
+import { claimStart, START_SONG, START_WINDOW_MS } from "./startmusik";
 import { createSounds, type SoundName } from "./sound";
 import { wants3d } from "./hologram";
 import { keys } from "./keys";
 import { FloatingBall } from "./components/FloatingBall";
 import type { HitRect } from "./floating";
 import { focusOf, overlayPanels } from "./situation";
+import { litOf } from "./kern";
 import { isScheme, nextScheme, showFull, THEME_KEYS, themeVars } from "./orb";
 import { cameraOn, initialState, micOf, reducer, ringOf, type Ring } from "./state";
 import { parseTiles, type Tiles } from "./tiles";
@@ -201,6 +204,22 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
       .finally(() => dispatch({ type: "chat_end" }));
   };
 
+  // Startmusik der Kern-Ansicht: einmal je Programmstart, beim ersten Verbinden. Zeigt das HUD den
+  // PC, geht nichts hinaus: die Musik liefe nicht sicher auf diesem Rechner.
+  const born = useRef(now());
+  const startSong = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (startSong.current === null) startSong.current = claimStart() && settings.view === "kern";
+    if (!startSong.current || !state.connected) return;
+    startSong.current = false;
+    if (settings.view !== "kern" || !settings.startMusic || now() - born.current > START_WINDOW_MS) return;
+    if (state.peer === "pc") {
+      dispatch({ type: "notice", text: "Startmusik läuft nicht: dieses HUD zeigt den PC, die Musik liefe nicht am Mac." });
+    } else send(START_SONG);
+    // Nur das Verbinden löst aus; spätere Änderungen an den Einstellungen nicht.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.connected]);
+
   const answer = (id: string, approve: boolean) => {
     // Die Karte verschwindet erst, wenn der Core die Antwort angenommen hat.
     return transport.confirm(id, approve).then((ok) => dispatch({ type: ok ? "confirm_answered" : "confirm_failed", id }));
@@ -236,26 +255,29 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   const current = Math.max(clock, now());
   const stopped = state.stoppedAt !== null && current - state.stoppedAt < STOP_NOTICE_MS;
   const ring = ringOf(state, current);
-  const brain = !overlay && !showFull(settings.view);
-  const full = !overlay && !brain;
+  const kern = !overlay && settings.view === "kern";
+  const brain = !overlay && !kern && !showFull(settings.view);
+  const full = !overlay && !brain && !kern;
+  const calm = brain || kern; // die ruhigen Ansichten: wenig Text, Felder nur bei Bedarf
   const travelling = state.peer === "reise";
   const linked = travelling ? "Getrennt, Reisemodus" : state.peer === "pc" ? "PC verbunden" : "Core verbunden";
   // Die Gehirn-Ansicht blendet "verbunden" aus; den Reisemodus nie.
-  const hushed = brain && state.connected && !travelling;
+  const hushed = calm && state.connected && !travelling;
   const meeting = !overlay && inMeeting(state, current);
   const threeD = !webglFailed && full && wants3d(settings.threeD);
   // Situatives HUD (M3.7): was gerade wichtig ist, steht vorn; im Overlay nur das.
   const { focus, why } = focusOf({ state, tiles, now: current });
   // Gehirn-Ansicht (M3.13): nur die Kugel; Arbeit, Termin und Rückfrage holen ihr Panel nach vorn.
-  const shown = overlay || brain ? overlayPanels(focus) : { activity: true, tiles: true };
+  const panels = overlay || calm ? overlayPanels(focus) : { activity: true, tiles: true };
+  const shown = kern ? { ...panels, activity: false } : panels; // dort leuchtet, wer arbeitet
   const spoken = [...state.messages].reverse().find((m) => m.role !== "me");
   const caption = spoken ? (spoken.text.length > CAPTION_CHARS ? `${spoken.text.slice(0, CAPTION_CHARS)} …` : spoken.text) : null;
   // Gesicht statt Kugel; im Overlay bleibt immer die Kugel (schwebend).
-  const face = settings.look === "gesicht" && !webglFailed && !meeting && (brain || threeD);
-  const orbOn = !face && !meeting && !webglFailed && (brain || threeD || overlay);
+  const face = !kern && settings.look === "gesicht" && !webglFailed && !meeting && (brain || threeD);
+  const orbOn = !kern && !face && !meeting && !webglFailed && (brain || threeD || overlay);
   // Still nur, solange nichts gebraucht wird: Rückfrage, Fehler, Not-Aus und gewünschte Ansichten bleiben sichtbar.
   const needed = !state.connected || state.confirms.length > 0 || typing || stopped || state.stopFailed;
-  const quiet = brain && !touched && !needed && !meeting && ring !== "error" && focus !== "ansicht";
+  const quiet = calm && !touched && !needed && !meeting && ring !== "error" && focus !== "ansicht";
   const toggleFullscreen = () => {
     try {
       if (document.fullscreenElement) void document.exitFullscreen();
@@ -296,8 +318,19 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   }, [state.connected, ring, state.confirms.length, state.stoppedAt, state.stopFailed, state.remindedAt, play]);
 
   return (
-    <div className={`hud${overlay ? " overlay" : ""}${brain ? " brain" : ""}${full ? " full" : ""}${face ? " face" : ""}${quiet ? " quiet" : ""}${ring === "speaking" ? " talking" : ""}${state.inputActive ? " input-active" : ""}`}>
+    <div className={`hud${overlay ? " overlay" : ""}${brain ? " brain" : ""}${full ? " full" : ""}${face ? " face" : ""}${kern ? " kern" : ""}${kern && typing ? " typing" : ""}${quiet ? " quiet" : ""}${ring === "speaking" ? " talking" : ""}${state.inputActive ? " input-active" : ""}`}>
       {booting ? <BootSequence connected={state.connected} onDone={endBoot} /> : null}
+      {kern ? (
+        <KernView
+          ring={ring}
+          lit={litOf(state, current)}
+          colors={state.teamColors}
+          name={state.assistant}
+          mic={micOf(state, current)}
+          level={state.level}
+          now={now}
+        />
+      ) : null}
       {face ? (
         <SafeBoundary onError={noWebgl}>
           <Suspense fallback={null}>
@@ -306,7 +339,7 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
         </SafeBoundary>
       ) : null}
       <header className="top">
-        {brain ? null : <h1>J.A.R.V.I.S.</h1>}
+        {calm ? null : <h1>J.A.R.V.I.S.</h1>}
         <span
           className={`link link-${state.connected && !travelling ? "up" : "down"}`}
           title={state.connected ? linked : undefined}
@@ -320,7 +353,7 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
             Modus: {state.mode}
           </span>
         ) : null}
-        {state.model !== null ? (
+        {state.model !== null && !kern ? (
           <span className="mode-badge" title="Dieses Modell hat zuletzt geantwortet.">
             {state.model}
           </span>
@@ -356,10 +389,10 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
       ) : null}
       <main className={`focus-${focus}`} data-why={why}>
         <div className="center">
-          {meeting ? (
+          {meeting && !kern ? (
             <TeamView speaking={state.agent} colors={state.teamColors} drawn={!webglFailed} onFail={noWebgl} />
           ) : null}
-          {meeting ? null : <FloatingBall active={overlay} report={reportBall}>
+          {meeting || kern ? null : <FloatingBall active={overlay} report={reportBall}>
             <StateRing ring={ring} mic={micOf(state, current)} flat={!orbOn && !face} onDoubleClick={overlay ? undefined : toggleFullscreen}>
               {orbOn ? (
                 <SafeBoundary onError={noWebgl}>
@@ -371,7 +404,7 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
               {orbOn || face ? null : <Visualizer level={state.level} now={now} />}
             </StateRing>
           </FloatingBall>}
-          {brain && caption ? (
+          {calm && caption ? (
             <p className="caption" aria-live="polite">
               {caption}
             </p>
@@ -385,9 +418,9 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
         {shown.activity ? <ActivityList activities={state.activities} focused={focus === "activity"} /> : null}
         {overlay || (brain && !typing) ? null : <ChatPanel messages={state.messages} busy={state.chatting} name={state.assistant} onSend={send} />}
       </main>
-      {brain ? (
+      {calm ? (
         <button type="button" className="keyboard" aria-pressed={typing} onClick={() => setTyping((open) => !open)}>
-          {typing ? "Schließen" : "Tastatur"}
+          {typing ? "Schließen" : kern ? "Verlauf" : "Tastatur"}
         </button>
       ) : null}
       {shown.tiles || meeting ? <TileGrid

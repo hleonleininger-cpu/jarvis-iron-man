@@ -13,6 +13,7 @@ export function SettingsMenu({ settings, onChange }: { settings: Settings; onCha
           <select value={settings.view} onChange={(e) => onChange({ ...settings, view: e.target.value as Settings["view"] })}>
             <option value="gehirn">nur das Gehirn</option>
             <option value="voll">alles</option>
+            <option value="kern">Kern mit Team</option>
           </select>
         </label>
         <label>
@@ -35,6 +36,10 @@ export function SettingsMenu({ settings, onChange }: { settings: Settings; onCha
         <label>
           <input type="checkbox" checked={settings.boot} onChange={(e) => onChange({ ...settings, boot: e.target.checked })} />
           Startanimation
+        </label>
+        <label title="Gilt für die Kern-Ansicht: beim Programmstart einmal Spotify, mit der gewohnten Rückfrage.">
+          <input type="checkbox" checked={settings.startMusic} onChange={(e) => onChange({ ...settings, startMusic: e.target.checked })} />
+          Startmusik (Kern-Ansicht)
         </label>
         <label>
           <input type="checkbox" checked={settings.sound} onChange={(e) => onChange({ ...settings, sound: e.target.checked })} />

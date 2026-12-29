@@ -12,8 +12,9 @@ export interface Settings {
   volume: number; // 0..1
   threeD: ThreeD; // 3D-Ansicht (M3.10): "auto" = ab Profil M
   scheme: Scheme; // Farbschema (M3.12), auch per Sprache
-  view: View; // Ansicht (M3.13): nur die Kugel ("gehirn") oder alles ("voll")
+  view: View; // Ansicht (M3.13): nur die Kugel ("gehirn"), alles ("voll") oder Kern mit Team ("kern")
   look: Look; // Aussehen (M17.11): Staubkugel oder Gesicht
+  startMusic: boolean; // Kern-Ansicht: beim Programmstart einmal das Startlied (mit Rückfrage)
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -24,6 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
   scheme: "rot",
   view: "gehirn",
   look: "kugel",
+  startMusic: true,
 };
 const KEY = "jarvis.hud.settings";
 
@@ -34,13 +36,14 @@ export function loadSettings(storage: Pick<Storage, "getItem"> | undefined = glo
     const value = raw as Partial<Record<keyof Settings, unknown>>;
     const threeD = value.threeD === "an" || value.threeD === "aus" || value.threeD === "auto" ? value.threeD : DEFAULT_SETTINGS.threeD;
     const scheme = isScheme(value.scheme) ? value.scheme : DEFAULT_SETTINGS.scheme;
-    const view = value.view === "gehirn" || value.view === "voll" ? value.view : DEFAULT_SETTINGS.view;
+    const view = value.view === "gehirn" || value.view === "voll" || value.view === "kern" ? value.view : DEFAULT_SETTINGS.view;
     const look = value.look === "kugel" || value.look === "gesicht" ? value.look : DEFAULT_SETTINGS.look;
     return {
       look,
       threeD,
       scheme,
       view,
+      startMusic: typeof value.startMusic === "boolean" ? value.startMusic : DEFAULT_SETTINGS.startMusic,
       boot: typeof value.boot === "boolean" ? value.boot : DEFAULT_SETTINGS.boot,
       sound: typeof value.sound === "boolean" ? value.sound : DEFAULT_SETTINGS.sound,
       volume:

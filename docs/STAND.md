@@ -1,5 +1,13 @@
 # Stand von JARVIS (24.12.2026)
 
+## Stand 29.12.2026 (Zweig `claude/v1-kern-ansicht`, nur im Demo-Modus und mit Tests)
+
+Neue HUD-Ansicht "Kern mit Team" (Einstellungen, Ansicht; Vorgabe bleibt die Gehirn-Ansicht).
+Startmusik: beim ersten Verbinden je Programmstart schickt das HUD "Spiele Back in Black von AC/DC"
+über den normalen Chat (Spotify, Policy, Rückfrage), abschaltbar, **nur wenn das HUD den Core am
+selben Rechner zeigt**. Am Mac mit `hud_pc` spielt nichts: `spotify_play` kennt kein Ziel "dieser
+Mac", und die Liste der Aktionen PC -> Mac kann keinen Titel abspielen. An keinem Gerät geprüft.
+
 ## Stand 28.12.2026 (Zweig `claude/v1-abgleich`, nur mit Testdaten)
 
 ADR-061: Konfliktverfahren für `jarvis abgleich`. Die Mac-Fassung wird am PC aufbewahrt und dort
