@@ -1,5 +1,6 @@
 import { SCHEMES } from "../orb";
 import type { Settings } from "../settings";
+import { shortcutList } from "../shortcuts";
 
 /** Kleines Einstellungsmenü: Ansicht, Farbschema, Startanimation, Töne, Lautstärke. */
 export function SettingsMenu({ settings, onChange }: { settings: Settings; onChange: (next: Settings) => void }) {
@@ -65,6 +66,17 @@ export function SettingsMenu({ settings, onChange }: { settings: Settings; onCha
             onChange={(e) => onChange({ ...settings, volume: Number(e.target.value) })}
           />
         </label>
+        <details className="shortcuts">
+          <summary>Tastenkürzel</summary>
+          <dl>
+            {shortcutList().map((row) => (
+              <div key={row.key}>
+                <dt>{row.key}</dt>
+                <dd>{row.text}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
       </div>
     </details>
   );

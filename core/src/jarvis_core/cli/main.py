@@ -17,6 +17,7 @@ import webbrowser
 from collections.abc import Callable
 from contextlib import suppress
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -47,6 +48,7 @@ from jarvis_core.audit import AuditError, AuditLog
 from jarvis_core.cli import autostart as autostart_task
 from jarvis_core.cli import selfcare as selfcare_cli
 from jarvis_core.cli import wache
+from jarvis_core.cli.zugang import LateAccessServer
 from jarvis_core.config import (
     ConfigFileMissing,
     Settings,
@@ -344,17 +346,15 @@ def serve(
     pid_file.write_text(str(os.getpid()), encoding="utf-8")
     try:
         if settings.phone_host:  # zwei Adressen: dieser Rechner und das Handy
-            access = "mit Token" if settings.phone_token else "OHNE Token, für jedes Tailnet-Gerät"
-            typer.echo(
-                f"Handy: http://{settings.phone_host}:{settings.port} (Zugang {access}).",
-                err=True,
-            )
-            sockets = [_listen(settings.host, settings.port)]
-            sockets.append(_listen(settings.phone_host, settings.port))
             config = uvicorn.Config(
                 app_, log_config=None, timeout_graceful_shutdown=SHUTDOWN_SECONDS
             )
-            uvicorn.Server(config).run(sockets=sockets)
+            server = LateAccessServer(
+                config,
+                partial(_listen, settings.phone_host, settings.port),
+                partial(_report_phone_access, settings),
+            )
+            server.run(sockets=[_listen(settings.host, settings.port)])
         else:
             uvicorn.run(
                 app_,
@@ -597,43 +597,44 @@ def _listen(host: str, port: int) -> socket.socket:
     sock = socket.socket(family, socket.SOCK_STREAM)
     if os.name != "nt":
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    sock.bind((host.strip("[]"), port))
+    try:
+        sock.bind((host.strip("[]"), port))
+    except OSError:
+        sock.close()
+        raise
     return sock
 
 
 def _phone_access(settings: Settings) -> tuple[Settings, str | None]:
-    """Prüft vor dem Start, ob der Handy-Zugang geht. Sonst läuft JARVIS nur lokal weiter:
-    ein fehlendes Token oder getrenntes Tailscale darf den Mac nicht lahmlegen."""
-    host = settings.phone_host or ""
-    if not settings.phone_token:
-        try:
-            _listen(host, settings.port).close()
-        except OSError:
-            typer.echo(
-                f"WARNUNG: Handy-Zugang aus: {host}:{settings.port} nicht verfügbar.", err=True
-            )
-            return settings.model_copy(update={"phone_host": None}), None
-        # Ein vorhandenes Token trotzdem laden: "HUD öffnen" verlangt es von außen immer.
-        try:
-            return settings, read_secret_field("api_token", "token")
-        except SecretsError:
-            return settings, None
+    """Prüft vor dem Start, ob der Handy-Zugang geht. Ohne nötiges Token läuft JARVIS nur lokal:
+    das darf den Rechner nicht lahmlegen. Ob es die Adresse schon gibt, zählt hier nicht, der
+    Zugang öffnet sich sonst später (LateAccessServer)."""
     try:
+        # Auch bei `phone_token = false` laden: "HUD öffnen" verlangt es von außen immer.
         token = read_secret_field("api_token", "token")
     except SecretsError:
         token = None
-    reason = None
-    if token is None:
-        reason = "kein Zugangstoken (erzeugen mit: jarvis secrets generate api_token)"
-    else:
-        try:
-            _listen(host, settings.port).close()
-        except OSError:
-            reason = f"{host}:{settings.port} nicht verfügbar (ist Tailscale verbunden?)"
-    if reason is None:
-        return settings, token
-    typer.echo(f"WARNUNG: Handy-Zugang aus: {reason}.", err=True)
-    return settings.model_copy(update={"phone_host": None}), None
+    if token is None and settings.phone_token:
+        typer.echo(
+            "WARNUNG: Handy-Zugang aus: kein Zugangstoken "
+            "(erzeugen mit: jarvis secrets generate api_token).",
+            err=True,
+        )
+        return settings.model_copy(update={"phone_host": None}), None
+    return settings, token
+
+
+def _report_phone_access(settings: Settings, is_open: bool) -> None:
+    address = f"{_url_host(settings.phone_host or '')}:{settings.port}"
+    if is_open:
+        access = "mit Token" if settings.phone_token else "OHNE Token, für jedes Tailnet-Gerät"
+        typer.echo(f"Handy: http://{address} (Zugang {access}).", err=True)
+        return
+    typer.echo(
+        f"WARNUNG: Handy-Zugang wartet: {address} nicht verfügbar (ist Tailscale verbunden?). "
+        "Er öffnet sich von selbst, sobald es die Adresse gibt.",
+        err=True,
+    )
 
 
 def _ensure_port_free(host: str, port: int) -> None:

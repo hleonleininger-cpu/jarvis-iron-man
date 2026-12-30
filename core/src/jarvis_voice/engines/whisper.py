@@ -21,7 +21,8 @@ GERMAN_WORDS = (
     "Guten Morgen. Wie geht's dir? Trag einen Termin ein. Stell einen Timer. Spiele Musik auf "
     "Spotify. Nächstes Lied. Voriges Lied. Habe ich neue Mails? Notiere, Einkaufsliste, "
     "Hausaufgaben, Wetter in Dortmund. Countdown. Suit up. Ultron-Stimme an. Normale Stimme. "
-    "Teammeeting. Fokusmodus. Scann das Blatt. TextEdit, Editor, Word, Pages."
+    "Teammeeting. Fokusmodus. Scann das Blatt. Öffne Safari am Mac. Lautstärke am Mac auf 40. "
+    "TextEdit, Editor, Word, Pages."
 )
 
 # Aus Rauschen und Brummen "hört" Whisper Abspänne aus seinen Lerndaten (gemessen 23.12.:

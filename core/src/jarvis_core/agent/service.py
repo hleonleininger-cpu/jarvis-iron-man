@@ -1823,6 +1823,9 @@ class ChatService:
             )  # fmt: skip
             if target is not None:
                 self.record_event(channel, f"geraet_{target}", "READ", "ALLOW", "ok")
+            if action == "app" and outcome == "ok":
+                # Das HUD am Mac macht der App Platz; welche App es war, sagt das Ereignis nie.
+                self.status.publish("mac_window", on=True)
         queue.put_nowait(TextDelta(said))
         queue.put_nowait(None)
         return True

@@ -28,3 +28,15 @@ Betriebssystem-Attrappe; an keinem Gerät.
 - Bleibt die Verbindung beim Ausliefern hängen, kann der Mac eine Aktion noch bis zu 45 s später
   ausführen, während der PC schon "unklar" gemeldet hat. Wiederholt wird nichts.
 - Jeder in Hörweite kann die vier Aktionen auslösen (so freigegeben).
+
+## Nachtrag 29.12.2026: "am Mac" wurde als "am Markt" gehört
+Am Gerät scheiterte "Öffne Safari am Mac" dreimal. Nachgestellt mit künstlicher Stimme und
+`whisper-small` am PC: 0 von 20 Sätzen mit "am Mac" richtig, mit zwei Beispielsätzen im Worthinweis
+20 von 20. In 23 Gegenproben blieb "am Markt" erhalten, ein Satz wurde schlechter gehört. Zusätzlich
+zählt ein verhörtes "am Markt/Mack/Mark" als "am Mac", aber nur bei einer App mit einem Wort,
+Lautstärke oder Medien, nie bei einer Mitteilung. Nicht am Gerät geprüft.
+
+## Nachtrag 29.12.2026: lauter und leiser
+Von Master freigegeben: `lautstaerke` nimmt statt `prozent` auch `richtung` (`lauter` oder `leiser`),
+ein Schritt von 6 Punkten. Weiter nur mit "am Mac" im Satz und nur, wenn der Mac `lautstaerke`
+erlaubt. Ein Mac mit altem Stand lehnt das unbekannte Feld ab. Nicht am Gerät geprüft.

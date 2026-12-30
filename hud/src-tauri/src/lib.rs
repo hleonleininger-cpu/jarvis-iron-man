@@ -199,6 +199,11 @@ fn events_start(app: AppHandle, hud: State<'_, Hud>) {
                     if let Some(open) = flag_of(&event, "app_window").filter(|_| fresh) {
                         set_beside(&app, open);
                     }
+                    // Am Mac öffnete eine Aktion des PCs eine App (ADR-053): ebenso Platz machen
+                    if let Some(open) = mac_window_of(&event).filter(|_| cfg!(target_os = "macos"))
+                    {
+                        set_beside(&app, open);
+                    }
                     // "Öffne JARVIS am PC" holt es auch dann, wenn es zurückgetreten ist
                     if event.event == "show" {
                         if let Some(hud) = app.try_state::<Hud>() {
@@ -387,6 +392,12 @@ fn overlay_state(hud: State<'_, Hud>) -> bool {
 /// Stand des Bildschirm-Schalters aus einem Ereignis, falls es ihn enthält.
 pub fn screen_switch_of(event: &ServerEvent) -> Option<bool> {
     flag_of(event, "screen_switch")
+}
+
+/// Eine Aktion des PCs hat am Mac eine App geöffnet: das HUD am Mac macht ihr Platz wie bei einer
+/// eigenen App. Ein `app_window` vom PC meint dagegen eine App am PC und zählt hier nie.
+pub fn mac_window_of(event: &ServerEvent) -> Option<bool> {
+    flag_of(event, "mac_window")
 }
 
 /// Der Sprachclient hört zu (Wake Word erkannt oder Folgefrage): dann soll das Fenster aufgehen.
@@ -1177,6 +1188,19 @@ mod tests {
         assert!(wakes_window(&event("show", "")));
         assert!(hides_window(&event("hide", "")));
         assert!(!hides_window(&event("state", "SCHLAF")));
+    }
+
+    #[test]
+    fn an_app_opened_by_an_action_at_the_mac_makes_room() {
+        let event = |name: &str, data: serde_json::Value| ServerEvent {
+            event: name.to_string(),
+            data: data.as_object().cloned().unwrap_or_default(),
+        };
+        let opened = event("mac_window", serde_json::json!({"on": true}));
+        assert_eq!(mac_window_of(&opened), Some(true));
+        // eine App am PC (app_window) verschiebt das HUD am Mac nie
+        let at_pc = event("app_window", serde_json::json!({"on": true}));
+        assert_eq!(mac_window_of(&at_pc), None);
     }
 
     #[test]

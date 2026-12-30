@@ -41,6 +41,11 @@ MAC = "100.64.0.7"
         ("Bitte starte die App Musik auf dem MacBook", ("app", {"name": "Musik"})),
         ("Stell die Lautstärke am Mac auf 30", ("lautstaerke", {"prozent": 30})),
         ("Lautstärke am Mac auf 100 Prozent", ("lautstaerke", {"prozent": 100})),
+        ("Mach lauter am Mac", ("lautstaerke", {"richtung": "lauter"})),
+        ("Mach die Musik am Mac etwas leiser.", ("lautstaerke", {"richtung": "leiser"})),
+        ("Am Laptop bitte leiser", ("lautstaerke", {"richtung": "leiser"})),
+        ("Mach lauter", None),
+        ("Warum ist es am Mac lauter?", None),
         ("Pausiere die Musik am Mac", ("medien", {"befehl": "stopp"})),
         ("Nächstes Lied am Mac", ("medien", {"befehl": "weiter"})),
         ("Voriges Lied am Mac", ("medien", {"befehl": "zurueck"})),
@@ -63,6 +68,34 @@ def test_only_the_whole_sentence_is_an_order(said: str, expected: Any) -> None:
 
 
 @pytest.mark.parametrize(
+    ("heard", "expected"),
+    [  # so hörte Whisper "am Mac" am PC (29.12., künstliche Stimmen)
+        ("Öffne Safari am Markt.", ("app", {"name": "Safari"})),
+        ("Öffne Safari am Mack.", ("app", {"name": "Safari"})),
+        ("Stell die Lautstärke am Markt auf 30.", ("lautstaerke", {"prozent": 30})),
+        ("Stell die Lautstärke am Mack auf 30.", ("lautstaerke", {"prozent": 30})),
+        ("Stell die Lautstärke am Markoff 30.", ("lautstaerke", {"prozent": 30})),
+        ("Stell die Lautstärke am Markauf 30.", ("lautstaerke", {"prozent": 30})),
+        ("Mach lauter am Markt.", ("lautstaerke", {"richtung": "lauter"})),
+        ("Nächstes Lied am Markt.", ("medien", {"befehl": "weiter"})),
+        ("Pausiere die Musik am Markt.", ("medien", {"befehl": "stopp"})),
+        # Kein Auftrag an den Mac: hier ist der Markt gemeint
+        ("Wo ist die Apotheke am Markt?", None),
+        ("Wie wird das Wetter am Markt morgen?", None),
+        ("Trag einen Termin am Markt für morgen ein.", None),
+        ("Notiere Treffen am Markt um 8.", None),
+        ("Öffne den Stadtplan am Markt.", None),
+        ("Öffne Apotheke Nord am Markt.", None),
+        ("Zeig die Nachricht Treffen am Markt", None),
+        ("Zeig die Mitteilung Treffen um 8 am Markt", None),
+        ("Stell die Lautstärke am Markt auf 300.", None),
+    ],
+)
+def test_misheard_mac_counts_only_in_a_real_order(heard: str, expected: Any) -> None:
+    assert fernaktionen.parse_order(heard) == expected
+
+
+@pytest.mark.parametrize(
     ("action", "args"),
     [
         ("shell", {"befehl": "rm"}),
@@ -73,6 +106,10 @@ def test_only_the_whole_sentence_is_an_order(said: str, expected: Any) -> None:
         ("lautstaerke", {"prozent": 101}),
         ("lautstaerke", {"prozent": "30"}),
         ("lautstaerke", {"prozent": True}),
+        ("lautstaerke", {"richtung": "stumm"}),
+        ("lautstaerke", {"richtung": 1}),
+        ("lautstaerke", {"richtung": "lauter", "prozent": 30}),
+        ("medien", {"richtung": "lauter"}),
         ("medien", {"befehl": "video_stopp"}),
         ("mitteilung", {"text": "x" * 201}),
         ("mitteilung", {"text": ""}),
@@ -101,6 +138,9 @@ class FakeMac:
 
     def set_volume_percent(self, percent: int) -> None:
         self.done.append(("lautstaerke", percent))
+
+    def volume(self, action: str, steps: int) -> None:
+        self.done.append((action, steps))
 
     def media(self, action: str) -> None:
         self.done.append(("medien", action))
@@ -135,6 +175,17 @@ async def test_the_mac_decides_and_runs_each_number_once(tmp_path: Path) -> None
     rows = _rows(tmp_path / "mac-audit.db")
     assert [r[3] for r in rows] == ["ALLOW", "DENY", "DENY", "DENY", "DENY"]
     assert all("Safari" not in "".join(r) for r in rows)
+
+
+async def test_louder_and_quieter_need_the_volume_right_on_the_mac(tmp_path: Path) -> None:
+    mac = FakeMac()
+    executor = _executor(tmp_path, mac, actions=["lautstaerke"])
+    assert await executor.run("1", "lautstaerke", {"richtung": "lauter"}) == "ok"
+    assert await executor.run("2", "lautstaerke", {"richtung": "leiser"}) == "ok"
+    assert mac.done == [("lauter", 1), ("leiser", 1)]
+    without = _executor(tmp_path, mac, actions=["app"])
+    assert await without.run("3", "lautstaerke", {"richtung": "lauter"}) == "abgelehnt"
+    assert len(mac.done) == 2
 
 
 @dataclass
@@ -205,17 +256,23 @@ async def _stack(tmp_path: Path, connect: bool = True, right: bool = True) -> As
 @pytest.mark.parametrize("who", ["pc", "mac"])
 async def test_own_order_runs_at_once_without_question(tmp_path: Path, who: str) -> None:
     async with _stack(tmp_path) as stack:
-        for text in ("Öffne Safari am Mac", "Zeig am Mac die Mitteilung geheimes Wort"):
+        for text in (
+            "Öffne Safari am Mac",
+            "Zeig am Mac die Mitteilung geheimes Wort",
+            "Mach lauter am Mac",
+        ):
             answer = await stack.ask(text, who)
             assert "Am Mac erledigt" in answer and "event: confirm" not in answer
         assert stack.mac.done == [
             ("app", "/Applications/Safari.app"),
             ("mitteilung", "geheimes Wort"),
+            ("lauter", 1),
         ]
         audit = Settings(data_dir=stack.data).audit_db_path
         assert [r[1:] for r in _rows(audit)] == [
             ("mac_app", "WRITE_LOCAL", "ALLOW", "ok"),
             ("mac_mitteilung", "WRITE_LOCAL", "ALLOW", "ok"),
+            ("mac_lautstaerke", "WRITE_LOCAL", "ALLOW", "ok"),
         ]
         for path in (audit, tmp_path / "mac-audit.db"):
             assert b"geheimes" not in path.read_bytes() and b"Safari" not in path.read_bytes()
@@ -275,3 +332,16 @@ async def test_no_answer_is_unclear_and_the_emergency_stop_drops_it(tmp_path: Pa
             stack.app.state.service.emergency_stop("api")
             await asyncio.wait_for(running, 10)
             assert not hub.answer(action.id, "mac", "ok")  # verworfen
+
+
+async def test_an_app_opened_at_the_mac_tells_the_hud_there(tmp_path: Path) -> None:
+    """Das HUD am Mac erfährt von einer Mac-Aktion, die eine App öffnet, und macht Platz. Andere
+    Aktionen sagen ihm nichts, und es sieht nie, welche App."""
+    async with _stack(tmp_path) as stack:
+        status = stack.app.state.service.status
+        with status.listen() as events:
+            await stack.ask("Zeig am Mac die Mitteilung geheimes Wort")
+            await stack.ask("Öffne Safari am Mac")
+            seen = [events.get_nowait() for _ in range(events.qsize())]
+        windows = [dict(e.data) for e in seen if e.kind == "mac_window"]
+        assert windows == [{"on": True}]
