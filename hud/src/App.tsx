@@ -10,7 +10,6 @@ import { SettingsMenu } from "./components/SettingsMenu";
 import { StopButton } from "./components/StopButton";
 import { TeamView } from "./components/TeamView";
 import { KernView } from "./components/KernView";
-import { Rakete } from "./components/Rakete";
 import { TileGrid } from "./components/TileGrid";
 import { Visualizer } from "./components/Visualizer";
 import { loadSettings, saveSettings, type Settings } from "./settings";
@@ -22,7 +21,7 @@ import { FloatingBall } from "./components/FloatingBall";
 import type { HitRect } from "./floating";
 import { focusOf, overlayPanels } from "./situation";
 import { litOf } from "./kern";
-import { HANDOVER_SECONDS, type Leg } from "./rakete";
+import { DECIDE_AT, INTRO_SECONDS, type Intro } from "./intro";
 import { isScheme, nextScheme, showFull, THEME_KEYS, themeVars } from "./orb";
 import { cameraOn, initialState, micOf, reducer, ringOf, type Ring } from "./state";
 import { parseTiles, type Tiles } from "./tiles";
@@ -38,7 +37,7 @@ const QUIET_MS = 4_000;
 const TILES_MS = 60_000; // Kacheln einmal je Minute (der Core holt Termine/Aufgaben nur alle 5 min)
 const STOP_NOTICE_MS = 4000;
 const GESTURE_GAP_MS = 10_000;
-const FLIGHT_KEY = "jarvis.hud.anflug";
+const INTRO_KEY = "jarvis.hud.anflug";
 
 export function App({ transport, now = Date.now }: { transport: Transport; now?: () => number }) {
   const [state, dispatch] = useReducer(reducer, initialState);
@@ -53,40 +52,41 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   const [settings, setSettings] = useState<Settings>(loadSettings);
   // Die Klatsch-Geste zeigt die Kern-Ansicht, ohne die Einstellung zu ändern.
   const [gestured, setGestured] = useState(false);
-  const [flying, setFlying] = useState(0);
-  const [coreHere, setCoreHere] = useState(false); // nach dem Rüstungsflug fliegt nur noch das Team
-  const [leg, setLeg] = useState<Leg | null>(null);
-  const flights = useRef(0);
-  const legRef = useRef<Leg | null>(null);
+  const [intro, setIntro] = useState<Intro | null>(null); // Öffnungs-Sequenz
+  const intros = useRef(0);
   const lastGesture = useRef(-Infinity);
-  const pcThere = useRef(false); // nur dann wartet der Mac auf die Figur vom PC
+  const pcThere = useRef(false); // nur dann wartet der Mac auf den Impuls vom PC
   const overlayOn = useRef(false);
   const reducedMotion = useMemo(() => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false, []);
   const [booting, setBooting] = useState(() => settings.boot && !reducedMotion);
-  const flyIn = useCallback((here = false) => {
-    setCoreHere(here);
-    setFlying((flights.current += 1));
-  }, []);
-  const landed = useCallback(() => setFlying(0), []);
+  const begin = useCallback((variant: Intro["variant"]) => {
+    if (!reducedMotion) setIntro({ id: (intros.current += 1), variant, start: performance.now() });
+  }, [reducedMotion]);
   const arrive = useCallback(() => {
     // Dieselbe Geste kann über die Marke und noch einmal als Meldung kommen.
     if (now() - lastGesture.current < GESTURE_GAP_MS) return;
     lastGesture.current = now();
     setGestured(true);
-    // Die Figur fliegt nur in der Desktop-App: am PC hinaus, am Mac herein.
-    if (!transport.desktop || reducedMotion || overlayOn.current) return flyIn();
-    const way = IS_MAC ? "rein" : "raus";
-    legRef.current = { id: (flights.current += 1), way, wait: IS_MAC && pcThere.current ? HANDOVER_SECONDS : 0 };
-    setLeg(legRef.current);
-    setFlying(0);
-    setBooting(false); // die Startsequenz hielte den Flug auf
-  }, [now, flyIn, transport, reducedMotion]);
-  const flown = useCallback(() => {
-    const way = legRef.current?.way;
-    legRef.current = null;
-    setLeg(null);
-    if (way === "rein") flyIn(true);
-  }, [flyIn]);
+    setBooting(false); // die Startsequenz hielte die Öffnung auf
+    // Nur in der Desktop-App gibt es zwei Seiten: der PC sendet, der Mac entscheidet gleich.
+    if (!overlayOn.current) begin(!transport.desktop ? "allein" : IS_MAC ? "offen" : "senden");
+  }, [now, transport, begin]);
+  // Nach genau 6 Sekunden ist Ruhe; am Mac fällt kurz nach dem Start die Wahl der Variante.
+  useEffect(() => {
+    if (!intro) return;
+    const passed = performance.now() - intro.start;
+    const done = setTimeout(() => setIntro(null), INTRO_SECONDS * 1000 - passed);
+    const decide = setTimeout(
+      () => setIntro((old) => (old?.variant === "offen" ? { ...old, variant: pcThere.current ? "empfangen" : "allein" } : old)),
+      DECIDE_AT * 1000 - passed,
+    );
+    return () => {
+      clearTimeout(done);
+      clearTimeout(decide);
+    };
+    // Nur eine neue Sequenz stellt die Uhr neu, nicht die Wahl der Variante.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [intro?.id]);
   const [typing, setTyping] = useState(false); // Gehirn-Ansicht: Gesprächsfeld als Schublade
   const endBoot = useCallback(() => setBooting(false), []);
   const sounds = useMemo(() => createSounds(), []);
@@ -139,6 +139,7 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
         overlay: (on) => {
           hits.current = {}; // die Desktop-App vergisst die Bereiche bei jedem Umschalten
           overlayOn.current = on;
+          if (on) setIntro(null);
           setOverlay(on);
         },
         notice: (text) => dispatch({ type: "notice", text }),
@@ -250,13 +251,13 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
       .finally(() => dispatch({ type: "chat_end" }));
   };
 
-  // Anflug einmal je Programmstart, nach der Startsequenz; nicht beim Neuladen oder Verbinden.
+  // Öffnung einmal je Programmstart, nach der Startsequenz; nicht beim Neuladen oder Verbinden.
   const openedChecked = useRef(false);
   useLayoutEffect(() => {
     if (booting || openedChecked.current) return;
     openedChecked.current = true;
-    if (claimStart(undefined, FLIGHT_KEY) && settings.view === "kern" && !legRef.current) flyIn();
-  }, [booting, settings.view, flyIn]);
+    if (claimStart(undefined, INTRO_KEY) && settings.view === "kern" && lastGesture.current === -Infinity) begin("allein");
+  }, [booting, settings.view, begin]);
 
   // Startmusik der Kern-Ansicht: einmal je Programmstart, beim ersten Verbinden, als Satz im Chat.
   const born = useRef(now());
@@ -378,7 +379,7 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   }, [state.connected, ring, state.confirms.length, state.stoppedAt, state.stopFailed, state.remindedAt, play]);
 
   return (
-    <div className={`hud${overlay ? " overlay" : ""}${brain ? " brain" : ""}${full ? " full" : ""}${face ? " face" : ""}${kern ? " kern" : ""}${kern && typing ? " typing" : ""}${quiet ? " quiet" : ""}${ring === "speaking" ? " talking" : ""}${state.inputActive ? " input-active" : ""}`}>
+    <div className={`hud${overlay ? " overlay" : ""}${brain ? " brain" : ""}${full ? " full" : ""}${face ? " face" : ""}${kern ? " kern" : ""}${kern && typing ? " typing" : ""}${quiet ? " quiet" : ""}${kern && intro ? " opening" : ""}${ring === "speaking" ? " talking" : ""}${state.inputActive ? " input-active" : ""}`}>
       {booting ? <BootSequence connected={state.connected} onDone={endBoot} /> : null}
       {kern ? (
         <KernView
@@ -389,13 +390,9 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
           mic={micOf(state, current)}
           level={state.level}
           now={now}
-          flight={flying}
-          onLanded={landed}
-          away={leg !== null}
-          coreHere={coreHere}
+          intro={intro}
         />
       ) : null}
-      {kern && leg ? <Rakete key={leg.id} leg={leg} onDone={flown} /> : null}
       {face ? (
         <SafeBoundary onError={noWebgl}>
           <Suspense fallback={null}>

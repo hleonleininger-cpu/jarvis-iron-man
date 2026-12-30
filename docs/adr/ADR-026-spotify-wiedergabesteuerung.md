@@ -102,16 +102,20 @@ Wecken des PC, keine neuen Rechte.
 
 **Anzeige:** Die Geste legt am Mac (und über `/v1/hud/open?geste=true` am PC) die leere Marke
 `~/.jarvis/geste` ab; der PC meldet zusätzlich das Ereignis `geste`. Das HUD zeigt dann die
-Kern-Ansicht (ohne die Einstellung zu ändern) und lässt JARVIS und das Team anfliegen, ebenso
-einmal je Programmstart in der Kern-Ansicht. Kein Flug bei reduzierter Bewegung.
+Kern-Ansicht (ohne die Einstellung zu ändern).
 
-**Rüstungsflug:** In der Desktop-App fliegt durch die Geste zuerst eine eigene Lichtrüstung (in Code
-gezeichnet). Am PC startet sie, zündet nach 1 s und verlässt das Bild nach rechts. Am Mac kommt sie
-von links, wird zum Kern, danach fliegt das Team an. Beide sprechen sich nicht ab: der Mac wartet
-fest 3,8 s, aber nur, wenn sein HUD gerade mit dem PC verbunden ist (`hud_pc`), sonst gar nicht.
-Grenzen: angenommen ist, dass der Mac rechts vom PC steht. Muss das HUD erst starten (PC) oder zeigt
-das Mac-HUD den eigenen Core, stimmt die Übergabe nicht genau oder beide fliegen gleichzeitig. Ein
-erst geweckter PC fliegt nachträglich, am Mac kommt dann nichts mehr. An keinem Gerät geprüft.
+**Öffnungs-Sequenz** (ersetzt Anflug und Rüstungsflug): 6,0 s, in Code gezeichnet (`hud/src/intro.ts`,
+`introWorld.ts`), ohne Dateien und ohne neue Abhängigkeit. Sie läuft bei der Geste und einmal je
+Programmstart in der Kern-Ansicht. Am PC bauen sich Partikel-Hologramm und Messringe auf, bei 3,4 s
+springt ein Impuls nach rechts. Am Mac kommt er bei 3,8 s von links, wird zum Kern, aus Lichtbahnen
+entsteht das Team. Ist der Mac beim Öffnen (bis 0,8 s danach) nicht mit dem PC verbunden, spielt er
+die volle Sequenz allein. In beiden Fällen steht der Kern nach 6,0 s, danach Ruhe. Rückfrage, Not-Aus
+und Eingabe bleiben bedienbar. Ohne WebGL2 blendet das ruhige Ersatzbild ein; bei reduzierter
+Bewegung und im Overlay gibt es keine Sequenz. Am Mac weniger Partikel, der Grafikspeicher der
+Sequenz wird danach freigegeben.
+Grenzen: PC und Mac sprechen sich nicht ab. Angenommen ist, dass der Mac rechts vom PC steht. Gezählt
+wird ab dem Zeitpunkt, an dem das jeweilige HUD die Geste bekommt: muss es erst starten, verschiebt
+sich die Übergabe. Flüssigkeit auf echter Grafik ist ungeprüft (nur ohne GPU gerendert).
 
 **PC aus:** Liegt `voice.core_url` auf einem anderen Rechner und ist `klatsch_start` an, fragt der
 Sprachclient ihn 2 Sekunden lang (`/health`). Antwortet er nicht, geht das Startlied an den Core auf

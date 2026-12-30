@@ -14,7 +14,10 @@ import {
   ShaderMaterial,
   WebGLRenderer,
 } from "three";
-import { CLOUD_RADIUS, cloudPoints, CORE_RADIUS, CORE_SPOT, flight as landed, FLIGHT_SECONDS, flyingSpot, TEAM_SPOTS, type Lit } from "../kern";
+import { cameraAt, INTRO_SECONDS, reveal, type Intro } from "../intro";
+import { createIntroWorld } from "../introWorld";
+import { IS_MAC } from "../keys";
+import { CLOUD_RADIUS, cloudPoints, CORE_RADIUS, CORE_SPOT, TEAM_SPOTS, type Lit } from "../kern";
 import { accentFor, levelStrength } from "../orb";
 import type { Ring } from "../state";
 
@@ -24,9 +27,8 @@ interface Props {
   tints: string[];
   level: { value: number; at: number } | null;
   now: () => number;
-  flight: number;
-  coreHere: boolean;
-  onLanded: () => void;
+  /** Die laufende Öffnungs-Sequenz, sonst null. */
+  intro: Intro | null;
   onFail: () => void;
 }
 
@@ -245,6 +247,9 @@ function bend(geometry: BufferGeometry, from: [number, number], to: [number, num
   position.needsUpdate = true;
 }
 
+const REVEALED = { core: 1, orbits: 1, stars: 1, team: [1, 1, 1], links: [1, 1, 1] };
+const HIDDEN = { core: 0, orbits: 0, stars: 0, team: [0, 0, 0], links: [0, 0, 0] };
+
 /** Die gezeichnete Kern-Ansicht (WebGL2). Ohne sie bleibt das ruhige SVG-Bild. */
 export default function KernScene(props: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -276,15 +281,16 @@ export default function KernScene(props: Props) {
     let last = -Infinity;
     let jarvisLit = 0;
     let layout = "";
-    let seen = 0; // zuletzt begonnener Anflug
-    let flightStart: number | null = null;
+    // Teile der Öffnungs-Sequenz: nur solange sie läuft.
+    let opening: ReturnType<typeof createIntroWorld> | null = null;
+    let calm = false; // die Kamera steht noch nicht an ihrem Platz
 
     const draw = (time: number) => {
       frame = requestAnimationFrame(draw);
-      if (document.hidden || time - last < (still ? 250 : flightStart === null ? 32 : 0)) return;
+      if (document.hidden || time - last < (still ? 250 : live.current.intro ? 0 : 32)) return;
       const dt = Math.min(0.1, (time - last) / 1000);
       last = time;
-      const { ring, lit, tints, level, now, flight, coreHere, onLanded } = live.current;
+      const { ring, lit, tints, level, now, intro } = live.current;
       const width = canvas.clientWidth || 1;
       const height = canvas.clientHeight || 1;
       const ratio = Math.min(globalThis.devicePixelRatio || 1, 1.5);
@@ -292,22 +298,7 @@ export default function KernScene(props: Props) {
       const scale = Math.min(1, aspect); // hochkant wird alles kleiner, nichts fällt aus dem Bild
       // Punktgrößen in Bildpunkten, an ein 900 Punkte hohes Fenster angelehnt
       const pixels = ratio * Math.max(0.7, Math.min(height, width) / 900);
-      // Der Anflug zählt ab dem ersten sichtbaren Bild; ein verstecktes Fenster wartet damit.
       let moved = false;
-      if (flight !== seen) {
-        seen = flight;
-        flightStart = flight > 0 && !still ? time : null;
-        moved = true;
-      }
-      let elapsed = FLIGHT_SECONDS;
-      if (flightStart !== null) {
-        elapsed = Math.min(FLIGHT_SECONDS, (time - flightStart) / 1000);
-        moved = true;
-        if (elapsed >= FLIGHT_SECONDS) {
-          flightStart = null;
-          onLanded();
-        }
-      }
       if (layout !== `${width}x${height}x${ratio}`) {
         layout = `${width}x${height}x${ratio}`;
         renderer.setPixelRatio(ratio);
@@ -317,17 +308,47 @@ export default function KernScene(props: Props) {
         moved = true;
       }
       if (moved) {
-        const core = flyingSpot(CORE_SPOT, 0, coreHere ? FLIGHT_SECONDS : elapsed);
-        world.core.position.set(core.x * aspect, core.y, 0);
+        world.core.position.set(CORE_SPOT.x * aspect, CORE_SPOT.y, 0);
         world.core.scale.setScalar(scale);
-        world.nebula.position.set(core.x * aspect, core.y, -0.4);
-        world.team.forEach((member, i) => {
-          const { spot, group, link } = member;
-          const at = flyingSpot(spot, i + 1, elapsed);
-          group.position.set(at.x * aspect, at.y, 0);
-          group.scale.setScalar(scale);
-          bend(link.geometry, [core.x * aspect, core.y], [at.x * aspect, at.y], i % 2 ? -1 : 1);
+        world.nebula.position.set(CORE_SPOT.x * aspect, CORE_SPOT.y, -0.4);
+        world.team.forEach(({ spot, group, link }, i) => {
+          group.position.set(spot.x * aspect, spot.y, 0);
+          bend(link.geometry, [CORE_SPOT.x * aspect, CORE_SPOT.y], [spot.x * aspect, spot.y], i % 2 ? -1 : 1);
         });
+      }
+      // Sequenz: Zeit seit dem Öffnen (Wanduhr, damit die Landung auch bei Rucklern stimmt).
+      const since = intro ? (performance.now() - intro.start) / 1000 : INTRO_SECONDS;
+      const playing = intro !== null && since < INTRO_SECONDS && !still;
+      const shown = !playing ? REVEALED : intro.variant === "offen" ? HIDDEN : reveal(intro.variant, since);
+      if (playing) {
+        if (!opening) world.scene.add((opening = createIntroWorld(IS_MAC)).group);
+        opening.update({
+          t: since,
+          variant: intro.variant,
+          aspect,
+          core: [CORE_SPOT.x * aspect, CORE_SPOT.y],
+          scale,
+          pixels,
+          team: TEAM_SPOTS.map((spot, i) => ({ at: [spot.x * aspect, spot.y], color: tints[i] ?? "#5fd4ff" })),
+          settled: shown.core,
+        });
+        const view = cameraAt(since);
+        const distance = DISTANCE * view.distance;
+        camera.position.set(
+          distance * Math.sin(view.yaw) * Math.cos(view.pitch),
+          distance * Math.sin(view.pitch),
+          distance * Math.cos(view.yaw) * Math.cos(view.pitch),
+        );
+        camera.lookAt(0, 0, 0);
+        calm = true;
+      } else {
+        opening?.dispose(); // Speicher der Sequenz freigeben
+        opening = null;
+        if (calm) {
+          camera.position.set(0, 0, DISTANCE);
+          camera.lookAt(0, 0, 0);
+          calm = false;
+        }
       }
       const t = still ? 14 : (time - started) / 1000;
       const ease = still ? 1 : 1 - Math.exp(-dt / 0.35);
@@ -341,23 +362,26 @@ export default function KernScene(props: Props) {
         for (const [key, value] of Object.entries(values)) target.material.uniforms[key]!.value = value;
         if (color) rgb(target.material.uniforms.uColor!.value as Color, color);
       };
-      set(world.stars, { uSize: 1.5 * pixels, uTime: t });
-      set(world.halo, { uFade: (offline ? 0.3 : 0.75 + 0.6 * jarvisLit) + beat, uHeart: offline ? 0.3 : 0.85 + 0.15 * jarvisLit }, accent);
+      set(world.stars, { uSize: 1.5 * pixels, uTime: t, uFade: 0.55 * shown.stars });
+      set(world.nebula, { uFade: 0.42 * shown.stars });
+      // Der Kern zündet, sobald er steht: kurzes Aufleuchten, das bis zur Landung abklingt.
+      const ignite = 4 * shown.core * (1 - shown.core);
+      set(world.halo, { uFade: ((offline ? 0.3 : 0.75 + 0.6 * jarvisLit) + beat) * shown.core + ignite, uHeart: (offline ? 0.3 : 0.85 + 0.15 * jarvisLit) * shown.core }, accent);
       world.halo.scale.setScalar(1 + 0.12 * jarvisLit + beat);
       for (const [points, size] of [
         [world.shell, 2.1],
         [world.inner, 2.4],
       ] as const) {
-        set(points, { uSize: size * pixels, uLit: jarvisLit, uTime: t, uFade: offline ? 0.35 : 0.85 }, accent);
+        set(points, { uSize: size * pixels, uLit: jarvisLit, uTime: t, uFade: (offline ? 0.35 : 0.85) * shown.core }, accent);
       }
       world.shell.rotation.set(0.35, t * (0.07 + 0.12 * jarvisLit), 0);
       world.inner.rotation.set(-0.4, -t * (0.11 + 0.16 * jarvisLit), 0);
       world.orbits.forEach(({ path, bead, radius, speed }, i) => {
         const turn = (((t * speed + i * 0.31) % 1) + 1) % 1;
-        set(path, { uTime: turn, uFade: (offline ? 0.3 : 0.75) + 0.25 * jarvisLit }, accent);
+        set(path, { uTime: turn, uFade: ((offline ? 0.3 : 0.75) + 0.25 * jarvisLit) * shown.orbits }, accent);
         const [x, y, z] = circle(radius)(turn);
         bead.position.set(x, y, z);
-        set(bead, { uSize: 6.5 * pixels, uFade: offline ? 0.3 : 1 }, accent);
+        set(bead, { uSize: 6.5 * pixels, uFade: (offline ? 0.3 : 1) * shown.orbits }, accent);
       });
       // die Bahnen kippen kaum merklich: Bewegung ohne Unruhe
       world.core.rotation.y = Math.sin(t * 0.05) * 0.35;
@@ -368,13 +392,13 @@ export default function KernScene(props: Props) {
         const on = member.lit;
         const color = offline ? "#5a6b78" : (tints[i] ?? accent);
         const pulse = still ? 0 : on * (0.06 * Math.sin(t * 5) + 0.14 * voice);
-        member.group.scale.setScalar(scale * (1 + 0.2 * on + pulse));
+        const born = shown.team[i]!;
+        member.group.scale.setScalar(scale * (1 + 0.2 * on + pulse) * (0.35 + 0.65 * born));
         member.cloud.rotation.set(0.25, t * (0.05 + 0.2 * on) + i * 2, 0.1 * i);
-        set(member.cloud, { uSize: 2.0 * pixels, uLit: on, uTime: t, uFade: offline ? 0.4 : 0.72 + 0.28 * on }, color);
-        set(member.haze, { uFade: 0.2 + 0.75 * on + pulse }, color);
-        set(member.ring, { uTime: (t * 0.04 + i * 0.4) % 1, uFade: 0.4 + 0.6 * on }, color);
-        // die Verbindung entsteht erst, wenn die Wolke fast da ist
-        set(member.link, { uTime: (t * 0.55) % 1, uLit: on, uFade: (offline ? 0.25 : 1) * landed(elapsed, i + 1) ** 6 }, color);
+        set(member.cloud, { uSize: 2.0 * pixels, uLit: on, uTime: t, uFade: (offline ? 0.4 : 0.72 + 0.28 * on) * born }, color);
+        set(member.haze, { uFade: (0.2 + 0.75 * on + pulse) * born + 2.5 * born * (1 - born) }, color);
+        set(member.ring, { uTime: (t * 0.04 + i * 0.4) % 1, uFade: (0.4 + 0.6 * on) * born }, color);
+        set(member.link, { uTime: (t * 0.55) % 1, uLit: on, uFade: (offline ? 0.25 : 1) * shown.links[i]! }, color);
       });
       renderer.render(world.scene, camera);
     };
@@ -382,6 +406,7 @@ export default function KernScene(props: Props) {
     return () => {
       cancelAnimationFrame(frame);
       canvas.removeEventListener("webglcontextlost", lost);
+      opening?.dispose();
       world.scene.traverse((object) => {
         const part = object as Partial<Mesh<BufferGeometry, ShaderMaterial>>;
         part.geometry?.dispose();

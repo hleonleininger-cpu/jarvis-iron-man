@@ -3,8 +3,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DesktopHandlers, Listener, Peer, Transport } from "../src/api/transport";
 import { App } from "../src/App";
-import { cloudPoints, flight, FLIGHT_SECONDS, litOf, TEAM_SPOTS } from "../src/kern";
-import { HANDOVER_SECONDS, IGNITE_SECONDS, IN_SECONDS, OUT_SECONDS } from "../src/rakete";
+import { ARRIVE_AT, cameraAt, DECIDE_AT, IMPACT_AT, INTRO_SECONDS, reveal, SEND_AT, swarmCount, VARIANTS } from "../src/intro";
+import { cloudPoints, litOf, TEAM_SPOTS } from "../src/kern";
 import { DEFAULT_SETTINGS, loadSettings } from "../src/settings";
 import { claimStart, START_SONG, startSong } from "../src/startmusik";
 import { initialState, reducer, type HudState } from "../src/state";
@@ -252,55 +252,89 @@ describe("Startlied ohne Rückfrage (nur am Mac, wenn der Core es freigibt)", ()
   });
 });
 
-describe("Anflug", () => {
-  const stage = () => container.querySelector(".kern-stage");
-  const flying = () => stage()?.classList.contains("fly") ?? false;
-  const land = () => act(async () => void (await vi.advanceTimersByTimeAsync(3000)));
-
-  beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
-
-  it("kommt von außen und landet am Platz, JARVIS zuerst", () => {
-    for (let index = 0; index < 4; index++) {
-      expect(flight(0, index)).toBe(0);
-      expect(flight(FLIGHT_SECONDS, index)).toBe(1);
+describe("Intro: Zeitachse", () => {
+  it("landet in jeder Variante exakt nach 6 Sekunden, alles am Platz", () => {
+    expect(INTRO_SECONDS).toBe(6);
+    for (const variant of VARIANTS) {
+      const end = reveal(variant, INTRO_SECONDS);
+      expect([end.core, end.orbits, end.stars, ...end.team, ...end.links]).toEqual(Array(9).fill(1));
+      expect(reveal(variant, INTRO_SECONDS - 0.4).core).toBeGreaterThan(0.5);
+      expect(cameraAt(INTRO_SECONDS)).toEqual({ distance: 1, yaw: 0, pitch: 0 });
     }
-    expect(flight(0.5, 0)).toBeGreaterThan(flight(0.5, 3));
-    expect(FLIGHT_SECONDS).toBeGreaterThanOrEqual(2);
-    expect(FLIGHT_SECONDS).toBeLessThanOrEqual(3);
   });
 
-  it("fliegt beim Programmstart in der Kern-Ansicht, nicht beim Neuverbinden oder bei Ereignissen", async () => {
+  it("wächst nur, erst der Kern, dann die Agenten nacheinander", () => {
+    for (const variant of VARIANTS) {
+      let before = reveal(variant, 0);
+      expect([before.core, ...before.team]).toEqual([0, 0, 0, 0]);
+      for (let t = 0.1; t <= INTRO_SECONDS; t += 0.1) {
+        const now = reveal(variant, t);
+        expect(now.core).toBeGreaterThanOrEqual(before.core);
+        now.team.forEach((value, i) => {
+          expect(value).toBeGreaterThanOrEqual(before.team[i]!);
+          expect(value).toBeLessThanOrEqual(now.core);
+          if (i) expect(value).toBeLessThanOrEqual(now.team[i - 1]!);
+        });
+        before = now;
+      }
+    }
+  });
+
+  it("der PC schickt den Impuls, bevor er am Mac ankommt; dort steht der Kern erst nach dem Einschlag", () => {
+    expect(DECIDE_AT).toBeLessThan(SEND_AT);
+    expect(SEND_AT).toBeLessThan(ARRIVE_AT);
+    expect(ARRIVE_AT).toBeLessThan(IMPACT_AT);
+    expect(reveal("empfangen", IMPACT_AT).core).toBe(0);
+  });
+
+  it("begrenzt die Partikel, am MacBook Air weniger", () => {
+    expect(swarmCount(true)).toBeLessThan(swarmCount(false));
+    expect(swarmCount(false)).toBeLessThanOrEqual(12_000);
+  });
+});
+
+const stage = () => container.querySelector<HTMLElement>(".kern-stage");
+const intro = () => stage()?.dataset.intro ?? null;
+const wait = (seconds: number) => act(async () => void (await vi.advanceTimersByTimeAsync(seconds * 1000)));
+
+describe("Intro im Browser", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("spielt beim Programmstart in der Kern-Ansicht, nicht beim Neuverbinden oder bei Ereignissen", async () => {
     store({ view: "kern" });
     mount();
-    expect(flying()).toBe(true);
+    expect(intro()).toBe("allein");
     await connect();
-    await land();
-    expect(flying()).toBe(false);
+    await wait(INTRO_SECONDS);
+    expect(intro()).toBeNull();
     await connect(false);
     await connect();
     send("state", { state: "HÖRT ZU" });
-    expect(flying()).toBe(false);
+    expect(intro()).toBeNull();
     unmount();
     mount(); // neu geladen, derselbe Programmstart
-    expect(flying()).toBe(false);
+    expect(intro()).toBeNull();
     unmount();
   });
 
-  it("die Geste zeigt die Kern-Ansicht und fliegt, ohne die Einstellung zu ändern", async () => {
+  it("die Geste zeigt die Kern-Ansicht, ohne die Einstellung zu ändern, und zählt nur einmal", async () => {
     store({ view: "gehirn" });
     mount();
     await connect();
     expect(stage()).toBeNull();
     send("geste", {});
-    expect(flying()).toBe(true);
+    expect(intro()).toBe("allein");
     expect(loadSettings().view).toBe("gehirn");
-    await land();
+    await wait(INTRO_SECONDS);
     send("geste", {}); // dieselbe Geste über den zweiten Weg
-    expect(flying()).toBe(false);
+    expect(intro()).toBeNull();
     clock += 60_000;
     send("geste", {});
-    expect(flying()).toBe(true);
+    expect(intro()).toBe("allein");
     unmount();
   });
 
@@ -309,41 +343,34 @@ describe("Anflug", () => {
     mount();
     await act(async () => transport.connection(false, "Zeit abgelaufen.", "pc"));
     send("geste", {});
-    expect(flying()).toBe(true);
+    expect(intro()).toBe("allein");
     expect(container.textContent).toContain("Getrennt vom PC. Zeit abgelaufen.");
     expect(container.querySelector(".stop-button")).not.toBeNull();
     unmount();
   });
 
-  it("Rückfrage, Not-Aus und Eingabe sind während des Flugs bedienbar", async () => {
+  it("ohne WebGL2 läuft das ruhige Ersatzbild, ebenfalls 6 Sekunden", async () => {
     store({ view: "kern" });
     mount();
-    await connect();
-    send("confirm", { id: "a", tool: "create_event", preview: "Termin", question: "Eintragen?", risk: "WRITE_REVERSIBLE" });
-    expect(flying()).toBe(true);
-    expect(container.querySelector("form input, form textarea")).not.toBeNull();
-    act(() => button("Nein").click());
-    expect(transport.confirmed).toEqual([["a", false]]);
-    act(() => (container.querySelector(".stop-button") as HTMLButtonElement).click());
-    expect(transport.stops).toBe(1);
+    expect(stage()!.classList.contains("intro")).toBe(true);
+    expect(container.querySelector(".kern-fallback")).not.toBeNull();
+    expect(container.querySelector("canvas")).toBeNull();
+    await wait(INTRO_SECONDS);
+    expect(stage()!.classList.contains("intro")).toBe(false);
     unmount();
   });
 
-  it("fliegt bei reduzierter Bewegung nicht", () => {
+  it("spielt bei reduzierter Bewegung nicht", () => {
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduced-motion") }));
     store({ view: "kern" });
     mount();
-    expect(flying()).toBe(false);
+    expect(intro()).toBeNull();
     unmount();
-    vi.unstubAllGlobals();
   });
 });
 
-describe("Rüstungsflug (PC zum Mac)", () => {
+describe("Intro in der Desktop-App (PC zum Mac)", () => {
   let shell: DesktopHandlers;
-  const figure = () => container.querySelector<SVGElement>(".flug");
-  const stage = () => container.querySelector(".kern-stage")!;
-  const wait = (seconds: number) => act(async () => void (await vi.advanceTimersByTimeAsync(seconds * 1000)));
   const gesture = () => act(() => shell.gesture?.());
   const open = (mac: boolean, settings: object = { view: "gehirn" }, marker = false) => {
     device.mac = mac;
@@ -367,104 +394,80 @@ describe("Rüstungsflug (PC zum Mac)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("die Zeiten passen: Schub nach etwa 1 s, der Mac wartet, bis der PC leer ist", () => {
-    expect(IGNITE_SECONDS).toBe(1);
-    expect(HANDOVER_SECONDS).toBeGreaterThanOrEqual(OUT_SECONDS);
-    expect(HANDOVER_SECONDS).toBeLessThanOrEqual(5);
-    expect(IN_SECONDS).toBeLessThanOrEqual(3);
-  });
-
-  it("am PC fliegt die Figur hinaus, danach steht das Bild ohne zweiten Anflug", async () => {
-    open(false);
-    await connect();
-    gesture();
-    expect(figure()?.classList.contains("flug-raus")).toBe(true);
-    expect(stage().classList.contains("away")).toBe(true);
-    await wait(OUT_SECONDS - 0.1);
-    expect(figure()).not.toBeNull();
-    await wait(0.2);
-    expect(figure()).toBeNull();
-    expect(stage().classList.contains("away")).toBe(false);
-    expect(stage().classList.contains("fly")).toBe(false);
-  });
-
-  it("am PC fliegt sie auch, wenn das HUD gerade erst startet (statt des Start-Anflugs)", async () => {
-    open(false, { view: "kern" }, true);
-    expect(figure()?.classList.contains("flug-raus")).toBe(true);
-    expect(stage().classList.contains("fly")).toBe(false);
-  });
-
-  it("die Geste überspringt die Startsequenz, damit der PC nicht nach dem Mac abfliegt", () => {
+  it("am PC spielt ab der Geste die Sende-Sequenz, auch wenn das HUD gerade erst startet", () => {
     open(false, { view: "kern", boot: true }, true);
     expect(container.querySelector(".boot")).toBeNull();
-    expect(figure()?.classList.contains("flug-raus")).toBe(true);
-  });
-
-  it("am Mac wartet sie auf den PC, landet, und erst dann kommt das Team", async () => {
-    open(true);
-    await connect(true, "pc");
-    gesture();
-    expect(figure()?.classList.contains("flug-rein")).toBe(true);
-    expect(figure()?.style.getPropertyValue("--warten")).toBe(`${HANDOVER_SECONDS}s`);
-    expect(stage().classList.contains("away")).toBe(true);
-    await wait(HANDOVER_SECONDS + IN_SECONDS - 0.1);
-    expect(stage().classList.contains("away")).toBe(true);
-    await wait(0.2);
-    expect(figure()).toBeNull();
-    expect(stage().classList.contains("away")).toBe(false);
-    expect(stage().classList.contains("fly")).toBe(true);
-    expect(stage().classList.contains("landed")).toBe(true); // der Kern ist schon da
-    await wait(FLIGHT_SECONDS + 0.1);
-    expect(stage().classList.contains("fly")).toBe(false);
+    expect(intro()).toBe("senden");
   });
 
   it.each([
-    ["PC getrennt", false, "pc" as Peer],
-    ["Reisemodus", true, "reise" as Peer],
-    ["nur der eigene Core", true, "lokal" as Peer],
-  ])("am Mac ohne Warten: %s", async (_why, up, peer) => {
+    ["PC verbunden", true, "pc" as Peer, "empfangen"],
+    ["PC getrennt", false, "pc" as Peer, "allein"],
+    ["Reisemodus", true, "reise" as Peer, "allein"],
+    ["nur der eigene Core", true, "lokal" as Peer, "allein"],
+  ])("am Mac: %s, gelandet exakt nach 6 Sekunden", async (_why, up, peer, variant) => {
     open(true);
     await connect(up, peer);
     gesture();
-    expect(figure()?.style.getPropertyValue("--warten")).toBe("0s");
+    await wait(DECIDE_AT);
+    expect(intro()).toBe(variant);
+    await wait(INTRO_SECONDS - DECIDE_AT - 0.01);
+    expect(intro()).toBe(variant);
+    await wait(0.02);
+    expect(intro()).toBeNull();
   });
 
-  it("nur einmal je Öffnen: die Meldung des PCs startet am Mac keinen zweiten Flug", async () => {
+  it("zählt am Mac eine Verbindung, die kurz nach dem Start zustande kommt", async () => {
+    open(true, { view: "gehirn" }, true);
+    expect(intro()).toBe("offen");
+    await connect(true, "pc");
+    await wait(DECIDE_AT);
+    expect(intro()).toBe("empfangen");
+  });
+
+  it("nur einmal je Öffnen: die Meldung des PCs startet am Mac keine zweite Sequenz", async () => {
     open(true);
     await connect(true, "pc");
     gesture();
     await wait(10);
     clock += 120_000; // der PC ist erst jetzt wach
     send("geste", {});
-    expect(figure()).toBeNull();
+    expect(intro()).toBeNull();
   });
 
-  it("Rückfrage und Not-Aus bleiben während des Flugs bedienbar", async () => {
-    open(true);
-    await connect(true, "pc");
+  it("Rückfrage, Not-Aus und Eingabe bleiben währenddessen bedienbar", async () => {
+    open(false);
+    await connect();
     gesture();
     send("confirm", { id: "a", tool: "create_event", preview: "Termin", question: "Eintragen?", risk: "WRITE_REVERSIBLE" });
-    expect(figure()?.getAttribute("aria-hidden")).toBe("true");
+    expect(intro()).toBe("senden");
+    expect(container.querySelector(".kern-art")?.getAttribute("aria-hidden")).toBe("true");
+    expect(container.querySelector("form input, form textarea")).not.toBeNull();
     act(() => button("Nein").click());
     expect(transport.confirmed).toEqual([["a", false]]);
     act(() => (container.querySelector(".stop-button") as HTMLButtonElement).click());
     expect(transport.stops).toBe(1);
   });
 
-  it("kein Flug bei reduzierter Bewegung", async () => {
+  it("keine Sequenz bei reduzierter Bewegung", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduced-motion") }));
     open(false);
     await connect();
     gesture();
-    expect(figure()).toBeNull();
-    expect(stage().classList.contains("away")).toBe(false);
+    expect(intro()).toBeNull();
   });
 
-  it("kein Flug im Overlay", async () => {
+  it("keine Sequenz im Overlay, und das Overlay beendet eine laufende", async () => {
     open(false);
     await connect();
+    gesture();
+    act(() => shell.overlay(true));
+    act(() => shell.overlay(false));
+    expect(intro()).toBeNull();
+    clock += 60_000;
     act(() => shell.overlay(true));
     gesture();
-    expect(figure()).toBeNull();
+    act(() => shell.overlay(false));
+    expect(intro()).toBeNull();
   });
 });

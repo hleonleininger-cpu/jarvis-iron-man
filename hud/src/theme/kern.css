@@ -372,21 +372,38 @@ html:not(.overlay):has(.hud.kern) body {
   }
 }
 
-/* Anflug beim Öffnen: die Namen erscheinen, wenn die Wolken landen; das Ersatzbild fliegt selbst. */
-.kern-stage.fly .kern-label,
-.kern-stage.fly .kern-name {
-  animation: kern-appear 2.4s ease both;
+/* Öffnungs-Sequenz (6 s): Namen erscheinen zum Schluss; Nebensachen der Bedienung treten zurück.
+   Rückfrage, Not-Aus und Eingabe bleiben. */
+.kern-stage.intro .kern-label {
+  animation: intro-label 6s linear both;
 }
 
-.kern-stage.fly .kern-core,
-.kern-stage.fly .kern-cloud {
-  animation: kern-fly 1.8s cubic-bezier(0.22, 1, 0.36, 1) var(--wait, 0s) both;
+.kern-stage.intro .kern-name {
+  animation:
+    intro-label 6s linear both,
+    intro-name 6s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-@keyframes kern-appear {
+.kern-stage.intro .kern-fallback {
+  animation: intro-calm 6s ease-in-out both;
+}
+
+.hud.kern.opening :is(.settings, .mode-badge, .keyboard, .tiles) {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.hud.kern .chat {
+  transition: opacity 0.6s;
+}
+
+.hud.kern.opening .chat:not(:focus-within) {
+  opacity: 0.4;
+}
+
+@keyframes intro-label {
   0%,
-  65% {
-    visibility: hidden;
+  86% {
     filter: opacity(0);
   }
   100% {
@@ -394,211 +411,15 @@ html:not(.overlay):has(.hud.kern) body {
   }
 }
 
-@keyframes kern-fly {
-  from {
-    translate: var(--dx) var(--dy);
+@keyframes intro-name {
+  0%,
+  86% {
+    letter-spacing: 1.3em;
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .kern-stage.fly * {
-    animation: none !important;
-  }
-}
-
-/* Rüstungsflug beim Öffnen durch die Geste: Kern und Team erscheinen erst danach. */
-.kern-stage {
-  transition: opacity 0.35s;
-}
-
-.kern-stage.away {
-  opacity: 0;
-  transition: none;
-}
-
-.kern-stage.fly.landed .kern-core {
-  animation: none;
-}
-
-.flug {
-  position: fixed;
-  inset: 0;
-  z-index: 4; /* unter Antwort, Eingabe und Rückfrage */
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.flug-bahn {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 18vmin;
-  height: 33vmin;
-  margin: -14vmin 0 0 -9vmin;
-}
-
-.flug-raus .flug-bahn {
-  animation: flug-raus var(--dauer) ease-in-out both;
-}
-
-.flug-rein .flug-bahn {
-  animation: flug-rein var(--dauer) ease-out var(--warten) both;
-}
-
-.flug-figur {
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  filter: drop-shadow(0 0 6px #6ed6ff) drop-shadow(0 0 18px rgba(47, 160, 255, 0.55));
-}
-
-.flug-flosse {
-  fill: rgba(110, 214, 255, 0.35);
-  stroke: #bfefff;
-  stroke-width: 0.8;
-}
-
-.flug-panzer {
-  stroke: #eafaff;
-  stroke-width: 0.8;
-}
-
-.flug-naht {
-  fill: none;
-  stroke: #0d5c94;
-  stroke-width: 1;
-}
-
-.flug-licht {
-  fill: #fff;
-  filter: drop-shadow(0 0 4px #fff);
-}
-
-.flug-schub path {
-  transform-box: fill-box;
-  transform-origin: top center;
-  animation: flug-flackern 0.12s linear infinite alternate;
-}
-
-.flug-raus .flug-schub {
-  animation: flug-zuenden 0.25s ease-out var(--zuenden) both;
-}
-
-.flug-rein .flug-schub {
-  animation: flug-bremsen var(--dauer) linear var(--warten) both;
-}
-
-.flug-blitz {
-  position: absolute;
-  top: 44%; /* der Platz des Kerns */
-  left: 50%;
-  width: 34vmin;
-  height: 34vmin;
-  margin: -17vmin 0 0 -17vmin;
-  border-radius: 50%;
-  background: radial-gradient(circle, #fff 0%, rgba(110, 214, 255, 0.75) 22%, transparent 68%);
-  animation: flug-blitz var(--dauer) linear var(--warten) both;
-}
-
-/* PC: stehen, Schub, nach links, zurück quer über das Bild und rechts hinaus (Richtung Mac). */
-@keyframes flug-raus {
-  0% {
-    translate: 50vw 66vh;
-    rotate: 0deg;
-  }
-  14% {
-    translate: 50vw 64vh;
-  }
-  28% {
-    translate: 50vw 67vh;
-    rotate: 0deg;
-  }
-  36% {
-    translate: 46vw 46vh;
-    rotate: -30deg;
-  }
-  52% {
-    translate: 16vw 34vh;
-    rotate: -72deg;
-  }
-  62% {
-    translate: 9vw 27vh;
-    rotate: 0deg;
-  }
-  72% {
-    translate: 24vw 32vh;
-    rotate: 70deg;
-  }
-  100% {
-    translate: 125vw 24vh;
-    rotate: 82deg;
-  }
-}
-
-/* Mac: von links herein, abbremsen, in der Mitte landen und zum Kern werden. */
-@keyframes flug-rein {
-  0% {
-    translate: -22vw 20vh;
-    rotate: 82deg;
-  }
-  40% {
-    translate: 52vw 24vh;
-    rotate: 45deg;
-  }
-  60% {
-    translate: 50vw 36vh;
-    rotate: 0deg;
-  }
-  75% {
-    translate: 50vw 44vh;
-    rotate: 0deg;
-    scale: 1;
-    opacity: 1;
-  }
-  100% {
-    translate: 50vw 44vh;
-    rotate: 0deg;
-    scale: 0.1;
-    opacity: 0;
-  }
-}
-
-@keyframes flug-zuenden {
+@keyframes intro-calm {
   from {
     opacity: 0;
-    scale: 1 0.1;
-  }
-}
-
-@keyframes flug-bremsen {
-  0%,
-  65% {
-    opacity: 1;
-  }
-  75%,
-  100% {
-    opacity: 0;
-  }
-}
-
-@keyframes flug-flackern {
-  to {
-    transform: scaleY(0.75);
-  }
-}
-
-@keyframes flug-blitz {
-  0%,
-  70% {
-    opacity: 0;
-    scale: 0.1;
-  }
-  85% {
-    opacity: 1;
-    scale: 1;
-  }
-  100% {
-    opacity: 0;
-    scale: 1.5;
   }
 }

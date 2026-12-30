@@ -1,5 +1,6 @@
-import { lazy, Suspense, useCallback, useEffect, useState, type CSSProperties } from "react";
-import { cloudPoints, CORE_SPOT, FLIGHT_SECONDS, FLY_FROM, TEAM_SPOTS, type Lit, type Spot } from "../kern";
+import { lazy, Suspense, useCallback, useState, type CSSProperties } from "react";
+import type { Intro } from "../intro";
+import { cloudPoints, CORE_SPOT, TEAM_SPOTS, type Lit, type Spot } from "../kern";
 import { SCHEMES } from "../orb";
 import { RING_LABELS, type Ring } from "../state";
 import { agentScheme } from "../team";
@@ -16,25 +17,15 @@ export interface KernProps {
   mic: "an" | "aus" | "unbekannt";
   level: { value: number; at: number } | null;
   now: () => number;
-  /** Größer als 0: JARVIS und das Team fliegen an (neue Zahl = neuer Anflug). */
-  flight: number;
-  onLanded: () => void;
-  /** Die Lichtrüstung ist unterwegs: Kern und Team sind noch nicht da. */
-  away: boolean;
-  /** Der Kern steht schon (die Rüstung ist dazu geworden), nur das Team fliegt an. */
-  coreHere: boolean;
+  /** Die Öffnungs-Sequenz (6 Sekunden), sonst null. */
+  intro: Intro | null;
 }
 
 const hex = (value: number) => `#${value.toString(16).padStart(6, "0")}`;
 const place = ({ x, y }: { x: number; y: number }) => ({ left: `${(x + 1) * 50}%`, top: `${(1 - y) * 50}%` });
 const tinted = (spot: Spot, tint: string) => ({ ...place(spot), "--tint": tint }) as CSSProperties;
-/** Startpunkt des Anflugs für das Ersatzbild (CSS), Abstand in Fensterbreite und -höhe. */
-const from = (spot: Spot | typeof CORE_SPOT, index: number) =>
-  ({ ...place(spot), "--dx": `${FLY_FROM[index]![0] * 50}vw`, "--dy": `${-FLY_FROM[index]![1] * 50}vh`, "--wait": `${index * 0.2}s` }) as CSSProperties;
-
 /** Ohne WebGL2: dasselbe Bild in Ruhe, aus SVG. */
 function Fallback({ tints, lit }: { tints: string[]; lit: Lit }) {
-  const core = from(CORE_SPOT, 0);
   return (
     <div className="kern-fallback">
       <svg className="kern-links" viewBox="0 0 100 100" preserveAspectRatio="none">
@@ -50,7 +41,7 @@ function Fallback({ tints, lit }: { tints: string[]; lit: Lit }) {
           />
         ))}
       </svg>
-      <svg className={`kern-core${lit.jarvis ? " lit" : ""}`} style={core} viewBox="-100 -100 200 200">
+      <svg className={`kern-core${lit.jarvis ? " lit" : ""}`} style={place(CORE_SPOT)} viewBox="-100 -100 200 200">
         {[-18, 34, 96].map((turn) => (
           <ellipse key={turn} rx="92" ry="30" transform={`rotate(${turn})`} />
         ))}
@@ -60,7 +51,7 @@ function Fallback({ tints, lit }: { tints: string[]; lit: Lit }) {
       {TEAM_SPOTS.map((spot, i) => {
         const points = cloudPoints(i + 1, 160);
         return (
-          <svg key={spot.name} className={`kern-cloud${lit.agent === spot.name ? " lit" : ""}`} style={from(spot, i + 1)} viewBox="-100 -100 200 200" fill={tints[i]}>
+          <svg key={spot.name} className={`kern-cloud${lit.agent === spot.name ? " lit" : ""}`} style={place(spot)} viewBox="-100 -100 200 200" fill={tints[i]}>
             {Array.from({ length: points.length / 3 }, (_, p) => (
               <circle key={p} cx={points[p * 3]! * 92} cy={points[p * 3 + 1]! * 92} r={1.4 + points[p * 3 + 2]!} />
             ))}
@@ -72,25 +63,17 @@ function Fallback({ tints, lit }: { tints: string[]; lit: Lit }) {
 }
 
 /** Kern-Ansicht: JARVIS in der Mitte, das Team als Punktwolken darum, sonst fast nichts. */
-export function KernView({ ring, lit, colors, name, mic, level, now, flight, onLanded, away, coreHere }: KernProps) {
+export function KernView({ ring, lit, colors, name, mic, level, now, intro }: KernProps) {
   const [drawn, setDrawn] = useState(() => typeof WebGL2RenderingContext !== "undefined");
   const fail = useCallback(() => setDrawn(false), []);
-  const [reduced] = useState(() => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
-  const flying = flight > 0 && !reduced;
-  // Die gezeichnete Ansicht meldet die Landung selbst (sie zählt erst, wenn sie sichtbar ist).
-  useEffect(() => {
-    if (flight === 0 || (drawn && !reduced)) return;
-    const timer = setTimeout(onLanded, reduced ? 0 : FLIGHT_SECONDS * 1000);
-    return () => clearTimeout(timer);
-  }, [flight, drawn, reduced, onLanded]);
   const tints = TEAM_SPOTS.map((spot) => hex(SCHEMES[agentScheme(spot.name, colors[spot.name])].main));
   return (
-    <div className={`kern-stage kern-${ring}${flying ? " fly" : ""}${coreHere ? " landed" : ""}${away ? " away" : ""}`}>
+    <div className={`kern-stage kern-${ring}${intro ? " intro" : ""}`} data-intro={intro?.variant}>
       <div className="kern-art" aria-hidden="true">
         {drawn ? (
           <SafeBoundary onError={fail}>
             <Suspense fallback={null}>
-              <KernScene ring={ring} lit={lit} tints={tints} level={level} now={now} flight={flight} coreHere={coreHere} onLanded={onLanded} onFail={fail} />
+              <KernScene ring={ring} lit={lit} tints={tints} level={level} now={now} intro={intro} onFail={fail} />
             </Suspense>
           </SafeBoundary>
         ) : (
