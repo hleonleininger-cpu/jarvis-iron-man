@@ -949,7 +949,7 @@ html.overlay[data-scheme="rot"] body {
 /* Morgenmeeting (M14.5): vier Gehirne nebeneinander, das sprechende größer und hell. */
 .team {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 2vw;
   width: min(94vw, 1500px);
 }

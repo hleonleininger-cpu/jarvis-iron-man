@@ -22,7 +22,7 @@ describe("Meeting-Ansicht (M14.5)", () => {
     expect(inMeeting(speaking, 1000 + 5 * VIEW_MS)).toBe(true);
     expect(inMeeting(after([["agent", { name: "Qwen", farbe: "blau" }]]), 1000)).toBe(false); // nur eine Antwort
   });
-  it("hat vier Agenten in vier Farben", () => {
-    expect(new Set(TEAM.map((agent) => agent.scheme)).size).toBe(4);
+  it("hat fünf Agenten in fünf Farben", () => {
+    expect(new Set(TEAM.map((agent) => agent.scheme)).size).toBe(5);
   });
 });

@@ -92,7 +92,7 @@ describe("Kern-Ansicht: Einstellungen und Daten", () => {
   });
 
   it("stellt jeden Mitarbeiter einmal um den Kern, in fester Reihenfolge", () => {
-    expect(TEAM_SPOTS.map((spot) => spot.name)).toEqual([...TEAM.slice(1).map((agent) => agent.name), "Athena"]);
+    expect(TEAM_SPOTS.map((spot) => spot.name)).toEqual(TEAM.slice(1).map((agent) => agent.name));
     expect(new Set(TEAM_SPOTS.map((spot) => agentScheme(spot.name, undefined))).size).toBe(4);
   });
 
