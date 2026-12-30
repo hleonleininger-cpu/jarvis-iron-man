@@ -8,7 +8,7 @@ import { cloudPoints, litOf, TEAM_SPOTS } from "../src/kern";
 import { DEFAULT_SETTINGS, loadSettings } from "../src/settings";
 import { claimStart, START_SONG, startSong } from "../src/startmusik";
 import { initialState, reducer, type HudState } from "../src/state";
-import { TEAM } from "../src/team";
+import { agentScheme, TEAM } from "../src/team";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -92,7 +92,8 @@ describe("Kern-Ansicht: Einstellungen und Daten", () => {
   });
 
   it("stellt jeden Mitarbeiter einmal um den Kern, in fester Reihenfolge", () => {
-    expect(TEAM_SPOTS.map((spot) => spot.name)).toEqual(TEAM.slice(1).map((agent) => agent.name));
+    expect(TEAM_SPOTS.map((spot) => spot.name)).toEqual([...TEAM.slice(1).map((agent) => agent.name), "Athena"]);
+    expect(new Set(TEAM_SPOTS.map((spot) => agentScheme(spot.name, undefined))).size).toBe(4);
   });
 
   it("zeichnet die Wolken reproduzierbar innerhalb der Einheitskugel", () => {
@@ -127,7 +128,7 @@ describe("Kern-Ansicht im HUD", () => {
 
   it("zeigt Team, Eingabezeile und Not-Aus; ohne WebGL2 das ruhige Ersatzbild", async () => {
     await connect();
-    for (const name of ["Astra", "Neon", "Qwen"]) expect(label(name)).not.toBeNull();
+    for (const name of ["Astra", "Neon", "Qwen", "Athena"]) expect(label(name)).not.toBeNull();
     expect(container.querySelector(".kern-fallback")).not.toBeNull();
     expect(container.querySelector(".chat input")).not.toBeNull();
     await act(async () => button("NOT-AUS").click());

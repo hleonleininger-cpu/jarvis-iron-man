@@ -217,7 +217,7 @@ function build() {
     );
     const haze = glow(CLOUD_RADIUS * 1.9, 0);
     const ring = line(120, circle(CLOUD_RADIUS * 1.25), 0);
-    ring.rotation.set(0.38 + i * 0.1, 0, [0.4, -0.35, 0.2][i] ?? 0);
+    ring.rotation.set(0.38 + i * 0.1, 0, [0.4, -0.35, 0.2, -0.2][i] ?? 0);
     group.add(haze, cloud, ring);
     const link = line(90, () => [0, 0, 0], 1);
     scene.add(link);
@@ -249,8 +249,8 @@ function bend(geometry: BufferGeometry, from: [number, number], to: [number, num
   position.needsUpdate = true;
 }
 
-const REVEALED = { core: 1, orbits: 1, stars: 1, team: [1, 1, 1], links: [1, 1, 1] };
-const HIDDEN = { core: 0, orbits: 0, stars: 0, team: [0, 0, 0], links: [0, 0, 0] };
+const REVEALED = { core: 1, orbits: 1, stars: 1, team: TEAM_SPOTS.map(() => 1), links: TEAM_SPOTS.map(() => 1) };
+const HIDDEN = { core: 0, orbits: 0, stars: 0, team: TEAM_SPOTS.map(() => 0), links: TEAM_SPOTS.map(() => 0) };
 /** Länger wartet das erste Bild nicht auf die Übersetzung der Programme. */
 const READY_MS = 4000;
 

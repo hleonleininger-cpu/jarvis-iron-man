@@ -1,4 +1,5 @@
 // Öffnungs-Sequenz: Zeitachse, Flugbahn, Kamera und Leistungsregelung (ohne WebGL).
+import { TEAM_SPOTS } from "../src/kern";
 import { Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { attitudeAt, DISTANCE, figureAt, FLOOR, FOV, GATES, PILLARS, positionAt, present, shotAt, shotsOf, viewAt } from "../src/flug";
@@ -11,7 +12,7 @@ describe("Intro: Zeitachse", () => {
     expect(INTRO_SECONDS).toBe(10);
     for (const variant of VARIANTS) {
       const end = reveal(variant, INTRO_SECONDS);
-      expect([end.core, end.orbits, end.stars, ...end.team, ...end.links]).toEqual(Array(9).fill(1));
+      expect([end.core, end.orbits, end.stars, ...end.team, ...end.links]).toEqual(Array(3 + 2 * TEAM_SPOTS.length).fill(1));
       const view = viewAt(shotAt(variant, INTRO_SECONDS), INTRO_SECONDS);
       expect(view.at.distanceTo(new Vector3(0, 0, DISTANCE))).toBeCloseTo(0);
       expect(view.look.length()).toBeCloseTo(0);
@@ -22,7 +23,7 @@ describe("Intro: Zeitachse", () => {
   it("wächst nur, erst der Kern, dann die Agenten nacheinander", () => {
     for (const variant of VARIANTS) {
       let before = reveal(variant, 0);
-      expect([before.core, ...before.team]).toEqual([0, 0, 0, 0]);
+      expect([before.core, ...before.team]).toEqual(Array(1 + TEAM_SPOTS.length).fill(0));
       for (const t of steps(0, INTRO_SECONDS, 0.1)) {
         const now = reveal(variant, t);
         expect(now.core).toBeGreaterThanOrEqual(before.core);

@@ -58,7 +58,7 @@ import {
   trailStart,
   type Variant,
 } from "./intro";
-import { cloudPoints, CORE_RADIUS, CORE_SPOT } from "./kern";
+import { cloudPoints, CORE_RADIUS, CORE_SPOT, TEAM_SPOTS } from "./kern";
 import { createGuardian, NOZZLE } from "./waechter";
 
 const TAU = Math.PI * 2;
@@ -822,7 +822,7 @@ export function createIntroWorld(renderer: WebGLRenderer, camera: PerspectiveCam
 
   // Zum Team und zum Kern gehören eigene Lichtbahnen; sie liegen in der Kern-Ansicht.
   const overlay = new Group();
-  const trails = [0, 1, 2].map(() => comet(260, CYAN));
+  const trails = TEAM_SPOTS.map(() => comet(260, CYAN));
   const flash = plane(1.8, 1.8, FLASH_FRAGMENT, { uAlpha: 0 });
   overlay.add(...trails, flash);
 

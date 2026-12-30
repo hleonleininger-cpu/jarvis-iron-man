@@ -3,6 +3,8 @@
 // öffnet sich; am Mac läuft derselbe Flug, danach kommt er von links zurück, landet und wird zum Kern.
 // Jeder Bildschirm zeigt für sich ein vollständiges Bild: ein Versatz von einigen Sekunden stört nicht.
 
+import { TEAM_SPOTS } from "./kern";
+
 /** senden: am PC, ohne Landung. allein: Mac und Browser. ruhig: bei reduzierter Bewegung, er steht nur. */
 export type Variant = "senden" | "allein" | "ruhig";
 export const VARIANTS: Variant[] = ["senden", "allein", "ruhig"];
@@ -128,12 +130,12 @@ const CORE_FROM: Record<Variant, [number, number]> = {
 /** Wann die erste Lichtbahn zum Team abgeht; die weiteren folgen versetzt. */
 const TEAM_FROM = 8.85;
 export const TRAIL_SECONDS = 0.6;
-export const trailStart = (i: number) => TEAM_FROM + i * 0.13;
+export const trailStart = (i: number) => TEAM_FROM + i * 0.1;
 
 /** Wie viel vom ruhigen Bild schon steht (je 0..1); am Ende der Sequenz alles. */
 export function reveal(variant: Variant, t: number) {
   const [from, to] = CORE_FROM[variant];
-  const born = (after: number, until: number) => [0, 1, 2].map((i) => ramp(t, trailStart(i) + after, trailStart(i) + until));
+  const born = (after: number, until: number) => TEAM_SPOTS.map((_, i) => ramp(t, trailStart(i) + after, trailStart(i) + until));
   return {
     core: ramp(t, from, to),
     orbits: ramp(t, from + 0.3, INTRO_SECONDS - 0.05),
