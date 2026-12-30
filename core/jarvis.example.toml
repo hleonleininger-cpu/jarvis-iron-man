@@ -102,6 +102,9 @@ context_tokens = 8192
 # clap_wake = false        # Doppelklatschen als Start
 # klatsch_start = false    # nur Mac: Doppelklatschen, dann "Hey Jarvis" öffnet alles (ADR-026)
 #                          # Achtung: dann bleibt nach "Gute Nacht" das Mikrofon dafür offen
+# klatsch_begruessung = false  # mit klatsch_start: 10 s nach der Geste Lied ausblenden, "gut
+#                          # geschlafen?" fragen, dann die Disziplin-App am PC (ADR-062). Die
+#                          # Seite nennt [heartbeat] disziplin_seite in DIESER Datei.
 # PC aufwecken, wenn er bei dieser Geste schweigt (docs/ANLEITUNG-WECKEN.md). Leer = aus.
 # pc_wecken_mac = ""       # Netzwerkkarte des PCs (Kabel), z. B. "AA-BB-CC-DD-EE-FF"
 # pc_wecken_router = ""    # Router zu Hause: nur dort wird gesendet
@@ -503,6 +506,7 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 # spotify_now = "READ"
 # spotify_play = "WRITE_REVERSIBLE"
 # spotify_pause = "WRITE_LOCAL"
+# spotify_startlied_ausblenden = "WRITE_LOCAL"  # nur das Startlied, zur Begrüßung (ADR-062)
 # spotify_next = "WRITE_LOCAL"
 # spotify_previous = "WRITE_LOCAL"
 # spotify_volume = "WRITE_LOCAL"
@@ -805,3 +809,6 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 ## jarvis geraete recht <name> startmusik an
 # [startmusik]
 # ohne_rueckfrage = true
+## Die Begrüßung nach der Klatsch-Geste darf genau dieses selbst gestartete Lied anhalten
+## (ADR-062); braucht spotify_startlied_ausblenden = "WRITE_LOCAL" bei den Spotify-Werkzeugen.
+# pause_zur_begruessung = true

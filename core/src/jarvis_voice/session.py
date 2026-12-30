@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from jarvis_core.config.settings import TEAM_PITCH, VoiceConfig
+from jarvis_voice import begruessung
 from jarvis_voice.audio import level as audio_level
 from jarvis_voice.clap import ClapDetector
 from jarvis_voice.commands import Command, normalize, parse_command
@@ -155,6 +156,7 @@ class Parts:
     clap_start: Callable[[], Awaitable[None]] | None = None
     clap_cancel: Callable[[], None] | None = None  # Warten auf den PC abbrechen
     clap_rest: Callable[[], Coroutine[Any, Any, None]] | None = None  # Ruhe: Anzeigen ausblenden
+    greeting: begruessung.Greeting | None = None  # nach der Klatsch-Geste (ADR-062)
     name_stt: SpeechToText | None = None  # "Hey Ultron"; None = aus
     hand: HandWatcher | None = None  # offene Hand stoppt die Ausgabe (M17.10); None = aus
     remote_stt: SpeechToText | None = None  # Erkennung am PC, nur nach dem Weckwort (ADR-052)
@@ -254,6 +256,8 @@ class VoiceSession:
         self._hand_off_later: asyncio.TimerHandle | None = None
         self._echo = EchoGuard()
         self._reply: asyncio.Task[None] | None = None
+        self._greet_task: asyncio.Task[None] | None = None
+        self._greet_answer: asyncio.Future[str | None] | None = None
         self._turn: Turn | None = None
         language = self.config.language  # auch vor der ersten Äußerung richtig
         self._language = language if language != "auto" else "de"
@@ -587,7 +591,85 @@ class VoiceSession:
             self._end_rest()
         else:
             self._to_waiting()
+        await self._open_gesture()
+
+    async def _open_gesture(self) -> None:
+        """HUD, Lied und PC; daneben, wenn eingeschaltet, die Begrüßung."""
+        assert self.parts.clap_start is not None
+        if self.parts.greeting is not None:
+            self.abort_greeting()  # eine neue Geste ersetzt die alte Begrüßung
+            self._greet_task = asyncio.ensure_future(self._greet(self.parts.greeting, self._cuts))
+            self._tasks.add(self._greet_task)
+            self._greet_task.add_done_callback(self._tasks.discard)
         await self.parts.clap_start()
+
+    # ------------------------------------------------------------ Begrüßung (ADR-062)
+    def _greet_free(self, cuts: int) -> bool:
+        """Nur, wenn seit der Geste nichts abgebrochen wurde und niemand anderes dran ist."""
+        return cuts == self._cuts and self.state is State.WAITING and not self._dictating
+
+    async def _greet(self, greeting: begruessung.Greeting, cuts: int) -> None:
+        await asyncio.sleep(begruessung.ANIMATION_SECONDS)
+        if not self._greet_free(cuts):
+            return
+        with contextlib.suppress(Exception):  # ohne Pause fragt er trotzdem
+            await asyncio.wait_for(greeting.pause(), begruessung.PAUSE_SECONDS)
+        if not self._greet_free(cuts):
+            return
+        self._language = "de"  # feste deutsche Sätze
+        try:
+            await self._say(begruessung.QUESTION.format(anrede=greeting.address))
+            if cuts != self._cuts:
+                return
+            self._greet_answer = asyncio.get_running_loop().create_future()
+            self._begin_listening(State.LISTENING, begruessung.ANSWER_SECONDS)
+            answer = await self._greet_answer
+            self._greet_answer = None
+            if cuts != self._cuts:
+                return
+            if answer is None:  # keine Antwort: still beenden
+                self._to_waiting()
+                return
+            command = parse_command(answer)
+            if command is not None and command in (Command.STOP, Command.EMERGENCY, Command.SLEEP):
+                await self._run_command(command)
+                return
+            await self._say(begruessung.reply(greeting.address, answer))
+            if cuts != self._cuts:
+                return
+            self._to_waiting()  # ab hier gelten "Hey Jarvis" und "Stopp" wieder
+            problem = await greeting.open_app()
+            if problem and self._greet_free(cuts):
+                await self._say(problem)
+                if cuts == self._cuts:
+                    self._to_waiting()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # nie mit Inhalten, nie hängen bleiben
+            print(f"Hinweis: Begrüßung ({type(exc).__name__}).", file=sys.stderr)
+            if cuts == self._cuts:
+                self._to_waiting()
+        finally:
+            if self._greet_task is asyncio.current_task():
+                self._greet_answer = None
+
+    def _end_greet_answer(self) -> None:
+        if self._greet_answer is not None and not self._greet_answer.done():
+            self._greet_answer.set_result(None)
+
+    def abort_greeting(self) -> None:
+        """Not-Aus am Core (oder eine neue Geste): die Begrüßung endet sofort."""
+        task, self._greet_task = self._greet_task, None
+        if task is None or task.done():
+            return
+        answering = self._greet_answer is not None
+        task.cancel()
+        self._greet_answer = None
+        if answering:  # eine Antwort, die gerade erkannt wird, verfällt und geht nie zum Core
+            self._cuts += 1
+        if answering or self.state is State.SPEAKING:
+            self.parts.sink.stop()
+            self._to_waiting()
 
     def _collect_name(self, frame: bytes) -> None:
         """Sammelt einen Sprachfetzen und prüft ihn auf "Hey Ultron"."""
@@ -625,7 +707,7 @@ class VoiceSession:
                 self.parts.indicator.cue("wake")
                 if self.resting:
                     self._end_rest()
-                await self.parts.clap_start()
+                await self._open_gesture()
                 return
             if not rest:
                 self._start_listening(now)
@@ -674,6 +756,10 @@ class VoiceSession:
     def _timeout(self) -> None:
         if self._dictating:  # lange Ruhe: Diktat beenden, nicht ewig mitschreiben
             self._end_dictation()
+            return
+        if self._greet_answer is not None and not self._greet_answer.done():
+            self._set(State.THINKING)
+            self._end_greet_answer()
             return
         if self._answer is not None and not self._answer.done():
             self._set(State.THINKING)  # nicht weiter zuhören; die Bestätigung bleibt offen
@@ -749,6 +835,7 @@ class VoiceSession:
                 return  # inzwischen unterbrochen: der Zustand gehört schon etwas Neuem
             if self._answer is not None and not self._answer.done():
                 self._answer.set_result(None)
+            self._end_greet_answer()
             self._to_waiting()
 
     async def _recognize(self, pcm: bytes, woken: bool) -> Transcript:
@@ -784,6 +871,15 @@ class VoiceSession:
             return
         if self._answer is not None and not self._answer.done():
             self._resolve_answer(text)
+            return
+        greet = self._greet_answer
+        if greet is not None and not greet.done() and not dictation:
+            if text:  # bleibt hier: nie zum Core
+                greet.set_result(text)
+            elif self.clock() < self._deadline:  # Geräusch oder fremde Stimme: weiter warten
+                self._begin_listening(State.LISTENING, self._deadline - self.clock())
+            else:
+                greet.set_result(None)
             return
         if dictation:
             # Eine Äußerung, die beim Diktat aufgenommen wurde, geht NIE zum Core (ADR-023): ist
@@ -1076,6 +1172,7 @@ class VoiceSession:
             await self._say(MESSAGES[self._language]["no_dictation"])
             self._after_reply()
             return
+        self._end_greet_answer()
         self._dictating = True
         window = self.parts.window
         self._dictation_window = window.current() if window is not None else None
@@ -1194,6 +1291,7 @@ class VoiceSession:
             reply.cancel()
         if self._answer is not None and not self._answer.done():
             self._answer.set_result(None)  # sonst gälte der nächste Satz als Antwort darauf
+        self._end_greet_answer()
         self._speech_frames = 0
 
     def sleep(self, rest: bool = False) -> None:

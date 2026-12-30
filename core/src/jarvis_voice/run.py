@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings
 from jarvis_core.config.settings import VoiceConfig
-from jarvis_voice import klatschstart, wecken
+from jarvis_voice import begruessung, klatschstart, wecken
 from jarvis_voice.clap import ClapDetector
 from jarvis_voice.cli_parts import ConsoleIndicator, NeverWake, NoSource, NullSink, core_client
 from jarvis_voice.core_client import HttpCoreClient
@@ -207,7 +207,7 @@ def build_parts(settings: Settings, with_audio: bool = True) -> Parts:
             typer, watcher = PynputTyper(), ForegroundWatcher()
         except MissingPackage:
             typer = None  # ohne pynput kein Diktat (und keine Tastenkürzel)
-    gesture = pc = hide = None
+    gesture = pc = hide = greeting = None
     if with_audio and klatschstart.enabled(config, sys.platform):
         pc = wecken.PcOpener(
             config.pc_wecken_mac,
@@ -217,6 +217,7 @@ def build_parts(settings: Settings, with_audio: bool = True) -> Parts:
         gesture = functools.partial(klatschstart.open_all, core, pc)
         core.on_stop = pc.cancel
         hide = functools.partial(klatschstart.hide_all, core)
+        greeting = begruessung.build(settings, core)
     return Parts(
         source=source,
         sink=sink,
@@ -255,6 +256,7 @@ def build_parts(settings: Settings, with_audio: bool = True) -> Parts:
         clap_start=gesture,
         clap_cancel=None if pc is None else pc.cancel,
         clap_rest=hide,
+        greeting=greeting,
         hand=build_hands(config) if with_audio else None,
     )
 
@@ -324,6 +326,7 @@ async def run(settings: Settings, echo: object) -> None:
         )
     parts = build_parts(settings)
     session = VoiceSession(parts, settings.voice)
+    _abort_on_emergency_stop(parts, session)
     if os.environ.get("JARVIS_FRAGE_PC") == "1":  # setzt jarvis-start.command beim leisen Start
         session.first_wake = FirstWake("Soll ich JARVIS auch auf dem PC öffnen?", _open_on_pc)
     # Modelle vorab laden, damit die erste Antwort nicht auf das Laden warten muss.
@@ -351,6 +354,21 @@ async def run(settings: Settings, echo: object) -> None:
             hotkeys.stop()
         with contextlib.suppress(Exception):
             await parts.core.aclose()  # type: ignore[attr-defined]
+
+
+def _abort_on_emergency_stop(parts: Parts, session: VoiceSession) -> None:
+    """Der Not-Aus am Core beendet neben dem Wecken auch die Begrüßung (ADR-062)."""
+    core = parts.core
+    if parts.greeting is None or not isinstance(core, HttpCoreClient):
+        return
+    before = core.on_stop
+
+    def stop() -> None:
+        if before is not None:
+            before()
+        session.abort_greeting()
+
+    core.on_stop = stop
 
 
 def main(settings: Settings) -> None:
