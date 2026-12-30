@@ -104,15 +104,20 @@ Wecken des PC, keine neuen Rechte.
 `~/.jarvis/geste` ab; der PC meldet zusätzlich das Ereignis `geste`. Das HUD zeigt dann die
 Kern-Ansicht (ohne die Einstellung zu ändern).
 
-**Öffnungs-Sequenz** (ersetzt Anflug und Rüstungsflug): 6,0 s, in Code gezeichnet (`hud/src/intro.ts`,
-`introWorld.ts`), ohne Dateien und ohne neue Abhängigkeit. Sie läuft bei der Geste und einmal je
-Programmstart in der Kern-Ansicht. Am PC bauen sich Partikel-Hologramm und Messringe auf, bei 3,4 s
-springt ein Impuls nach rechts. Am Mac kommt er bei 3,8 s von links, wird zum Kern, aus Lichtbahnen
-entsteht das Team. Ist der Mac beim Öffnen (bis 0,8 s danach) nicht mit dem PC verbunden, spielt er
-die volle Sequenz allein. In beiden Fällen steht der Kern nach 6,0 s, danach Ruhe. Rückfrage, Not-Aus
-und Eingabe bleiben bedienbar. Ohne WebGL2 blendet das ruhige Ersatzbild ein; bei reduzierter
-Bewegung und im Overlay gibt es keine Sequenz. Am Mac weniger Partikel, der Grafikspeicher der
-Sequenz wird danach freigegeben.
+**Öffnungs-Sequenz** (ersetzt Anflug und Rüstungsflug): exakt 10,0 s (`INTRO_SECONDS` in
+`hud/src/intro.ts`), echte 3D-Geometrie, vollständig in Code (`flug.ts` Bahnen und Kamera, `waechter.ts`
+Figur, `introWorld.ts` Bild), ohne Dateien und ohne neue Abhängigkeit. Sie läuft bei der Geste und einmal
+je Programmstart in der Kern-Ansicht. Eigene Figur: ein gesichtsloser Wächter aus Obsidian und Platin
+mit einer senkrechten Lichtnaht. Am PC setzen ihn heranfliegende Platten bis 2,5 s zusammen, 1 s Stille,
+Zündung bei 3,5 s, Vorbeiflug, Rolle durch die Messringe, bei 6,8 s Abgang nach rechts, danach öffnet
+sich die normale Ansicht. Am Mac kommt er bei 6,9 s von links, landet bei 7,8 s, löst sich ab 8,35 s in
+Licht auf und wird zum Kern; bei 10,0 s stehen Kern und alle drei Agenten, danach nur noch
+Grundbewegung. Ist der Mac beim Öffnen (bis 0,8 s danach) nicht mit dem PC verbunden, spielt er die
+ganze Sequenz allein, ebenfalls 10,0 s. Klick oder Escape überspringt nur das Bild; die Zeitmarke für
+Lied und Sprache bleibt. Rückfrage, Not-Aus und Eingabe bleiben bedienbar. Ohne WebGL2 blendet das
+ruhige Ersatzbild ein; bei reduzierter Bewegung und im Overlay gibt es keine Sequenz. Sinkt die
+Bildrate, werden Auflösung, Kantenglättung und Leuchten stufenweise verringert; danach wird der
+Grafikspeicher der Sequenz freigegeben.
 Grenzen: PC und Mac sprechen sich nicht ab. Angenommen ist, dass der Mac rechts vom PC steht. Gezählt
 wird ab dem Zeitpunkt, an dem das jeweilige HUD die Geste bekommt: muss es erst starten, verschiebt
 sich die Übergabe. Flüssigkeit auf echter Grafik ist ungeprüft (nur ohne GPU gerendert).

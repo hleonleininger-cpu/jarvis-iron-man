@@ -14,7 +14,8 @@ import {
   ShaderMaterial,
   WebGLRenderer,
 } from "three";
-import { cameraAt, INTRO_SECONDS, reveal, type Intro } from "../intro";
+import { DISTANCE, FOV } from "../flug";
+import { INTRO_SECONDS, reveal, type Intro } from "../intro";
 import { createIntroWorld } from "../introWorld";
 import { IS_MAC } from "../keys";
 import { CLOUD_RADIUS, cloudPoints, CORE_RADIUS, CORE_SPOT, TEAM_SPOTS, type Lit } from "../kern";
@@ -31,9 +32,6 @@ interface Props {
   intro: Intro | null;
   onFail: () => void;
 }
-
-const FOV = 30;
-const DISTANCE = 1 / Math.tan((FOV * Math.PI) / 360); // bei z = 0 ist das Bild genau 2 hoch
 
 const DOTS_VERTEX = `
 uniform float uSize, uLit, uTime;
@@ -284,6 +282,7 @@ export default function KernScene(props: Props) {
     // Teile der Öffnungs-Sequenz: nur solange sie läuft.
     let opening: ReturnType<typeof createIntroWorld> | null = null;
     let calm = false; // die Kamera steht noch nicht an ihrem Platz
+    let flown = false; // die Sequenz ist an der Grafik gescheitert
 
     const draw = (time: number) => {
       frame = requestAnimationFrame(draw);
@@ -320,36 +319,41 @@ export default function KernScene(props: Props) {
       const since = intro ? (performance.now() - intro.start) / 1000 : INTRO_SECONDS;
       const playing = intro !== null && since < INTRO_SECONDS && !still;
       const shown = !playing ? REVEALED : intro.variant === "offen" ? HIDDEN : reveal(intro.variant, since);
-      if (playing) {
-        if (!opening) world.scene.add((opening = createIntroWorld(IS_MAC)).group);
-        opening.update({
-          t: since,
-          variant: intro.variant,
-          aspect,
-          core: [CORE_SPOT.x * aspect, CORE_SPOT.y],
-          scale,
-          pixels,
-          team: TEAM_SPOTS.map((spot, i) => ({ at: [spot.x * aspect, spot.y], color: tints[i] ?? "#5fd4ff" })),
-          settled: shown.core,
-        });
-        const view = cameraAt(since);
-        const distance = DISTANCE * view.distance;
-        camera.position.set(
-          distance * Math.sin(view.yaw) * Math.cos(view.pitch),
-          distance * Math.sin(view.pitch),
-          distance * Math.cos(view.yaw) * Math.cos(view.pitch),
-        );
-        camera.lookAt(0, 0, 0);
+      if (playing && !flown) {
+        try {
+          if (!opening) world.scene.add((opening = createIntroWorld(renderer, camera, IS_MAC)).overlay);
+          renderer.autoClear = true;
+          opening.render({
+            t: since,
+            variant: intro.variant,
+            dt,
+            width,
+            height,
+            ratio,
+            pixels,
+            team: TEAM_SPOTS.map((spot, i) => ({ at: [spot.x * aspect, spot.y], color: tints[i] ?? "#5fd4ff" })),
+          });
+        } catch (error) {
+          // Kann die Grafik den Flug nicht, erscheint die Kern-Ansicht trotzdem pünktlich.
+          console.warn("Öffnungs-Sequenz nicht möglich:", error);
+          flown = true;
+        }
         calm = true;
-      } else {
+      }
+      if (!playing || flown) {
         opening?.dispose(); // Speicher der Sequenz freigeben
         opening = null;
+        flown = playing;
         if (calm) {
           camera.position.set(0, 0, DISTANCE);
           camera.lookAt(0, 0, 0);
+          camera.fov = FOV;
+          camera.updateProjectionMatrix();
           calm = false;
         }
       }
+      // Die Kern-Ansicht leuchtet nur (additiv): sie legt sich über das fertige Flugbild.
+      renderer.autoClear = opening === null;
       const t = still ? 14 : (time - started) / 1000;
       const ease = still ? 1 : 1 - Math.exp(-dt / 0.35);
       const voice = level ? levelStrength(level.value, now() - level.at) : 0;

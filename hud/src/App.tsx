@@ -38,6 +38,7 @@ const TILES_MS = 60_000; // Kacheln einmal je Minute (der Core holt Termine/Aufg
 const STOP_NOTICE_MS = 4000;
 const GESTURE_GAP_MS = 10_000;
 const INTRO_KEY = "jarvis.hud.anflug";
+const CONTROLS = "button, input, textarea, select, summary, a, label, .confirms, .chat, .settings";
 
 export function App({ transport, now = Date.now }: { transport: Transport; now?: () => number }) {
   const [state, dispatch] = useReducer(reducer, initialState);
@@ -71,7 +72,7 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
     // Nur in der Desktop-App gibt es zwei Seiten: der PC sendet, der Mac entscheidet gleich.
     if (!overlayOn.current) begin(!transport.desktop ? "allein" : IS_MAC ? "offen" : "senden");
   }, [now, transport, begin]);
-  // Nach genau 6 Sekunden ist Ruhe; am Mac fällt kurz nach dem Start die Wahl der Variante.
+  // Nach genau 10 Sekunden ist Ruhe; am Mac fällt kurz nach dem Start die Wahl der Variante.
   useEffect(() => {
     if (!intro) return;
     const passed = performance.now() - intro.start;
@@ -87,6 +88,20 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
     // Nur eine neue Sequenz stellt die Uhr neu, nicht die Wahl der Variante.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [intro?.id]);
+  // Escape oder ein Klick ins Bild überspringt, aber nie ein Klick auf Not-Aus, Rückfrage oder Eingabe.
+  // Das betrifft nur das Bild: Lied und Sprache halten sich weiter an INTRO_SECONDS.
+  useEffect(() => {
+    if (!intro) return;
+    const skip = (event: Event) => {
+      if (event instanceof KeyboardEvent ? event.key === "Escape" : !(event.target as Element).closest?.(CONTROLS)) setIntro(null);
+    };
+    document.addEventListener("keydown", skip);
+    document.addEventListener("pointerdown", skip);
+    return () => {
+      document.removeEventListener("keydown", skip);
+      document.removeEventListener("pointerdown", skip);
+    };
+  }, [intro]);
   const [typing, setTyping] = useState(false); // Gehirn-Ansicht: Gesprächsfeld als Schublade
   const endBoot = useCallback(() => setBooting(false), []);
   const sounds = useMemo(() => createSounds(), []);

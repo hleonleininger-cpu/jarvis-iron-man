@@ -372,20 +372,20 @@ html:not(.overlay):has(.hud.kern) body {
   }
 }
 
-/* Öffnungs-Sequenz (6 s): Namen erscheinen zum Schluss; Nebensachen der Bedienung treten zurück.
+/* Öffnungs-Sequenz (10 s, wie INTRO_SECONDS): Namen erscheinen zum Schluss; Nebensachen der Bedienung treten zurück.
    Rückfrage, Not-Aus und Eingabe bleiben. */
 .kern-stage.intro .kern-label {
-  animation: intro-label 6s linear both;
+  animation: intro-label 10s linear both;
 }
 
 .kern-stage.intro .kern-name {
   animation:
-    intro-label 6s linear both,
-    intro-name 6s cubic-bezier(0.22, 1, 0.36, 1) both;
+    intro-label 10s linear both,
+    intro-name 10s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .kern-stage.intro .kern-fallback {
-  animation: intro-calm 6s ease-in-out both;
+  animation: intro-calm 10s ease-in-out both;
 }
 
 .hud.kern.opening :is(.settings, .mode-badge, .keyboard, .tiles) {
@@ -403,7 +403,7 @@ html:not(.overlay):has(.hud.kern) body {
 
 @keyframes intro-label {
   0%,
-  86% {
+  91% {
     filter: opacity(0);
   }
   100% {
@@ -413,7 +413,7 @@ html:not(.overlay):has(.hud.kern) body {
 
 @keyframes intro-name {
   0%,
-  86% {
+  91% {
     letter-spacing: 1.3em;
   }
 }

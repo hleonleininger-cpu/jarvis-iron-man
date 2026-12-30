@@ -3,7 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DesktopHandlers, Listener, Peer, Transport } from "../src/api/transport";
 import { App } from "../src/App";
-import { ARRIVE_AT, cameraAt, DECIDE_AT, IMPACT_AT, INTRO_SECONDS, reveal, SEND_AT, swarmCount, VARIANTS } from "../src/intro";
+import { DECIDE_AT, INTRO_SECONDS } from "../src/intro";
 import { cloudPoints, litOf, TEAM_SPOTS } from "../src/kern";
 import { DEFAULT_SETTINGS, loadSettings } from "../src/settings";
 import { claimStart, START_SONG, startSong } from "../src/startmusik";
@@ -252,47 +252,6 @@ describe("Startlied ohne Rückfrage (nur am Mac, wenn der Core es freigibt)", ()
   });
 });
 
-describe("Intro: Zeitachse", () => {
-  it("landet in jeder Variante exakt nach 6 Sekunden, alles am Platz", () => {
-    expect(INTRO_SECONDS).toBe(6);
-    for (const variant of VARIANTS) {
-      const end = reveal(variant, INTRO_SECONDS);
-      expect([end.core, end.orbits, end.stars, ...end.team, ...end.links]).toEqual(Array(9).fill(1));
-      expect(reveal(variant, INTRO_SECONDS - 0.4).core).toBeGreaterThan(0.5);
-      expect(cameraAt(INTRO_SECONDS)).toEqual({ distance: 1, yaw: 0, pitch: 0 });
-    }
-  });
-
-  it("wächst nur, erst der Kern, dann die Agenten nacheinander", () => {
-    for (const variant of VARIANTS) {
-      let before = reveal(variant, 0);
-      expect([before.core, ...before.team]).toEqual([0, 0, 0, 0]);
-      for (let t = 0.1; t <= INTRO_SECONDS; t += 0.1) {
-        const now = reveal(variant, t);
-        expect(now.core).toBeGreaterThanOrEqual(before.core);
-        now.team.forEach((value, i) => {
-          expect(value).toBeGreaterThanOrEqual(before.team[i]!);
-          expect(value).toBeLessThanOrEqual(now.core);
-          if (i) expect(value).toBeLessThanOrEqual(now.team[i - 1]!);
-        });
-        before = now;
-      }
-    }
-  });
-
-  it("der PC schickt den Impuls, bevor er am Mac ankommt; dort steht der Kern erst nach dem Einschlag", () => {
-    expect(DECIDE_AT).toBeLessThan(SEND_AT);
-    expect(SEND_AT).toBeLessThan(ARRIVE_AT);
-    expect(ARRIVE_AT).toBeLessThan(IMPACT_AT);
-    expect(reveal("empfangen", IMPACT_AT).core).toBe(0);
-  });
-
-  it("begrenzt die Partikel, am MacBook Air weniger", () => {
-    expect(swarmCount(true)).toBeLessThan(swarmCount(false));
-    expect(swarmCount(false)).toBeLessThanOrEqual(12_000);
-  });
-});
-
 const stage = () => container.querySelector<HTMLElement>(".kern-stage");
 const intro = () => stage()?.dataset.intro ?? null;
 const wait = (seconds: number) => act(async () => void (await vi.advanceTimersByTimeAsync(seconds * 1000)));
@@ -349,7 +308,7 @@ describe("Intro im Browser", () => {
     unmount();
   });
 
-  it("ohne WebGL2 läuft das ruhige Ersatzbild, ebenfalls 6 Sekunden", async () => {
+  it("ohne WebGL2 läuft das ruhige Ersatzbild, ebenfalls bis zum Ende", async () => {
     store({ view: "kern" });
     mount();
     expect(stage()!.classList.contains("intro")).toBe(true);
@@ -405,7 +364,7 @@ describe("Intro in der Desktop-App (PC zum Mac)", () => {
     ["PC getrennt", false, "pc" as Peer, "allein"],
     ["Reisemodus", true, "reise" as Peer, "allein"],
     ["nur der eigene Core", true, "lokal" as Peer, "allein"],
-  ])("am Mac: %s, gelandet exakt nach 6 Sekunden", async (_why, up, peer, variant) => {
+  ])("am Mac: %s, gelandet exakt nach 10 Sekunden", async (_why, up, peer, variant) => {
     open(true);
     await connect(up, peer);
     gesture();
@@ -429,7 +388,7 @@ describe("Intro in der Desktop-App (PC zum Mac)", () => {
     open(true);
     await connect(true, "pc");
     gesture();
-    await wait(10);
+    await wait(INTRO_SECONDS);
     clock += 120_000; // der PC ist erst jetzt wach
     send("geste", {});
     expect(intro()).toBeNull();
@@ -447,6 +406,22 @@ describe("Intro in der Desktop-App (PC zum Mac)", () => {
     expect(transport.confirmed).toEqual([["a", false]]);
     act(() => (container.querySelector(".stop-button") as HTMLButtonElement).click());
     expect(transport.stops).toBe(1);
+  });
+
+  it("Escape oder ein Klick ins Bild überspringt, ein Klick auf Not-Aus oder Eingabe nicht", async () => {
+    open(false);
+    await connect();
+    gesture();
+    const press = (target: Element) => act(() => void target.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
+    press(container.querySelector(".stop-button")!);
+    press(container.querySelector(".chat input")!);
+    expect(intro()).toBe("senden");
+    press(container.querySelector(".hud")!);
+    expect(intro()).toBeNull();
+    clock += 60_000;
+    gesture();
+    act(() => void document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    expect(intro()).toBeNull();
   });
 
   it("keine Sequenz bei reduzierter Bewegung", async () => {

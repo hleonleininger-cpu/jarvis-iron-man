@@ -17,7 +17,7 @@ export interface KernProps {
   mic: "an" | "aus" | "unbekannt";
   level: { value: number; at: number } | null;
   now: () => number;
-  /** Die Öffnungs-Sequenz (6 Sekunden), sonst null. */
+  /** Die Öffnungs-Sequenz (10 Sekunden), sonst null. */
   intro: Intro | null;
 }
 
