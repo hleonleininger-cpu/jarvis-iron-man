@@ -10,14 +10,12 @@ export const TEAM: { name: string; scheme: Scheme }[] = [
   { name: "Astra", scheme: "violett" },
   { name: "Neon", scheme: "gruen" },
   { name: "Qwen", scheme: "blau" },
+  { name: "Athena", scheme: "gold" },
 ];
-
-/** Steht nur in der Kern-Ansicht und spricht nicht im Meeting (Masters Wunsch, 30.12.). */
-const SHOWN_ONLY: typeof TEAM = [{ name: "Athena", scheme: "gold" }];
 
 /** Farbe des Agenten: die gemeldete, sonst die Vorbelegung. */
 export function agentScheme(name: string, reported: string | undefined): Scheme {
-  return isScheme(reported) ? reported : ([...TEAM, ...SHOWN_ONLY].find((agent) => agent.name === name)?.scheme ?? "rot");
+  return isScheme(reported) ? reported : (TEAM.find((agent) => agent.name === name)?.scheme ?? "rot");
 }
 
 /** Die Meeting-Ansicht bleibt, solange jemand aus dem Team spricht. */

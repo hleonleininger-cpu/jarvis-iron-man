@@ -3958,6 +3958,8 @@ def meeting_text(data: Data, homework: object, address: str, vinted: object = No
     ]
     if school is None and not board["Qwen"]:
         lines[-1] = ("Qwen", "Hier ist Qwen. Für die Schule liegt nichts an.")
+    plans = open_tasks("Athena", "Bei Planung und Zielen liegt nichts an.")
+    lines.append(("Athena", f"Hier ist Athena. {plans}"))
     return "\n".join(f"{name}: {' '.join(text.split())}" for name, text in lines)
 
 

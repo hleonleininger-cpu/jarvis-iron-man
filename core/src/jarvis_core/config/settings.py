@@ -115,7 +115,7 @@ class ModeConfig(BaseModel):
 
 
 # Das Team und seine Tonlagen (M14.4): dieselbe Stimme, höher oder tiefer gesprochen.
-TEAM_PITCH = {"Jarvis": 1.0, "Astra": 1.14, "Neon": 0.9, "Qwen": 1.24}
+TEAM_PITCH = {"Jarvis": 1.0, "Astra": 1.14, "Neon": 0.9, "Qwen": 1.24, "Athena": 1.07}
 TEAM = tuple(name.casefold() for name in TEAM_PITCH)
 
 

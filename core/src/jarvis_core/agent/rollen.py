@@ -1,4 +1,4 @@
-"""Agenten-Team (M14.2): vier Rollen mit eigenem Auftrag und eigener Werkzeug-Teilmenge.
+"""Agenten-Team (M14.2): fünf Rollen mit eigenem Auftrag und eigener Werkzeug-Teilmenge.
 
 "Astra, was ist gerade im Trend?" beantwortet dasselbe Modell als Astra. Eine Rolle schränkt die
 Werkzeuge nur ein und erweitert nie Rechte: Policy, Rückfragen, Audit und Not-Aus gelten wie immer.
@@ -12,7 +12,7 @@ from typing import Final
 from jarvis_core.config.settings import RoleConfig
 
 JARVIS: Final = "Jarvis"
-AGENTS: Final = (JARVIS, "Astra", "Neon", "Qwen")
+AGENTS: Final = (JARVIS, "Astra", "Neon", "Qwen", "Athena")
 
 _NOTES = ["list_notes", "add_note", "complete_note"]
 _LOOK = ["web_search", "news_briefing", "open_site", "open_tabs"]
@@ -51,11 +51,32 @@ DEFAULTS: Final[dict[str, RoleConfig]] = {
         ],
         farbe="blau",
     ),
+    "Athena": RoleConfig(
+        auftrag=(
+            "Du kümmerst dich um Planung und Ziele: Tagesplan, Termine, Erinnerungen, "
+            "Gewohnheiten und Masters Jahresziele."
+        ),
+        werkzeuge=[
+            *_NOTES, "list_events", "create_event", "update_event", "set_timer", "set_alarm",
+            "list_timers", "cancel_timer", "add_habit", "check_habit", "list_habits",
+            "save_quote", "list_quote_books", "find_quotes", "remember", "recall",
+            "disziplin_heute", "disziplin_lesen",
+        ],
+        farbe="gold",
+    ),
 }  # fmt: skip
 
 # So schreibt die Spracherkennung die Namen.
-_HEARD: Final = {"quen": "Qwen", "kwen": "Qwen", "queen": "Qwen", "quenn": "Qwen", "estra": "Astra"}
-NAME: Final = r"(?:jarvis|astra|estra|neon|qwen|quenn?|kwen|queen)"
+_HEARD: Final = {
+    "quen": "Qwen",
+    "kwen": "Qwen",
+    "queen": "Qwen",
+    "quenn": "Qwen",
+    "estra": "Astra",
+    "athene": "Athena",
+    "atena": "Athena",
+}
+NAME: Final = r"(?:jarvis|astra|estra|neon|qwen|quenn?|kwen|queen|athena|athene|atena)"
 _OTHERS: Final = NAME.replace("jarvis|", "")
 _ASKS: Final = (
     r"(?:was|wie|wer|wo|wann|warum|welche\w*|such\w*|zeig\w*|find\w*|öffne\w*|schreib\w*|mach\w*"

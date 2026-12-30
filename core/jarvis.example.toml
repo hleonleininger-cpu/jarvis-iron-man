@@ -784,7 +784,7 @@ lern_status = "READ"  # für den festen Befehl "Lernstand"
 # # lässt die Zeile weg: dann bekommt das Modell das Werkzeug nie.
 # notion_add_entry = "WRITE_REVERSIBLE"
 
-## Agenten-Team (M14.2): Astra, Neon, Qwen und Jarvis haben Vorbelegungen; hier nur, was anders
+## Agenten-Team (M14.2): Astra, Neon, Qwen, Athena und Jarvis haben Vorbelegungen; hier nur, was anders
 ## sein soll. werkzeuge schränkt nur ein und erweitert nie Rechte. tonhoehe: 1.0 = wie JARVIS.
 # [team.astra]
 # auftrag = "Du kümmerst dich um meinen Clip-Kanal."

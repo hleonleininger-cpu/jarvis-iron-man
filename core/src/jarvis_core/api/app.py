@@ -225,7 +225,9 @@ class VoiceEvent(BaseModel):
     on: bool | None = None
     level: int | None = Field(default=None, ge=0, le=7)
     source: Literal["mic", "speaker"] | None = None
-    name: Literal["Jarvis", "Astra", "Neon", "Qwen", ""] | None = None  # leer = niemand mehr
+    name: Literal["Jarvis", "Astra", "Neon", "Qwen", "Athena", ""] | None = (
+        None  # leer = niemand mehr
+    )
     kennung: str | None = Field(default=None, pattern="^[0-9a-f]{32}$")  # Ereignisstrom
 
     @model_validator(mode="after")

@@ -35,6 +35,7 @@ def test_everyone_reports_only_real_data() -> None:
         "Astra: Hier ist Astra. Offen habe ich: Clip schneiden.",
         "Neon: Hier ist Neon. Bei den Kunden liegt nichts an.",
         "Qwen: Hier ist Qwen. Hausaufgaben: Mathe S. 12.",
+        "Athena: Hier ist Athena. Bei Planung und Zielen liegt nichts an.",
     ]
 
 
@@ -113,6 +114,12 @@ def test_only_team_names_reach_the_hud() -> None:
 
 def test_pitches_can_be_set_and_stay_in_range() -> None:
     settings = Settings(team={"astra": RoleConfig(tonhoehe=1.05)})
-    assert settings.team_pitches() == {"Jarvis": 1.0, "Astra": 1.05, "Neon": 0.9, "Qwen": 1.24}
+    assert settings.team_pitches() == {
+        "Jarvis": 1.0,
+        "Astra": 1.05,
+        "Neon": 0.9,
+        "Qwen": 1.24,
+        "Athena": 1.07,
+    }
     with pytest.raises(ValidationError):
         RoleConfig(tonhoehe=3.0)

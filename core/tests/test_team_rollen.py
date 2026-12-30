@@ -57,6 +57,8 @@ async def say(service: ChatService, said: str) -> str:
         ("Hey Jarvis, Astra, such mir drei Clips", "Astra", "such mir drei Clips"),
         ("Frag mal Neon, wie viele Kunden wir haben", "Neon", "wie viele Kunden wir haben"),
         ("Queen, was muss ich lernen?", "Qwen", "was muss ich lernen?"),
+        ("Athena, plane meinen Tag", "Athena", "plane meinen Tag"),
+        ("Athene, was steht heute an?", "Athena", "was steht heute an?"),
         ("Neon welche Läden fehlen noch", "Neon", "welche Läden fehlen noch"),
         ("Neon Lichter kaufen", "", "Neon Lichter kaufen"),
         ("Jarvis, wie spät ist es?", "", "Jarvis, wie spät ist es?"),
@@ -77,6 +79,15 @@ async def test_a_role_answers_with_its_own_job_and_fewer_tools(tmp_path: Path) -
     assert "Astra" in as_astra and "GTA-6" in as_astra and "Astra" not in as_jarvis
     assert "set_timer" in all_tools and "set_timer" not in few
     assert few == {"add_note", "list_notes", "complete_note"}
+
+
+def test_athena_plans_and_keeps_the_goals() -> None:
+    role = rollen.profile("Athena", {})
+    assert role.farbe == "gold" and "Ziele" in role.auftrag
+    tools = set(role.werkzeuge or [])
+    assert {"list_events", "create_event", "set_alarm", "add_habit", "list_habits"} <= tools
+    assert "delete_event" not in tools
+    assert Settings(team={"athena": RoleConfig(farbe="blau")}).team["athena"].farbe == "blau"
 
 
 def test_own_settings_only_replace_what_they_name() -> None:

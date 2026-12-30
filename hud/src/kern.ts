@@ -17,7 +17,7 @@ export const TEAM_SPOTS: Spot[] = [
   { name: "Astra", x: -0.6, y: 0.42 },
   { name: "Neon", x: 0.62, y: 0.36 },
   { name: "Qwen", x: 0.56, y: -0.24 },
-  { name: "Athena", x: -0.56, y: -0.24 }, // vorerst nur im Bild, im Core gibt es sie nicht
+  { name: "Athena", x: -0.56, y: -0.24 },
 ];
 
 /** Halbmesser einer Wolke und des Kerns, in halben Bildhöhen. */
