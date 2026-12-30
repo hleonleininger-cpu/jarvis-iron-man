@@ -521,7 +521,9 @@ class ChatService:
         screen_file: Path | None = None,
         pc_stop: tuple[str, McpServerConfig] | None = None,
         log_dir: Path | None = None,
+        discipline_site: heartbeat.DisciplineSite | None = None,
     ) -> None:
+        self._discipline_site = discipline_site
         # Status-Ereignisse fürs HUD (M3): was gerade läuft, nie Inhalte. Der Hub meldet seine
         # Werkzeugaufrufe auf denselben Bus.
         if status is not None and hub.status is not None and status is not hub.status:
@@ -1697,6 +1699,25 @@ class ChatService:
             return befehle.evening_text(data)
         return befehle.period_text(data, art)
 
+    async def _open_discipline(self) -> None:
+        """Die Seite der Disziplin-App hier im Browser (ADR-059), mit dem Werkzeug für bekannte
+        Seiten. Nach dem Not-Aus bis zum Neustart nicht mehr."""
+        site = self._discipline_site
+        if site is not None and not self.wake_locked and site.claim():
+            await self.hub.call_internal_args("open_site", {"name": site.name})
+
+    async def show_discipline(self) -> None:
+        """Dasselbe von der Erinnerung aus: nur, wenn gerade keine Anfrage läuft."""
+        if self._discipline_site is None or not self._discipline_site.name:
+            return
+        token = current_channel.set("system")
+        try:
+            async with self.idle_turn(self.hub.servers_for(("open_site",))) as free:
+                if free:
+                    await self._open_discipline()
+        finally:
+            current_channel.reset(token)
+
     async def heartbeat_data(self, weather: bool, goals: bool = False) -> heartbeat.Data | None:
         """Rohdaten für den Heartbeat (M7.4): Termine der nächsten 36 Stunden, Aufgaben, Wetter
         (höchstens stündlich neu). None, wenn gerade eine Anfrage läuft."""
@@ -2418,6 +2439,11 @@ class ChatService:
                     befehle.Befehl.LERNSTAND: befehle.lernstand_text,
                 }[kind](data)
         queue.put_nowait(TextDelta(text))
+        guard = current_guard.get()
+        if kind is befehle.Befehl.STATUS and (
+            current_channel.get() == "voice" or (guard is not None and not guard.fern)
+        ):  # nie vom Handy, über Telegram oder Discord
+            await self._open_discipline()
 
     def _result_budget(
         self,
@@ -2969,6 +2995,7 @@ def build_service(
             (item for item in settings.mcp_servers.items() if PC_STOP_TOOL in item[1].tools), None
         ),
         log_dir=settings.data_dir / "logs",
+        discipline_site=heartbeat.DisciplineSite(settings.heartbeat),
     )  # fmt: skip
 
 

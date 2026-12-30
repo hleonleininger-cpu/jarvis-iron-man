@@ -430,6 +430,7 @@ def create_app(
         speak=watcher.speak,
         voice=lambda: watcher.voice_listening,
         address=service.address,
+        show=service.show_discipline,
     )
 
     backups = BackupJob(
