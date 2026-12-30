@@ -19,6 +19,10 @@ export interface KernProps {
   /** Größer als 0: JARVIS und das Team fliegen an (neue Zahl = neuer Anflug). */
   flight: number;
   onLanded: () => void;
+  /** Die Lichtrüstung ist unterwegs: Kern und Team sind noch nicht da. */
+  away: boolean;
+  /** Der Kern steht schon (die Rüstung ist dazu geworden), nur das Team fliegt an. */
+  coreHere: boolean;
 }
 
 const hex = (value: number) => `#${value.toString(16).padStart(6, "0")}`;
@@ -68,7 +72,7 @@ function Fallback({ tints, lit }: { tints: string[]; lit: Lit }) {
 }
 
 /** Kern-Ansicht: JARVIS in der Mitte, das Team als Punktwolken darum, sonst fast nichts. */
-export function KernView({ ring, lit, colors, name, mic, level, now, flight, onLanded }: KernProps) {
+export function KernView({ ring, lit, colors, name, mic, level, now, flight, onLanded, away, coreHere }: KernProps) {
   const [drawn, setDrawn] = useState(() => typeof WebGL2RenderingContext !== "undefined");
   const fail = useCallback(() => setDrawn(false), []);
   const [reduced] = useState(() => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
@@ -81,12 +85,12 @@ export function KernView({ ring, lit, colors, name, mic, level, now, flight, onL
   }, [flight, drawn, reduced, onLanded]);
   const tints = TEAM_SPOTS.map((spot) => hex(SCHEMES[agentScheme(spot.name, colors[spot.name])].main));
   return (
-    <div className={`kern-stage kern-${ring}${flying ? " fly" : ""}`}>
+    <div className={`kern-stage kern-${ring}${flying ? " fly" : ""}${coreHere ? " landed" : ""}${away ? " away" : ""}`}>
       <div className="kern-art" aria-hidden="true">
         {drawn ? (
           <SafeBoundary onError={fail}>
             <Suspense fallback={null}>
-              <KernScene ring={ring} lit={lit} tints={tints} level={level} now={now} flight={flight} onLanded={onLanded} onFail={fail} />
+              <KernScene ring={ring} lit={lit} tints={tints} level={level} now={now} flight={flight} coreHere={coreHere} onLanded={onLanded} onFail={fail} />
             </Suspense>
           </SafeBoundary>
         ) : (

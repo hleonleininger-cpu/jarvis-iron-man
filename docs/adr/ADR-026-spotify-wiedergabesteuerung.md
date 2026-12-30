@@ -105,6 +105,14 @@ Wecken des PC, keine neuen Rechte.
 Kern-Ansicht (ohne die Einstellung zu ändern) und lässt JARVIS und das Team anfliegen, ebenso
 einmal je Programmstart in der Kern-Ansicht. Kein Flug bei reduzierter Bewegung.
 
+**Rüstungsflug:** In der Desktop-App fliegt durch die Geste zuerst eine eigene Lichtrüstung (in Code
+gezeichnet). Am PC startet sie, zündet nach 1 s und verlässt das Bild nach rechts. Am Mac kommt sie
+von links, wird zum Kern, danach fliegt das Team an. Beide sprechen sich nicht ab: der Mac wartet
+fest 3,8 s, aber nur, wenn sein HUD gerade mit dem PC verbunden ist (`hud_pc`), sonst gar nicht.
+Grenzen: angenommen ist, dass der Mac rechts vom PC steht. Muss das HUD erst starten (PC) oder zeigt
+das Mac-HUD den eigenen Core, stimmt die Übergabe nicht genau oder beide fliegen gleichzeitig. Ein
+erst geweckter PC fliegt nachträglich, am Mac kommt dann nichts mehr. An keinem Gerät geprüft.
+
 **PC aus:** Liegt `voice.core_url` auf einem anderen Rechner und ist `klatsch_start` an, fragt der
 Sprachclient ihn 2 Sekunden lang (`/health`). Antwortet er nicht, geht das Startlied an den Core auf
 diesem Mac (`127.0.0.1`, nur `api_token`, nie das Geräte-Token). Dort gelten dessen eigene Schalter

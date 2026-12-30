@@ -25,6 +25,7 @@ interface Props {
   level: { value: number; at: number } | null;
   now: () => number;
   flight: number;
+  coreHere: boolean;
   onLanded: () => void;
   onFail: () => void;
 }
@@ -283,7 +284,7 @@ export default function KernScene(props: Props) {
       if (document.hidden || time - last < (still ? 250 : flightStart === null ? 32 : 0)) return;
       const dt = Math.min(0.1, (time - last) / 1000);
       last = time;
-      const { ring, lit, tints, level, now, flight, onLanded } = live.current;
+      const { ring, lit, tints, level, now, flight, coreHere, onLanded } = live.current;
       const width = canvas.clientWidth || 1;
       const height = canvas.clientHeight || 1;
       const ratio = Math.min(globalThis.devicePixelRatio || 1, 1.5);
@@ -295,7 +296,8 @@ export default function KernScene(props: Props) {
       let moved = false;
       if (flight !== seen) {
         seen = flight;
-        if (flight > 0 && !still) flightStart = time;
+        flightStart = flight > 0 && !still ? time : null;
+        moved = true;
       }
       let elapsed = FLIGHT_SECONDS;
       if (flightStart !== null) {
@@ -315,7 +317,7 @@ export default function KernScene(props: Props) {
         moved = true;
       }
       if (moved) {
-        const core = flyingSpot(CORE_SPOT, 0, elapsed);
+        const core = flyingSpot(CORE_SPOT, 0, coreHere ? FLIGHT_SECONDS : elapsed);
         world.core.position.set(core.x * aspect, core.y, 0);
         world.core.scale.setScalar(scale);
         world.nebula.position.set(core.x * aspect, core.y, -0.4);
