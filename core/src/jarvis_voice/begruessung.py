@@ -14,7 +14,8 @@ from typing import Any, Protocol
 from jarvis_core.config.settings import Settings
 from jarvis_voice.commands import normalize
 
-# Ab der Geste: so lange läuft die Animation am Mac (hud/). Dann wird das Lied ausgeblendet.
+# Ab dem Tonbeginn des Lieds (ohne Lied: ab der Geste) voll zu hören, dann wird es ausgeblendet.
+# So lange dauert auch die Animation (hud/).
 ANIMATION_SECONDS = 10.0
 ANSWER_SECONDS = 8.0  # so lange darf die Antwort auf sich warten lassen
 PAUSE_SECONDS = 15.0  # Ausblenden etwa 3 s; länger hält ein hängender Core nicht auf

@@ -13,6 +13,7 @@ import json
 import re
 import secrets
 import sys
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -142,6 +143,75 @@ def urllib_transport(
         return Response(err.code, err.read().decode("utf-8", "replace"))
 
 
+class KeptConnections:
+    """Transport wie `urllib_transport`, hält aber die Verbindungen offen: jeder weitere Aufruf
+    spart den Verbindungsaufbau. Nur im Speicher dieses Prozesses. Über einen Proxy wie bisher."""
+
+    def __init__(
+        self,
+        make: Callable[[str], http.client.HTTPConnection] = lambda host: (
+            http.client.HTTPSConnection(host, timeout=TIMEOUT_SECONDS)
+        ),
+        proxied: Callable[[], bool] = lambda: "https" in urllib.request.getproxies(),
+    ) -> None:
+        self._make, self._proxied = make, proxied
+        self._free: list[tuple[str, http.client.HTTPConnection]] = []
+        self._lock = threading.Lock()
+
+    def _take(self, host: str) -> http.client.HTTPConnection | None:
+        with self._lock:
+            for i, (name, _) in enumerate(self._free):
+                if name == host:
+                    return self._free.pop(i)[1]
+        return None
+
+    def __call__(
+        self, method: str, url: str, headers: dict[str, str], body: bytes | None
+    ) -> Response:
+        parts = urllib.parse.urlsplit(url)
+        host = parts.hostname or ""
+        if parts.scheme != "https" or host not in ALLOWED_HOSTS:
+            raise SpotifyError("forbidden_request")
+        if self._proxied():
+            return urllib_transport(method, url, headers, body)
+        target = parts.path + (f"?{parts.query}" if parts.query else "")
+        kept = self._take(host)
+        if kept is not None:
+            try:
+                return self._send(kept, host, method, target, headers, body)
+            except (OSError, http.client.HTTPException):
+                # Vom Server geschlossen. Nur Lesendes noch einmal: ein Startbefehl könnte schon
+                # angekommen sein und liefe sonst doppelt.
+                if method != "GET":
+                    raise
+        return self._send(self._make(host), host, method, target, headers, body)
+
+    def _send(
+        self,
+        connection: http.client.HTTPConnection,
+        host: str,
+        method: str,
+        target: str,
+        headers: dict[str, str],
+        body: bytes | None,
+    ) -> Response:
+        try:
+            if body is None and method != "GET":
+                headers = {**headers, "Content-Length": "0"}
+            connection.request(method, target, body, headers)
+            answer = connection.getresponse()
+            text = answer.read().decode("utf-8", "replace")
+        except BaseException:
+            connection.close()
+            raise
+        if answer.will_close:
+            connection.close()
+        else:
+            with self._lock:
+                self._free.append((host, connection))
+        return Response(answer.status, text)
+
+
 def log_error(step: str, status: int | None, code: str) -> None:
     """Diagnose: nur Schritt, HTTP-Status und Kurzcode; nie Token, Titel oder Antworttexte."""
     print(f"[spotify:{step}] status={status if status is not None else 'n/a'} code={code}",
@@ -269,6 +339,7 @@ class PlayerState:
     device_name: str
     volume: int | None  # None: das Gerät nennt keine
     adjustable: bool
+    progress_ms: int = 0  # Stelle im Titel
 
 
 class SpotifyClient:
@@ -286,8 +357,17 @@ class SpotifyClient:
         self._transport = transport
         self._save = save_token
         self._access: str | None = None
+        self._login = threading.Lock()  # gleichzeitige Aufrufe melden sich nur einmal an
+
+    def connect(self) -> None:
+        """Nur anmelden (Token holen), damit die nächsten Aufrufe schnell sind."""
+        self._ensure_access()
 
     def _ensure_access(self) -> str:
+        with self._login:
+            return self._fetch_access()
+
+    def _fetch_access(self) -> str:
         if self._access is None:
             data = _token_request(
                 "refresh",
@@ -468,7 +548,7 @@ class SpotifyClient:
         title = item.get("name")
         if not isinstance(title, str):
             return None
-        volume = device.get("volume_percent")
+        volume, progress = device.get("volume_percent"), data.get("progress_ms")
         return PlayerState(
             title,
             _artist_of(item, "track"),
@@ -477,6 +557,7 @@ class SpotifyClient:
             str(device.get("name") or ""),
             volume if isinstance(volume, int) else None,
             device.get("supports_volume") is not False,
+            progress if isinstance(progress, int) else 0,
         )
 
     def now_playing(self) -> NowPlaying | None:

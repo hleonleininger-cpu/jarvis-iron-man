@@ -20,11 +20,11 @@ from jarvis_core.config.settings import DevicesConfig, McpServerConfig, StartSon
 from jarvis_core.mcp_hub.hub import McpHub, current_start_song
 from jarvis_core.policy.engine import START_SONG_ARGS, RiskClass, start_song_exempt
 from mcp_servers.spotify import server
-from mcp_servers.spotify.client import Hit, NowPlaying
+from mcp_servers.spotify.client import Hit, NowPlaying, SpotifyError
 from tests.test_calendar_server import MemoryKeyring
 
 pytestmark = pytest.mark.anyio
-ARGS = dict(START_SONG_ARGS)
+ARGS: dict[str, Any] = dict(START_SONG_ARGS)
 ORIGINAL = Hit("track", "Back In Black", "AC/DC", "spotify:track:1")
 
 
@@ -162,7 +162,7 @@ def _service(tmp_path: Path, free: bool, monkeypatch: pytest.MonkeyPatch) -> tup
     )
     calls: list[Any] = []
 
-    async def confirmed(tool: str, args: dict[str, Any]) -> Any:
+    async def confirmed(_hub: McpHub, tool: str, args: dict[str, Any]) -> Any:
         calls.append((tool, args, current_start_song.get()))
         return {"ok": True}
 
@@ -170,7 +170,7 @@ def _service(tmp_path: Path, free: bool, monkeypatch: pytest.MonkeyPatch) -> tup
         async def __aenter__(self) -> None: ...
         async def __aexit__(self, *_: object) -> None: ...
 
-    monkeypatch.setattr(service.hub, "call_confirmed", confirmed)
+    monkeypatch.setattr(McpHub, "call_confirmed", confirmed)
     monkeypatch.setattr(McpHub, "__aenter__", Nothing.__aenter__)
     monkeypatch.setattr(McpHub, "__aexit__", Nothing.__aexit__)
     return service, calls
@@ -189,7 +189,7 @@ async def test_plays_the_fixed_song_and_not_again_for_minutes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     service, calls = _service(tmp_path, True, monkeypatch)
-    assert await service.start_song() == {"status": "spielt"}
+    assert await service.start_song() == {"status": "spielt", "vor_ms": "0"}
     assert await service.start_song() == {"status": "zu_oft"}
     assert calls == [("spotify_play", ARGS, True)]
     assert current_start_song.get() is False  # die Markierung bleibt in diesem einen Aufruf
@@ -201,11 +201,11 @@ async def test_emergency_stop_ends_a_waiting_start_song(
     import asyncio
 
     service, calls = _service(tmp_path, True, monkeypatch)
-    await service._run_lock.acquire()  # eine andere Anfrage läuft
+    await service._song_stage._lock.acquire()  # die Vorbereitung läuft noch
     waiting = asyncio.create_task(service.start_song())
     await asyncio.sleep(0.05)
     service.emergency_stop("api")
-    service._run_lock.release()
+    service._song_stage._lock.release()
     assert await waiting == {"status": "abgebrochen"}
     assert calls == []
 
@@ -225,6 +225,12 @@ class Player:
     def now_playing(self) -> NowPlaying | None:
         return self.now
 
+    def connect(self) -> None:
+        pass
+
+    def player(self) -> None:
+        raise SpotifyError("unavailable")
+
     def play(self, hit: Hit, device: str = "") -> None:
         self.played.append((hit.uri, device))
 
@@ -232,7 +238,7 @@ class Player:
 def _play(monkeypatch: pytest.MonkeyPatch, player: Player) -> dict[str, Any]:
     monkeypatch.setattr(server, "make_client", lambda: player)
     monkeypatch.setenv("SPOTIFY_MAC_DEVICE", "MacBook")
-    server._previewed.clear()  # pyright: ignore[reportPrivateUsage]
+    server.forget_ready()
     return server.play_data(**ARGS)
 
 
@@ -269,12 +275,12 @@ def _pausing(
     service.hub.start_song_pause = pause
     calls: list[str] = []
 
-    async def internal(tool: str, args: dict[str, Any]) -> Any:
+    async def internal(_hub: McpHub, tool: str, args: dict[str, Any]) -> Any:
         assert args == {} and not current_start_song.get()  # ohne Ausnahme von der Rückfrage
         calls.append(tool)
         return answer if answer is not None else {"ok": True, "pausiert": True}
 
-    monkeypatch.setattr(service.hub, "call_internal_args", internal)
+    monkeypatch.setattr(McpHub, "call_internal_args", internal)
     return service, calls
 
 
@@ -329,13 +335,13 @@ async def test_an_abort_never_cuts_the_fade_short(
     fading, finish = asyncio.Event(), asyncio.Event()
     done: list[str] = []
 
-    async def fade(tool: str, args: dict[str, Any]) -> Any:
+    async def fade(_hub: McpHub, tool: str, args: dict[str, Any]) -> Any:
         fading.set()
         await finish.wait()
         done.append("zurück")  # hier stellt das Werkzeug die Lautstärke wieder her
         return {"ok": True, "pausiert": True}
 
-    monkeypatch.setattr(service.hub, "call_internal_args", fade)
+    monkeypatch.setattr(McpHub, "call_internal_args", fade)
     await service.start_song()
     pausing = asyncio.create_task(service.pause_start_song())
     await asyncio.wait_for(fading.wait(), 1)

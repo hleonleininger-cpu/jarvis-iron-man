@@ -374,14 +374,14 @@ html:not(.overlay):has(.hud.kern) body {
 
 /* Öffnungs-Sequenz (10 s, wie INTRO_SECONDS): Namen erscheinen zum Schluss; Nebensachen der Bedienung treten zurück.
    Rückfrage, Not-Aus und Eingabe bleiben. */
-.kern-stage.intro .kern-label {
-  animation: intro-label 10s linear both;
+.kern-label,
+.kern-name {
+  transition: filter 0.8s;
 }
 
-.kern-stage.intro .kern-name {
-  animation:
-    intro-label 10s linear both,
-    intro-name 10s cubic-bezier(0.22, 1, 0.36, 1) both;
+.kern-stage.intro :is(.kern-label, .kern-name) {
+  filter: opacity(0);
+  transition: none;
 }
 
 .kern-stage.intro .kern-fallback {
@@ -401,25 +401,22 @@ html:not(.overlay):has(.hud.kern) body {
   opacity: 0.4;
 }
 
-@keyframes intro-label {
-  0%,
-  91% {
-    filter: opacity(0);
-  }
-  100% {
-    filter: opacity(1);
-  }
-}
-
-@keyframes intro-name {
-  0%,
-  91% {
-    letter-spacing: 1.3em;
-  }
-}
-
 @keyframes intro-calm {
   from {
     opacity: 0;
   }
+}
+
+/* Prüfstand ?demo=flug */
+.flug-probe {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 50;
+  margin: 0;
+  padding: 12px 16px;
+  font: 12px/1.5 ui-monospace, Consolas, monospace;
+  color: #e6f7ff;
+  background: rgba(2, 8, 18, 0.88);
+  border: 1px solid rgba(110, 214, 255, 0.3);
 }

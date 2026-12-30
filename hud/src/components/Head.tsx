@@ -31,6 +31,7 @@ const HEAD_VERTEX = `
 uniform float uTime, uTalk, uHeight, uScan;
 attribute float aRelief;
 varying float vAlpha;
+float square(float x) { return x * x; }
 void main() {
   vec3 p = position;
   // Unterkiefer und Kinn bewegen sich beim Sprechen
@@ -40,8 +41,8 @@ void main() {
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   vec3 n = normalize(normalMatrix * normalize(vec3(position.x, 0.12 * position.y, position.z)));
   float facing = abs(n.z);
-  float rim = pow(1.0 - facing, 2.0);
-  float eye = exp(-pow((abs(position.x) - 0.19) / 0.07, 2.0) - pow((position.y - 0.43) / 0.05, 2.0)) * step(0.2, position.z);
+  float rim = pow(max(1.0 - facing, 0.0), 2.0);
+  float eye = exp(-square((abs(position.x) - 0.19) / 0.07) - square((position.y - 0.43) / 0.05)) * step(0.2, position.z);
   float scan = smoothstep(0.1, 0.0, abs(position.y - uScan));
   float back = smoothstep(-6.2, -4.7, mv.z);
   vAlpha = (0.3 + 0.95 * rim + 0.25 * facing) * mix(0.16, 1.0, back) + clamp(aRelief * 1.6, -0.4, 0.75) + scan * 0.5 + eye;

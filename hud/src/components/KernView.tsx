@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useState, type CSSProperties } from "react";
-import type { Intro } from "../intro";
+import type { Intro, Stats } from "../intro";
 import { cloudPoints, CORE_SPOT, TEAM_SPOTS, type Lit, type Spot } from "../kern";
 import { SCHEMES } from "../orb";
 import { RING_LABELS, type Ring } from "../state";
@@ -19,11 +19,24 @@ export interface KernProps {
   now: () => number;
   /** Die Öffnungs-Sequenz (10 Sekunden), sonst null. */
   intro: Intro | null;
+  onStage: () => void;
+  onEnd: (problem: string) => void;
+  onStats: (stats: Stats) => void;
+  /** Hier wird nicht gezeichnet (kein WebGL2 oder Grafik verloren). */
+  onFlat: () => void;
 }
 
 const hex = (value: number) => `#${value.toString(16).padStart(6, "0")}`;
 const place = ({ x, y }: { x: number; y: number }) => ({ left: `${(x + 1) * 50}%`, top: `${(1 - y) * 50}%` });
 const tinted = (spot: Spot, tint: string) => ({ ...place(spot), "--tint": tint }) as CSSProperties;
+/** Sofort da, noch vor dem ersten 3D-Bild (dasselbe steht in index.html, bevor React lädt). */
+const Vorspann = ({ done }: { done: boolean }) => (
+  <div className={`vorspann${done ? " fort" : ""}`}>
+    <i />
+    <i />
+    <i />
+  </div>
+);
 /** Ohne WebGL2: dasselbe Bild in Ruhe, aus SVG. */
 function Fallback({ tints, lit }: { tints: string[]; lit: Lit }) {
   return (
@@ -63,9 +76,12 @@ function Fallback({ tints, lit }: { tints: string[]; lit: Lit }) {
 }
 
 /** Kern-Ansicht: JARVIS in der Mitte, das Team als Punktwolken darum, sonst fast nichts. */
-export function KernView({ ring, lit, colors, name, mic, level, now, intro }: KernProps) {
+export function KernView({ ring, lit, colors, name, mic, level, now, intro, onStage, onEnd, onStats, onFlat }: KernProps) {
   const [drawn, setDrawn] = useState(() => typeof WebGL2RenderingContext !== "undefined");
-  const fail = useCallback(() => setDrawn(false), []);
+  const fail = useCallback(() => {
+    setDrawn(false);
+    onFlat();
+  }, [onFlat]);
   const tints = TEAM_SPOTS.map((spot) => hex(SCHEMES[agentScheme(spot.name, colors[spot.name])].main));
   return (
     <div className={`kern-stage kern-${ring}${intro ? " intro" : ""}`} data-intro={intro?.variant}>
@@ -73,12 +89,13 @@ export function KernView({ ring, lit, colors, name, mic, level, now, intro }: Ke
         {drawn ? (
           <SafeBoundary onError={fail}>
             <Suspense fallback={null}>
-              <KernScene ring={ring} lit={lit} tints={tints} level={level} now={now} intro={intro} onFail={fail} />
+              <KernScene ring={ring} lit={lit} tints={tints} level={level} now={now} intro={intro} onStage={onStage} onEnd={onEnd} onStats={onStats} onFail={fail} />
             </Suspense>
           </SafeBoundary>
         ) : (
           <Fallback tints={tints} lit={lit} />
         )}
+        {drawn && intro ? <Vorspann done={intro.staged !== null} /> : null}
       </div>
       <div className="kern-name" style={place(CORE_SPOT)}>
         <strong>{name}</strong>

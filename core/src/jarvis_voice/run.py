@@ -207,7 +207,7 @@ def build_parts(settings: Settings, with_audio: bool = True) -> Parts:
             typer, watcher = PynputTyper(), ForegroundWatcher()
         except MissingPackage:
             typer = None  # ohne pynput kein Diktat (und keine Tastenkürzel)
-    gesture = pc = hide = greeting = None
+    gesture = prepare = pc = hide = greeting = None
     if with_audio and klatschstart.enabled(config, sys.platform):
         pc = wecken.PcOpener(
             config.pc_wecken_mac,
@@ -215,6 +215,7 @@ def build_parts(settings: Settings, with_audio: bool = True) -> Parts:
             note=functools.partial(_note_wake, settings),
         )
         gesture = functools.partial(klatschstart.open_all, core, pc)
+        prepare = core.prepare_song
         core.on_stop = pc.cancel
         hide = functools.partial(klatschstart.hide_all, core)
         greeting = begruessung.build(settings, core)
@@ -254,6 +255,7 @@ def build_parts(settings: Settings, with_audio: bool = True) -> Parts:
             else None
         ),
         clap_start=gesture,
+        clap_prepare=prepare,
         clap_cancel=None if pc is None else pc.cancel,
         clap_rest=hide,
         greeting=greeting,
@@ -359,7 +361,7 @@ async def run(settings: Settings, echo: object) -> None:
 def _abort_on_emergency_stop(parts: Parts, session: VoiceSession) -> None:
     """Der Not-Aus am Core beendet neben dem Wecken auch die Begrüßung (ADR-062)."""
     core = parts.core
-    if parts.greeting is None or not isinstance(core, HttpCoreClient):
+    if parts.clap_start is None or not isinstance(core, HttpCoreClient):
         return
     before = core.on_stop
 

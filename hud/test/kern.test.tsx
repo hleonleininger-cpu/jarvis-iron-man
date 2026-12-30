@@ -3,7 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DesktopHandlers, Listener, Peer, Transport } from "../src/api/transport";
 import { App } from "../src/App";
-import { DECIDE_AT, INTRO_SECONDS } from "../src/intro";
+import { INTRO_SECONDS, SKIP_AFTER_SECONDS, type IntroReport } from "../src/intro";
 import { cloudPoints, litOf, TEAM_SPOTS } from "../src/kern";
 import { DEFAULT_SETTINGS, loadSettings } from "../src/settings";
 import { claimStart, START_SONG, startSong } from "../src/startmusik";
@@ -47,6 +47,10 @@ class FakeTransport implements Transport {
   }
   startSong?: () => Promise<{ status: string; text?: string } | null>;
   desktop?: (handlers: DesktopHandlers) => () => void;
+  reports: IntroReport[] = [];
+  report(report: IntroReport) {
+    this.reports.push(report);
+  }
 }
 
 let container: HTMLDivElement;
@@ -319,7 +323,7 @@ describe("Intro im Browser", () => {
     unmount();
   });
 
-  it("spielt bei reduzierter Bewegung nicht", () => {
+  it("spielt bei reduzierter Bewegung nicht von selbst", () => {
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduced-motion") }));
     store({ view: "kern" });
     mount();
@@ -328,9 +332,10 @@ describe("Intro im Browser", () => {
   });
 });
 
-describe("Intro in der Desktop-App (PC zum Mac)", () => {
+describe("Intro in der Desktop-App (PC und Mac)", () => {
   let shell: DesktopHandlers;
-  const gesture = () => act(() => shell.gesture?.());
+  const gesture = (age = 0) => act(() => shell.gesture?.(age));
+  const reasons = () => transport.reports.map((report) => report.grund);
   const open = (mac: boolean, settings: object = { view: "gehirn" }, marker = false) => {
     device.mac = mac;
     store(settings);
@@ -340,7 +345,7 @@ describe("Intro in der Desktop-App (PC zum Mac)", () => {
     transport = new FakeTransport();
     transport.desktop = (handlers) => {
       shell = handlers;
-      if (marker) handlers.gesture?.(); // ein neues HUD liest die Marke beim Start
+      if (marker) handlers.gesture?.(1600); // ein neues HUD liest die Marke beim Start
       return () => {};
     };
     act(() => root.render(<App transport={transport} now={() => clock} />));
@@ -360,28 +365,40 @@ describe("Intro in der Desktop-App (PC zum Mac)", () => {
   });
 
   it.each([
-    ["PC verbunden", true, "pc" as Peer, "empfangen"],
-    ["PC getrennt", false, "pc" as Peer, "allein"],
-    ["Reisemodus", true, "reise" as Peer, "allein"],
-    ["nur der eigene Core", true, "lokal" as Peer, "allein"],
-  ])("am Mac: %s, gelandet exakt nach 10 Sekunden", async (_why, up, peer, variant) => {
+    ["PC verbunden", true, "pc" as Peer],
+    ["PC getrennt", false, "pc" as Peer],
+    ["Reisemodus", true, "reise" as Peer],
+  ])("am Mac läuft sofort der ganze Flug mit Landung: %s", async (_why, up, peer) => {
     open(true);
     await connect(up, peer);
     gesture();
-    await wait(DECIDE_AT);
-    expect(intro()).toBe(variant);
-    await wait(INTRO_SECONDS - DECIDE_AT - 0.01);
-    expect(intro()).toBe(variant);
+    expect(intro()).toBe("allein");
+    await wait(INTRO_SECONDS - 0.01);
+    expect(intro()).toBe("allein");
     await wait(0.02);
     expect(intro()).toBeNull();
+    expect(transport.reports).toHaveLength(1);
+    expect(transport.reports[0]).toMatchObject({ seite: "mac", fassung: "allein", grund: "kein-webgl" });
   });
 
-  it("zählt am Mac eine Verbindung, die kurz nach dem Start zustande kommt", async () => {
-    open(true, { view: "gehirn" }, true);
-    expect(intro()).toBe("offen");
+  it("wer sie viel zu spät erfährt, sieht die Ansicht ohne Flug, mit Grund im Protokoll", () => {
+    open(true);
+    gesture(20_000);
+    expect(stage()).not.toBeNull();
+    expect(intro()).toBeNull();
+    expect(reasons()).toEqual(["zu-spaet"]);
+  });
+
+  it("der Tonbeginn kommt als Meldung oder beim Verbinden, und nur Zahlen gelten", async () => {
+    open(true);
     await connect(true, "pc");
-    await wait(DECIDE_AT);
-    expect(intro()).toBe("empfangen");
+    gesture();
+    send("takt", { vor_ms: 300 });
+    send("snapshot", { takt: { vor_ms: 900 } });
+    send("takt", { vor_ms: "x" });
+    expect(intro()).toBe("allein");
+    await wait(INTRO_SECONDS);
+    expect(transport.reports[0]!.versatz_ms).toBe(900 + INTRO_SECONDS * 1000);
   });
 
   it("nur einmal je Öffnen: die Meldung des PCs startet am Mac keine zweite Sequenz", async () => {
@@ -416,20 +433,25 @@ describe("Intro in der Desktop-App (PC zum Mac)", () => {
     press(container.querySelector(".stop-button")!);
     press(container.querySelector(".chat input")!);
     expect(intro()).toBe("senden");
+    press(container.querySelector(".hud")!); // der Klick, der das Fenster nach vorn holte
+    expect(intro()).toBe("senden");
+    await wait(SKIP_AFTER_SECONDS);
     press(container.querySelector(".hud")!);
     expect(intro()).toBeNull();
+    expect(reasons()).toEqual(["uebersprungen"]);
     clock += 60_000;
     gesture();
+    await wait(SKIP_AFTER_SECONDS);
     act(() => void document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
     expect(intro()).toBeNull();
   });
 
-  it("keine Sequenz bei reduzierter Bewegung", async () => {
+  it("bei reduzierter Bewegung zeigt die Geste die ruhige Fassung", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduced-motion") }));
     open(false);
     await connect();
     gesture();
-    expect(intro()).toBeNull();
+    expect(intro()).toBe("ruhig");
   });
 
   it("keine Sequenz im Overlay, und das Overlay beendet eine laufende", async () => {

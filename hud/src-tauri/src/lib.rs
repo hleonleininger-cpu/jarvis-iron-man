@@ -114,6 +114,8 @@ struct Hud {
     recording: Arc<AtomicBool>,
     /// Kürzel, die sich nicht registrieren ließen (z. B. von einem anderen Programm belegt).
     problems: Mutex<Vec<String>>,
+    /// Die Oberfläche hört zu: ab dann gehen Gesten als Meldung an sie.
+    listening: AtomicBool,
 }
 
 #[derive(Clone, Serialize)]
@@ -203,6 +205,10 @@ fn events_start(app: AppHandle, hud: State<'_, Hud>) {
                     if let Some(open) = mac_window_of(&event).filter(|_| cfg!(target_os = "macos"))
                     {
                         set_beside(&app, open);
+                    }
+                    // Die laufende App erfährt die Geste so; ihre Marke gilt nur einem neuen HUD
+                    if event.event == "geste" {
+                        fresh_gesture();
                     }
                     // "Öffne JARVIS am PC" holt es auch dann, wenn es zurückgetreten ist
                     if event.event == "show" {
@@ -351,22 +357,106 @@ async fn stop(app: AppHandle, hud: State<'_, Hud>) -> Result<bool, String> {
 /// So frisch muss die Marke der Klatsch-Geste sein (ein neues HUD braucht ein paar Sekunden).
 const GESTURE_FRESH: Duration = Duration::from_secs(30);
 
-/// Liegt eine frische Marke der Geste? Sie wird dabei verbraucht.
-pub fn take_marker(path: &std::path::Path, now: std::time::SystemTime) -> bool {
-    let Ok(modified) = std::fs::metadata(path).and_then(|meta| meta.modified()) else {
-        return false;
-    };
+/// Liegt eine frische Marke der Geste? Ihr Alter in Millisekunden (Uhr dieses Rechners); sie wird
+/// dabei verbraucht, auch eine alte.
+pub fn take_marker(path: &std::path::Path, now: std::time::SystemTime) -> Option<u64> {
+    let modified = std::fs::metadata(path)
+        .and_then(|meta| meta.modified())
+        .ok()?;
     let _ = std::fs::remove_file(path);
-    now.duration_since(modified).unwrap_or_default() <= GESTURE_FRESH
+    let age = now.duration_since(modified).unwrap_or_default();
+    (age <= GESTURE_FRESH).then_some(age.as_millis() as u64)
 }
 
+/// Datei im Ordner ~/.jarvis dieses Rechners.
+fn local_file(name: &str) -> Option<std::path::PathBuf> {
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })?;
+    Some(std::path::Path::new(&home).join(".jarvis").join(name))
+}
+
+fn fresh_gesture() -> Option<u64> {
+    take_marker(&local_file("geste")?, std::time::SystemTime::now())
+}
+
+/// Die Oberfläche holt die Marke, sobald sie zuhört. Vorher lässt die App sie liegen: eine Meldung
+/// an eine noch ladende Seite ginge verloren.
 #[tauri::command]
-fn take_gesture() -> bool {
-    let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
-    std::env::var_os(home).is_some_and(|home| {
-        let marker = std::path::Path::new(&home).join(".jarvis").join("geste");
-        take_marker(&marker, std::time::SystemTime::now())
-    })
+fn take_gesture(hud: State<'_, Hud>) -> Option<u64> {
+    hud.listening.store(true, Ordering::SeqCst);
+    fresh_gesture()
+}
+
+/// Was die Oberfläche über die Öffnungs-Sequenz meldet: Zahlen und feste Wörter, keine Inhalte.
+#[derive(serde::Deserialize)]
+pub struct IntroReport {
+    seite: String,
+    fassung: String,
+    grund: String,
+    versatz_ms: f64,
+    dauer_ms: f64,
+    verdeckt_ms: f64,
+    fps: f64,
+    fps_min: f64,
+    stufe: u8,
+    /// Fehlertext der Grafik, sonst leer.
+    fehler: String,
+}
+
+/// Eine Zeile je Sequenz. `start`: Sekunden seit 1970, daneben die Uhrzeit (UTC), beides nach der
+/// Uhr dieses Rechners.
+pub fn report_line(report: &IntroReport, now: Duration) -> String {
+    let word = |text: &str| -> String {
+        text.chars()
+            .filter(|c| c.is_ascii_lowercase() || *c == '-')
+            .take(24)
+            .collect()
+    };
+    let problem: String = report
+        .fehler
+        .chars()
+        .map(|c| if c.is_control() || c == '"' { ' ' } else { c })
+        .take(200)
+        .collect();
+    let start = now.as_secs_f64() - report.dauer_ms / 1000.0;
+    let day = start.max(0.0) as u64 % 86_400;
+    let (hour, minute, second) = (day / 3600, day / 60 % 60, day % 60);
+    format!(
+        "start={start:.1} utc={hour:02}:{minute:02}:{second:02} seite={} fassung={} grund={} versatz_ms={:.0} dauer_ms={:.0} verdeckt_ms={:.0} fps={:.1} fps_min={:.1} stufe={} fehler=\"{problem}\"\n",
+        word(&report.seite),
+        word(&report.fassung),
+        word(&report.grund),
+        report.versatz_ms,
+        report.dauer_ms,
+        report.verdeckt_ms,
+        report.fps,
+        report.fps_min,
+        report.stufe,
+    )
+}
+
+/// Größer wird das Protokoll nicht; danach beginnt es neu.
+const REPORT_MAX: u64 = 64 * 1024;
+
+#[tauri::command]
+fn intro_report(report: IntroReport) {
+    use std::io::Write;
+    let Some(path) = local_file("sequenz.log") else {
+        return;
+    };
+    let full = std::fs::metadata(&path).is_ok_and(|meta| meta.len() > REPORT_MAX);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    let mut options = std::fs::OpenOptions::new();
+    options.create(true).write(true);
+    if full {
+        options.truncate(true);
+    } else {
+        options.append(true);
+    }
+    if let Ok(mut file) = options.open(path) {
+        let _ = file.write_all(report_line(&report, now).as_bytes());
+    }
 }
 
 #[tauri::command]
@@ -1012,6 +1102,7 @@ pub fn run() {
             record_key: Mutex::new(None),
             recording: Arc::new(AtomicBool::new(false)),
             problems: Mutex::new(Vec::new()),
+            listening: AtomicBool::new(false),
         })
         .setup(|app| {
             let handle = app.handle().clone();
@@ -1043,7 +1134,8 @@ pub fn run() {
             overlay_hit,
             tiles,
             start_song,
-            take_gesture
+            take_gesture,
+            intro_report
         ])
         .build(tauri::generate_context!())
         .expect("JARVIS HUD konnte nicht starten")
@@ -1052,8 +1144,11 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = _event {
                 open_main(_app);
-                if take_gesture() {
-                    emit(_app, "hud://geste", ());
+                let listening = _app
+                    .try_state::<Hud>()
+                    .is_some_and(|hud| hud.listening.load(Ordering::SeqCst));
+                if let Some(age) = listening.then(fresh_gesture).flatten() {
+                    emit(_app, "hud://geste", age);
                 }
             }
         });
@@ -1166,11 +1261,37 @@ mod tests {
     fn the_gesture_mark_counts_once_and_only_while_fresh() {
         let path = std::env::temp_dir().join(format!("jarvis-geste-{}", std::process::id()));
         let now = std::time::SystemTime::now();
-        assert!(!take_marker(&path, now));
+        assert_eq!(take_marker(&path, now), None);
         std::fs::write(&path, b"").unwrap();
-        assert!(take_marker(&path, now) && !take_marker(&path, now));
+        // Ein spät gestartetes HUD erfährt, wie lange die Geste her ist
+        let later = std::fs::metadata(&path).unwrap().modified().unwrap() + Duration::from_secs(3);
+        assert_eq!(take_marker(&path, later), Some(3000));
+        assert_eq!(take_marker(&path, later), None);
         std::fs::write(&path, b"").unwrap();
-        assert!(!take_marker(&path, now + Duration::from_secs(120)));
+        assert_eq!(take_marker(&path, now + Duration::from_secs(120)), None);
+        assert!(!path.exists()); // auch eine alte bleibt nicht liegen
+    }
+
+    #[test]
+    fn the_report_is_one_line_of_numbers_and_fixed_words() {
+        let report = IntroReport {
+            seite: "mac".into(),
+            fassung: "allein".into(),
+            grund: "gespielt\nX=1".into(),
+            versatz_ms: 1234.4,
+            dauer_ms: 10_000.0,
+            verdeckt_ms: 0.0,
+            fps: 59.94,
+            fps_min: 48.0,
+            stufe: 1,
+            fehler: "Shader: \"x\"\nzwei".into(),
+        };
+        let line = report_line(&report, Duration::from_secs(86_400 + 3_670));
+        assert_eq!(
+            line,
+            "start=90060.0 utc=01:01:00 seite=mac fassung=allein grund=gespielt versatz_ms=1234 \
+             dauer_ms=10000 verdeckt_ms=0 fps=59.9 fps_min=48.0 stufe=1 fehler=\"Shader:  x  zwei\"\n"
+        );
     }
 
     #[test]

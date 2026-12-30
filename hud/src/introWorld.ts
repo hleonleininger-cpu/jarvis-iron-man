@@ -23,6 +23,7 @@ import {
   MeshStandardMaterial,
   NormalBlending,
   PlaneGeometry,
+  PerspectiveCamera,
   PMREMGenerator,
   Points,
   Quaternion,
@@ -32,12 +33,11 @@ import {
   TorusGeometry,
   Vector2,
   Vector3,
+  WebGLRenderer,
   WebGLRenderTarget,
   type IUniform,
   type Object3D,
-  type PerspectiveCamera,
   type Texture,
-  type WebGLRenderer,
 } from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
@@ -47,7 +47,6 @@ import { attitudeAt, figureAt, FLOOR, GATES, PILLARS, positionAt, present, shotA
 import {
   BUILT_AT,
   createGovernor,
-  DECIDE_AT,
   EXIT_AT,
   IGNITE_AT,
   LAND_AT,
@@ -116,7 +115,7 @@ varying vec2 vAt;
 void main() {
   float r = length(vAt);
   float px = fwidth(r) + 1e-5;
-  float a = fract(atan(vAt.y, vAt.x) / ${TAU.toFixed(6)} - uTurn);
+  float a = fract(atan(vAt.y, vAt.x + 1e-6) / ${TAU.toFixed(6)} - uTurn);
   float off = abs(r - uR);
   float line = 1.0 - smoothstep(uWidth * 0.5, uWidth * 0.5 + px * 1.4, off);
   float glow = exp(-off / (uWidth + 0.012)) * 0.16;
@@ -132,7 +131,7 @@ void main() {
     ticks = (1.0 - smoothstep(px * 0.3, px * 1.5, gap)) * band * (0.45 + 0.55 * major);
   }
   float head = uSweep < 0.999 ? exp(-abs(a - uSweep) * 70.0) * line * 2.0 : 0.0;
-  float scan = pow(fract(a - uScan), 9.0);
+  float scan = pow(max(fract(a - uScan), 0.0), 9.0);
   float body = (line * seg * (0.55 + 0.9 * scan) + glow * seg * (0.6 + 1.4 * scan) + ticks * 0.8) * drawn + head;
   vec3 rgb = mix(uColor, vec3(1.0), clamp(head * 0.6 + line * scan, 0.0, 0.8));
   gl_FragColor = vec4(rgb, body * uAlpha);
@@ -200,11 +199,11 @@ varying float vAlpha;
 void main() {
   float u = uU - aAge * uLength;
   float t = clamp(u, 0.0, 1.0);
-  vec3 p = mix(mix(uFrom, uVia, t), mix(uVia, uTo, t), t) + aOff * uJitter * sqrt(aAge);
+  vec3 p = mix(mix(uFrom, uVia, t), mix(uVia, uTo, t), t) + aOff * uJitter * sqrt(max(aAge, 0.0));
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   float live = step(0.0, u) * step(u, 1.0);
-  vAlpha = pow(1.0 - aAge, 2.2) * live;
-  gl_PointSize = uSize * (0.35 + 3.0 * pow(1.0 - aAge, 6.0) + 0.5 * fract(aAge * 91.0)) * clamp(3.7 / -mv.z, 0.3, 3.0);
+  vAlpha = pow(max(1.0 - aAge, 0.0), 2.2) * live;
+  gl_PointSize = uSize * (0.35 + 3.0 * pow(max(1.0 - aAge, 0.0), 6.0) + 0.5 * fract(aAge * 91.0)) * clamp(3.7 / -mv.z, 0.3, 3.0);
   gl_Position = projectionMatrix * mv;
 }`;
 
@@ -251,6 +250,16 @@ void main() {
   gl_FragColor = vec4(mix(vec3(0.25, 0.7, 1.0), vec3(1.0), exp(-d * d * 30.0)), a);
 }`;
 
+// Glühen hinter der Figur: davor steht sie als klarer Umriss.
+const AURA_FRAGMENT = `
+uniform float uAlpha;
+varying vec2 vAt;
+void main() {
+  float d = length(vAt);
+  float a = (0.75 * exp(-d * d * 5.0) + 0.25 * exp(-d * d * 22.0)) * smoothstep(1.0, 0.55, d);
+  gl_FragColor = vec4(mix(vec3(0.05, 0.2, 0.46), vec3(0.2, 0.5, 0.85), exp(-d * d * 14.0)) * a, uAlpha);
+}`;
+
 // ------------------------------------------------------------------------------------ Material
 
 const PLATE_VERTEX_HEAD = `
@@ -275,7 +284,7 @@ void placePlate() {
   vec3 wild = normalize(vec3(sin(seed * 91.7), 0.55 * sin(seed * 57.3 + 1.0), cos(seed * 91.7)));
   // Heran: aus der Tiefe, eine nach der anderen, am Ende hart gebremst
   float k = clamp((uBuild * 1.75 - seed * 0.75), 0.0, 1.0);
-  float left = pow(1.0 - k, 3.2);
+  float left = pow(max(1.0 - k, 0.0), 3.2);
   plateMove = wild * vec3(7.0, 4.0, 6.0) * left + vec3(0.0, 0.0, 0.06) * sin(k * 3.14159);
   plateTurn = spin(wild.zxy, left * 9.0);
   plateSize = smoothstep(0.0, 0.12, k);
@@ -289,7 +298,7 @@ void placePlate() {
 
 /** Obsidian, Platin und Licht in einem Material; welche Fläche was ist, steht in den Ecken. */
 function armour() {
-  const uniforms = { uBuild: { value: 0 }, uMelt: { value: 0 }, uScan: { value: 0 }, uSeam: { value: 0 }, uPower: { value: 0 } };
+  const uniforms = { uBuild: { value: 0 }, uMelt: { value: 0 }, uScan: { value: 0 }, uSeam: { value: 0 }, uPower: { value: 0 }, uBrim: { value: 0.75 } };
   const material = new MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.2 });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -302,7 +311,7 @@ function armour() {
       .replace(
         "#include <common>",
         `#include <common>
-uniform float uScan, uSeam, uPower, uMelt;
+uniform float uScan, uSeam, uPower, uMelt, uBrim;
 varying vec3 vLook;
 varying vec2 vPlate;
 varying vec3 vSpot;`,
@@ -319,7 +328,7 @@ float cells = 0.5 + 0.25 * (sin(vSpot.x * 83.0 + 2.0 * sin(vSpot.y * 47.0)) + si
 float crumble = cells - vPlate.x * 1.15 + 0.06;
 if (vPlate.x > 0.0 && crumble < 0.0) discard;
 float platin = smoothstep(0.25, 0.75, vLook.x);
-diffuseColor.rgb = mix(vec3(0.016, 0.018, 0.024), vec3(0.62, 0.63, 0.65), platin);
+diffuseColor.rgb = mix(vec3(0.05, 0.058, 0.076), vec3(0.62, 0.63, 0.65), platin);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.006, 0.0065, 0.008), vLook.z);
 roughnessFactor = mix(mix(0.13, 0.3, platin), 0.45, vLook.z);`,
       )
@@ -327,7 +336,10 @@ roughnessFactor = mix(mix(0.13, 0.3, platin), 0.45, vLook.z);`,
         "#include <emissivemap_fragment>",
         `float body = step(0.5, vLook.y) * (1.0 - step(1.8, vLook.y)) * uPower * vLook.y;
 float face = step(1.8, vLook.y) * smoothstep(0.0, 0.12, uSeam * 1.15 - (0.895 - high) * 5.4);
-totalEmissiveRadiance += vec3(0.72, 0.9, 1.0) * (body * 2.4 + face * 3.4);
+totalEmissiveRadiance += vec3(0.72, 0.9, 1.0) * (body * 2.8 + face * 3.4);
+// Kantenlicht aus jeder Richtung: der Umriss hebt sich immer vom Dunkel ab
+float brim = pow(max(1.0 - clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0), 0.0), 2.6);
+totalEmissiveRadiance += vec3(0.3, 0.6, 1.0) * brim * uBrim * (1.0 - 0.7 * vLook.z);
 totalEmissiveRadiance += vec3(0.55, 0.82, 1.0) * (uScan < 1.0 ? exp(-scan * 90.0) * 0.9 : 0.0);
 totalEmissiveRadiance += vec3(0.5, 0.8, 1.0) * smoothstep(0.0, 0.1, vPlate.x) * (exp(-crumble * 26.0) * 3.2 + 0.12 * vPlate.x);`,
       )
@@ -335,8 +347,8 @@ totalEmissiveRadiance += vec3(0.5, 0.8, 1.0) * smoothstep(0.0, 0.1, vPlate.x) * 
       .replace(
         "#include <lights_fragment_end>",
         `#include <lights_fragment_end>
-reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(0.45));
-reflectedLight.indirectSpecular = min(reflectedLight.indirectSpecular, vec3(0.72));`,
+reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(0.8));
+reflectedLight.indirectSpecular = min(reflectedLight.indirectSpecular, vec3(0.9));`,
       );
   };
   return { material, uniforms };
@@ -385,13 +397,14 @@ void main() {
 }`;
 const SEAM_FRAGMENT = `
 uniform float uLevel, uFront, uGlow, uPass;
+float square(float x) { return x * x; }
 varying vec3 vAt;
 varying float vFar;
 void main() {
   float deep = -vAt.z;
   float lit = smoothstep(0.0, 3.0, uFront - deep);
-  float edge = exp(-pow((deep - uFront + 1.0) * 0.45, 2.0));
-  float near = exp(-pow((vAt.z - uPass) * 0.22, 2.0));
+  float edge = exp(-square((deep - uFront + 1.0) * 0.45));
+  float near = exp(-square((vAt.z - uPass) * 0.22));
   float high = abs(vAt.y - (${FLOOR.toFixed(2)}));
   float body = smoothstep(5.4, 1.5, high) * (0.55 + 0.45 * smoothstep(0.0, 0.5, high));
   float power = uLevel * lit * body * (0.75 + uGlow * near) + edge * body * uLevel;
@@ -401,7 +414,7 @@ void main() {
 function hall(sky: Texture) {
   const group = new Group();
   const total = PILLARS.count * 2;
-  const slab = new InstancedMesh(new BoxGeometry(0.62, 13, 0.95), new MeshStandardMaterial({ color: 0x07090d, metalness: 1, roughness: 0.42, envMap: sky, envMapIntensity: 0.28 }), total);
+  const slab = new InstancedMesh(new BoxGeometry(0.62, 13, 0.95), new MeshStandardMaterial({ color: 0x030406, metalness: 1, roughness: 0.42, envMap: sky, envMapIntensity: 0.28 }), total);
   const seamMaterial = new ShaderMaterial({
     vertexShader: SEAM_VERTEX,
     fragmentShader: SEAM_FRAGMENT,
@@ -435,11 +448,11 @@ varying vec3 vAt;
 float hair(float d, float px) { return 1.0 - smoothstep(px * 0.4, px * 1.5, d); }
 void main() {
   vec3 eye = normalize(cameraPosition - vAt);
-  float fresnel = pow(1.0 - clamp(eye.y, 0.0, 1.0), 4.0);
+  float fresnel = pow(max(1.0 - clamp(eye.y, 0.0, 1.0), 0.0), 4.0);
   float far = length(cameraPosition - vAt);
   float r = length(vAt.xz);
   float px = fwidth(r) + 1e-5;
-  float turn = atan(vAt.z, vAt.x) / ${TAU.toFixed(6)};
+  float turn = atan(vAt.z, vAt.x + 1e-6) / ${TAU.toFixed(6)};
   float line = 0.0;
   for (int i = 0; i < 4; i++) line += hair(abs(r - (0.62 + 0.52 * float(i))), px) * (0.9 - 0.17 * float(i));
   float ticks = hair(abs(fract(turn * 180.0) - 0.5) / 180.0 * ${TAU.toFixed(6)} * r, px) * step(1.14, r) * step(r, 1.2);
@@ -486,7 +499,7 @@ vec3 turn(vec3 p, float a) {
 }
 void main() {
   float early = fract(aSeed * 7.31);
-  float g = 1.0 - pow(1.0 - clamp(uGather * 1.7 - early * 0.7, 0.0, 1.0), 3.0);
+  float g = 1.0 - pow(max(1.0 - clamp(uGather * 1.7 - early * 0.7, 0.0, 1.0), 0.0), 3.0);
   float f = ease(uForm * 1.5 - fract(aSeed * 11.7) * 0.5);
   float k = ease(uCollapse * 1.6 - (0.5 - aFigure.y * 0.35) * 0.4 - fract(aSeed * 5.3) * 0.2);
   vec3 p = mix(aDeep, turn(aShell, uTime * 0.8), g);
@@ -601,7 +614,7 @@ void main() {
   float core = exp(-x * x * mix(260.0, 60.0, age));
   float veil = exp(-x * x * 9.0) * 0.16 * (0.75 + 0.25 * sin(vAt.x * 26.0 + age * 9.0)) * (1.0 - age);
   float edge = smoothstep(1.0, 0.7, x) * smoothstep(0.0, 0.015, age);
-  float fade = pow(1.0 - age, 1.6);
+  float fade = pow(max(1.0 - age, 0.0), 1.6);
   vec3 rgb = mix(vec3(0.2, 0.52, 1.0), vec3(0.85, 0.95, 1.0), core * fade);
   gl_FragColor = vec4(rgb * (core * 3.2 + veil) * fade, edge * uAlpha * smoothstep(0.1, 0.9, vFar));
 }`;
@@ -642,15 +655,34 @@ uniform float uAlpha, uTime;
 varying vec2 vAt;
 void main() {
   float down = 0.5 - vAt.y * 0.5;
-  float wide = mix(0.1, 0.6, pow(down, 0.7));
+  float wide = mix(0.1, 0.6, pow(max(down, 0.0), 0.7));
   float x = vAt.x / wide;
   float flutter = 0.9 + 0.1 * sin(down * 40.0 - uTime * 90.0);
-  float a = exp(-x * x * 3.0) * pow(1.0 - down, 2.4) * smoothstep(0.0, 0.03, down) * flutter;
-  float heart = exp(-x * x * 16.0) * pow(1.0 - down, 5.0);
+  float a = exp(-x * x * 3.0) * pow(max(1.0 - down, 0.0), 2.4) * smoothstep(0.0, 0.03, down) * flutter;
+  float heart = exp(-x * x * 16.0) * pow(max(1.0 - down, 0.0), 5.0);
   gl_FragColor = vec4(vec3(0.3, 0.62, 1.0) * a * 1.3 + vec3(0.9, 0.97, 1.0) * heart * 5.0, uAlpha);
 }`;
 
 // ----------------------------------------------------------------------------------- Schlussbild
+
+// Ungültige Werte (NaN) werden schwarz, zu große begrenzt: ein einzelner Bildpunkt darf nie das ganze
+// Bild anstecken. Der Vergleich ist bei NaN falsch.
+const CLEAN = `
+vec3 clean(vec3 c) {
+  return vec3(c.r > 0.0 ? min(c.r, 12.0) : 0.0, c.g > 0.0 ? min(c.g, 12.0) : 0.0, c.b > 0.0 ? min(c.b, 12.0) : 0.0);
+}`;
+
+/** Was in den Leuchthof darf (wie in three.js, nur geprüft). */
+const BRIGHT_FRAGMENT = `
+uniform sampler2D tDiffuse;
+uniform float luminosityThreshold, smoothWidth;
+varying vec2 vUv;
+${CLEAN}
+void main() {
+  vec3 c = clean(texture2D(tDiffuse, vUv).rgb);
+  float bright = smoothstep(luminosityThreshold, luminosityThreshold + smoothWidth, dot(c, vec3(0.2126, 0.7152, 0.0722)));
+  gl_FragColor = vec4(c * bright, bright);
+}`;
 
 // Verzerrung der Druckwelle, Zug bei Tempo, Randabfall, Filmkurve und Korn in einem Durchgang.
 const FINAL = {
@@ -677,20 +709,22 @@ uniform float uAspect, uZoom, uFade, uTime;
 uniform vec4 uWave;
 uniform vec2 uFocus, uDrag, uLine;
 varying vec2 vUv;
+${CLEAN}
+float square(float x) { return x * x; }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
   vec2 uv = vUv;
   vec2 d = (uv - uWave.xy) * vec2(uAspect, 1.0);
   float r = length(d);
-  float ring = exp(-pow((r - uWave.z) * 17.0, 2.0)) * uWave.w;
+  float ring = exp(-square((r - uWave.z) * 17.0)) * uWave.w;
   uv -= d / max(r, 0.001) * ring * 0.045;
   float grain = hash(gl_FragCoord.xy + fract(uTime) * 61.0);
   vec2 pull = (uFocus - uv) * uZoom * smoothstep(0.08, 0.6, length((uv - uFocus) * vec2(uAspect, 1.0))) + uDrag;
   vec3 c = vec3(0.0);
   if (dot(pull, pull) > 1e-7) {
-    for (int i = 0; i < 14; i++) c += min(texture2D(tDiffuse, uv + pull * (float(i) + grain) / 14.0).rgb, vec3(12.0));
+    for (int i = 0; i < 14; i++) c += clean(texture2D(tDiffuse, uv + pull * (float(i) + grain) / 14.0).rgb);
     c /= 14.0;
-  } else c = texture2D(tDiffuse, uv).rgb;
+  } else c = clean(texture2D(tDiffuse, uv).rgb);
   c += vec3(0.1, 0.17, 0.26) * ring * ring * 0.1;
   // Der erste Strich: eine senkrechte Lichtlinie im Dunkel
   vec2 l = (vUv - vec2(0.5, 0.53)) * vec2(uAspect, 1.0);
@@ -698,7 +732,7 @@ void main() {
   c += (vec3(1.0) * exp(-abs(l.x) * 900.0) * 2.0 + vec3(0.25, 0.5, 0.85) * exp(-abs(l.x) * 34.0) * 0.12) * along * uLine.x;
   c *= 1.0 - 0.5 * smoothstep(0.35, 1.15, length((vUv - 0.5) * vec2(1.25, 1.0)) * 1.35);
   c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);
-  c = mix(1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, c * 12.92, step(c, vec3(0.0031308)));
+  c = mix(1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, c * 12.92, step(c, vec3(0.0031308)));
   c += (grain - 0.5) * 0.018;
   gl_FragColor = vec4(mix(vec3(2.0, 4.0, 10.0) / 255.0, max(c, vec3(2.0, 4.0, 10.0) / 255.0), uFade), 1.0);
 }`,
@@ -708,7 +742,7 @@ void main() {
 
 export interface IntroFrame {
   t: number;
-  variant: Variant | "offen";
+  variant: Variant;
   /** Abstand zum letzten Bild in Sekunden, für die Leistungsregelung. */
   dt: number;
   width: number;
@@ -777,9 +811,12 @@ export function createIntroWorld(renderer: WebGLRenderer, camera: PerspectiveCam
   plume.position.copy(NOZZLE);
   guardian.chest.add(plume);
   // Zwei Kanten von hinten, sie wandern mit der Kamera: die Silhouette bleibt immer lesbar.
-  const rims = [new DirectionalLight(0xa9d4ff, 0.9), new DirectionalLight(0xffffff, 0.5)];
+  const rims = [new DirectionalLight(0xa9d4ff, 3.2), new DirectionalLight(0xffffff, 1.8), new DirectionalLight(0xcfe4ff, 1.1)];
   for (const rim of rims) scene.add(rim, rim.target);
-  scene.add(guardian.root, mirror, pillars, floor, halo, ...gates.map((g) => g.frame), air, holo, tail.mesh);
+  const aura = plane(1, 1, AURA_FRAGMENT, { uAlpha: 0 });
+  aura.material.depthTest = true;
+  aura.renderOrder = 1.5; // hinter allem Leuchtenden, die Figur davor verdeckt es
+  scene.add(aura, guardian.root, mirror, pillars, floor, halo, ...gates.map((g) => g.frame), air, holo, tail.mesh);
   for (const object of [halo, air, holo, tail.mesh, ...jet, ...gates.flatMap((g) => [g.scale, g.outer])]) object.renderOrder = 2;
   for (const { mesh } of dials) mesh.renderOrder = 2;
 
@@ -809,6 +846,7 @@ export function createIntroWorld(renderer: WebGLRenderer, camera: PerspectiveCam
     composer.setPixelRatio(1);
     composer.addPass(new RenderPass(scene, camera));
     composer.addPass((bloom = new UnrealBloomPass(new Vector2(w, h), 0.5, 0.62, 1)));
+    bloom.materialHighPassFilter.fragmentShader = BRIGHT_FRAGMENT;
     composer.addPass((final = new ShaderPass(FINAL)));
     composer.setSize(w, h);
     bloom.setSize(w * quality.bloom * 2, h * quality.bloom * 2);
@@ -831,8 +869,7 @@ export function createIntroWorld(renderer: WebGLRenderer, camera: PerspectiveCam
     const shot = shotAt(variant, t);
     const { name } = shot;
     const landing = name === "landung";
-    const waiting = name === "warten";
-    const open = variant === "offen" || t < DECIDE_AT * 0.6;
+    const calm = name === "ruhe";
     const flying = name === "vorbei" || name === "jagd" || name === "abgang";
     const f = figureAt(name, t);
 
@@ -872,20 +909,25 @@ export function createIntroWorld(renderer: WebGLRenderer, camera: PerspectiveCam
     }
     plume.scale.set(1, 0.6 + 0.4 * f.fly, 1);
 
-    // Kantenlicht: hinter der Figur, aus Sicht der Kamera
+    // Zwei Kanten hinter der Figur und ein weiches Licht von vorn oben, aus Sicht der Kamera
     rims.forEach((rim, i) => {
       rim.target.position.copy(guardian.root.position);
-      rim.position.copy(guardian.root.position).addScaledVector(right, i ? 3.2 : -3).addScaledVector(up, i ? 1 : 2.6).addScaledVector(back, i ? -2.2 : -2.6);
+      rim.position.copy(guardian.root.position).addScaledVector(right, [-3, 3.2, -2.2][i]!).addScaledVector(up, [2.6, 1, 2.4][i]!).addScaledVector(back, [-2.6, -2.2, 3][i]!);
     });
-    const dawn = ramp(t, 1.2, 2.6);
-    scene.environmentIntensity = waiting ? 0.8 : name === "aufbau" ? 0.35 + 0.65 * dawn : 1;
+    const dawn = ramp(t, -0.4, 0.9);
+    scene.environmentIntensity = name === "aufbau" ? 0.7 + 0.6 * dawn : 1.3;
+    aura.visible = seen;
+    aura.position.copy(guardian.root.position).addScaledVector(back, flying ? -1.4 : -0.9);
+    aura.quaternion.copy(camera.quaternion);
+    aura.scale.setScalar(flying ? 5.2 : 4.4);
+    put(aura.material, { uAlpha: (name === "aufbau" ? 0.45 + 0.55 * dawn : name === "gesicht" ? 0.8 : 1) * (1 - ramp(t, MELT_AT + 0.2, 9.45)) });
 
     // Halle: die Lichtlinien der Säulen zünden nacheinander in die Tiefe
-    const wake = waiting ? ramp(t, DECIDE_AT, 3) : name === "aufbau" ? ramp(t, 1.0, 2.6) * 0.5 : name === "gesicht" ? 0.35 : name === "start" ? 0.5 + 0.5 * ramp(t, IGNITE_AT, IGNITE_AT + 0.2) : 1;
+    const wake = name === "aufbau" ? 0.35 + 0.35 * ramp(t, 0, 1.6) : name === "gesicht" ? 0.55 : name === "start" ? 0.7 + 0.3 * ramp(t, IGNITE_AT, IGNITE_AT + 0.2) : 1;
     const gone = variant === "senden" ? 1 - ramp(t, 7.0, 8.3) : 1 - ramp(t, MELT_AT + 0.2, 9.5);
     put(seam, {
-      uLevel: open ? 0 : wake * gone * (name === "abgang" || landing ? 0.55 : flying ? 0.4 : 0.8),
-      uFront: waiting ? 60 * Math.pow(ramp(t, 1, 5.6), 1.4) : name === "aufbau" ? 50 * ramp(t, 1.2, 3) : name === "start" ? 14 + 45 * ramp(t, IGNITE_AT, 4.1) : 80,
+      uLevel: wake * gone * (name === "abgang" || landing || calm ? 0.6 : flying ? 0.5 : 0.8),
+      uFront: name === "aufbau" ? 8 + 50 * ramp(t, 0, 2.4) : 80,
       uGlow: name === "jagd" ? 0.12 : 0,
       uPass: guardian.root.position.z,
     });
@@ -893,26 +935,25 @@ export function createIntroWorld(renderer: WebGLRenderer, camera: PerspectiveCam
     // Boden und Druckwelle
     const burst = landing ? LAND_AT : IGNITE_AT;
     const age = t - burst;
-    const live = age > 0 && age < 1.1 && !flying;
+    const live = age > 0 && age < 1.1 && !flying && !calm;
     const run = live ? 1 - (1 - age / 1.1) ** 2.4 : 0;
     put(floor.material, {
-      uLines: open ? 0 : (waiting ? ramp(t, 1.2, 4.5) : ramp(t, 1.2, 2.4) * (flying ? 0.7 : 1)) * gone,
-      uPool: (landing ? 1.2 : name === "start" || name === "aufbau" ? dawn : waiting ? 0.6 * ramp(t, 1, 5) : 0) * gone,
+      uLines: (0.4 + 0.6 * ramp(t, 0, 1.6)) * (flying ? 0.7 : 1) * gone,
+      uPool: (landing || calm ? 1.2 : name === "start" || name === "aufbau" ? 1.4 * dawn : 0) * gone,
     });
-    floor.material.uniforms.uWave!.value = [0, 0, run * 6.5, live && !waiting ? (1 - run) ** 1.4 : 0];
+    floor.material.uniforms.uWave!.value = [0, 0, run * 6.5, live ? (1 - run) ** 1.4 : 0];
 
     // Messringe: Hologramm, dann Nimbus hinter der Figur; die Zündung sprengt sie auseinander
-    const from = variant === "senden" ? 0.3 : DECIDE_AT;
-    const lock = waiting || landing ? 0.4 + 0.6 * ramp(t, 2, 6.6) : ramp(t, 1.7, BUILT_AT);
-    const portal = waiting || landing; // am Mac zeichnet er langsam den Landeplatz vor
-    halo.visible = !open && (portal ? t < 9.2 : !flying && t < IGNITE_AT + 0.5);
+    const portal = landing || calm; // hier steht der Nimbus schon
+    const lock = portal ? 1 : ramp(t, 1.2, BUILT_AT);
+    halo.visible = portal ? t < 9.2 : !flying && t < IGNITE_AT + 0.5;
     halo.position.set(0, CORE_SPOT.y, -0.42 * lock); // erst um das Hologramm, dann hinter der Figur
     dials.forEach(({ spec, mesh }, i) => {
-      const at = portal ? 1.6 + i * 0.42 : from + (spec.from - 0.55) * 0.62;
-      const drawn = ramp(t, at, at + (portal ? 1.6 : 0.6));
+      const at = (spec.from - 0.55) * 0.6 - 0.25;
+      const drawn = portal ? 1 : ramp(t, at, at + 0.6);
       const blown = portal ? 0.5 * ramp(t, MELT_AT, 9.2) : ramp(t, IGNITE_AT, IGNITE_AT + 0.45);
       mesh.rotation.set(spec.tilt[0] * (1 - lock), spec.tilt[1] * (1 - lock), 0);
-      mesh.scale.setScalar((0.85 + 0.15 * drawn) * (1 + blown * (0.6 + i * 0.12)) * (1 - 0.04 * ramp(t, IGNITE_AT - 0.3, IGNITE_AT - 0.05) * (1 - blown)));
+      mesh.scale.setScalar((0.85 + 0.15 * drawn) * (1 + blown * (0.6 + i * 0.12)) * (portal ? 1 : 1 - 0.04 * ramp(t, IGNITE_AT - 0.3, IGNITE_AT - 0.05) * (1 - blown)));
       put(mesh.material, {
         uSweep: drawn * 1.001,
         uTurn: spec.spin * t * (1 + 2 * (1 - lock)) + i * 0.17,
@@ -923,14 +964,14 @@ export function createIntroWorld(renderer: WebGLRenderer, camera: PerspectiveCam
 
     // Lichtstaub
     const early = !landing;
-    holo.visible = early ? !open && name === "aufbau" : t > MELT_AT - 0.05 && t < 9.8;
+    holo.visible = early ? name === "aufbau" : t > MELT_AT - 0.05 && t < 9.8;
     put(holo.material, {
-      uGather: early ? ramp(t, from - 0.1, from + 0.8) : 1,
-      uForm: early ? ramp(t, 1.15, 1.95) : 1,
+      uGather: early ? ramp(t, -0.5, 0.6) : 1,
+      uForm: early ? ramp(t, 0.2, 1.0) : 1,
       uCollapse: early ? 0 : ramp(t, MELT_AT + 0.1, 9.55),
       uTime: t,
       uSize: 1.9 * pixels * Math.min(1, QUALITY[level]!.ratio / ratio + 0.2),
-      uAlpha: early ? ramp(t, from, from + 0.5) * (1 - ramp(t, 2.0, 2.5)) * 0.8 : ramp(t, MELT_AT, MELT_AT + 0.35) * (1 - ramp(t, 9.25, 9.75)) * (0.85 - 0.6 * ramp(t, 8.7, 9.3)),
+      uAlpha: early ? (0.5 + 0.5 * ramp(t, 0, 0.3)) * (1 - ramp(t, 1.1, 1.8)) * 0.8 : ramp(t, MELT_AT, MELT_AT + 0.35) * (1 - ramp(t, 9.25, 9.75)) * (0.85 - 0.6 * ramp(t, 8.7, 9.3)),
     });
 
     gates.forEach(({ frame, scale, outer }, i) => {
@@ -941,7 +982,7 @@ export function createIntroWorld(renderer: WebGLRenderer, camera: PerspectiveCam
     });
 
     // Schweif und Spitzen der Schwingen
-    const lit = (landing ? (0.35 + 0.65 * f.fly) * (1 - ramp(t, LAND_AT - 0.1, LAND_AT + 0.4)) : name === "abgang" ? 1 - ramp(t, EXIT_AT + 0.05, 7.7) : f.thrust) * (name === "aufbau" || name === "gesicht" || waiting ? 0 : 1);
+    const lit = (landing ? (0.35 + 0.65 * f.fly) * (1 - ramp(t, LAND_AT - 0.1, LAND_AT + 0.4)) : name === "abgang" ? 1 - ramp(t, EXIT_AT + 0.05, 7.7) : f.thrust) * (name === "aufbau" || name === "gesicht" || calm ? 0 : 1);
     // Nach dem Abgang bleibt der Schweif stehen und verglüht
     const head = name === "abgang" ? Math.min(t, EXIT_AT + 0.12) : t;
     const seconds = name === "jagd" ? 0.42 : name === "start" ? 1 : name === "abgang" ? 0.4 : 0.6;
@@ -953,7 +994,7 @@ export function createIntroWorld(renderer: WebGLRenderer, camera: PerspectiveCam
     const pace = shot.from + 0.02 < t ? before.copy(viewAt(shot, t - 0.02).at).sub(view.at) : before.set(0, 0, 0);
     (air.material.uniforms.uEye!.value as Vector3).copy(view.at);
     (air.material.uniforms.uStreak!.value as Vector3).copy(pace).multiplyScalar(0.9).add(tip.set(0, 0.006, 0));
-    put(air.material, { uAlpha: open ? 0 : (name === "jagd" ? 0.55 : 0.3) * ramp(t, 1, 2.5) * gone });
+    put(air.material, { uAlpha: (name === "jagd" ? 0.55 : 0.3) * gone });
 
     // Schlussbild
     const u = final!.uniforms as Record<string, IUniform>;
@@ -961,21 +1002,20 @@ export function createIntroWorld(renderer: WebGLRenderer, camera: PerspectiveCam
     const centre = [focus.x * 0.5 + 0.5, focus.y * 0.5 + 0.5];
     u.uAspect!.value = aspect;
     u.uFocus!.value = name === "jagd" ? centre : [0.5, 0.5];
-    const rush = name === "vorbei" ? pulse(t, 4.56, 0.12, 0.12) : 0;
+    const rush = name === "vorbei" ? pulse(t, 4.72, 0.12, 0.12) : 0;
     u.uZoom!.value = name === "jagd" ? 0.045 : 0.06 * rush;
     u.uDrag!.value = name === "abgang" ? [0.009 * pulse(t, EXIT_AT - 0.06, 0.1, 0.1), 0] : [0, 0];
-    const blast = live && !waiting;
-    u.uWave!.value = [0.5, landing ? 0.2 : 0.3, blast ? run * 1.5 : 0, blast ? (1 - run) * (landing ? 0.12 : 1) : 0];
+    u.uWave!.value = [0.5, landing ? 0.2 : 0.3, live ? run * 1.5 : 0, live ? (1 - run) * (landing ? 0.12 : 1) : 0];
     u.uTime!.value = t;
-    u.uLine!.value = [ramp(t, 0.05, 0.3) * (1 - ramp(t, from + 0.15, from + 0.75)), 0.42 * ramp(t, 0.05, from + 0.1)];
-    u.uFade!.value = variant === "senden" ? 1 - ramp(t, 7.5, 8.8) : 1 - ramp(t, MELT_AT + 0.45, 9.75);
-    bloom!.strength = 0.5 + 0.25 * pulse(t, burst, 0.05, 0.25) * (waiting || flying ? 0 : 1);
+    u.uLine!.value = [calm ? 0 : 1 - ramp(t, 0.1, 0.7), 0.42];
+    u.uFade!.value = variant === "senden" ? 1 - ramp(t, 7.4, 8.7) : (calm ? ramp(t, -0.2, 0.9) : 1) * (1 - ramp(t, MELT_AT + 0.45, 9.75));
+    bloom!.strength = 0.5 + 0.25 * pulse(t, burst, 0.05, 0.25) * (calm || flying ? 0 : 1);
     composer!.render(dt);
 
     // Lichtbahnen vom Kern zum Team, ein weiches Aufleuchten, wenn der Kern steht
     flash.position.set(0, CORE_SPOT.y, 0);
     const born = variant === "senden" ? 8.1 : 9.2;
-    put(flash.material, { uAlpha: 0.7 * ramp(t, born - 0.6, born) * (1 - ramp(t, born, born + 0.6)) });
+    put(flash.material, { uAlpha: (calm ? 0 : 0.7) * ramp(t, born - 0.6, born) * (1 - ramp(t, born, born + 0.6)) });
     trails.forEach((trail, i) => {
       const member = team[i];
       if (!member) return;
@@ -984,9 +1024,20 @@ export function createIntroWorld(renderer: WebGLRenderer, camera: PerspectiveCam
       path(trail, [0, CORE_SPOT.y, 0], [x / 2 - (y - CORE_SPOT.y) * 0.55 * way, (CORE_SPOT.y + y) / 2 + x * 0.4 * way, 0.5], [x, y, 0]);
       const gone = (t - trailStart(i)) / TRAIL_SECONDS;
       (trail.material.uniforms.uColor!.value as Color).set(member.color);
-      trail.visible = gone > 0 && gone < 1.7;
+      trail.visible = !calm && gone > 0 && gone < 1.7;
       put(trail.material, { uU: gone * (1.6 - 0.6 * Math.min(1, gone)), uLength: 0.55, uSize: 2.3 * pixels, uJitter: 0.007, uAlpha: 1 });
     });
+  };
+
+  /** Übersetzt alle Programme, ohne das Bild anzuhalten: das erste Bild kommt dann ohne Ruck. */
+  const ready = async () => {
+    level = 0;
+    setup(64, 36, 1);
+    renderer.setRenderTarget(composer!.readBuffer); // wie später: gleiches Ziel, gleiche Programme
+    const flight = renderer.compileAsync(scene, camera);
+    renderer.setRenderTarget(null);
+    await Promise.all([flight, renderer.compileAsync(overlay, camera)]);
+    level = -1; // Größe und Stufe stehen erst mit dem ersten Bild fest
   };
 
   const dispose = () => {
@@ -1004,5 +1055,44 @@ export function createIntroWorld(renderer: WebGLRenderer, camera: PerspectiveCam
     sky.dispose();
   };
 
-  return { overlay, render, dispose };
+  return { overlay, render, ready, dispose, level: () => Math.max(0, level) };
+}
+
+/** Meldet auch, was three.js sonst nur auf die Konsole schreibt: ein nicht übersetztes Programm wirft
+ *  keinen Fehler, es bliebe nur unsichtbar. */
+export function watchShaders(renderer: WebGLRenderer, onError: (text: string) => void) {
+  renderer.debug.onShaderError = (gl, program) => onError(`Shader: ${gl.getProgramInfoLog(program) ?? "unbekannt"}`);
+}
+
+const pause = () => new Promise((resolve) => setTimeout(resolve, 120));
+
+/**
+ * Im Leerlauf nach dem Programmstart: die Sequenz einmal winzig und unsichtbar zeichnen. Der Treiber
+ * merkt sich die übersetzten Programme, der Speicher wird gleich wieder frei. Bricht ab, sobald
+ * `needed` nein sagt. Ergebnis: Fehlertext oder leer.
+ */
+export async function warmIntro(mac: boolean, needed: () => boolean): Promise<string> {
+  let problem = "";
+  const canvas = document.createElement("canvas");
+  let renderer: WebGLRenderer | null = null;
+  let world: ReturnType<typeof createIntroWorld> | null = null;
+  try {
+    renderer = new WebGLRenderer({ canvas, antialias: true, alpha: false });
+    watchShaders(renderer, (text) => (problem ||= text));
+    const camera = new PerspectiveCamera(30, 1.6, 0.1, 30);
+    world = createIntroWorld(renderer, camera, mac);
+    await world.ready();
+    for (const t of [0.5, 2.4, 3.2, 4.4, 5.5, 6.5, 7.6, 9]) {
+      if (!needed()) break;
+      world.render({ t, variant: "allein", dt: 1 / 60, width: 64, height: 40, ratio: 1, pixels: 1, team: [] });
+      await pause();
+    }
+  } catch (error) {
+    problem ||= String(error);
+  } finally {
+    world?.dispose();
+    renderer?.dispose();
+    renderer?.forceContextLoss();
+  }
+  return problem;
 }

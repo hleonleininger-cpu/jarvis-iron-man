@@ -3,6 +3,7 @@
 // Block B: Tauri (`invoke`/`listen`), dort ruft der Rust-Teil den Core.
 
 import type { HitRect } from "../floating";
+import type { IntroReport, Variant } from "../intro";
 import { SseParser, type ServerEvent } from "./sse";
 
 export type { ServerEvent } from "./sse";
@@ -18,8 +19,8 @@ export interface DesktopHandlers {
   overlay: (on: boolean) => void;
   notice: (text: string) => void;
   stopResult: (ok: boolean) => void;
-  /** Die Klatsch-Geste hat dieses HUD geöffnet. */
-  gesture?: () => void;
+  /** Die Klatsch-Geste hat dieses HUD geöffnet, vor so vielen Millisekunden. */
+  gesture?: (age: number) => void;
 }
 
 /** Antwort von POST /v1/startmusik; "aus" auch, wenn der Core die Route nicht (für uns) hat. */
@@ -43,6 +44,10 @@ export interface Transport {
   startSong?(): Promise<StartSong | null>;
   /** Nur in der Desktop-App: wo das sonst durchklickbare Overlay die Maus annimmt (M17.11). */
   overlayHit?(rects: HitRect[]): void;
+  /** Nur im Prüfstand (`?demo=flug`): welche Fassung der Öffnungs-Sequenz läuft. */
+  fassung?: Variant;
+  /** Eine Zeile über die Öffnungs-Sequenz ins Protokoll dieses Rechners, nie zum Core. */
+  report?(report: IntroReport): void;
   /** Nur in der Desktop-App vorhanden. */
   desktop?(handlers: DesktopHandlers): () => void;
 }
@@ -75,6 +80,10 @@ async function readStream(response: Response, onEvent: Listener, signal?: AbortS
 
 export function createFetchTransport(base = "", fetcher: typeof fetch = fetch.bind(globalThis)): Transport {
   return {
+    report(report) {
+      console.info("Öffnungs-Sequenz", JSON.stringify(report));
+    },
+
     subscribe(onEvent, onConnection) {
       const controller = new AbortController();
       let delay = RETRY_MIN_MS;

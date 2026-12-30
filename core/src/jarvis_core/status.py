@@ -11,7 +11,8 @@ Verbinden), sonst nichts. Er hängt an nichts aus den oberen Schichten, damit `m
 """
 
 import asyncio
-from collections.abc import Generator
+import time
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Final
@@ -39,6 +40,8 @@ FIELDS: Final[dict[str, frozenset[str]]] = {
     "mode": frozenset({"name"}),  # aktiver Modus: normal, match, gym, school, focus (M6.8)
     "app_window": frozenset({"on"}),  # App geöffnet oder geschlossen: Platz daneben (M17.21)
     "geste": frozenset(),  # Klatsch-Geste: Kern-Ansicht mit Anflug
+    # Das Startlied klingt seit so vielen Millisekunden: Nullpunkt der Öffnungs-Sequenz (ADR-026)
+    "takt": frozenset({"vor_ms"}),
     "mac_window": frozenset({"on"}),  # Mac-Aktion öffnete dort eine App: HUD am Mac macht Platz
     "show": frozenset(),  # HUD-Fenster nach vorn holen (Mac fragt beim Start, 22.12.)
     "hide": frozenset(),  # HUD ausblenden: Ruhe nach "Gute Nacht" (ADR-023)
@@ -50,8 +53,9 @@ FIELDS: Final[dict[str, frozenset[str]]] = {
 SNAPSHOT_KINDS: Final = (
     "state", "mic", "thinking", "screen_read", "screen_switch", "input_active", "recording",
     "camera", "hand_watch",
-    "profile", "mode", "model", "assistant",
+    "profile", "mode", "model", "assistant", "takt",
 )  # fmt: skip
+BEAT_MS: Final = 10_000  # danach ist die Öffnungs-Sequenz vorbei
 # Bei vollem Puffer werden zuerst diese Arten verworfen (häufig und ohne bleibende Wirkung).
 DROPPABLE: Final = frozenset({"level", "heartbeat"})
 MAX_TEXT = 64  # Zustands- und Werkzeugnamen sind kurz; längerer Text wäre ein Inhalt
@@ -84,7 +88,9 @@ def _check(kind: str, data: dict[str, object]) -> None:
 
 
 class StatusBus:
-    def __init__(self) -> None:
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._beat_at = 0.0
         self._listeners: list[asyncio.Queue[StatusEvent]] = []
         self._last: dict[str, StatusEvent] = {}
 
@@ -94,6 +100,8 @@ class StatusBus:
         event = StatusEvent(kind, data)
         if kind in SNAPSHOT_KINDS:
             self._last[kind] = event
+        if kind == "takt":
+            self._beat_at = self._clock()
         for queue in self._listeners:
             if queue.full():  # ein hängender Client bremst den Core nicht aus
                 if kind in DROPPABLE:
@@ -111,5 +119,12 @@ class StatusBus:
             self._listeners.remove(queue)
 
     def snapshot(self) -> dict[str, dict[str, Value]]:
-        """Letzter Stand je Zustand, z. B. {"state": {"state": "WARTET"}}."""
-        return {kind: dict(event.data) for kind, event in self._last.items()}
+        """Letzter Stand je Zustand, z. B. {"state": {"state": "WARTET"}}. Der Takt altert mit:
+        ein HUD, das sich erst jetzt verbindet, steigt richtig ein."""
+        found = {kind: dict(event.data) for kind, event in self._last.items()}
+        if (beat := found.pop("takt", None)) is not None:
+            passed = round((self._clock() - self._beat_at) * 1000)
+            since = int(beat.get("vor_ms") or 0) + passed
+            if since < BEAT_MS:
+                found["takt"] = {"vor_ms": since}
+        return found

@@ -21,7 +21,7 @@ import { FloatingBall } from "./components/FloatingBall";
 import type { HitRect } from "./floating";
 import { focusOf, overlayPanels } from "./situation";
 import { litOf } from "./kern";
-import { DECIDE_AT, INTRO_SECONDS, type Intro } from "./intro";
+import { INTRO_SECONDS, MAX_LATE_SECONDS, SKIP_AFTER_SECONDS, STUCK_SECONDS, type Intro, type Outcome, type Stats, type Variant } from "./intro";
 import { isScheme, nextScheme, showFull, THEME_KEYS, themeVars } from "./orb";
 import { cameraOn, initialState, micOf, reducer, ringOf, type Ring } from "./state";
 import { parseTiles, type Tiles } from "./tiles";
@@ -36,8 +36,17 @@ const TICK_MS = 2000; // prüft, ob der Sprachclient noch lebt
 const QUIET_MS = 4_000;
 const TILES_MS = 60_000; // Kacheln einmal je Minute (der Core holt Termine/Aufgaben nur alle 5 min)
 const STOP_NOTICE_MS = 4000;
-const GESTURE_GAP_MS = 10_000;
+const GESTURE_GAP_MS = 15_000;
+const SAME_MS = 3000;
+const WARM_MS = 2500; // so lange nach dem Start die Grafik der Sequenz vorwärmen
 const INTRO_KEY = "jarvis.hud.anflug";
+const NO_STATS: Stats = { fps: 0, worst: 0, level: 0, hidden: 0 };
+const canDraw = () => typeof WebGL2RenderingContext !== "undefined";
+/** "seit so vielen Millisekunden klingt das Lied" aus der Meldung oder dem Stand beim Verbinden. */
+const beatOf = (value: unknown): number | null => {
+  const since = (value as { vor_ms?: unknown } | null | undefined)?.vor_ms;
+  return typeof since === "number" && since >= 0 && since < INTRO_SECONDS * 1000 ? since : null;
+};
 const CONTROLS = "button, input, textarea, select, summary, a, label, .confirms, .chat, .settings";
 
 export function App({ transport, now = Date.now }: { transport: Transport; now?: () => number }) {
@@ -54,46 +63,98 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   // Die Klatsch-Geste zeigt die Kern-Ansicht, ohne die Einstellung zu ändern.
   const [gestured, setGestured] = useState(false);
   const [intro, setIntro] = useState<Intro | null>(null); // Öffnungs-Sequenz
+  const running = useRef<(Intro & { begun: number }) | null>(null); // dieselbe, für Ereignisse
+  const stats = useRef(NO_STATS);
+  const beat = useRef(-Infinity); // performance.now() beim letzten Tonbeginn des Startlieds
+  const flat = useRef(!canDraw());
   const intros = useRef(0);
   const lastGesture = useRef(-Infinity);
-  const pcThere = useRef(false); // nur dann wartet der Mac auf den Impuls vom PC
   const overlayOn = useRef(false);
   const reducedMotion = useMemo(() => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false, []);
   const [booting, setBooting] = useState(() => settings.boot && !reducedMotion);
-  const begin = useCallback((variant: Intro["variant"]) => {
-    if (!reducedMotion) setIntro({ id: (intros.current += 1), variant, start: performance.now() });
-  }, [reducedMotion]);
-  const arrive = useCallback(() => {
+  // Zwei Seiten gibt es nur in der Desktop-App: am PC fliegt er hinaus, am Mac kehrt er zurück.
+  const variant: Variant = reducedMotion ? "ruhig" : (transport.fassung ?? (transport.desktop && !IS_MAC ? "senden" : "allein"));
+
+  const note = useCallback((grund: Outcome, fehler = "", was: (Intro & { begun: number }) | null = null) => {
+    const { fps, worst, level, hidden } = stats.current;
+    const round = (value: number) => Math.round(value * 10) / 10;
+    transport.report?.({
+      seite: !transport.desktop ? "browser" : IS_MAC ? "mac" : "pc",
+      fassung: was?.variant ?? variant,
+      grund,
+      versatz_ms: was ? Math.round((was.staged ?? performance.now()) - (was.zero ?? was.start)) : 0,
+      dauer_ms: was?.staged ? Math.round(performance.now() - was.staged) : 0,
+      verdeckt_ms: Math.round(hidden),
+      fps: round(fps),
+      fps_min: round(worst),
+      stufe: level,
+      fehler: fehler.replace(/\s+/g, " ").trim().slice(0, 200),
+    });
+  }, [transport, variant]);
+  const finish = useCallback((grund: Outcome, fehler = "") => {
+    const was = running.current;
+    if (!was) return;
+    running.current = null;
+    setIntro(null);
+    note(grund, fehler, was);
+  }, [note]);
+  const change = useCallback((next: Partial<Intro>) => {
+    if (!running.current) return;
+    running.current = { ...running.current, ...next };
+    setIntro(running.current);
+  }, []);
+  const begin = useCallback((age: number) => {
+    const begun = performance.now();
+    const zero = begun - beat.current < INTRO_SECONDS * 1000 ? beat.current : null;
+    // Beim Programmstart in der Kern-Ansicht läuft sie schon, wenn die Marke der Geste gelesen ist.
+    if (running.current && begun - running.current.begun < SAME_MS) return change({ start: begun - age, zero });
+    stats.current = NO_STATS;
+    running.current = { id: (intros.current += 1), variant, start: begun - age, zero, staged: null, begun };
+    setIntro(running.current);
+  }, [variant, change]);
+  const arrive = useCallback((age = 0) => {
     // Dieselbe Geste kann über die Marke und noch einmal als Meldung kommen.
     if (now() - lastGesture.current < GESTURE_GAP_MS) return;
     lastGesture.current = now();
     setGestured(true);
     setBooting(false); // die Startsequenz hielte die Öffnung auf
-    // Nur in der Desktop-App gibt es zwei Seiten: der PC sendet, der Mac entscheidet gleich.
-    if (!overlayOn.current) begin(!transport.desktop ? "allein" : IS_MAC ? "offen" : "senden");
-  }, [now, transport, begin]);
-  // Nach genau 10 Sekunden ist Ruhe; am Mac fällt kurz nach dem Start die Wahl der Variante.
+    if (overlayOn.current) note("overlay");
+    else if (age > MAX_LATE_SECONDS * 1000) note("zu-spaet");
+    else begin(age);
+  }, [now, begin, note]);
+  const heard = useCallback((value: unknown) => {
+    const since = beatOf(value);
+    if (since === null) return;
+    beat.current = performance.now() - since;
+    change({ zero: beat.current });
+  }, [change]);
+  const onStage = useCallback(() => change({ staged: performance.now() }), [change]);
+  const onEnd = useCallback((problem: string) => finish(problem ? "fehler" : reducedMotion ? "bewegung-reduziert" : "gespielt", problem), [finish, reducedMotion]);
+  const onStats = useCallback((next: Stats) => void (stats.current = next), []);
+  const onFlat = useCallback(() => {
+    flat.current = true; // das ruhige Ersatzbild blendet ein, die Zeitgrenze unten beendet es
+    if (running.current?.staged) finish("fehler", "Grafik verloren");
+  }, [finish]);
+  // Das Bild meldet sein Ende selbst (KernScene). Hier nur, was sonst hängen bliebe: ohne WebGL oder
+  // ohne ein einziges Bild nach 10 Sekunden, bei verdecktem Fenster später.
+  const staged = intro !== null && intro.staged !== null;
   useEffect(() => {
     if (!intro) return;
-    const passed = performance.now() - intro.start;
-    const done = setTimeout(() => setIntro(null), INTRO_SECONDS * 1000 - passed);
-    const decide = setTimeout(
-      () => setIntro((old) => (old?.variant === "offen" ? { ...old, variant: pcThere.current ? "empfangen" : "allein" } : old)),
-      DECIDE_AT * 1000 - passed,
-    );
-    return () => {
-      clearTimeout(done);
-      clearTimeout(decide);
-    };
-    // Nur eine neue Sequenz stellt die Uhr neu, nicht die Wahl der Variante.
+    const limit = staged ? STUCK_SECONDS : INTRO_SECONDS;
+    const timer = setTimeout(() => finish(flat.current ? "kein-webgl" : staged ? "verdeckt" : "nicht-gezeichnet"), limit * 1000);
+    return () => clearTimeout(timer);
+    // Nur eine neue Sequenz oder ihr erstes Bild stellt die Uhr neu, nicht der Takt.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [intro?.id]);
-  // Escape oder ein Klick ins Bild überspringt, aber nie ein Klick auf Not-Aus, Rückfrage oder Eingabe.
-  // Das betrifft nur das Bild: Lied und Sprache halten sich weiter an INTRO_SECONDS.
+  }, [intro?.id, staged, finish]);
+  // Escape oder ein Klick ins Bild überspringt, aber nie ein Klick auf Not-Aus, Rückfrage oder Eingabe
+  // und nichts in der ersten Zeit: der Klick, der das Fenster nach vorn holt, gilt nicht dem Bild.
   useEffect(() => {
     if (!intro) return;
     const skip = (event: Event) => {
-      if (event instanceof KeyboardEvent ? event.key === "Escape" : !(event.target as Element).closest?.(CONTROLS)) setIntro(null);
+      const was = running.current;
+      const seen = was ? (was.staged ?? (flat.current ? was.begun : null)) : null;
+      if (seen === null || performance.now() - seen < SKIP_AFTER_SECONDS * 1000) return;
+      if (event instanceof KeyboardEvent ? event.key === "Escape" : !(event.target as Element).closest?.(CONTROLS)) finish("uebersprungen");
     };
     document.addEventListener("keydown", skip);
     document.addEventListener("pointerdown", skip);
@@ -101,7 +162,21 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
       document.removeEventListener("keydown", skip);
       document.removeEventListener("pointerdown", skip);
     };
-  }, [intro]);
+  }, [intro, finish]);
+  // Vorwärmen, solange nichts läuft: sonst kostet das Übersetzen den Anfang der Sequenz.
+  const warmed = useRef(false);
+  useEffect(() => {
+    if (!transport.desktop || !canDraw()) return;
+    const timer = setTimeout(() => {
+      if (warmed.current || running.current) return;
+      warmed.current = true;
+      void import("./introWorld")
+        .then(({ warmIntro }) => warmIntro(IS_MAC, () => running.current === null))
+        .then((problem) => problem && note("vorwaermen", problem))
+        .catch((error: unknown) => note("vorwaermen", String(error)));
+    }, WARM_MS);
+    return () => clearTimeout(timer);
+  }, [transport, note]);
   const [typing, setTyping] = useState(false); // Gehirn-Ansicht: Gesprächsfeld als Schublade
   const endBoot = useCallback(() => setBooting(false), []);
   const sounds = useMemo(() => createSounds(), []);
@@ -128,6 +203,8 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
           dispatch({ type: "server", event, now: now() });
           // Am Mac zählt nur die eigene Marke: die Meldung des PCs käme als zweiter Flug hinterher.
           if (event.event === "geste" && !(transport.desktop && IS_MAC)) arrive();
+          if (event.event === "takt") heard(event.data);
+          if (event.event === "snapshot") heard(event.data.takt);
           // Farbe per Sprache ("farbe-blau", "farbe-weiter"): gespeichert wie im Menü.
           const name = event.event === "view" ? String(event.data.name) : "";
           if (!name.startsWith("farbe-")) return;
@@ -140,11 +217,10 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
           });
         },
         (connected, problem, peer) => {
-          pcThere.current = connected && peer === "pc";
           dispatch({ type: "connection", connected, problem, peer });
         },
       ),
-    [transport, now, arrive],
+    [transport, now, arrive, heard],
   );
 
   // Nur in der Desktop-App: Overlay, Hinweise (belegtes Kürzel), Not-Aus per Kürzel oder Tray.
@@ -154,14 +230,14 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
         overlay: (on) => {
           hits.current = {}; // die Desktop-App vergisst die Bereiche bei jedem Umschalten
           overlayOn.current = on;
-          if (on) setIntro(null);
+          if (on) finish("overlay");
           setOverlay(on);
         },
         notice: (text) => dispatch({ type: "notice", text }),
         stopResult: (ok) => dispatch({ type: "stop_result", ok, now: now() }),
         gesture: arrive,
       }),
-    [transport, now, arrive],
+    [transport, now, arrive, finish],
   );
 
   useEffect(() => {
@@ -271,8 +347,8 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   useLayoutEffect(() => {
     if (booting || openedChecked.current) return;
     openedChecked.current = true;
-    if (claimStart(undefined, INTRO_KEY) && settings.view === "kern" && lastGesture.current === -Infinity) begin("allein");
-  }, [booting, settings.view, begin]);
+    if (claimStart(undefined, INTRO_KEY) && settings.view === "kern" && lastGesture.current === -Infinity && !reducedMotion) begin(0);
+  }, [booting, settings.view, begin, reducedMotion]);
 
   // Startmusik der Kern-Ansicht: einmal je Programmstart, beim ersten Verbinden, als Satz im Chat.
   const born = useRef(now());
@@ -406,6 +482,10 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
           level={state.level}
           now={now}
           intro={intro}
+          onStage={onStage}
+          onEnd={onEnd}
+          onStats={onStats}
+          onFlat={onFlat}
         />
       ) : null}
       {face ? (

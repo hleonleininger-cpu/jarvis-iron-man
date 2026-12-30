@@ -99,4 +99,18 @@ describe("Tauri-Transport", () => {
     createTauriTransport().overlayHit?.(rects);
     await vi.waitFor(() => expect(invoked).toContainEqual(["overlay_hit", { rects }]));
   });
+
+  it("holt die Marke der Geste erst, wenn alles zuhört, und reicht ihr Alter weiter", async () => {
+    const ages: number[] = [];
+    invokeImpl = (cmd) => {
+      if (cmd !== "take_gesture") return cmd === "shortcut_problems" ? [] : undefined;
+      expect(handlers.get("hud://geste")).toHaveLength(1);
+      return 1600;
+    };
+    const transport = createTauriTransport();
+    transport.desktop!({ overlay: () => {}, notice: () => {}, stopResult: () => {}, gesture: (age) => ages.push(age) });
+    await vi.waitFor(() => expect(ages).toEqual([1600]));
+    fire("hud://geste", 40);
+    expect(ages).toEqual([1600, 40]);
+  });
 });

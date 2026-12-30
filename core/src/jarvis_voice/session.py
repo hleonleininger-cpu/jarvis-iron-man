@@ -152,8 +152,9 @@ class Parts:
     window: WindowWatcher | None = None  # erkennt den Fensterwechsel beim Diktieren
     clap: ClapDetector | None = None  # Doppelklatschen als Start (M2.13)
     # `klatsch_start`: was Doppelklatschen + "Hey Jarvis" öffnet. Gesetzt heißt: Klatschen allein
-    # startet das Zuhören nicht mehr.
-    clap_start: Callable[[], Awaitable[None]] | None = None
+    # startet das Zuhören nicht mehr. Ergebnis: seit wann das Lied klingt (Uhr der Event-Loop).
+    clap_start: Callable[[], Awaitable[float | None]] | None = None
+    clap_prepare: Callable[[], Coroutine[Any, Any, None]] | None = None  # beim Klatschen, nur lesen
     clap_cancel: Callable[[], None] | None = None  # Warten auf den PC abbrechen
     clap_rest: Callable[[], Coroutine[Any, Any, None]] | None = None  # Ruhe: Anzeigen ausblenden
     greeting: begruessung.Greeting | None = None  # nach der Klatsch-Geste (ADR-062)
@@ -164,6 +165,7 @@ class Parts:
     pitches: dict[str, float] = field(default_factory=lambda: dict(TEAM_PITCH))
 
 
+OPENING_SECONDS = 15.0  # so lange gilt eine zweite Geste als dieselbe Öffnung
 CLAP_WINDOW_SECONDS = 5.0  # so lange nach dem Klatschen zählt "Hey Jarvis" als Geste
 CLAP_AUDIO_FRAMES = int(2.0 / FRAME_SECONDS)  # so viel davor prüft die Sprecherprüfung
 FILLER_AFTER_SECONDS = 8.0  # so lange ohne Antwort, dann "Einen Moment."
@@ -268,6 +270,7 @@ class VoiceSession:
         # "Gute Nacht" mit Klatschstart: SCHLAF, aber das Mikrofon bleibt fürs Klatschen offen
         self.resting = False
         self._clapped_at: float | None = None
+        self._opened: tuple[float, int] | None = None  # letzte Geste und Stand der Abbrüche
         self._after_clap: deque[bytes] = deque(maxlen=CLAP_AUDIO_FRAMES)
         self._name_frames: list[bytes] = []  # Sprachfetzen für "Hey Ultron", nur im Speicher
         self._name_speech = self._name_quiet = 0
@@ -510,6 +513,7 @@ class VoiceSession:
             if self.parts.clap_start is not None:
                 if clapped:
                     self._clapped_at, clapped = now, False
+                    self._prepare_gesture(now)
                     self._after_clap.clear()
                     self._drop_name_audio()  # "Hey Ultron" beginnt nach dem Klatschen
                 elif self._clapped_at is not None:
@@ -543,6 +547,7 @@ class VoiceSession:
         clap = self.parts.clap
         if clap is not None and clap.process(frame, now):
             self._clapped_at = now
+            self._prepare_gesture(now)
             self._after_clap.clear()
             self._drop_name_audio()
             self.parts.wake.reset()
@@ -593,23 +598,65 @@ class VoiceSession:
             self._to_waiting()
         await self._open_gesture()
 
+    def _still_opening(self, now: float) -> bool:
+        """Läuft die Öffnung der letzten Geste noch, ohne dass jemand sie abgebrochen hat?"""
+        return (
+            self._opened is not None
+            and now - self._opened[0] < OPENING_SECONDS
+            and self._opened[1] == self._cuts
+        )
+
+    def _prepare_gesture(self, now: float) -> None:
+        """Nach dem Klatschen, vor "Hey Jarvis": Titel und Gerät lesen, nichts abspielen."""
+        if self.parts.clap_prepare is not None and not self._still_opening(now):
+            self._spawn(self._prepared(self.parts.clap_prepare()))
+
+    async def _prepared(self, work: Coroutine[Any, Any, None]) -> None:
+        with contextlib.suppress(Exception):  # dann liest erst der Start selbst
+            await work
+
     async def _open_gesture(self) -> None:
-        """HUD, Lied und PC; daneben, wenn eingeschaltet, die Begrüßung."""
+        """HUD, Lied und PC; daneben, wenn eingeschaltet, die Begrüßung. Eine zweite Geste während
+        der Öffnung (Wiederholung, Schläge im Lied) startet nichts neu."""
         assert self.parts.clap_start is not None
+        now = self.clock()
+        if self._still_opening(now):
+            return
+        self.abort_greeting()  # eine neue Geste ersetzt die alte Begrüßung
+        self._opened = (now, self._cuts)
+        opening = asyncio.ensure_future(self.parts.clap_start())
         if self.parts.greeting is not None:
-            self.abort_greeting()  # eine neue Geste ersetzt die alte Begrüßung
-            self._greet_task = asyncio.ensure_future(self._greet(self.parts.greeting, self._cuts))
+            self._greet_task = asyncio.ensure_future(
+                self._greet(self.parts.greeting, self._cuts, opening)
+            )
             self._tasks.add(self._greet_task)
             self._greet_task.add_done_callback(self._tasks.discard)
-        await self.parts.clap_start()
+        try:
+            await opening
+        except asyncio.CancelledError:
+            opening.cancel()
+            raise
 
     # ------------------------------------------------------------ Begrüßung (ADR-062)
     def _greet_free(self, cuts: int) -> bool:
         """Nur, wenn seit der Geste nichts abgebrochen wurde und niemand anderes dran ist."""
         return cuts == self._cuts and self.state is State.WAITING and not self._dictating
 
-    async def _greet(self, greeting: begruessung.Greeting, cuts: int) -> None:
-        await asyncio.sleep(begruessung.ANIMATION_SECONDS)
+    async def _full_song(self, opening: "asyncio.Future[float | None]") -> None:
+        """Wartet, bis das Lied volle 10 s klingt. Ohne Lied zählt die Geste; meldet es sich so
+        lange gar nicht, geht es weiter (die Pause wartet dann auf den laufenden Start)."""
+        loop = asyncio.get_running_loop()
+        zero = loop.time()
+        with contextlib.suppress(Exception):
+            async with asyncio.timeout(begruessung.ANIMATION_SECONDS):
+                heard = await asyncio.shield(opening)
+            zero = zero if heard is None else heard
+        await asyncio.sleep(max(0.0, zero + begruessung.ANIMATION_SECONDS - loop.time()))
+
+    async def _greet(
+        self, greeting: begruessung.Greeting, cuts: int, opening: "asyncio.Future[float | None]"
+    ) -> None:
+        await self._full_song(opening)
         if not self._greet_free(cuts):
             return
         with contextlib.suppress(Exception):  # ohne Pause fragt er trotzdem
@@ -659,6 +706,7 @@ class VoiceSession:
 
     def abort_greeting(self) -> None:
         """Not-Aus am Core (oder eine neue Geste): die Begrüßung endet sofort."""
+        self._opened = None
         task, self._greet_task = self._greet_task, None
         if task is None or task.done():
             return

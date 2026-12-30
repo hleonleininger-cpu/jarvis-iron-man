@@ -43,6 +43,7 @@ class Mac:
 def _fade(monkeypatch: pytest.MonkeyPatch, mac: Mac) -> dict[str, Any]:
     monkeypatch.setattr(server, "make_client", lambda: mac)
     monkeypatch.setenv("SPOTIFY_MAC_DEVICE", "MacBook")
+    server.forget_ready()
     return server.fade_data(sleep=lambda _: None)
 
 

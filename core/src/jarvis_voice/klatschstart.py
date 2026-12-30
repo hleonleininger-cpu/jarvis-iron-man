@@ -1,4 +1,4 @@
-"""Doppelklatschen und dann "Hey Jarvis" am Mac: HUD nach vorn, Startlied, HUD am PC.
+"""Doppelklatschen und dann "Hey Jarvis" am Mac: Startlied, HUD und HUD am PC zugleich.
 
 Vorhandene Wege: die App öffnen (wie jarvis-start.command), `POST /v1/startmusik` (ohne
 Rückfrage nur, wenn eingeschaltet; ADR-026) und `/v1/hud/open` am PC (wie der Mac-Start).
@@ -39,10 +39,26 @@ def _show_hud() -> None:
         print("Hinweis: JARVIS HUD liegt nicht unter /Applications.", file=sys.stderr)
 
 
-async def _song(core: SongClient) -> None:
+async def _song(core: SongClient) -> float | None:
+    """Seit wann das Lied klingt (Uhr der Event-Loop), None ohne Lied. Gerechnet wird nur mit
+    vergangener Zeit: die Uhren von Mac und PC gehen verschieden."""
+    loop = asyncio.get_running_loop()
+    began = loop.time()
     answer = await core.start_song()
-    if answer.get("status") == "fehler":
+    now = loop.time()
+    status = answer.get("status")
+    if status == "fehler":
         print(f"Hinweis: Startlied: {answer.get('text', '')}", file=sys.stderr)
+    if status not in ("spielt", "laeuft"):
+        return None
+    try:
+        since = max(0.0, float(answer.get("vor_ms") or 0) / 1000)
+    except ValueError:
+        since = 0.0
+    zero = max(began, now - since)
+    print(f"Takt: Lied nach {zero - began:.1f} s, gemeldet nach {now - began:.1f} s.",
+          file=sys.stderr)  # fmt: skip
+    return zero
 
 
 class HudClient(Protocol):
@@ -64,12 +80,35 @@ class PcStarter(Protocol):
     def start(self) -> object: ...
 
 
-async def open_all(core: SongClient, pc: PcStarter) -> None:
-    """HUD und Lied sofort; der PC läuft nebenher und hält nichts auf (auch nicht beim Wecken)."""
+_opening: set[asyncio.Task[None]] = set()
+
+
+async def _open_hud() -> None:
+    try:
+        await asyncio.to_thread(_show_hud)
+    except Exception as exc:
+        print(f"Hinweis: Klatschstart ({type(exc).__name__}).", file=sys.stderr)
+
+
+async def open_all(core: SongClient, pc: PcStarter) -> float | None:
+    """Lied, HUD und PC gleichzeitig; keiner wartet auf den anderen. Fertig, sobald das Lied
+    klingt: gibt den Nullpunkt zurück, None ohne Lied."""
+    song = asyncio.ensure_future(_song(core))
+    await asyncio.sleep(0)  # die Anfrage fürs Lied geht zuerst hinaus
+    hud = asyncio.ensure_future(_open_hud())
+    _opening.add(hud)
+    hud.add_done_callback(_opening.discard)
     pc.start()
-    results = await asyncio.gather(
-        asyncio.to_thread(_show_hud), _song(core), return_exceptions=True
-    )
-    for result in results:
-        if isinstance(result, Exception):
-            print(f"Hinweis: Klatschstart ({type(result).__name__}).", file=sys.stderr)
+    try:
+        return await song
+    except asyncio.CancelledError:
+        song.cancel()
+        raise
+    except Exception as exc:
+        print(f"Hinweis: Klatschstart ({type(exc).__name__}).", file=sys.stderr)
+        return None
+
+
+async def settle() -> None:
+    """Wartet auf ein noch startendes HUD."""
+    await asyncio.gather(*_opening)

@@ -7,7 +7,7 @@ import os
 import re
 import sys
 import time
-from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable, Sequence
+from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable, Coroutine, Sequence
 from contextlib import aclosing, asynccontextmanager, nullcontext, suppress
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
@@ -58,6 +58,7 @@ from jarvis_core.agent import (
     nachtschicht,
     planner,
     rollen,
+    startlied,
     subagents,
 )
 from jarvis_core.agent.confirmation import ConfirmationBroker, ConfirmRequest
@@ -287,6 +288,8 @@ EMERGENCY_STOP_TOOL = "emergency_stop"  # Name des Audit-Eintrags (kein Werkzeug
 START_SONG_PAUSE_SECONDS = 600.0  # nach dem Startlied so lange keins mehr
 START_SONG_RETRY_SECONDS = 20.0  # nach einem Fehlschlag
 START_SONG_STOP_WINDOW_SECONDS = 30.0  # nur so lange darf die Begrüßung es anhalten
+START_SONG_READY_SECONDS = 15.0  # vom Klatschen bis "Hey Jarvis", samt Sprecherprüfung
+START_SONG_LOOK_TOOL = "preview_spotify_play"  # liest nur
 START_SONG_FADE_TOOL = "spotify_startlied_ausblenden"  # kann nur dieses Lied (ADR-062)
 PC_STOP_TOOL = "pc_notaus"  # Werkzeug von `pcnode`: Not-Aus am PC
 RECORDING_TOOL = "recording"  # Audit-Eintrag der Aufnahme (M4.14), ohne Inhalt
@@ -582,6 +585,7 @@ class ChatService:
         self._start_song_free_at = 0.0  # monotone Uhr: vorher kein Startlied
         # Selbst gestartet und noch nicht angehalten: (monotone Uhr, Stand der Not-Aus).
         self._started_song: tuple[float, int] | None = None
+        self._song_stage = startlied.SongStage(lambda: self.hub.alone(START_SONG_TOOL))
         self.stop_count = 0  # zählt Not-Aus-Auslösungen (siehe `stream`, Parameter accepted_at)
         # Aktionen auf eigenen Geräten (ADR-053); nur der Server mit [geraete] setzt sie.
         self.fernaktionen: fernaktionen.ActionHub | None = None
@@ -719,6 +723,7 @@ class ChatService:
         )  # fmt: skip
         log.warning("emergency_stop", channel=channel, stopped=len(tasks))
         self.status.publish("stop", count=self.stop_count)
+        self._song_stage.close_soon()
         self._stop_pc()
         return len(tasks)
 
@@ -738,49 +743,29 @@ class ChatService:
         except Exception as exc:
             log.warning("pc_stop_failed", error=type(exc).__name__)
 
+    async def prepare_start_song(self) -> dict[str, str]:
+        """Beim Doppelklatschen (ADR-026): Spotify-Server starten, anmelden, Titel und Gerät
+        lesen. Spielt nichts. `status`: aus, zu_oft, bereit, abgebrochen oder fehler."""
+        if not self.hub.start_song_free:
+            return {"status": "aus"}
+        if time.monotonic() < self._start_song_free_at:
+            return {"status": "zu_oft"}
+        return await self._song_task(self._prepare_start_song())
+
     async def start_song(self) -> dict[str, str]:
         """Das feste Startlied des Mac-HUD ohne Rückfrage (ADR-026, Nachtrag). `status`: aus
-        (nicht eingeschaltet), zu_oft, spielt, laeuft, abgebrochen (Not-Aus) oder fehler."""
+        (nicht eingeschaltet), zu_oft, spielt, laeuft, abgebrochen (Not-Aus) oder fehler. Bei
+        "spielt" sagt `vor_ms`, seit wann es klingt."""
         if not self.hub.start_song_free:
             return {"status": "aus"}
         now = time.monotonic()
         if now < self._start_song_free_at:
             return {"status": "zu_oft"}
         self._start_song_free_at = now + START_SONG_RETRY_SECONDS  # auch gegen Gleichzeitiges
-        task = asyncio.create_task(self._play_start_song(self.stop_count))
-        self._tasks.add(task)  # der Not-Aus bricht ihn ab
-        try:
-            said = await task
-        except asyncio.CancelledError:
-            if task not in self._stopped:
-                task.cancel()
-                raise
-            return {"status": "abgebrochen"}
-        finally:
-            self._tasks.discard(task)
-            self._stopped.discard(task)
+        said = await self._song_task(self._play_start_song(self.stop_count))
         if said["status"] in ("spielt", "laeuft"):
             self._start_song_free_at = time.monotonic() + START_SONG_PAUSE_SECONDS
         return said
-
-    async def _play_start_song(self, stop: int) -> dict[str, str]:
-        current_channel.set("api")  # gilt nur in diesem Lauf
-        queue: asyncio.Queue[StreamEvent | BaseException | None] = asyncio.Queue()
-        async with self._turn(queue), self.hub:
-            if stop != self.stop_count:
-                return {"status": "abgebrochen"}
-            current_start_song.set(True)
-            result: Any = await self.hub.call_confirmed(START_SONG_TOOL, dict(START_SONG_ARGS))
-        if not isinstance(result, dict):
-            said = result if isinstance(result, str) else "Spotify ist hier nicht verbunden."
-            return {"status": "fehler", "text": said}
-        data = cast("dict[str, Any]", result)
-        if data.get("ok") is not True:
-            return {"status": "fehler", "text": befehle.failure_text(data) or "Spotify-Fehler."}
-        if data.get("schon"):  # lief schon: nicht von hier gestartet
-            return {"status": "laeuft"}
-        self._started_song = (time.monotonic(), stop)
-        return {"status": "spielt"}
 
     async def pause_start_song(self) -> dict[str, str]:
         """Nur das eben selbst gestartete Startlied anhalten, höchstens einmal (ADR-062). Ohne
@@ -788,10 +773,17 @@ class ChatService:
         (nichts Eigenes läuft), pausiert, abgebrochen (Not-Aus) oder fehler."""
         if not (self.hub.start_song_free and self.hub.start_song_pause):
             return {"status": "aus"}
-        task = asyncio.create_task(self._pause_start_song())
+        return await self._song_task(self._pause_start_song())
+
+    async def close_song(self) -> None:
+        """Beim Beenden des Core: kein Spotify-Server bleibt übrig."""
+        await self._song_stage.close()
+
+    async def _song_task(self, work: Coroutine[Any, Any, dict[str, str]]) -> dict[str, str]:
+        task = asyncio.create_task(work)
         self._tasks.add(task)  # der Not-Aus bricht ihn ab
         try:
-            return {"status": await task}
+            return await task
         except asyncio.CancelledError:
             if task not in self._stopped:
                 task.cancel()
@@ -801,18 +793,58 @@ class ChatService:
             self._tasks.discard(task)
             self._stopped.discard(task)
 
-    async def _pause_start_song(self) -> str:
+    async def _prepare_start_song(self) -> dict[str, str]:
+        async with self._song_stage.use(lambda: START_SONG_READY_SECONDS) as hub:
+            server = hub.server_declaring(START_SONG_TOOL)
+            if server is None:
+                return {"status": "fehler"}
+            try:
+                found: Any = await hub.call_internal(
+                    server, START_SONG_LOOK_TOOL, RiskClass.READ, args=dict(START_SONG_ARGS)
+                )
+            except Exception as exc:  # dann liest erst der Start selbst
+                log.info("start_song_prepare_failed", error=type(exc).__name__)
+                return {"status": "fehler"}
+        return {"status": "bereit" if befehle.succeeded(found) else "fehler"}
+
+    async def _play_start_song(self, stop: int) -> dict[str, str]:
         current_channel.set("api")  # gilt nur in diesem Lauf
-        queue: asyncio.Queue[StreamEvent | BaseException | None] = asyncio.Queue()
-        async with self._turn(queue), self.hub:  # erst nach einem noch laufenden Start
+        began = time.monotonic()
+        # Bis zum Ausblenden offen, damit es ohne neuen Start des Servers beginnt
+        keep = lambda: START_SONG_STOP_WINDOW_SECONDS if self._started_song else 0.0  # noqa: E731
+        async with self._song_stage.use(keep) as hub:
+            if stop != self.stop_count:
+                return {"status": "abgebrochen"}
+            current_start_song.set(True)
+            result: Any = await hub.call_confirmed(START_SONG_TOOL, dict(START_SONG_ARGS))
+            if not isinstance(result, dict):
+                said = result if isinstance(result, str) else "Spotify ist hier nicht verbunden."
+                return {"status": "fehler", "text": said}
+            data = cast("dict[str, Any]", result)
+            if data.get("ok") is not True:
+                return {"status": "fehler", "text": befehle.failure_text(data) or "Spotify-Fehler."}
+            if data.get("schon"):  # lief schon: nicht von hier gestartet
+                return {"status": "laeuft"}
+            since = int(data.get("vor_ms") or 0)
+            self._started_song = (time.monotonic(), stop)
+        self.status.publish("takt", vor_ms=since)  # Nullpunkt für die HUDs
+        log.info(
+            "start_song", ms=round((time.monotonic() - began) * 1000), vor_ms=since,
+            ton=data.get("ton") is True,
+        )  # fmt: skip
+        return {"status": "spielt", "vor_ms": str(since)}
+
+    async def _pause_start_song(self) -> dict[str, str]:
+        current_channel.set("api")  # gilt nur in diesem Lauf
+        async with self._song_stage.use(lambda: 0.0) as hub:  # nach einem noch laufenden Start
             started, self._started_song = self._started_song, None
             if (
                 started is None
                 or started[1] != self.stop_count
                 or time.monotonic() - started[0] > START_SONG_STOP_WINDOW_SECONDS
             ):
-                return "kein"
-            call = asyncio.ensure_future(self.hub.call_internal_args(START_SONG_FADE_TOOL, {}))
+                return {"status": "kein"}
+            call = asyncio.ensure_future(hub.call_internal_args(START_SONG_FADE_TOOL, {}))
             try:
                 result: Any = await asyncio.shield(call)
             except asyncio.CancelledError:
@@ -820,8 +852,9 @@ class ChatService:
                 await asyncio.wait({call})
                 raise
         if not befehle.succeeded(result):
-            return "fehler"
-        return "pausiert" if cast("dict[str, Any]", result).get("pausiert") else "kein"
+            return {"status": "fehler"}
+        done = cast("dict[str, Any]", result).get("pausiert")
+        return {"status": "pausiert" if done else "kein"}
 
     async def stream(
         self,

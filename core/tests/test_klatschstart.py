@@ -99,6 +99,7 @@ async def test_opens_mac_hud_song_and_pc(monkeypatch: pytest.MonkeyPatch, tmp_pa
     monkeypatch.setattr(klatschstart, "_run", ran.append)
     core, pc = Core(), Pc()
     await klatschstart.open_all(core, pc)
+    await klatschstart.settle()
     assert ran == [["/usr/bin/open", str(tmp_path)]] and core.asked == 1 and pc.started == 1
 
 
@@ -110,6 +111,7 @@ async def test_a_missing_hud_never_holds_up_the_song_or_the_pc(
     monkeypatch.setattr(klatschstart, "_run", ran.append)
     core, pc = Core(), Pc()
     await klatschstart.open_all(core, pc)
+    await klatschstart.settle()
     assert ran == [] and core.asked == 1 and pc.started == 1
 
 

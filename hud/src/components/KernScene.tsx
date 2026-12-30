@@ -15,8 +15,8 @@ import {
   WebGLRenderer,
 } from "three";
 import { DISTANCE, FOV } from "../flug";
-import { INTRO_SECONDS, reveal, type Intro } from "../intro";
-import { createIntroWorld } from "../introWorld";
+import { createMeter, createPlayhead, INTRO_SECONDS, reveal, wantedTime, type Intro, type Stats } from "../intro";
+import { createIntroWorld, watchShaders } from "../introWorld";
 import { IS_MAC } from "../keys";
 import { CLOUD_RADIUS, cloudPoints, CORE_RADIUS, CORE_SPOT, TEAM_SPOTS, type Lit } from "../kern";
 import { accentFor, levelStrength } from "../orb";
@@ -30,6 +30,10 @@ interface Props {
   now: () => number;
   /** Die laufende Öffnungs-Sequenz, sonst null. */
   intro: Intro | null;
+  /** Das erste Bild der Sequenz steht. */
+  onStage: () => void;
+  onEnd: (problem: string) => void;
+  onStats: (stats: Stats) => void;
   onFail: () => void;
 }
 
@@ -95,9 +99,9 @@ uniform vec3 uColor;
 uniform float uTime, uLit, uFade, uFlow;
 varying float vT, vDepth;
 void main() {
-  float orbit = (0.16 + 0.42 * vDepth) + 0.7 * pow(fract(vT - uTime), 14.0);
+  float orbit = (0.16 + 0.42 * vDepth) + 0.7 * pow(max(fract(vT - uTime), 0.0), 14.0);
   float ends = smoothstep(0.0, 0.3, vT) * smoothstep(1.0, 0.7, vT);
-  float link = ends * (0.28 + uLit * (0.35 + 0.9 * pow(fract(vT * 2.0 - uTime), 8.0)));
+  float link = ends * (0.28 + uLit * (0.35 + 0.9 * pow(max(fract(vT * 2.0 - uTime), 0.0), 8.0)));
   gl_FragColor = vec4(uColor, mix(orbit, link, uFlow) * uFade);
 }`;
 
@@ -247,6 +251,8 @@ function bend(geometry: BufferGeometry, from: [number, number], to: [number, num
 
 const REVEALED = { core: 1, orbits: 1, stars: 1, team: [1, 1, 1], links: [1, 1, 1] };
 const HIDDEN = { core: 0, orbits: 0, stars: 0, team: [0, 0, 0], links: [0, 0, 0] };
+/** Länger wartet das erste Bild nicht auf die Übersetzung der Programme. */
+const READY_MS = 4000;
 
 /** Die gezeichnete Kern-Ansicht (WebGL2). Ohne sie bleibt das ruhige SVG-Bild. */
 export default function KernScene(props: Props) {
@@ -280,14 +286,29 @@ export default function KernScene(props: Props) {
     let jarvisLit = 0;
     let layout = "";
     // Teile der Öffnungs-Sequenz: nur solange sie läuft.
-    let opening: ReturnType<typeof createIntroWorld> | null = null;
+    let opening: { id: number; world: ReturnType<typeof createIntroWorld>; ready: boolean; playhead: ReturnType<typeof createPlayhead>; meter: ReturnType<typeof createMeter> } | null = null;
     let calm = false; // die Kamera steht noch nicht an ihrem Platz
-    let flown = false; // die Sequenz ist an der Grafik gescheitert
+    let failed = -1; // diese Sequenz ist fertig oder an der Grafik gescheitert
+    let shader = "";
+    watchShaders(renderer, (text) => (shader ||= text));
+    const close = () => {
+      opening?.world.dispose(); // Speicher der Sequenz freigeben
+      opening = null;
+    };
+    const open = (id: number) => {
+      const made = { id, world: createIntroWorld(renderer, camera, IS_MAC), ready: false, playhead: createPlayhead(), meter: createMeter() };
+      world.scene.add(made.world.overlay);
+      const go = () => (made.ready = true);
+      // Ein Fehler dabei zeigt sich beim Zeichnen noch einmal und wird dort gemeldet.
+      void Promise.race([made.world.ready(), new Promise((resolve) => setTimeout(resolve, READY_MS))]).then(go, go);
+      return made;
+    };
 
     const draw = (time: number) => {
       frame = requestAnimationFrame(draw);
-      if (document.hidden || time - last < (still ? 250 : live.current.intro ? 0 : 32)) return;
-      const dt = Math.min(0.1, (time - last) / 1000);
+      if (document.hidden || time - last < (live.current.intro ? 0 : still ? 250 : 32)) return;
+      const passed = (time - last) / 1000;
+      const dt = Math.min(0.1, passed);
       last = time;
       const { ring, lit, tints, level, now, intro } = live.current;
       const width = canvas.clientWidth || 1;
@@ -315,35 +336,51 @@ export default function KernScene(props: Props) {
           bend(link.geometry, [CORE_SPOT.x * aspect, CORE_SPOT.y], [spot.x * aspect, spot.y], i % 2 ? -1 : 1);
         });
       }
-      // Sequenz: Zeit seit dem Öffnen (Wanduhr, damit die Landung auch bei Rucklern stimmt).
-      const since = intro ? (performance.now() - intro.start) / 1000 : INTRO_SECONDS;
-      const playing = intro !== null && since < INTRO_SECONDS && !still;
-      const shown = !playing ? REVEALED : intro.variant === "offen" ? HIDDEN : reveal(intro.variant, since);
-      if (playing && !flown) {
+      let shown = REVEALED;
+      let playing = intro !== null && failed !== intro.id;
+      if (playing && intro) {
+        shown = HIDDEN; // bis zum ersten Bild steht der Vorspann davor (KernView)
         try {
-          if (!opening) world.scene.add((opening = createIntroWorld(renderer, camera, IS_MAC)).overlay);
-          renderer.autoClear = true;
-          opening.render({
-            t: since,
-            variant: intro.variant,
-            dt,
-            width,
-            height,
-            ratio,
-            pixels,
-            team: TEAM_SPOTS.map((spot, i) => ({ at: [spot.x * aspect, spot.y], color: tints[i] ?? "#5fd4ff" })),
-          });
+          if (opening?.id !== intro.id) {
+            close();
+            opening = open(intro.id);
+          }
+          if (opening.ready) {
+            const first = intro.staged === null;
+            const t = opening.playhead(first ? 0 : dt, wantedTime(intro, performance.now()));
+            renderer.autoClear = true;
+            opening.world.render({
+              t: Math.min(t, INTRO_SECONDS),
+              variant: intro.variant,
+              dt,
+              width,
+              height,
+              ratio,
+              pixels,
+              team: TEAM_SPOTS.map((spot, i) => ({ at: [spot.x * aspect, spot.y], color: tints[i] ?? "#5fd4ff" })),
+            });
+            if (shader) throw new Error(shader);
+            if (first) live.current.onStage();
+            else live.current.onStats(opening.meter(passed, opening.world.level()));
+            shown = reveal(intro.variant, t);
+            if (t >= INTRO_SECONDS) {
+              failed = intro.id; // fertig: dieselbe Sequenz nicht noch einmal öffnen
+              live.current.onEnd("");
+              playing = false;
+            }
+          }
         } catch (error) {
-          // Kann die Grafik den Flug nicht, erscheint die Kern-Ansicht trotzdem pünktlich.
-          console.warn("Öffnungs-Sequenz nicht möglich:", error);
-          flown = true;
+          // Kann die Grafik den Flug nicht, erscheint die Kern-Ansicht trotzdem, mit Grund im Protokoll.
+          failed = intro.id;
+          shader = "";
+          shown = REVEALED;
+          playing = false;
+          live.current.onEnd(String(error));
         }
         calm = true;
       }
-      if (!playing || flown) {
-        opening?.dispose(); // Speicher der Sequenz freigeben
-        opening = null;
-        flown = playing;
+      if (!playing) {
+        close();
         if (calm) {
           camera.position.set(0, 0, DISTANCE);
           camera.lookAt(0, 0, 0);
@@ -353,7 +390,7 @@ export default function KernScene(props: Props) {
         }
       }
       // Die Kern-Ansicht leuchtet nur (additiv): sie legt sich über das fertige Flugbild.
-      renderer.autoClear = opening === null;
+      renderer.autoClear = !opening?.ready;
       const t = still ? 14 : (time - started) / 1000;
       const ease = still ? 1 : 1 - Math.exp(-dt / 0.35);
       const voice = level ? levelStrength(level.value, now() - level.at) : 0;
@@ -410,7 +447,7 @@ export default function KernScene(props: Props) {
     return () => {
       cancelAnimationFrame(frame);
       canvas.removeEventListener("webglcontextlost", lost);
-      opening?.dispose();
+      close();
       world.scene.traverse((object) => {
         const part = object as Partial<Mesh<BufferGeometry, ShaderMaterial>>;
         part.geometry?.dispose();

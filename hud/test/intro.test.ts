@@ -2,7 +2,7 @@
 import { Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { attitudeAt, DISTANCE, figureAt, FLOOR, FOV, GATES, PILLARS, positionAt, present, shotAt, shotsOf, viewAt } from "../src/flug";
-import { ARRIVE_AT, BUILT_AT, createGovernor, DECIDE_AT, EXIT_AT, IGNITE_AT, INTRO_SECONDS, LAND_AT, MELT_AT, QUALITY, reveal, VARIANTS } from "../src/intro";
+import { ARRIVE_AT, BUILT_AT, createGovernor, createMeter, createPlayhead, EXIT_AT, IGNITE_AT, INTRO_SECONDS, LAND_AT, MELT_AT, QUALITY, reveal, VARIANTS, wantedTime } from "../src/intro";
 
 const steps = (from: number, to: number, by = 0.02) => Array.from({ length: Math.round((to - from) / by) + 1 }, (_, i) => from + i * by);
 
@@ -36,21 +36,105 @@ describe("Intro: Zeitachse", () => {
     }
   });
 
-  it("die Einstellungen schließen lückenlos an; am Mac fällt die Wahl vor dem ersten Schnitt", () => {
-    for (const variant of [...VARIANTS, "offen"] as const) {
+  it("die Einstellungen schließen lückenlos an", () => {
+    for (const variant of VARIANTS) {
       const shots = shotsOf(variant);
       expect(shots[0]!.from).toBe(0);
       expect(shots.at(-1)!.to).toBe(INTRO_SECONDS);
       shots.slice(1).forEach((shot, i) => expect(shot.from).toBe(shots[i]!.to));
-      expect(shots[0]!.to).toBeGreaterThan(DECIDE_AT);
     }
   });
 
   it("er verlässt den PC, bevor er am Mac ankommt; allein folgt die Landung auf den Abgang", () => {
     expect(EXIT_AT).toBeLessThan(ARRIVE_AT);
     expect(ARRIVE_AT).toBeLessThan(LAND_AT);
-    expect(reveal("empfangen", MELT_AT).core).toBe(0);
+    expect(reveal("allein", MELT_AT).core).toBe(0);
     expect(shotsOf("allein").map((shot) => shot.name)).toEqual(["aufbau", "gesicht", "start", "vorbei", "jagd", "abgang", "landung"]);
+  });
+});
+
+describe("Intro: Takt", () => {
+  /** Spielt mit 60 Bildern: `tone(real)` sagt, wann das Lied klang (Sekunden seit der Geste) oder null. */
+  const play = (firstFrame: number, tone: (real: number) => number | null, frozen: [number, number] = [0, 0]) => {
+    const playhead = createPlayhead();
+    let [t, real] = [0, firstFrame];
+    const seen: number[] = [];
+    while (t < INTRO_SECONDS && real < 40) {
+      const dt = 1 / 60;
+      real += dt;
+      if (real > frozen[0] && real < frozen[1]) continue; // verdeckt: kein Bild, also auch kein dt
+      const heard = tone(real);
+      const before = t;
+      t = playhead(dt, wantedTime({ start: 0, zero: heard === null ? null : heard * 1000 }, real * 1000));
+      expect(t).toBeGreaterThan(before); // nie zurück
+      expect(t - before).toBeLessThan(dt * 1.31); // nie ein Sprung
+      seen.push(t);
+    }
+    return { end: real, first: seen[0]! };
+  };
+
+  it("landet 10 s nach dem Tonbeginn, auch wenn der Ton 1 bis 3 s nach der Geste kommt", () => {
+    for (const tone of [0, 1, 2, 3]) {
+      const { end } = play(0.1, (real) => (real >= tone + 0.4 ? tone : null)); // die Meldung kommt später
+      expect(Math.abs(end - (tone + INTRO_SECONDS))).toBeLessThan(0.35);
+    }
+  });
+
+  it("ohne Lied läuft sie trotzdem, 10 s ab der Geste", () => {
+    expect(play(0.1, () => null).end).toBeCloseTo(10, 0);
+  });
+
+  it("ein später Start (Kaltstart, langsame Grafik) beginnt vorn und zeigt den ganzen Flug", () => {
+    for (const late of [1.6, 3, 5]) {
+      const { end, first } = play(late, () => 1.5);
+      expect(first).toBeLessThan(0.05);
+      expect(end - late).toBeGreaterThan(INTRO_SECONDS / 1.31);
+      expect(end).toBeLessThan(late + INTRO_SECONDS);
+    }
+  });
+
+  it("solange das Fenster verdeckt ist, läuft nichts unsichtbar weiter", () => {
+    const { end } = play(0.1, () => 0, [3, 6]);
+    expect(end).toBeGreaterThan(11);
+  });
+
+  it("misst mittlere und schlechteste Bildrate und verdeckte Zeit", () => {
+    const meter = createMeter();
+    for (let i = 0; i < 120; i++) meter(1 / 60, 0);
+    for (let i = 0; i < 20; i++) meter(1 / 20, 1);
+    const { fps, worst, level, hidden } = meter(3, 1);
+    expect(fps).toBeGreaterThan(40);
+    expect(fps).toBeLessThan(60);
+    expect(worst).toBeCloseTo(20, 0);
+    expect([level, hidden]).toEqual([1, 3000]);
+  });
+});
+
+describe("Intro: Sichtbarkeit", () => {
+  it("die Figur ist auf beiden Bildschirmen vom ersten Bild an da, am Mac länger", () => {
+    const seconds = (variant: "senden" | "allein") => steps(0, INTRO_SECONDS, 0.05).filter((t) => present(shotAt(variant, t).name, t)).length * 0.05;
+    expect(present("aufbau", 0)).toBe(true);
+    expect(seconds("senden")).toBeGreaterThan(6.5);
+    expect(seconds("allein")).toBeGreaterThan(9);
+  });
+
+  it("der Vorbeiflug dauert über eine Sekunde und zeigt ihn groß genug", () => {
+    const shot = shotsOf("senden").find((s) => s.name === "vorbei")!;
+    expect(shot.to - shot.from).toBeGreaterThan(1.2);
+    for (const t of steps(shot.from, 4.6)) {
+      const view = viewAt(shot, t);
+      const high = (1.5 / positionAt("vorbei", t).distanceTo(view.at)) / (2 * Math.tan((view.fov * Math.PI) / 360));
+      expect(high).toBeGreaterThan(0.2); // Anteil der Bildhöhe
+    }
+  });
+
+  it("bei reduzierter Bewegung steht er still im Bild und wird zum Kern", () => {
+    for (const t of steps(0, 9.4, 0.2)) {
+      const shot = shotAt("ruhig", t);
+      expect(present(shot.name, t)).toBe(true);
+      expect(positionAt(shot.name, t).length()).toBe(0);
+      expect(viewAt(shot, t).at.distanceTo(new Vector3(0, 0, DISTANCE))).toBe(0);
+    }
   });
 });
 
@@ -62,8 +146,8 @@ describe("Intro: Flug", () => {
     }
   });
 
-  it("steht vor der Zündung rund eine Sekunde still", () => {
-    expect(IGNITE_AT - BUILT_AT).toBeCloseTo(1);
+  it("steht vor der Zündung fast eine Sekunde still", () => {
+    expect(IGNITE_AT - BUILT_AT).toBeCloseTo(0.9);
     for (const t of steps(BUILT_AT, IGNITE_AT - 0.3)) {
       const { name } = shotAt("senden", t);
       expect(positionAt(name, t).length()).toBeLessThan(0.01);
@@ -72,7 +156,7 @@ describe("Intro: Flug", () => {
   });
 
   it("fliegt ohne Sprünge, bleibt über dem Boden und zwischen den Säulen", () => {
-    for (const shot of shotsOf("allein").filter((s) => s.from >= 3)) {
+    for (const shot of shotsOf("allein").filter((s) => s.from >= 3.4)) {
       let before = positionAt(shot.name, shot.from);
       for (const t of steps(shot.from, Math.min(shot.to, shot.name === "abgang" ? EXIT_AT : shot.to), 0.01)) {
         const now = positionAt(shot.name, t);

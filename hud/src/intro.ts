@@ -1,31 +1,112 @@
-// Öffnungs-Sequenz der Kern-Ansicht: Zeitachse, ohne WebGL und testbar. Am PC setzt sich ein Wächter
-// aus Obsidian und Platin zusammen, zündet und fliegt nach rechts hinaus; am Mac kommt er von links,
-// landet und wird zum Kern. PC und Mac sprechen sich nicht ab, sie halten nur dieselben Zeitmarken ein.
+// Öffnungs-Sequenz der Kern-Ansicht: Zeitachse, ohne WebGL und testbar. Ein Wächter aus Obsidian und
+// Platin setzt sich zusammen, zündet und fliegt. Am PC verschwindet er nach rechts und die Ansicht
+// öffnet sich; am Mac läuft derselbe Flug, danach kommt er von links zurück, landet und wird zum Kern.
+// Jeder Bildschirm zeigt für sich ein vollständiges Bild: ein Versatz von einigen Sekunden stört nicht.
 
-/** senden: am PC. empfangen: am Mac mit verbundenem PC. allein: ohne Gegenstelle (Flug und Landung). */
-export type Variant = "senden" | "empfangen" | "allein";
-export const VARIANTS: Variant[] = ["senden", "empfangen", "allein"];
+/** senden: am PC, ohne Landung. allein: Mac und Browser. ruhig: bei reduzierter Bewegung, er steht nur. */
+export type Variant = "senden" | "allein" | "ruhig";
+export const VARIANTS: Variant[] = ["senden", "allein", "ruhig"];
 
-/** So lange nach der Geste ist er gelandet und der Kern steht, in jeder Variante. Der Dialog baut darauf. */
+/** So lang ist die Sequenz; so lange spielt auch das Lied voll (begruessung.ANIMATION_SECONDS). */
 export const INTRO_SECONDS = 10;
-/** Am Mac: bis dahin darf sich der PC noch als verbunden melden. */
-export const DECIDE_AT = 0.8;
 /** Die Platten sitzen; bis zur Zündung ist es still. */
-export const BUILT_AT = 2.5;
-export const IGNITE_AT = 3.5;
-/** Am PC ist er rechts hinaus, am Mac kommt er von links ins Bild. */
+export const BUILT_AT = 2.0;
+export const IGNITE_AT = 2.9;
+/** Er ist rechts hinaus und kommt (nicht am PC) von links zurück. */
 export const EXIT_AT = 6.8;
 export const ARRIVE_AT = 6.9;
 export const LAND_AT = 7.8;
 /** Die Platten lösen sich in Licht auf. */
-export const MELT_AT = 8.35;
+export const MELT_AT = 8.55;
+
+/** Älter lohnt der Flug nicht mehr: Lied und Begrüßung sind vorbei. */
+export const MAX_LATE_SECONDS = 15;
+/** So lange nach dem ersten Bild überspringt nichts (Klick beim Fensterwechsel). */
+export const SKIP_AFTER_SECONDS = 1.5;
+/** Steht das Bild so lange (Fenster verdeckt), endet die Sequenz. */
+export const STUCK_SECONDS = 25;
 
 export interface Intro {
   id: number;
-  /** offen: am Mac noch nicht entschieden. */
-  variant: Variant | "offen";
-  /** performance.now() beim Öffnen. */
+  variant: Variant;
+  /** performance.now() zum Zeitpunkt der Geste (nicht erst, als dieses HUD davon erfuhr). */
   start: number;
+  /** performance.now() beim Tonbeginn des Lieds, sobald bekannt. */
+  zero: number | null;
+  /** performance.now() beim ersten gezeichneten Bild. */
+  staged: number | null;
+}
+
+/** Wo das Bild stehen sollte: seit dem Tonbeginn, sonst seit der Geste. */
+export const wantedTime = (intro: Pick<Intro, "start" | "zero">, now: number) => (now - (intro.zero ?? intro.start)) / 1000;
+
+const SLOWEST = 0.65;
+const FASTEST = 1.3;
+/**
+ * Uhr des Bildes. Sie beginnt beim ersten gezeichneten Bild bei 0 und nähert sich dem Takt des Lieds
+ * durch etwas schnelleres oder langsameres Tempo, nie durch einen Sprung: vom Flug fehlt nichts.
+ * Steht das Bild (Fenster verdeckt), steht auch sie.
+ */
+export function createPlayhead() {
+  let t = 0;
+  return (dt: number, wanted: number): number => (t += dt * Math.min(FASTEST, Math.max(SLOWEST, 1 + (wanted - t) * 0.5)));
+}
+
+/** Bildraten für das lokale Protokoll. */
+export interface Stats {
+  fps: number;
+  /** Schlechteste halbe Sekunde. */
+  worst: number;
+  level: number;
+  /** So lange kam kein Bild (Fenster verdeckt oder Rechner überlastet), in Millisekunden. */
+  hidden: number;
+}
+const GAP = 0.5;
+export function createMeter() {
+  let [frames, seconds, count, span, worst, hidden] = [0, 0, 0, 0, Infinity, 0];
+  return (dt: number, level: number): Stats => {
+    if (dt > GAP) hidden += dt * 1000;
+    else {
+      frames += 1;
+      seconds += dt;
+      count += 1;
+      span += dt;
+      if (span >= 0.5) {
+        worst = Math.min(worst, count / span);
+        count = span = 0;
+      }
+    }
+    const fps = seconds > 0 ? frames / seconds : 0;
+    return { fps, worst: Math.min(worst, fps), level, hidden };
+  };
+}
+
+/** Warum die Sequenz endete oder ausfiel. */
+export type Outcome =
+  | "gespielt"
+  | "uebersprungen"
+  | "overlay"
+  | "bewegung-reduziert"
+  | "kein-webgl"
+  | "nicht-gezeichnet"
+  | "verdeckt"
+  | "fehler"
+  | "vorwaermen"
+  | "zu-spaet";
+
+/** Eine Zeile im lokalen Protokoll dieses Rechners. Keine Inhalte, geht nie hinaus. */
+export interface IntroReport {
+  seite: "mac" | "pc" | "browser";
+  fassung: Variant;
+  grund: Outcome;
+  versatz_ms: number;
+  dauer_ms: number;
+  verdeckt_ms: number;
+  fps: number;
+  fps_min: number;
+  /** 0 ist die beste Qualitätsstufe. */
+  stufe: number;
+  fehler: string;
 }
 
 /** 0 vor `from`, 1 ab `to`, dazwischen weich. */
@@ -40,9 +121,9 @@ export function pulse(t: number, at: number, rise: number, fall: number): number
 }
 
 const CORE_FROM: Record<Variant, [number, number]> = {
-  senden: [7.5, 8.9],
-  empfangen: [MELT_AT + 0.4, 9.7],
+  senden: [7.4, 8.8],
   allein: [MELT_AT + 0.4, 9.7],
+  ruhig: [MELT_AT + 0.4, 9.7],
 };
 /** Wann die erste Lichtbahn zum Team abgeht; die weiteren folgen versetzt. */
 const TEAM_FROM = 8.85;

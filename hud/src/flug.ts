@@ -53,30 +53,35 @@ export function track(...keys: (readonly [t: number, value: number])[]) {
   };
 }
 
-export type ShotName = "aufbau" | "gesicht" | "start" | "vorbei" | "jagd" | "abgang" | "warten" | "landung";
+export type ShotName = "aufbau" | "gesicht" | "start" | "vorbei" | "jagd" | "abgang" | "landung" | "ruhe";
 export interface Shot {
   name: ShotName;
   from: number;
   to: number;
+  /** Kamera spiegelverkehrt: am Mac, damit beide Bildschirme nebeneinander ein Paar ergeben. */
+  mirrored?: boolean;
 }
 
 const SENDING: Shot[] = [
-  { name: "aufbau", from: 0, to: 2.62 },
-  { name: "gesicht", from: 2.62, to: 3.22 },
-  { name: "start", from: 3.22, to: 4.1 },
-  { name: "vorbei", from: 4.1, to: 4.78 },
-  { name: "jagd", from: 4.78, to: 6.08 },
+  { name: "aufbau", from: 0, to: 2.1 },
+  { name: "gesicht", from: 2.1, to: 2.65 },
+  { name: "start", from: 2.65, to: 3.5 },
+  { name: "vorbei", from: 3.5, to: 4.85 },
+  { name: "jagd", from: 4.85, to: 6.08 },
   { name: "abgang", from: 6.08, to: INTRO_SECONDS },
 ];
 const LANDING: Shot = { name: "landung", from: ARRIVE_AT, to: INTRO_SECONDS };
 
+const ALONE: Shot[] = [
+  ...SENDING.slice(0, -1).map((shot) => (shot.name === "aufbau" || shot.name === "gesicht" ? { ...shot, mirrored: true } : shot)),
+  { name: "abgang", from: 6.08, to: ARRIVE_AT },
+  LANDING,
+];
+const SHOTS: Record<Variant, Shot[]> = { senden: SENDING, allein: ALONE, ruhig: [{ name: "ruhe", from: 0, to: INTRO_SECONDS }] };
+
 /** Einstellungen (Schnittfolge) je Variante, lückenlos von 0 bis zum Ende. */
-export function shotsOf(variant: Variant | "offen"): Shot[] {
-  if (variant === "senden") return SENDING;
-  if (variant === "allein") return [...SENDING.slice(0, -1), { name: "abgang", from: 6.08, to: ARRIVE_AT }, LANDING];
-  return [{ name: "warten", from: 0, to: ARRIVE_AT }, LANDING];
-}
-export const shotAt = (variant: Variant | "offen", t: number): Shot => shotsOf(variant).reduce((found, shot) => (t >= shot.from ? shot : found));
+export const shotsOf = (variant: Variant): Shot[] => SHOTS[variant];
+export const shotAt = (variant: Variant, t: number): Shot => shotsOf(variant).reduce((found, shot) => (t >= shot.from ? shot : found));
 
 // ------------------------------------------------------------------------------------- Flugbahn
 
@@ -87,13 +92,14 @@ const PATHS: Partial<Record<ShotName, (t: number) => number[]>> = {
     const s = Math.max(0, t - T0);
     return [0, -0.045 * ramp(t, T0 - 0.24, T0 - 0.04) * (1 - ramp(t, T0, T0 + 0.1)) + 1.2 * s * s + 26 * s ** 4, -0.35 * s];
   },
-  // Aus der Tiefe heran und dicht an der Kamera vorbei.
+  // Aus der Tiefe heran, in zwei Bögen und dicht an der Kamera vorbei.
   vorbei: spline([
-    [4.0, 0.9, 2.3, -34],
-    [4.25, -0.75, 1.0, -20],
-    [4.5, -0.1, 0.32, -5.6],
-    [4.6, -0.2, 0.3, 0.2],
-    [4.75, -0.6, 0.7, 9],
+    [3.4, 1.1, 1.7, -19],
+    [3.8, -0.95, 0.95, -12.2],
+    [4.2, 0.62, 0.55, -7.4],
+    [4.5, -0.12, 0.36, -4.2],
+    [4.7, -0.2, 0.3, -1.0],
+    [4.85, -0.6, 0.7, 5],
   ]),
   // Durch die Säulenhalle, Kurven links und rechts, dann durch die Messringe.
   jagd: spline([
@@ -154,7 +160,7 @@ const PRONE: Partial<Record<ShotName, (t: number) => number>> = {
   landung: track([ARRIVE_AT + 0.16, 1], [LAND_AT - 0.22, 0]),
 };
 const ROLL: Partial<Record<ShotName, (t: number) => number>> = {
-  vorbei: track([4.2, 0.12], [4.62, -0.14]),
+  vorbei: track([3.7, 0.1], [4.2, -0.08], [4.7, 0.08]),
   jagd: track([5.4, 0], [5.92, -1]),
 };
 
@@ -210,20 +216,20 @@ export interface Figure {
 }
 
 const F = {
-  build: track([1.45, 0], [BUILT_AT, 1]),
-  scan: track([1.3, 0], [2.0, 1]),
-  seam: track([2.72, 0], [3.12, 1]),
-  power: track([2.35, 0], [3.1, 0.35], [T0 - 0.2, 0.35], [T0, 1]),
+  build: track([0.55, 0], [BUILT_AT, 1]),
+  scan: track([0, 0], [0.9, 1]),
+  seam: track([BUILT_AT + 0.1, 0], [BUILT_AT + 0.45, 1]),
+  power: track([0.7, 0], [BUILT_AT, 0.5], [T0 - 0.2, 0.5], [T0, 1]),
   thrust: track([T0 - 0.12, 0], [T0 + 0.03, 1]),
   fly: track([T0, 0], [T0 + 0.3, 1]),
   crouch: track([T0 - 0.26, 0], [T0 - 0.05, 1], [T0 + 0.02, 1], [T0 + 0.14, 0]),
-  spread: track([BUILT_AT + 0.6, 0], [T0 - 0.02, 1]),
+  spread: track([BUILT_AT + 0.1, 0], [T0 - 0.02, 1]),
   sweep: track([T0, 0], [T0 + 0.28, 1]),
 };
 const L = {
   power: track([LAND_AT, 1], [LAND_AT + 0.3, 0.5]),
   thrust: track([ARRIVE_AT + 0.1, 1], [ARRIVE_AT + 0.3, 0.7], [ARRIVE_AT + 0.62, 1], [LAND_AT + 0.05, 0]),
-  melt: track([MELT_AT, 0], [9.35, 1]),
+  melt: track([MELT_AT, 0], [9.45, 1]),
   fly: track([ARRIVE_AT + 0.1, 1], [LAND_AT - 0.25, 0]),
   brake: track([ARRIVE_AT + 0.15, 0], [ARRIVE_AT + 0.5, 1], [LAND_AT - 0.12, 1], [LAND_AT + 0.35, 0]),
   crouch: track([LAND_AT - 0.08, 0], [LAND_AT + 0.06, 1], [LAND_AT + 0.42, 0]),
@@ -232,6 +238,7 @@ const L = {
 };
 
 export function figureAt(shot: ShotName, t: number): Figure {
+  if (shot === "ruhe") return { build: 1, scan: 1, seam: 1, power: 0.6, thrust: 0, melt: 0, fly: 0, brake: 0, crouch: 0, spread: 0.62, sweep: 0 };
   if (shot === "landung") {
     return {
       build: 1, scan: 1, seam: 1, power: L.power(t), thrust: L.thrust(t), melt: L.melt(t), fly: L.fly(t),
@@ -246,7 +253,7 @@ export function figureAt(shot: ShotName, t: number): Figure {
 
 /** Ist der Wächter in dieser Einstellung überhaupt im Bild? */
 export const present = (shot: ShotName, t: number) =>
-  shot === "warten" || (shot === "aufbau" && t < 1.3) ? false : shot === "abgang" ? t < EXIT_AT + 0.25 : shot === "landung" ? t < 9.4 : true;
+  shot === "abgang" ? t < EXIT_AT + 0.25 : shot === "landung" || shot === "ruhe" ? t < 9.5 : true;
 
 // --------------------------------------------------------------------------------------- Kamera
 
@@ -267,17 +274,21 @@ export function viewAt(shot: Shot, t: number): View {
   switch (shot.name) {
     case "aufbau": {
       // Heran und halb um ihn herum, tief über dem Boden
-      const left = 1 - ramp(t, -0.6, 3.1);
-      const reach = DISTANCE * (1.02 + 0.8 * left);
-      const yaw = -0.24 - 0.55 * left;
+      const left = 1 - ramp(t, -0.8, 2.6);
+      const reach = DISTANCE * (0.9 + 0.5 * left);
+      const yaw = (-0.24 - 0.55 * left) * (shot.mirrored ? -1 : 1);
       view.at.set(reach * Math.sin(yaw), -0.3 + 0.55 * left, reach * Math.cos(yaw));
       view.look.set(0, 0.04, 0);
       break;
     }
     case "gesicht":
-      view.at.set(mix(0.42, 0.3, u), mix(0.62, 0.68, u), mix(1.0, 0.92, u));
-      view.look.set(mix(0.05, 0.03, u), 0.66, -0.02);
-      view.fov = 26;
+      view.at.set(mix(0.62, 0.48, u), mix(0.5, 0.56, u), mix(1.75, 1.6, u));
+      view.look.set(mix(0.05, 0.03, u), 0.5, -0.02);
+      if (shot.mirrored) {
+        view.at.x *= -1;
+        view.look.x *= -1;
+      }
+      view.fov = 30;
       break;
     case "start": {
       // Tief vor ihm, der Blick folgt ihm träge nach oben
@@ -289,17 +300,17 @@ export function viewAt(shot: Shot, t: number): View {
     }
     case "vorbei": {
       // Steht in der Halle; er kommt heran und reißt den Blick mit
-      positionAt("vorbei", Math.min(t, 4.54), p);
+      positionAt("vorbei", Math.min(t, 4.62), p);
       view.at.set(0.42, 0.02, -1.2);
-      view.look.set(p.x * 0.7, p.y * 0.85 + 0.02, Math.min(p.z, -4));
-      view.fov = 44;
+      view.look.set(p.x * 0.8, p.y * 0.9 + 0.02, Math.min(p.z, -4));
+      view.fov = mix(20, 46, ramp(t, 3.5, 4.6)); // herangeholt, solange er weit weg ist
       view.tilt = -0.1 + 0.16 * u;
       break;
     }
     case "jagd": {
       // Dicht dahinter, mit Verzug: er zieht in den Kurven voraus
       positionAt("jagd", t - 0.085, view.at);
-      const near = ramp(t, 4.78, 5.2);
+      const near = ramp(t, 4.85, 5.2);
       view.at.set(view.at.x * 0.78, view.at.y + 0.66, view.at.z + mix(0.5, 0.74, near));
       positionAt("jagd", t + 0.02, view.look);
       view.look.y += 0.14;
@@ -314,18 +325,12 @@ export function viewAt(shot: Shot, t: number): View {
       view.look.set(0, 0.1 * back, 0);
       break;
     }
-    case "warten": {
-      const left = 1 - ramp(t, 0, ARRIVE_AT + 0.6);
-      view.at.set(0.5 * left, -0.42 + 0.3 * (1 - left), DISTANCE * (1.42 + 0.75 * left));
-      view.look.set(0, 0.16 + 0.14 * left, -1);
-      break;
-    }
     case "landung": {
       const back = 1 - ramp(t, LAND_AT + 0.1, 9.5);
-      view.at.set(0, -0.3 * back, DISTANCE * (1 + 0.42 * back));
+      view.at.set(0, -0.3 * back, DISTANCE * (1 + 0.12 * back));
       view.look.set(0, 0.16 * back, 0);
       break;
     }
   }
-  return view;
+  return view; // "ruhe": die Kamera der Kern-Ansicht
 }

@@ -29,6 +29,8 @@ RECONNECT_SECONDS = 5.0  # /v1/events: nach einem Abbruch (Core neu gestartet) s
 # Aktionsstrom: so lange verfällt eine Aktion (ADR-047). Alle 15 s kommt ein Lebenszeichen; eine
 # größere Lücke heißt Ruhezustand, dann ist Gepuffertes zu alt.
 STALE_SECONDS = 30.0
+# So lange gilt beim Startlied, welcher Core beim Klatschen erreichbar war.
+SONG_CHOICE_SECONDS = 15.0
 # Spracherkennung am PC: danach erkennt dieser Rechner selbst ("Not-Aus" darf nicht warten).
 RECOGNIZE_SECONDS = 8.0
 
@@ -104,6 +106,8 @@ class HttpCoreClient:
         # Der Core auf diesem Rechner, wenn der eigentliche woanders läuft: Startlied ohne PC.
         self.here: HttpCoreClient | None = None
         self._song_from: HttpCoreClient | None = None  # wer das Startlied bekam
+        # Beim Klatschen entschieden: (monotone Uhr, welcher Core spielt)
+        self._song_choice: tuple[float, asyncio.Task[HttpCoreClient]] | None = None
         # trust_env=False: Gespräche gehen nie über einen System-Proxy.
         self._http = httpx2.AsyncClient(
             base_url=base_url, headers=headers, trust_env=False, transport=transport,
@@ -280,17 +284,32 @@ class HttpCoreClient:
 
     async def start_song(self) -> dict[str, str]:
         """Das feste Startlied (ADR-026). Ohne Antwort oder Recht: "aus". Ist der andere Rechner
-        aus (nicht: lehnt er ab), spielt der Core hier, mit seinen eigenen Schaltern."""
-        if self.here is not None and not await self.reachable():
-            self._song_from = self.here
-            return await self.here.start_song()
-        self._song_from = self
+        aus (nicht: lehnt er ab), spielt der Core hier, mit seinen eigenen Schaltern. Immer nur
+        einer von beiden: die Wahl fällt einmal, möglichst schon beim Klatschen."""
+        choice, self._song_choice = self._song_choice, None
+        if choice is not None and time.monotonic() - choice[0] <= SONG_CHOICE_SECONDS:
+            core = await asyncio.shield(choice[1])
+        else:
+            core = await self._choose_song_core()
+        self._song_from = core
         try:
-            response = await self._http.post("/v1/startmusik", timeout=60.0)
+            response = await core._http.post("/v1/startmusik", timeout=60.0)
             data = response.json() if response.status_code == 200 else None
         except (httpx2.HTTPError, ValueError):
             data = None
         return data if isinstance(data, dict) else {"status": "aus"}  # pyright: ignore[reportUnknownVariableType]
+
+    async def _choose_song_core(self) -> "HttpCoreClient":
+        return self.here if self.here is not None and not await self.reachable() else self
+
+    async def prepare_song(self) -> None:
+        """Doppelklatschen: wählen, welcher Core spielt, und ihn Titel und Gerät lesen lassen.
+        Spielt nichts. Ein älterer Core kennt die Route nicht, dann bleibt es wie bisher."""
+        task = asyncio.ensure_future(self._choose_song_core())
+        self._song_choice = (time.monotonic(), task)
+        core = await asyncio.shield(task)
+        with contextlib.suppress(httpx2.HTTPError):
+            await core._http.post("/v1/startmusik/vorbereiten", timeout=20.0)
 
     async def pause_song(self) -> None:
         """Das eigene Startlied ausblenden und anhalten (ADR-062), an dem Core,

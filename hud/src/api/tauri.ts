@@ -108,16 +108,22 @@ export function createTauriTransport(): Transport {
       void invoke("overlay_hit", { rects }).catch(() => {});
     },
 
+    report(report) {
+      void invoke("intro_report", { report }).catch(() => {});
+    },
+
     desktop(handlers: DesktopHandlers) {
       const pending = [
         listen<boolean>("hud://overlay", (e) => handlers.overlay(e.payload)),
         listen<string>("hud://notice", (e) => handlers.notice(e.payload)),
         listen<boolean>("hud://stop_result", (e) => handlers.stopResult(e.payload)),
-        listen("hud://geste", () => handlers.gesture?.()),
+        listen<number>("hud://geste", (e) => handlers.gesture?.(e.payload)),
       ];
-      // Hat die Geste das HUD gerade erst gestartet? Dann liegt ihre Marke schon da.
-      void invoke<boolean>("take_gesture")
-        .then((gestured) => gestured && handlers.gesture?.())
+      // Hat die Geste das HUD gerade erst gestartet? Dann liegt ihre Marke schon da. Erst zuhören,
+      // dann holen: ab hier meldet die App jede weitere Geste selbst.
+      void Promise.all(pending)
+        .then(() => invoke<number | null>("take_gesture"))
+        .then((age) => typeof age === "number" && handlers.gesture?.(age))
         .catch(() => {});
       // Stand vom Start (bevor die Oberfläche zuhörte) einmal nachholen: Overlay und Hinweise.
       void invoke<boolean>("overlay_state")

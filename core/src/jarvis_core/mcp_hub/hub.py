@@ -359,6 +359,18 @@ class McpHub:
         """Name des Servers, der dieses Werkzeug in jarvis.toml deklariert."""
         return next((name for name, cfg in self._servers.items() if tool in cfg.tools), None)
 
+    def alone(self, tool: str) -> "McpHub":
+        """Ein eigener Hub nur mit dem Server dieses Werkzeugs, mit denselben Grenzen."""
+        server = self.server_declaring(tool)
+        servers = {server: self._servers[server]} if server else {}
+        logs = self._log_dir / "startlied" if self._log_dir is not None else None
+        hub = McpHub(servers, self._audit, self._model_name, log_dir=logs, status=self.status)
+        hub._calls = self._calls  # das HUD zählt Aufrufe über beide
+        hub.start_song_free, hub.start_song_pause = self.start_song_free, self.start_song_pause
+        hub.night_servers, hub.remote_servers = self.night_servers, self.remote_servers
+        hub.tool_timeout = self.tool_timeout
+        return hub
+
     def voice_allowed(self, tool: str) -> bool:
         """Darf die Rückfrage zu diesem Werkzeug per Stimme beantwortet werden (ADR-025)?
         Marke `voice_confirm` des Servers, sonst nur WRITE_REVERSIBLE (ADR-023); nie, wenn in

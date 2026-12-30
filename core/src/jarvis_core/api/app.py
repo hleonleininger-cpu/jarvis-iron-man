@@ -489,6 +489,7 @@ def create_app(
             yield
         finally:
             await runs.close()  # Aufgaben ohne Zuhörer enden mit dem Server
+            await service.close_song()
             await tiles.close()  # ein Kachel-Abruf hält sonst Werkzeug-Server offen
             for running in (task, profile, routines, beating, nights, saving, guarding, mirroring):
                 if running is not None:
@@ -931,6 +932,12 @@ def create_app(
         fest."""
         start_song_guard(http)
         return await service.start_song()
+
+    @app.post("/v1/startmusik/vorbereiten", dependencies=guarded)
+    async def prepare_music(http: Request) -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
+        """Beim Doppelklatschen: Titel und Gerät nur lesen, damit das Lied gleich kommt."""
+        start_song_guard(http)
+        return await service.prepare_start_song()
 
     @app.post("/v1/startmusik/pause", dependencies=guarded)
     async def pause_music(http: Request) -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
