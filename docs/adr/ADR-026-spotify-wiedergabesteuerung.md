@@ -97,3 +97,18 @@ Schalter fürs Klatschen offen (ADR-023, Ergänzung). Geöffnet wird nur über V
 /Applications, `POST /v1/startmusik` (die Ausnahme oben samt Pause; ist sie aus, spielt die Geste
 nichts) und am PC `/v1/hud/open` mit dem vorhandenen Eintrag `pc_knoten` und Recht `pc_anzeige`. Kein
 Wecken des PC, keine neuen Rechte.
+
+## Nachtrag 30.12.2026: Anflug, Kern-Ansicht und "PC aus"
+
+**Anzeige:** Die Geste legt am Mac (und über `/v1/hud/open?geste=true` am PC) die leere Marke
+`~/.jarvis/geste` ab; der PC meldet zusätzlich das Ereignis `geste`. Das HUD zeigt dann die
+Kern-Ansicht (ohne die Einstellung zu ändern) und lässt JARVIS und das Team anfliegen, ebenso
+einmal je Programmstart in der Kern-Ansicht. Kein Flug bei reduzierter Bewegung.
+
+**PC aus:** Liegt `voice.core_url` auf einem anderen Rechner und ist `klatsch_start` an, fragt der
+Sprachclient ihn 2 Sekunden lang (`/health`). Antwortet er nicht, geht das Startlied an den Core auf
+diesem Mac (`127.0.0.1`, nur `api_token`, nie das Geräte-Token). Dort gelten dessen eigene Schalter
+(`[startmusik] ohne_rueckfrage`, `SPOTIFY_MAC_DEVICE`); ein Cloud-Modell ist nicht beteiligt. Lehnt
+der PC dagegen ab oder hat er das Lied ausgeschaltet, wird er nicht umgangen. Not-Aus per Stimme und
+das Ausblenden bei "Gute Nacht" gehen dann an beide. Das HUD mit `hud_pc` zeigt "Getrennt vom PC."
+(Kern-Ansicht sichtbar, Gespräch nicht möglich), mit `[reise] aktiv = true` am Mac den Reise-Core.

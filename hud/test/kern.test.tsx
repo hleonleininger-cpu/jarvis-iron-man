@@ -302,6 +302,17 @@ describe("Anflug", () => {
     unmount();
   });
 
+  it("die Geste zeigt ohne PC die Kern-Ansicht und sagt ehrlich, dass er getrennt ist", async () => {
+    store({ view: "gehirn" });
+    mount();
+    await act(async () => transport.connection(false, "Zeit abgelaufen.", "pc"));
+    send("geste", {});
+    expect(flying()).toBe(true);
+    expect(container.textContent).toContain("Getrennt vom PC. Zeit abgelaufen.");
+    expect(container.querySelector(".stop-button")).not.toBeNull();
+    unmount();
+  });
+
   it("Rückfrage, Not-Aus und Eingabe sind während des Flugs bedienbar", async () => {
     store({ view: "kern" });
     mount();

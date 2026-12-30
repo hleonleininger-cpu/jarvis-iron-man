@@ -18,6 +18,9 @@ Stand 29.12.2026: nur mit Attrappen geprüft, an keinem Gerät. Regeln: ADR-003,
   (im Zeitfenster).
 - Weckt Windows nur durch das Netz, kann es nach etwa 2 Minuten ohne Eingabe wieder schlafen.
 
+**Ohne Wecken (PC aus):** Ansicht und Startlied laufen trotzdem am Mac. Dafür braucht die
+`jarvis.toml` am Mac selbst `[startmusik] ohne_rueckfrage = true` und `SPOTIFY_MAC_DEVICE`.
+
 ## 1. Am PC
 
 1. **Netzwerkkabel** an PC und Router. Über WLAN nicht vorgesehen.

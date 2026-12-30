@@ -41,16 +41,9 @@ class TravelCoreClient(HttpCoreClient):
         route: Callable[[str], bool] = over_tailnet,
     ) -> None:
         super().__init__(base_url, token, transport=transport, route=route)
-        self._here = HttpCoreClient(local_url, local_token, transport=transport)
+        self._here = self.here = HttpCoreClient(local_url, local_token, transport=transport)
         self.away = False
         self._asked: dict[str, bool] = {}  # Rückfrage -> kam sie vom Reise-Core?
-
-    async def _pc_there(self) -> bool:
-        try:
-            await self._http.get("/health", timeout=PROBE_SECONDS)
-        except httpx2.HTTPError:
-            return False
-        return True
 
     async def _travel_core_there(self) -> bool:
         try:
@@ -60,7 +53,7 @@ class TravelCoreClient(HttpCoreClient):
             return False
 
     async def ask(self, text: str, session_id: str | None) -> AsyncGenerator[CoreEvent]:
-        away = not await self._pc_there()
+        away = not await self.reachable()
         if away and not await self._travel_core_there():
             yield CoreError(NOWHERE)
             return
@@ -88,10 +81,6 @@ class TravelCoreClient(HttpCoreClient):
         if self._asked.pop(request_id, self.away):
             return await self._here.confirm(request_id, approve, by_voice, phrase)
         return await super().confirm(request_id, approve, by_voice, phrase)
-
-    async def stop(self) -> None:
-        """Not-Aus: an beide, keiner wartet auf den anderen."""
-        await asyncio.gather(super().stop(), self._here.stop())
 
     async def status(self, event: str, **fields: str | bool | int) -> None:
         if self.away:
@@ -121,7 +110,7 @@ class TravelCoreClient(HttpCoreClient):
         task: asyncio.Task[None] | None = None
         try:
             while True:
-                if await self._pc_there():
+                if await self.reachable():
                     wanted = "pc"
                 else:
                     wanted = "hier" if await self._travel_core_there() else ""
@@ -141,7 +130,3 @@ class TravelCoreClient(HttpCoreClient):
         finally:
             if task is not None:
                 task.cancel()
-
-    async def aclose(self) -> None:
-        await self._here.aclose()
-        await super().aclose()

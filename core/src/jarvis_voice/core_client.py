@@ -101,6 +101,8 @@ class HttpCoreClient:
         self._kennung = uuid.uuid4().hex  # erkennt der Core an unserem Meldungsstrom wieder
         self._resting = False
         self.on_stop: Callable[[], None] | None = None  # Not-Aus am Core
+        # Der Core auf diesem Rechner, wenn der eigentliche woanders läuft: Startlied ohne PC.
+        self.here: HttpCoreClient | None = None
         # trust_env=False: Gespräche gehen nie über einen System-Proxy.
         self._http = httpx2.AsyncClient(
             base_url=base_url, headers=headers, trust_env=False, transport=transport,
@@ -276,7 +278,10 @@ class HttpCoreClient:
             await self._http.post("/v1/voice/event", json={"event": event})
 
     async def start_song(self) -> dict[str, str]:
-        """Das feste Startlied (ADR-026). Ohne Antwort oder Recht: "aus"."""
+        """Das feste Startlied (ADR-026). Ohne Antwort oder Recht: "aus". Ist der andere Rechner
+        aus (nicht: lehnt er ab), spielt der Core hier, mit seinen eigenen Schaltern."""
+        if self.here is not None and not await self.reachable():
+            return await self.here.start_song()
         try:
             response = await self._http.post("/v1/startmusik", timeout=60.0)
             data = response.json() if response.status_code == 200 else None
@@ -284,12 +289,32 @@ class HttpCoreClient:
             data = None
         return data if isinstance(data, dict) else {"status": "aus"}  # pyright: ignore[reportUnknownVariableType]
 
+    async def reachable(self) -> bool:
+        try:
+            await self._http.get("/health", timeout=2.0)
+        except httpx2.HTTPError:
+            return False
+        return True
+
     async def hide_hud(self) -> None:
-        """Die Anzeigen am Core ausblenden (Ruhe nach "Gute Nacht")."""
+        """Die Anzeigen am Core ausblenden (Ruhe nach "Gute Nacht"), auch die hier."""
+        if self.here is not None:
+            await asyncio.gather(self._hide(), self.here.hide_hud())
+        else:
+            await self._hide()
+
+    async def _hide(self) -> None:
         with contextlib.suppress(httpx2.HTTPError):
             await self._http.post("/v1/hud/close", timeout=5.0)
 
     async def stop(self) -> None:
+        """Not-Aus: an beide, keiner wartet auf den anderen."""
+        if self.here is not None:
+            await asyncio.gather(self._stop(), self.here.stop())
+        else:
+            await self._stop()
+
+    async def _stop(self) -> None:
         with contextlib.suppress(httpx2.HTTPError):  # Core hängt oder ist weg: `jarvis stop` hilft
             await self._http.post("/v1/stop", timeout=5.0)
 
@@ -297,3 +322,5 @@ class HttpCoreClient:
         if self._aborting:
             await asyncio.wait(self._aborting, timeout=5.0)
         await self._http.aclose()
+        if self.here is not None:
+            await self.here.aclose()

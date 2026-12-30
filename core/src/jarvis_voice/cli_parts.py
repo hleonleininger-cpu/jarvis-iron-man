@@ -2,6 +2,7 @@
 
 import contextlib
 from collections.abc import AsyncIterator
+from urllib.parse import urlsplit
 
 import typer
 
@@ -32,15 +33,18 @@ def core_client(settings: Settings) -> HttpCoreClient:
     entry = "geraet_token" if settings.voice.geraet_token else "api_token"
     with contextlib.suppress(SecretsError):
         token = read_secret_field(entry, "token")
-    if not settings.voice.reisemodus:
-        route = over_tailnet if settings.voice.geraet_token else None
-        return HttpCoreClient(settings.voice.core_url, token, route=route)
     own: str | None = None
     with contextlib.suppress(SecretsError):
         own = read_secret_field("api_token", "token")
-    return TravelCoreClient(
-        settings.voice.core_url, token, f"http://127.0.0.1:{settings.port}", own
-    )
+    here = f"http://127.0.0.1:{settings.port}"
+    if settings.voice.reisemodus:
+        return TravelCoreClient(settings.voice.core_url, token, here, own)
+    route = over_tailnet if settings.voice.geraet_token else None
+    core = HttpCoreClient(settings.voice.core_url, token, route=route)
+    elsewhere = urlsplit(settings.voice.core_url).hostname not in ("127.0.0.1", "localhost", "::1")
+    if settings.voice.klatsch_start and elsewhere:
+        core.here = HttpCoreClient(here, own)  # Startlied, wenn der andere Rechner aus ist
+    return core
 
 
 class NullSink:
