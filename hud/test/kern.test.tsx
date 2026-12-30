@@ -3,7 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Listener, Peer, Transport } from "../src/api/transport";
 import { App } from "../src/App";
-import { cloudPoints, litOf, TEAM_SPOTS } from "../src/kern";
+import { cloudPoints, flight, FLIGHT_SECONDS, litOf, TEAM_SPOTS } from "../src/kern";
 import { DEFAULT_SETTINGS, loadSettings } from "../src/settings";
 import { claimStart, START_SONG, startSong } from "../src/startmusik";
 import { initialState, reducer, type HudState } from "../src/state";
@@ -247,5 +247,81 @@ describe("Startlied ohne Rückfrage (nur am Mac, wenn der Core es freigibt)", ()
     await start(null);
     expect(transport.chats).toEqual([]);
     unmount();
+  });
+});
+
+describe("Anflug", () => {
+  const stage = () => container.querySelector(".kern-stage");
+  const flying = () => stage()?.classList.contains("fly") ?? false;
+  const land = () => act(async () => void (await vi.advanceTimersByTimeAsync(3000)));
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("kommt von außen und landet am Platz, JARVIS zuerst", () => {
+    for (let index = 0; index < 4; index++) {
+      expect(flight(0, index)).toBe(0);
+      expect(flight(FLIGHT_SECONDS, index)).toBe(1);
+    }
+    expect(flight(0.5, 0)).toBeGreaterThan(flight(0.5, 3));
+    expect(FLIGHT_SECONDS).toBeGreaterThanOrEqual(2);
+    expect(FLIGHT_SECONDS).toBeLessThanOrEqual(3);
+  });
+
+  it("fliegt beim Programmstart in der Kern-Ansicht, nicht beim Neuverbinden oder bei Ereignissen", async () => {
+    store({ view: "kern" });
+    mount();
+    expect(flying()).toBe(true);
+    await connect();
+    await land();
+    expect(flying()).toBe(false);
+    await connect(false);
+    await connect();
+    send("state", { state: "HÖRT ZU" });
+    expect(flying()).toBe(false);
+    unmount();
+    mount(); // neu geladen, derselbe Programmstart
+    expect(flying()).toBe(false);
+    unmount();
+  });
+
+  it("die Geste zeigt die Kern-Ansicht und fliegt, ohne die Einstellung zu ändern", async () => {
+    store({ view: "gehirn" });
+    mount();
+    await connect();
+    expect(stage()).toBeNull();
+    send("geste", {});
+    expect(flying()).toBe(true);
+    expect(loadSettings().view).toBe("gehirn");
+    await land();
+    send("geste", {}); // dieselbe Geste über den zweiten Weg
+    expect(flying()).toBe(false);
+    clock += 60_000;
+    send("geste", {});
+    expect(flying()).toBe(true);
+    unmount();
+  });
+
+  it("Rückfrage, Not-Aus und Eingabe sind während des Flugs bedienbar", async () => {
+    store({ view: "kern" });
+    mount();
+    await connect();
+    send("confirm", { id: "a", tool: "create_event", preview: "Termin", question: "Eintragen?", risk: "WRITE_REVERSIBLE" });
+    expect(flying()).toBe(true);
+    expect(container.querySelector("form input, form textarea")).not.toBeNull();
+    act(() => button("Nein").click());
+    expect(transport.confirmed).toEqual([["a", false]]);
+    act(() => (container.querySelector(".stop-button") as HTMLButtonElement).click());
+    expect(transport.stops).toBe(1);
+    unmount();
+  });
+
+  it("fliegt bei reduzierter Bewegung nicht", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduced-motion") }));
+    store({ view: "kern" });
+    mount();
+    expect(flying()).toBe(false);
+    unmount();
+    vi.unstubAllGlobals();
   });
 });

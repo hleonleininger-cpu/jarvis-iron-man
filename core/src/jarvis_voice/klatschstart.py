@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Protocol
 
 from jarvis_core.config.settings import VoiceConfig
+from jarvis_core.hardware import geste
 
 APP = Path("/Applications/JARVIS HUD.app")
 
@@ -32,6 +33,7 @@ def _run(command: list[str]) -> None:
 
 def _show_hud() -> None:
     if APP.exists():
+        geste.mark_gesture()  # vorher: das HUD liest die Marke beim Start und beim Holen
         _run(["/usr/bin/open", str(APP)])  # läuft sie schon, kommt das Fenster nach vorn
     else:
         print("Hinweis: JARVIS HUD liegt nicht unter /Applications.", file=sys.stderr)

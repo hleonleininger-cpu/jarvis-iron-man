@@ -18,6 +18,8 @@ export interface DesktopHandlers {
   overlay: (on: boolean) => void;
   notice: (text: string) => void;
   stopResult: (ok: boolean) => void;
+  /** Die Klatsch-Geste hat dieses HUD geöffnet. */
+  gesture?: () => void;
 }
 
 /** Antwort von POST /v1/startmusik; "aus" auch, wenn der Core die Route nicht (für uns) hat. */

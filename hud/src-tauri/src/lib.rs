@@ -343,6 +343,27 @@ async fn stop(app: AppHandle, hud: State<'_, Hud>) -> Result<bool, String> {
     Ok(emergency_stop(&app, &hud).await)
 }
 
+/// So frisch muss die Marke der Klatsch-Geste sein (ein neues HUD braucht ein paar Sekunden).
+const GESTURE_FRESH: Duration = Duration::from_secs(30);
+
+/// Liegt eine frische Marke der Geste? Sie wird dabei verbraucht.
+pub fn take_marker(path: &std::path::Path, now: std::time::SystemTime) -> bool {
+    let Ok(modified) = std::fs::metadata(path).and_then(|meta| meta.modified()) else {
+        return false;
+    };
+    let _ = std::fs::remove_file(path);
+    now.duration_since(modified).unwrap_or_default() <= GESTURE_FRESH
+}
+
+#[tauri::command]
+fn take_gesture() -> bool {
+    let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    std::env::var_os(home).is_some_and(|home| {
+        let marker = std::path::Path::new(&home).join(".jarvis").join("geste");
+        take_marker(&marker, std::time::SystemTime::now())
+    })
+}
+
 #[tauri::command]
 async fn start_song(hud: State<'_, Hud>) -> Result<serde_json::Value, String> {
     hud.core.start_song().await
@@ -1010,7 +1031,8 @@ pub fn run() {
             overlay_state,
             overlay_hit,
             tiles,
-            start_song
+            start_song,
+            take_gesture
         ])
         .build(tauri::generate_context!())
         .expect("JARVIS HUD konnte nicht starten")
@@ -1019,6 +1041,9 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = _event {
                 open_main(_app);
+                if take_gesture() {
+                    emit(_app, "hud://geste", ());
+                }
             }
         });
 }
@@ -1124,6 +1149,17 @@ mod tests {
     fn only_the_quiet_flag_hides_the_window() {
         assert!(starts_hidden(["hud".into(), "--leise".into()]));
         assert!(!starts_hidden(["hud".into()]));
+    }
+
+    #[test]
+    fn the_gesture_mark_counts_once_and_only_while_fresh() {
+        let path = std::env::temp_dir().join(format!("jarvis-geste-{}", std::process::id()));
+        let now = std::time::SystemTime::now();
+        assert!(!take_marker(&path, now));
+        std::fs::write(&path, b"").unwrap();
+        assert!(take_marker(&path, now) && !take_marker(&path, now));
+        std::fs::write(&path, b"").unwrap();
+        assert!(!take_marker(&path, now + Duration::from_secs(120)));
     }
 
     #[test]

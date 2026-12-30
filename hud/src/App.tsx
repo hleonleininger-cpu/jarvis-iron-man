@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { Transport } from "./api/transport";
 import { ActivityList } from "./components/ActivityList";
 import { BootSequence } from "./components/BootSequence";
@@ -35,6 +35,8 @@ const TICK_MS = 2000; // prüft, ob der Sprachclient noch lebt
 const QUIET_MS = 4_000;
 const TILES_MS = 60_000; // Kacheln einmal je Minute (der Core holt Termine/Aufgaben nur alle 5 min)
 const STOP_NOTICE_MS = 4000;
+const GESTURE_GAP_MS = 10_000;
+const FLIGHT_KEY = "jarvis.hud.anflug";
 
 export function App({ transport, now = Date.now }: { transport: Transport; now?: () => number }) {
   const [state, dispatch] = useReducer(reducer, initialState);
@@ -47,6 +49,20 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   const [webglFailed, setWebglFailed] = useState(false);
   const noWebgl = useCallback(() => setWebglFailed(true), []);
   const [settings, setSettings] = useState<Settings>(loadSettings);
+  // Die Klatsch-Geste zeigt die Kern-Ansicht, ohne die Einstellung zu ändern.
+  const [gestured, setGestured] = useState(false);
+  const [flying, setFlying] = useState(0);
+  const flights = useRef(0);
+  const lastGesture = useRef(-Infinity);
+  const flyIn = useCallback(() => setFlying((flights.current += 1)), []);
+  const landed = useCallback(() => setFlying(0), []);
+  const arrive = useCallback(() => {
+    // Dieselbe Geste kommt am Mac über die Marke und, mit hud_pc, noch einmal vom PC.
+    if (now() - lastGesture.current < GESTURE_GAP_MS) return;
+    lastGesture.current = now();
+    setGestured(true);
+    flyIn();
+  }, [now, flyIn]);
   const [typing, setTyping] = useState(false); // Gehirn-Ansicht: Gesprächsfeld als Schublade
   const reducedMotion = useMemo(() => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false, []);
   const [booting, setBooting] = useState(() => settings.boot && !reducedMotion);
@@ -63,6 +79,7 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   }, [sounds]);
 
   const changeSettings = (next: Settings) => {
+    if (next.view !== settings.view) setGestured(false);
     setSettings(next);
     saveSettings(next);
   };
@@ -72,6 +89,7 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
       transport.subscribe(
         (event) => {
           dispatch({ type: "server", event, now: now() });
+          if (event.event === "geste") arrive();
           // Farbe per Sprache ("farbe-blau", "farbe-weiter"): gespeichert wie im Menü.
           const name = event.event === "view" ? String(event.data.name) : "";
           if (!name.startsWith("farbe-")) return;
@@ -85,7 +103,7 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
         },
         (connected, problem, peer) => dispatch({ type: "connection", connected, problem, peer }),
       ),
-    [transport, now],
+    [transport, now, arrive],
   );
 
   // Nur in der Desktop-App: Overlay, Hinweise (belegtes Kürzel), Not-Aus per Kürzel oder Tray.
@@ -98,8 +116,9 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
         },
         notice: (text) => dispatch({ type: "notice", text }),
         stopResult: (ok) => dispatch({ type: "stop_result", ok, now: now() }),
+        gesture: arrive,
       }),
-    [transport, now],
+    [transport, now, arrive],
   );
 
   useEffect(() => {
@@ -204,6 +223,14 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
       .finally(() => dispatch({ type: "chat_end" }));
   };
 
+  // Anflug einmal je Programmstart, nach der Startsequenz; nicht beim Neuladen oder Verbinden.
+  const openedChecked = useRef(false);
+  useLayoutEffect(() => {
+    if (booting || openedChecked.current) return;
+    openedChecked.current = true;
+    if (claimStart(undefined, FLIGHT_KEY) && settings.view === "kern") flyIn();
+  }, [booting, settings.view, flyIn]);
+
   // Startmusik der Kern-Ansicht: einmal je Programmstart, beim ersten Verbinden, als Satz im Chat.
   const born = useRef(now());
   const songDue = useRef<boolean | null>(null);
@@ -261,7 +288,7 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
   const current = Math.max(clock, now());
   const stopped = state.stoppedAt !== null && current - state.stoppedAt < STOP_NOTICE_MS;
   const ring = ringOf(state, current);
-  const kern = !overlay && settings.view === "kern";
+  const kern = !overlay && (gestured || settings.view === "kern");
   const brain = !overlay && !kern && !showFull(settings.view);
   const full = !overlay && !brain && !kern;
   const calm = brain || kern; // die ruhigen Ansichten: wenig Text, Felder nur bei Bedarf
@@ -335,6 +362,8 @@ export function App({ transport, now = Date.now }: { transport: Transport; now?:
           mic={micOf(state, current)}
           level={state.level}
           now={now}
+          flight={flying}
+          onLanded={landed}
         />
       ) : null}
       {face ? (

@@ -200,8 +200,9 @@ def stop_data(send: Send = http_send) -> dict[str, Any]:
             "abgebrochen": data.get("abgebrochen", 0)}  # fmt: skip
 
 
-def hud_data(send: Send = http_send) -> dict[str, Any]:
-    data = _call("POST", "/v1/hud/open", {}, send, STOP_TIMEOUT_SECONDS)
+def hud_data(send: Send = http_send, geste: bool = False) -> dict[str, Any]:
+    path = "/v1/hud/open?geste=true" if geste else "/v1/hud/open"
+    data = _call("POST", path, {}, send, STOP_TIMEOUT_SECONDS)
     if data.get("ok") is False:
         return data
     return {"ok": True, "hud": str(data.get("hud", ""))}

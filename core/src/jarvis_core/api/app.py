@@ -63,6 +63,7 @@ from jarvis_core.api.zugang import Lockout
 from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings, config_path
 from jarvis_core.hardware import detect_hardware, recommend
+from jarvis_core.hardware import geste as gesture
 from jarvis_core.selfcare import abgleich, backup, umzug
 from jarvis_core.status import StatusEvent
 
@@ -927,10 +928,15 @@ def create_app(
         return await service.start_song()
 
     @app.post("/v1/hud/open", dependencies=pc_action)
-    async def hud_open() -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
-        """Das HUD an diesem PC zeigen oder starten."""
+    async def hud_open(geste: bool = False) -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
+        """Das HUD an diesem PC zeigen oder starten. `geste`: die Klatsch-Geste öffnet, das HUD
+        zeigt dann die Kern-Ansicht mit Anflug."""
+        if geste:
+            gesture.mark_gesture()  # vor dem Start: ein neues HUD liest sie beim Start
         shown = await asyncio.to_thread(hud.start_hud)
         service.status.publish("show")
+        if geste:
+            service.status.publish("geste")
         service.record_event("api", "hud_open", "WRITE_LOCAL", "ALLOW", "ok")
         return {"status": "ok", "hud": shown}
 

@@ -23,6 +23,33 @@ export const TEAM_SPOTS: Spot[] = [
 export const CLOUD_RADIUS = 0.17;
 export const CORE_RADIUS = 0.2;
 
+/** Anflug beim Öffnen: erst JARVIS, dann das Team, zusammen 2,4 Sekunden. */
+export const FLIGHT_SECONDS = 2.4;
+const FLY_SECONDS = 1.8;
+const STAGGER = 0.2;
+
+/** Woher JARVIS und das Team (in der Reihenfolge von TEAM_SPOTS) kommen: Abstand zum Platz. */
+export const FLY_FROM: [number, number][] = [
+  [0, -2.4],
+  [-1.8, 1.4],
+  [1.8, 1.1],
+  [1.6, -1.6],
+];
+
+/** 0 = noch draußen, 1 = am Platz; schnell los, weich gelandet. index 0 ist JARVIS. */
+export function flight(elapsed: number, index: number): number {
+  const p = Math.min(1, Math.max(0, (elapsed - index * STAGGER) / FLY_SECONDS));
+  return 1 - (1 - p) ** 3;
+}
+
+/** Ort im Flug, mit leichtem Bogen. */
+export function flyingSpot(spot: { x: number; y: number }, index: number, elapsed: number): { x: number; y: number } {
+  const done = flight(elapsed, index);
+  const [dx, dy] = FLY_FROM[index]!;
+  const arc = Math.sin(done * Math.PI) * 0.16;
+  return { x: spot.x + dx * (1 - done) - Math.sign(dy) * arc, y: spot.y + dy * (1 - done) + Math.sign(dx) * arc };
+}
+
 function random(seed: number): () => number {
   let a = seed >>> 0;
   return () => {

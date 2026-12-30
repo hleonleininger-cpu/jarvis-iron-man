@@ -113,7 +113,12 @@ export function createTauriTransport(): Transport {
         listen<boolean>("hud://overlay", (e) => handlers.overlay(e.payload)),
         listen<string>("hud://notice", (e) => handlers.notice(e.payload)),
         listen<boolean>("hud://stop_result", (e) => handlers.stopResult(e.payload)),
+        listen("hud://geste", () => handlers.gesture?.()),
       ];
+      // Hat die Geste das HUD gerade erst gestartet? Dann liegt ihre Marke schon da.
+      void invoke<boolean>("take_gesture")
+        .then((gestured) => gestured && handlers.gesture?.())
+        .catch(() => {});
       // Stand vom Start (bevor die Oberfläche zuhörte) einmal nachholen: Overlay und Hinweise.
       void invoke<boolean>("overlay_state")
         .then((on) => handlers.overlay(on))

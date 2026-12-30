@@ -17,10 +17,13 @@ const KEY = "jarvis.hud.gestartet";
 
 /** true genau beim ersten Laden seit dem Programmstart (sessionStorage übersteht das Neuladen,
  *  nicht das Beenden). Ohne Speicher lieber nie als mehrfach. */
-export function claimStart(storage: Pick<Storage, "getItem" | "setItem"> | undefined = globalThis.sessionStorage): boolean {
+export function claimStart(
+  storage: Pick<Storage, "getItem" | "setItem"> | undefined = globalThis.sessionStorage,
+  key = KEY,
+): boolean {
   try {
-    if (!storage || storage.getItem(KEY) !== null) return false;
-    storage.setItem(KEY, "1");
+    if (!storage || storage.getItem(key) !== null) return false;
+    storage.setItem(key, "1");
     return true;
   } catch {
     return false;

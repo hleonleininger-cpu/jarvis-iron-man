@@ -14,7 +14,7 @@ import {
   ShaderMaterial,
   WebGLRenderer,
 } from "three";
-import { CLOUD_RADIUS, cloudPoints, CORE_RADIUS, CORE_SPOT, TEAM_SPOTS, type Lit } from "../kern";
+import { CLOUD_RADIUS, cloudPoints, CORE_RADIUS, CORE_SPOT, flight as landed, FLIGHT_SECONDS, flyingSpot, TEAM_SPOTS, type Lit } from "../kern";
 import { accentFor, levelStrength } from "../orb";
 import type { Ring } from "../state";
 
@@ -24,6 +24,8 @@ interface Props {
   tints: string[];
   level: { value: number; at: number } | null;
   now: () => number;
+  flight: number;
+  onLanded: () => void;
   onFail: () => void;
 }
 
@@ -273,13 +275,15 @@ export default function KernScene(props: Props) {
     let last = -Infinity;
     let jarvisLit = 0;
     let layout = "";
+    let seen = 0; // zuletzt begonnener Anflug
+    let flightStart: number | null = null;
 
     const draw = (time: number) => {
       frame = requestAnimationFrame(draw);
-      if (document.hidden || time - last < (still ? 250 : 32)) return;
+      if (document.hidden || time - last < (still ? 250 : flightStart === null ? 32 : 0)) return;
       const dt = Math.min(0.1, (time - last) / 1000);
       last = time;
-      const { ring, lit, tints, level, now } = live.current;
+      const { ring, lit, tints, level, now, flight, onLanded } = live.current;
       const width = canvas.clientWidth || 1;
       const height = canvas.clientHeight || 1;
       const ratio = Math.min(globalThis.devicePixelRatio || 1, 1.5);
@@ -287,20 +291,40 @@ export default function KernScene(props: Props) {
       const scale = Math.min(1, aspect); // hochkant wird alles kleiner, nichts fällt aus dem Bild
       // Punktgrößen in Bildpunkten, an ein 900 Punkte hohes Fenster angelehnt
       const pixels = ratio * Math.max(0.7, Math.min(height, width) / 900);
+      // Der Anflug zählt ab dem ersten sichtbaren Bild; ein verstecktes Fenster wartet damit.
+      let moved = false;
+      if (flight !== seen) {
+        seen = flight;
+        if (flight > 0 && !still) flightStart = time;
+      }
+      let elapsed = FLIGHT_SECONDS;
+      if (flightStart !== null) {
+        elapsed = Math.min(FLIGHT_SECONDS, (time - flightStart) / 1000);
+        moved = true;
+        if (elapsed >= FLIGHT_SECONDS) {
+          flightStart = null;
+          onLanded();
+        }
+      }
       if (layout !== `${width}x${height}x${ratio}`) {
         layout = `${width}x${height}x${ratio}`;
         renderer.setPixelRatio(ratio);
         renderer.setSize(width, height, false);
         camera.aspect = aspect;
         camera.updateProjectionMatrix();
-        world.core.position.set(CORE_SPOT.x * aspect, CORE_SPOT.y, 0);
+        moved = true;
+      }
+      if (moved) {
+        const core = flyingSpot(CORE_SPOT, 0, elapsed);
+        world.core.position.set(core.x * aspect, core.y, 0);
         world.core.scale.setScalar(scale);
-        world.nebula.position.set(CORE_SPOT.x * aspect, CORE_SPOT.y, -0.4);
+        world.nebula.position.set(core.x * aspect, core.y, -0.4);
         world.team.forEach((member, i) => {
           const { spot, group, link } = member;
-          group.position.set(spot.x * aspect, spot.y, 0);
+          const at = flyingSpot(spot, i + 1, elapsed);
+          group.position.set(at.x * aspect, at.y, 0);
           group.scale.setScalar(scale);
-          bend(link.geometry, [CORE_SPOT.x * aspect, CORE_SPOT.y], [spot.x * aspect, spot.y], i % 2 ? -1 : 1);
+          bend(link.geometry, [core.x * aspect, core.y], [at.x * aspect, at.y], i % 2 ? -1 : 1);
         });
       }
       const t = still ? 14 : (time - started) / 1000;
@@ -347,7 +371,8 @@ export default function KernScene(props: Props) {
         set(member.cloud, { uSize: 2.0 * pixels, uLit: on, uTime: t, uFade: offline ? 0.4 : 0.72 + 0.28 * on }, color);
         set(member.haze, { uFade: 0.2 + 0.75 * on + pulse }, color);
         set(member.ring, { uTime: (t * 0.04 + i * 0.4) % 1, uFade: 0.4 + 0.6 * on }, color);
-        set(member.link, { uTime: (t * 0.55) % 1, uLit: on, uFade: offline ? 0.25 : 1 }, color);
+        // die Verbindung entsteht erst, wenn die Wolke fast da ist
+        set(member.link, { uTime: (t * 0.55) % 1, uLit: on, uFade: (offline ? 0.25 : 1) * landed(elapsed, i + 1) ** 6 }, color);
       });
       renderer.render(world.scene, camera);
     };

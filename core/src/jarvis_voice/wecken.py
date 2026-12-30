@@ -38,7 +38,7 @@ def ask_pc() -> dict[str, Any]:
     """Das HUD am PC öffnen (vorhandener Weg, `/v1/hud/open`)."""
     from mcp_servers.pcnode import server  # lokal: nur beim Mac mit eingerichtetem PC
 
-    return server.hud_data(server.http_send)
+    return server.hud_data(server.http_send, geste=True)
 
 
 class PcOpener:

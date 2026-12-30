@@ -38,6 +38,7 @@ FIELDS: Final[dict[str, frozenset[str]]] = {
     "assistant": frozenset({"name"}),  # anderer Name als JARVIS (M17.13)
     "mode": frozenset({"name"}),  # aktiver Modus: normal, match, gym, school, focus (M6.8)
     "app_window": frozenset({"on"}),  # App geöffnet oder geschlossen: Platz daneben (M17.21)
+    "geste": frozenset(),  # Klatsch-Geste: Kern-Ansicht mit Anflug
     "show": frozenset(),  # HUD-Fenster nach vorn holen (Mac fragt beim Start, 22.12.)
     "hide": frozenset(),  # HUD ausblenden: Ruhe nach "Gute Nacht" (ADR-023)
     "view": frozenset({"name"}),  # Ansicht per Sprache: system, termine, missionen, alles, ruhe
