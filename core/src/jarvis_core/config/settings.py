@@ -438,6 +438,8 @@ class VoiceConfig(BaseModel):
     clap_threshold: float = Field(default=0.3, ge=0.05, le=0.95)
     # Nur Mac: Doppelklatschen, dann binnen 5 s "Hey Jarvis" öffnet HUD, Startlied und HUD am PC.
     klatsch_start: bool = False
+    # Mit `klatsch_start`: danach Lied anhalten, fragen, zuhören, Disziplin-App am PC (ADR-062).
+    klatsch_begruessung: bool = False
     # Schweigt der PC bei dieser Geste, weckt der Mac ihn (Wake-on-LAN, ADR-003 Nachtrag). Nur
     # mit beiden Gerätenummern (PC-Netzwerkkarte, Router zu Hause); leer = aus.
     pc_wecken_mac: str = Field(default="", repr=False)
@@ -558,6 +560,9 @@ class StartSongConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     ohne_rueckfrage: bool = False
+    # Die Begrüßung nach der Klatsch-Geste darf genau dieses selbst gestartete Lied anhalten
+    # (ADR-062). Wirkt nur mit `ohne_rueckfrage`.
+    pause_zur_begruessung: bool = False
 
 
 class TravelConfig(BaseModel):

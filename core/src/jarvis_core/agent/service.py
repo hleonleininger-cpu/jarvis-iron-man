@@ -286,6 +286,8 @@ NIGHT_COMMANDS = frozenset(
 EMERGENCY_STOP_TOOL = "emergency_stop"  # Name des Audit-Eintrags (kein Werkzeug des Modells)
 START_SONG_PAUSE_SECONDS = 600.0  # nach dem Startlied so lange keins mehr
 START_SONG_RETRY_SECONDS = 20.0  # nach einem Fehlschlag
+START_SONG_STOP_WINDOW_SECONDS = 30.0  # nur so lange darf die Begrüßung es anhalten
+START_SONG_FADE_TOOL = "spotify_startlied_ausblenden"  # kann nur dieses Lied (ADR-062)
 PC_STOP_TOOL = "pc_notaus"  # Werkzeug von `pcnode`: Not-Aus am PC
 RECORDING_TOOL = "recording"  # Audit-Eintrag der Aufnahme (M4.14), ohne Inhalt
 SCREEN_SECONDS = 180.0  # so lange darf das lokale Bildmodell brauchen
@@ -578,6 +580,8 @@ class ChatService:
         self._tasks: set[asyncio.Task[Any]] = set()
         self._stopped: set[asyncio.Task[Any]] = set()
         self._start_song_free_at = 0.0  # monotone Uhr: vorher kein Startlied
+        # Selbst gestartet und noch nicht angehalten: (monotone Uhr, Stand der Not-Aus).
+        self._started_song: tuple[float, int] | None = None
         self.stop_count = 0  # zählt Not-Aus-Auslösungen (siehe `stream`, Parameter accepted_at)
         # Aktionen auf eigenen Geräten (ADR-053); nur der Server mit [geraete] setzt sie.
         self.fernaktionen: fernaktionen.ActionHub | None = None
@@ -773,7 +777,51 @@ class ChatService:
         data = cast("dict[str, Any]", result)
         if data.get("ok") is not True:
             return {"status": "fehler", "text": befehle.failure_text(data) or "Spotify-Fehler."}
-        return {"status": "laeuft" if data.get("schon") else "spielt"}
+        if data.get("schon"):  # lief schon: nicht von hier gestartet
+            return {"status": "laeuft"}
+        self._started_song = (time.monotonic(), stop)
+        return {"status": "spielt"}
+
+    async def pause_start_song(self) -> dict[str, str]:
+        """Nur das eben selbst gestartete Startlied anhalten, höchstens einmal (ADR-062). Ohne
+        neue Ausnahme von der Rückfrage: nur, was ohnehin ungefragt läuft. `status`: aus, kein
+        (nichts Eigenes läuft), pausiert, abgebrochen (Not-Aus) oder fehler."""
+        if not (self.hub.start_song_free and self.hub.start_song_pause):
+            return {"status": "aus"}
+        task = asyncio.create_task(self._pause_start_song())
+        self._tasks.add(task)  # der Not-Aus bricht ihn ab
+        try:
+            return {"status": await task}
+        except asyncio.CancelledError:
+            if task not in self._stopped:
+                task.cancel()
+                raise
+            return {"status": "abgebrochen"}
+        finally:
+            self._tasks.discard(task)
+            self._stopped.discard(task)
+
+    async def _pause_start_song(self) -> str:
+        current_channel.set("api")  # gilt nur in diesem Lauf
+        queue: asyncio.Queue[StreamEvent | BaseException | None] = asyncio.Queue()
+        async with self._turn(queue), self.hub:  # erst nach einem noch laufenden Start
+            started, self._started_song = self._started_song, None
+            if (
+                started is None
+                or started[1] != self.stop_count
+                or time.monotonic() - started[0] > START_SONG_STOP_WINDOW_SECONDS
+            ):
+                return "kein"
+            call = asyncio.ensure_future(self.hub.call_internal_args(START_SONG_FADE_TOOL, {}))
+            try:
+                result: Any = await asyncio.shield(call)
+            except asyncio.CancelledError:
+                # Nie mitten im Ausblenden beenden: erst muss die Lautstärke zurück sein.
+                await asyncio.wait({call})
+                raise
+        if not befehle.succeeded(result):
+            return "fehler"
+        return "pausiert" if cast("dict[str, Any]", result).get("pausiert") else "kein"
 
     async def stream(
         self,
@@ -2968,6 +3016,7 @@ def build_service(
     )
     hub.night_servers = frozenset(settings.nachtschicht.server)
     hub.start_song_free = settings.startmusik.ohne_rueckfrage
+    hub.start_song_pause = settings.startmusik.pause_zur_begruessung
     hub.remote_servers = {
         "telegram": frozenset(settings.telegram.server),
         "discord": frozenset(settings.discord.server),

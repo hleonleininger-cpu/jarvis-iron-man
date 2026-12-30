@@ -252,3 +252,120 @@ def test_not_restarted_while_it_is_playing(monkeypatch: pytest.MonkeyPatch) -> N
     result = _play(monkeypatch, player)
     assert result["ok"] is True and result["schon"] is True
     assert player.played == []
+
+
+# ------------------------------------------------- Pause zur Begrüßung (ADR-062)
+FADE = "spotify_startlied_ausblenden"
+
+
+def _pausing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    pause: bool = True,
+    answer: Any = None,
+) -> tuple[Any, list[str]]:
+    service, _ = _service(tmp_path, True, monkeypatch)
+    service.hub.start_song_pause = pause
+    calls: list[str] = []
+
+    async def internal(tool: str, args: dict[str, Any]) -> Any:
+        assert args == {} and not current_start_song.get()  # ohne Ausnahme von der Rückfrage
+        calls.append(tool)
+        return answer if answer is not None else {"ok": True, "pausiert": True}
+
+    monkeypatch.setattr(service.hub, "call_internal_args", internal)
+    return service, calls
+
+
+async def test_pauses_only_the_own_start_song_and_only_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service, calls = _pausing(tmp_path, monkeypatch)
+    assert await service.pause_start_song() == {"status": "kein"}  # keins gestartet
+    assert calls == []
+    await service.start_song()
+    assert await service.pause_start_song() == {"status": "pausiert"}
+    assert await service.pause_start_song() == {"status": "kein"}
+    assert calls == [FADE]
+
+
+@pytest.mark.parametrize(
+    ("answer", "status"),
+    [({"ok": True, "pausiert": False}, "kein"), ({"ok": False}, "fehler"), ("Nein.", "fehler")],
+)
+async def test_what_the_tool_says_becomes_the_status(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answer: Any, status: str
+) -> None:
+    service, _ = _pausing(tmp_path, monkeypatch, answer=answer)
+    await service.start_song()
+    assert await service.pause_start_song() == {"status": status}
+
+
+async def test_no_pause_when_off_late_or_after_the_emergency_stop(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert Settings().startmusik.pause_zur_begruessung is False
+    service, calls = _pausing(tmp_path, monkeypatch, pause=False)
+    await service.start_song()
+    assert await service.pause_start_song() == {"status": "aus"}
+    service.hub.start_song_pause = True
+    service.emergency_stop("api")
+    assert await service.pause_start_song() == {"status": "kein"}
+    service._start_song_free_at = 0.0
+    await service.start_song()
+    service._started_song = (service._started_song[0] - 31.0, service.stop_count)
+    assert await service.pause_start_song() == {"status": "kein"}
+    assert calls == []
+
+
+@pytest.mark.parametrize("how", ["not-aus", "abbruch"])
+async def test_an_abort_never_cuts_the_fade_short(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, how: str
+) -> None:
+    import asyncio
+
+    service, _ = _pausing(tmp_path, monkeypatch)
+    fading, finish = asyncio.Event(), asyncio.Event()
+    done: list[str] = []
+
+    async def fade(tool: str, args: dict[str, Any]) -> Any:
+        fading.set()
+        await finish.wait()
+        done.append("zurück")  # hier stellt das Werkzeug die Lautstärke wieder her
+        return {"ok": True, "pausiert": True}
+
+    monkeypatch.setattr(service.hub, "call_internal_args", fade)
+    await service.start_song()
+    pausing = asyncio.create_task(service.pause_start_song())
+    await asyncio.wait_for(fading.wait(), 1)
+    if how == "not-aus":
+        service.emergency_stop("api")
+    else:
+        pausing.cancel()
+    await asyncio.sleep(0.02)
+    assert not pausing.done() and done == []
+    finish.set()
+    if how == "not-aus":
+        assert await pausing == {"status": "abgebrochen"}
+    else:
+        with pytest.raises(asyncio.CancelledError):
+            await pausing
+    assert done == ["zurück"]
+
+
+def test_the_pause_route_has_the_same_guard_as_the_song(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def fake(self: ChatService) -> dict[str, str]:
+        return {"status": "pausiert"}
+
+    monkeypatch.setattr(ChatService, "pause_start_song", fake)
+    registry = DeviceRegistry(tmp_path / "data")
+    token = registry.create("iphone")
+    client = _client(tmp_path, MAC)
+    headers = {"Authorization": f"Bearer {token}"}
+    assert client.post("/v1/startmusik/pause", headers=headers).status_code == 403
+    assert client.post("/v1/startmusik/pause").status_code == 401
+    registry.set_right("iphone", "startmusik", True)
+    assert client.post("/v1/startmusik/pause", headers=headers).json() == {"status": "pausiert"}

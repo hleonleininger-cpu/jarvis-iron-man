@@ -426,6 +426,7 @@ def test_example_spotify_section_is_valid_once_uncommented(
     assert set(spotify.tools) == {
         "spotify_search", "spotify_now", "spotify_play", "spotify_pause",
         "spotify_next", "spotify_previous", "spotify_volume", "spotify_add_to_playlist",
+        "spotify_startlied_ausblenden",
     }  # fmt: skip
 
 

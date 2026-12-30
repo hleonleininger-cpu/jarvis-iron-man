@@ -916,17 +916,27 @@ def create_app(
         service.record_event("api", "spotify_show", "WRITE_LOCAL", "ALLOW", "ok")
         return {"status": "ok", "spotify": shown}
 
-    @app.post("/v1/startmusik", dependencies=guarded)
-    async def start_music(http: Request) -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
-        """Das feste Startlied des Mac-HUD (ADR-026). Ohne Parameter: Titel und Gerät stehen
-        fest. Am Gerät selbst nur, wenn dieser Core auf dem Mac läuft; sonst nur ein eigenes
-        Gerät mit dem Recht `startmusik`."""
+    def start_song_guard(http: Request) -> None:
+        """Am Gerät selbst nur, wenn dieser Core auf dem Mac läuft; sonst nur ein eigenes Gerät
+        mit dem Recht `startmusik`."""
         if not _is_loopback(http.client.host if http.client else ""):
             with_right(http, "startmusik")
         elif sys.platform != "darwin":
             raise HTTPException(status_code=403, detail="Das Startlied gibt es nur für den Mac.")
         note_device(http)
+
+    @app.post("/v1/startmusik", dependencies=guarded)
+    async def start_music(http: Request) -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
+        """Das feste Startlied des Mac-HUD (ADR-026). Ohne Parameter: Titel und Gerät stehen
+        fest."""
+        start_song_guard(http)
         return await service.start_song()
+
+    @app.post("/v1/startmusik/pause", dependencies=guarded)
+    async def pause_music(http: Request) -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
+        """Genau dieses selbst gestartete Lied anhalten (ADR-062), ohne Parameter."""
+        start_song_guard(http)
+        return await service.pause_start_song()
 
     @app.post("/v1/hud/open", dependencies=pc_action)
     async def hud_open(geste: bool = False) -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]

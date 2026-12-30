@@ -44,6 +44,7 @@ SEARCH_KINDS = ("track", "artist", "album", "playlist")
 ALLOWED_REQUESTS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/search$")),
     ("GET", re.compile(r"^/me/player/currently-playing$")),
+    ("GET", re.compile(r"^/me/player$")),  # Gerät und Lautstärke (ADR-062)
     ("PUT", re.compile(r"^/me/player/play$")),
     ("PUT", re.compile(r"^/me/player/pause$")),
     ("POST", re.compile(r"^/me/player/next$")),
@@ -259,6 +260,17 @@ class NowPlaying:
     uri: str = ""
 
 
+@dataclass(frozen=True)
+class PlayerState:
+    title: str
+    artist: str
+    playing: bool
+    device_id: str
+    device_name: str
+    volume: int | None  # None: das Gerät nennt keine
+    adjustable: bool
+
+
 class SpotifyClient:
     def __init__(
         self,
@@ -433,8 +445,9 @@ class SpotifyClient:
         self._request("add", "POST", f"/playlists/{ident}/items", body={"uris": [uri]})
         return str(found.get("name", name))
 
-    def pause(self) -> None:
-        self._request("pause", "PUT", "/me/player/pause")
+    def pause(self, device: str = "") -> None:
+        query = {"device_id": device} if device else None
+        self._request("pause", "PUT", "/me/player/pause", query)
 
     def next(self) -> None:
         self._request("next", "POST", "/me/player/next")
@@ -442,9 +455,28 @@ class SpotifyClient:
     def previous(self) -> None:
         self._request("previous", "POST", "/me/player/previous")
 
-    def volume(self, percent: int) -> None:
-        self._request(
-            "volume", "PUT", "/me/player/volume", {"volume_percent": str(max(0, min(100, percent)))}
+    def volume(self, percent: int, device: str = "") -> None:
+        query = {"volume_percent": str(max(0, min(100, percent)))}
+        if device:
+            query["device_id"] = device
+        self._request("volume", "PUT", "/me/player/volume", query)
+
+    def player(self) -> PlayerState | None:
+        """Was läuft, auf welchem Gerät und wie laut; in einem Aufruf."""
+        data = _dict(self._request("player", "GET", "/me/player"))
+        item, device = _dict(data.get("item")), _dict(data.get("device"))
+        title = item.get("name")
+        if not isinstance(title, str):
+            return None
+        volume = device.get("volume_percent")
+        return PlayerState(
+            title,
+            _artist_of(item, "track"),
+            bool(data.get("is_playing")),
+            str(device.get("id") or ""),
+            str(device.get("name") or ""),
+            volume if isinstance(volume, int) else None,
+            device.get("supports_volume") is not False,
         )
 
     def now_playing(self) -> NowPlaying | None:

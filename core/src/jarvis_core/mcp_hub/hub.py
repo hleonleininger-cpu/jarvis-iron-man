@@ -305,6 +305,7 @@ class McpHub:
         # Planläufe (M1.3): auch lokales Schreiben (Notizen, Gedächtnis) braucht Rückfrage, weil
         # Werkzeugergebnisse früherer Schritte Fremdinhalt tragen können.
         self.start_song_free = False  # [startmusik] ohne_rueckfrage
+        self.start_song_pause = False  # [startmusik] pause_zur_begruessung
         self.confirm_local_writes = False
         # Bildschirm-Schalter (M4.8): nur im Arbeitsspeicher, Standard aus. Server mit
         # `requires = "screen"` laufen nur, solange er an ist.

@@ -103,6 +103,7 @@ class HttpCoreClient:
         self.on_stop: Callable[[], None] | None = None  # Not-Aus am Core
         # Der Core auf diesem Rechner, wenn der eigentliche woanders läuft: Startlied ohne PC.
         self.here: HttpCoreClient | None = None
+        self._song_from: HttpCoreClient | None = None  # wer das Startlied bekam
         # trust_env=False: Gespräche gehen nie über einen System-Proxy.
         self._http = httpx2.AsyncClient(
             base_url=base_url, headers=headers, trust_env=False, transport=transport,
@@ -281,13 +282,24 @@ class HttpCoreClient:
         """Das feste Startlied (ADR-026). Ohne Antwort oder Recht: "aus". Ist der andere Rechner
         aus (nicht: lehnt er ab), spielt der Core hier, mit seinen eigenen Schaltern."""
         if self.here is not None and not await self.reachable():
+            self._song_from = self.here
             return await self.here.start_song()
+        self._song_from = self
         try:
             response = await self._http.post("/v1/startmusik", timeout=60.0)
             data = response.json() if response.status_code == 200 else None
         except (httpx2.HTTPError, ValueError):
             data = None
         return data if isinstance(data, dict) else {"status": "aus"}  # pyright: ignore[reportUnknownVariableType]
+
+    async def pause_song(self) -> None:
+        """Das eigene Startlied ausblenden und anhalten (ADR-062), an dem Core,
+        der es bekam. Ob es wirklich unseres ist, entscheidet der Core."""
+        core = self._song_from
+        if core is None:
+            return
+        with contextlib.suppress(httpx2.HTTPError):
+            await core._http.post("/v1/startmusik/pause", timeout=20.0)
 
     async def reachable(self) -> bool:
         try:
