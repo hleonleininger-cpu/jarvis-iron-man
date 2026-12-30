@@ -438,6 +438,9 @@ class VoiceConfig(BaseModel):
     clap_threshold: float = Field(default=0.3, ge=0.05, le=0.95)
     # Nur Mac: Doppelklatschen, dann binnen 5 s "Hey Jarvis" öffnet HUD, Startlied und HUD am PC.
     klatsch_start: bool = False
+    # Zum Einstellen von `clap_threshold`: Zeit, Pegel, Dauer, Abstand und Grund je Klatschen ins
+    # lokale Log des Sprachclients. Nur Zahlen, kein Ton, kein Text.
+    klatsch_messen: bool = False
     # Mit `klatsch_start`: danach Lied anhalten, fragen, zuhören, Disziplin-App am PC (ADR-062).
     klatsch_begruessung: bool = False
     # Schweigt der PC bei dieser Geste, weckt der Mac ihn (Wake-on-LAN, ADR-003 Nachtrag). Nur

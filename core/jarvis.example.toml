@@ -102,6 +102,8 @@ context_tokens = 8192
 # clap_wake = false        # Doppelklatschen als Start
 # klatsch_start = false    # nur Mac: Doppelklatschen, dann "Hey Jarvis" öffnet alles (ADR-026)
 #                          # Achtung: dann bleibt nach "Gute Nacht" das Mikrofon dafür offen
+# klatsch_messen = false   # zum Einstellen von clap_threshold: Pegel, Dauer, Abstand und Grund je
+#                          # Klatschen ins Log des Sprachclients (nur Zahlen, kein Ton)
 # klatsch_begruessung = false  # mit klatsch_start: 10 s nach der Geste Lied ausblenden, "gut
 #                          # geschlafen?" fragen, dann die Disziplin-App am PC (ADR-062). Die
 #                          # Seite nennt [heartbeat] disziplin_seite in DIESER Datei.

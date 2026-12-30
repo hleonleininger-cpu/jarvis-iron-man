@@ -508,6 +508,8 @@ class VoiceSession:
             woken = self.parts.wake.process(frame)
             clapped = not woken and clap is not None and clap.process(frame, now)
             if self.parts.clap_start is not None:
+                if woken:
+                    self._note_name(now)
                 if clapped:
                     self._clapped_at, clapped = now, False
                     self._after_clap.clear()
@@ -556,11 +558,29 @@ class VoiceSession:
             return
         self._after_clap.append(frame)
         if self.parts.wake.process(frame):
+            self._note_name(now)
             self._clapped_at = None
             self._drop_name_audio()
             self._spawn(self._clap_gesture(b"".join(self._after_clap), self._cuts))
         elif self.parts.name_stt is not None:
             self._collect_name(frame)
+
+    def _note_name(self, now: float, armed: bool | None = None) -> None:
+        """Nur mit `klatsch_messen`: wie lange nach dem Klatschen "Hey Jarvis" kam."""
+        notes = None if self.parts.clap is None else self.parts.clap.notes
+        if notes is None:
+            return
+        if self._clapped_at is None:
+            notes.line('"Hey Jarvis" ohne erkanntes Klatschen davor')
+            return
+        since = now - self._clapped_at
+        if since <= CLAP_WINDOW_SECONDS if armed is None else armed:
+            notes.line(f'"Hey Jarvis" {since:.1f} s nach dem Klatschen: Geste erkannt')
+        else:
+            notes.line(
+                f'"Hey Jarvis" kam zu spät: {since:.1f} s nach dem Klatschen '
+                f"(höchstens {CLAP_WINDOW_SECONDS:.0f})"
+            )
 
     def _set_resting(self, on: bool) -> None:
         if on != self.resting:
@@ -702,6 +722,8 @@ class VoiceSession:
             if speaker is not None and not await asyncio.to_thread(speaker.verify, pcm):
                 return
             now = self.clock()
+            if self.parts.clap_start is not None:
+                self._note_name(now, armed)  # "Hey Ultron", am Satzende entschieden
             if armed and self.parts.clap_start is not None:  # die Klatsch-Geste
                 self._clapped_at = None
                 self.parts.indicator.cue("wake")
