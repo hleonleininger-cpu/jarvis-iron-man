@@ -129,3 +129,43 @@ diesem Mac (`127.0.0.1`, nur `api_token`, nie das Geräte-Token). Dort gelten de
 der PC dagegen ab oder hat er das Lied ausgeschaltet, wird er nicht umgangen. Not-Aus per Stimme und
 das Ausblenden bei "Gute Nacht" gehen dann an beide. Das HUD mit `hud_pc` zeigt "Getrennt vom PC."
 (Kern-Ansicht sichtbar, Gespräch nicht möglich), mit `[reise] aktiv = true` am Mac den Reise-Core.
+
+## Nachtrag 30.12.2026: ein Takt für Lied, Bilder und Begrüßung
+
+Ersetzt aus dem vorigen Nachtrag die Aufteilung Senden/Empfangen und die Zeitmarken. Anlass: Lauf an
+den Geräten. Gemessen: Lied 6,0 s nach der Anfrage, Ausblenden 11 s statt 3 s, am PC kein Flug.
+
+**Lied:** Beim Doppelklatschen ruft der Sprachclient `POST /v1/startmusik/vorbereiten` (gleiche
+Prüfung und gleiches Recht wie `/v1/startmusik`, nur bei eingeschalteter Ausnahme). Der Core startet
+dafür nur den Spotify-Server (`agent/startlied.py`), meldet sich an und liest Gerät, laufenden Titel
+und Suchtreffer gleichzeitig; gespielt wird nichts. Der Server bleibt 15 s offen, nach dem Start bis
+zum Ausblenden (höchstens 30 s), und wartet nicht mehr auf andere Anfragen. Die Ausnahme von der
+Rückfrage ist unverändert. Welcher Core spielt, steht beim Klatschen fest, es spielt immer nur einer.
+Ein unklar beantworteter Startbefehl wird nicht wiederholt. Der Mac-Core spielt weiter nur bei
+ausgeschaltetem PC: der Umweg kostet nur einen Aufruf im Tailnet, zwei Wege gefährdeten "nie doppelt".
+Der Titel wird nicht auf Platte gemerkt: eine geänderte Datei könnte sonst ein anderes Lied ohne
+Rückfrage starten.
+
+**Nullpunkt:** der Tonbeginn, gerechnet aus `is_playing` und `progress_ms` des Players (höchstens 3 s
+gewartet, sonst die Annahme des Befehls). Weitergegeben wird nur vergangene Zeit (`vor_ms`), nie eine
+Uhrzeit. Das Ereignis `takt` und der Stand beim Verbinden bringen ihn zu den HUDs. Ausgeblendet wird
+10,0 s danach, bei langsamem Netz mit weniger Stufen und nach etwa 4 s; ohne Lied 10 s ab der Geste.
+
+**Bild:** Beide Bildschirme zeigen Zusammenbau, Zündung, Vorbeiflug und Jagd; der PC endet mit dem
+Abgang, der Mac mit Rückkehr, Landung und Kern. Die Uhr des Bildes beginnt beim ersten gezeichneten
+Bild und nähert sich dem Takt durch Tempo 0,65 bis 1,3, nie durch einen Sprung; verdeckt steht sie
+still. Vor dem ersten Bild steht ein Vorspann aus CSS, die Grafikprogramme werden 2,5 s nach dem
+HUD-Start vorgewärmt. In den ersten 1,5 s überspringt nichts. Bei reduzierter Bewegung steht die Figur
+still. Wer mehr als 15 s zu spät davon erfährt, sieht keine Sequenz.
+
+**Shader:** `pow()` mit negativer Basis ergibt auf Direct3D NaN, der Leuchthof machte daraus ein
+schwarzes oder weißes Vollbild. Jede Basis ist geschützt, Leuchthof und Schlussbild prüfen jeden Wert
+(`test/shader.test.js`). Software-Rendering zeigt den Fehler nicht.
+
+**Protokoll:** eine Zeile je Sequenz in `~/.jarvis/sequenz.log` (Start, Versatz, Dauer, Bildraten,
+Qualitätsstufe, Grund; höchstens etwa 64 KB, nur lokal). Prüfstand ohne Core: `npm run dev` in `hud/`,
+dann `http://127.0.0.1:5173/?demo=flug&seite=pc` (oder `mac`).
+
+**Zweite Marke:** Jede erkannte Geste legte eine neue Marke ab. Eine zweite Geste binnen 15 s gilt jetzt
+als dieselbe Öffnung, außer nach Abbruch oder Not-Aus. Solange die Oberfläche noch lädt, bleibt die
+Marke liegen, statt als Meldung verloren zu gehen.

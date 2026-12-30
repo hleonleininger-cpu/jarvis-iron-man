@@ -14,8 +14,9 @@ Nachtrag): `[startmusik] ohne_rueckfrage`, **Vorgabe aus**, eigene Route `POST /
 Geräterecht `startmusik`. Solange sie aus ist, fragt JARVIS wie oben.
 
 Am Mac neu, ebenfalls **Vorgabe aus**: `[voice] klatsch_start` (Doppelklatschen, dann "Hey Jarvis":
-HUD nach vorn, Startlied, HUD am PC; dabei läuft eine eigene 3D-Flugsequenz: ein Wächter setzt sich am
-PC zusammen, fliegt zum Mac und wird dort zum Kern, nach 10,0 s steht alles, ADR-026). Mit Mikrofon-, HUD- und PC-Verhalten an keinem Gerät geprüft.
+HUD nach vorn, Startlied, HUD am PC; dabei läuft auf beiden Bildschirmen eine eigene 3D-Flugsequenz
+eines Wächters, am Mac mit Landung im Kern, ADR-026). Am 30.12. an den Geräten gelaufen: Lied zu spät,
+am PC kein Flug. Danach überarbeitet (Nachtrag "ein Takt"), der neue Stand ist an keinem Gerät geprüft.
 Schweigt der PC, kann der Mac ihn zu Hause per Wake-on-LAN wecken (`pc_wecken_mac` und
 `pc_wecken_router`, leer = aus; ADR-003 Ergänzung, `docs/ANLEITUNG-WECKEN.md`).
 Mit `klatsch_start` führt "Gute Nacht" in eine Ruhe mit offenem Mikrofon fürs Klatschen, HUD

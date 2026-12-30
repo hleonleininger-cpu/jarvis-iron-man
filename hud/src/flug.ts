@@ -303,7 +303,7 @@ export function viewAt(shot: Shot, t: number): View {
       positionAt("vorbei", Math.min(t, 4.62), p);
       view.at.set(0.42, 0.02, -1.2);
       view.look.set(p.x * 0.8, p.y * 0.9 + 0.02, Math.min(p.z, -4));
-      view.fov = mix(20, 46, ramp(t, 3.5, 4.6)); // herangeholt, solange er weit weg ist
+      view.fov = mix(15, 46, ramp(t, 3.7, 4.6)); // herangeholt, solange er weit weg ist
       view.tilt = -0.1 + 0.16 * u;
       break;
     }

@@ -8,7 +8,7 @@ nicht direkt geprüft. Beide Schalter sind deshalb aus, bis Master sie selbst se
 ## Ablauf
 Nach Doppelklatschen und "Hey Jarvis" (ADR-026) laufen Animation und Startlied wie bisher. Dann:
 
-1. Das Lied läuft, solange die Animation läuft: 10,0 s ab der Geste
+1. Das Lied läuft volle 10,0 s ab dem Tonbeginn, ohne Lied zählt die Geste (ADR-026, Takt)
    (`begruessung.ANIMATION_SECONDS`; muss zur Animation in `hud/` passen).
 2. Es wird in vier Stufen etwa 3 s lang leiser und pausiert. Danach hat der Mac wieder die
    vorherige Spotify-Lautstärke.
@@ -60,7 +60,7 @@ am PC die Seite im Server `seiten`, bei Geräte-Token das Recht `startmusik`.
 ## Grenzen
 - Mit `barge_in = "voice"` beendet Hineinreden in die Frage die Begrüßung; das Gesagte zählt dann
   wie jede Unterbrechung als normale Anfrage.
-- Der Zeitpunkt ist fest und nicht mit dem HUD abgesprochen.
+- Meldet der Player keinen Tonbeginn, zählt die Annahme des Startbefehls.
 - Wählt Master während der 3 s ein anderes Lied, wird es mit leiser; danach ist die Lautstärke
   wieder wie vorher, pausiert wird es nicht.
 - Endet der Core-Prozess mitten im Ausblenden oder lehnt Spotify das Zurückstellen dreimal ab,
