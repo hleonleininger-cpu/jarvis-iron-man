@@ -20,9 +20,10 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     # Ein Not-Aus im Test darf nie die echte Marke in ~/.jarvis schreiben: sie bricht sonst eine
     # laufende Eingabefolge des Servers `input` auf Masters Rechner ab.
-    from jarvis_core.hardware import power
+    from jarvis_core.hardware import geste, power
 
     monkeypatch.setattr(power, "STOP_MARKER", tmp_path / "not-aus-test")
+    monkeypatch.setattr(geste, "MARKER", tmp_path / "geste-test")  # sonst fliegt das echte HUD an
 
 
 @pytest.fixture
