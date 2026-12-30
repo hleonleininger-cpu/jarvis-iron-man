@@ -52,6 +52,10 @@ Mikrofon zuhört.
   klingelnder Wecker lässt sich dort nicht mit "Stopp" beenden, nur mit Strg+Alt+X. Soll das Mikrofon
   zu sein, nimm Strg+Alt+S. Zum Ausblenden müssen HUD und Core am Mac und PC diesen Stand
   haben. An keinem Gerät geprüft.
+  Klappt es nicht immer: `klatsch_messen = true` schreibt je Klatschen Zeit, Pegel, Dauer, Abstand und
+  den Grund der Ablehnung ("zu leise", "zu schnell", "zu langsam", "zu lang") ins Log des
+  Sprachclients, dazu ob "Hey Jarvis" zu spät kam. Nur Zahlen, kein Ton, höchstens 500 Zeilen je
+  Start. Danach `clap_threshold` nach den Werten einstellen und wieder ausschalten.
 - **Diktat:** "Diktiermodus an" (oder Strg+Alt+D). Das Gesprochene wird als Text in das gerade aktive
   Fenster getippt, ohne Zwischenablage und ohne Enter, Tab oder Steuerzeichen. Es endet mit
   "Diktat Ende", Strg+Alt+D, Fensterwechsel (nur unter Windows erkannt), "Gute Nacht" oder nach `dictation_idle_seconds` (60 s)

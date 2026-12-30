@@ -13,7 +13,7 @@ from jarvis_core.audit import AuditLog
 from jarvis_core.config import Settings
 from jarvis_core.config.settings import VoiceConfig
 from jarvis_voice import begruessung, klatschstart, wecken
-from jarvis_voice.clap import ClapDetector
+from jarvis_voice.clap import ClapDetector, ClapNotes
 from jarvis_voice.cli_parts import ConsoleIndicator, NeverWake, NoSource, NullSink, core_client
 from jarvis_voice.core_client import HttpCoreClient
 from jarvis_voice.engines import MissingPackage
@@ -250,7 +250,10 @@ def build_parts(settings: Settings, with_audio: bool = True) -> Parts:
         typer=typer,
         window=watcher,
         clap=(
-            ClapDetector(config.clap_threshold)
+            ClapDetector(
+                config.clap_threshold,
+                ClapNotes(functools.partial(print, flush=True)) if config.klatsch_messen else None,
+            )
             if with_audio and (config.clap_wake or gesture is not None)
             else None
         ),
