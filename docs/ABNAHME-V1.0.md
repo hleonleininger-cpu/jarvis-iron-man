@@ -1,5 +1,15 @@
 # Abnahme Version 1.0
 
+## Freigabe 31.12.2026
+
+**Version 1.0.0 ist von Master freigegeben**, nach eigenem Test (Klatschstart und eine Frage).
+Die Empfehlung des Architekten war, erst nach zwei Belegen freizugeben; Master hat anders
+entschieden. Beide sind offen:
+
+1. Sprecherprüfung am Mac ist aus: Jede Stimme in Hörweite kann Privates abfragen und den PC
+   bedienen (Einzelheiten: `tasks/NACHBERICHT-1.0.md`).
+2. Lange Aufgabe bei getrenntem Mac ist am Gerät nicht nachgewiesen.
+
 ## Stand 31.12.2026
 
 **Am Gerät bestanden:** Teammeeting mit Athena; "Athena, was steht heute an?"; nach PC-Neustart kommt JARVIS von selbst wieder, die offene Rückfrage hat nichts ausgeführt
