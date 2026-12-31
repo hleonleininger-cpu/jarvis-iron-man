@@ -17,6 +17,19 @@ Gilt nur für gesprochene Anfragen. Getippte Anfragen im HUD brechen beim Trenne
 **Berichtigung zum ersten Bericht.** Berichtigt 31.12., 15 Uhr: Am Mac lief die ganze Zeit dd4c3e0, das Wecken per Name (e6d1655) war nicht eingespielt. "Vier Namen wecken" war damit nicht belegt.
 Ein WLAN-Test mit langer Aufgabe hat noch nicht stattgefunden.
 
+## Schlussstand 31.12., nach den Versuchen am Gerät
+
+Master meldet alle Tests als gemacht. Die Protokolle belegen das nicht (Mac 15:10, PC ab 15:07):
+
+| Test | Meldung Master | Protokoll |
+|---|---|---|
+| Aufgabe läuft ohne Mac (Auftrag 1) | gemacht | **nicht belegt**: seit 15:01 keine WLAN-Trennung, ein Gespräch ohne Fehler |
+| Stimmprofil und Sprecherprüfung | gemacht | **nicht belegt**: kein Profil gespeichert, `speaker_check` aus |
+| Vier Namen wecken | gemacht | **nicht belegt**: ein Aufruf |
+| Fremde Stimme | gemacht | **nicht möglich** ohne Profil |
+
+Damit reagiert der Mac derzeit auf jede Stimme (siehe Restrisiko unten).
+
 ## Auftrag 2: Sprecherprüfung und Berechtigungen
 
 **Aktionen mit Rückfrage: PASS laut Code und Tests.** Ohne Sprecherprüfung beantwortet der
