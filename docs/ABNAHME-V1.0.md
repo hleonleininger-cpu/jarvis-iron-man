@@ -2,11 +2,10 @@
 
 ## Stand 31.12.2026
 
-**Am Gerät bestanden:** Teammeeting mit Athena; "Athena, was steht heute an?"; "Hey Athena/Astra/Neon/Qwen"
-weckt am Mac; nach PC-Neustart kommt JARVIS von selbst wieder, die offene Rückfrage hat nichts ausgeführt
+**Am Gerät bestanden:** Teammeeting mit Athena; "Athena, was steht heute an?"; nach PC-Neustart kommt JARVIS von selbst wieder, die offene Rückfrage hat nichts ausgeführt
 (im PC-Audit bestätigt); WLAN-Trennung während der Antwort ohne Abbruch und Doppeltes.
 
-**Nur teilweise oder offen:** lange Aufgabe ohne Mac, "getrennt"-Anzeige am Mac, Reisemodus, Umzug und
+**Nur teilweise oder offen:** Wecken per Name am Mac (noch nicht eingespielt), lange Aufgabe ohne Mac, "getrennt"-Anzeige am Mac, Reisemodus, Umzug und
 Abgleich (Probelauf), Foto, iPhone (zurückgestellt), Inhalte von Astra, Neon und Qwen, Vinted
 (nicht eingeschaltet). Einzelheiten: `tasks/TESTPLAN-ABNAHME.md`, `CHECKLISTE.md`.
 

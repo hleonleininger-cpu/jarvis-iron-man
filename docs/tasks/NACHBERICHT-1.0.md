@@ -14,6 +14,9 @@ Vor dem Test zwei Lücken gefunden:
 
 Gilt nur für gesprochene Anfragen. Getippte Anfragen im HUD brechen beim Trennen weiter ab (1.1).
 
+**Berichtigung zum ersten Bericht.** Berichtigt 31.12., 15 Uhr: Am Mac lief die ganze Zeit dd4c3e0, das Wecken per Name (e6d1655) war nicht eingespielt. "Vier Namen wecken" war damit nicht belegt.
+Ein WLAN-Test mit langer Aufgabe hat noch nicht stattgefunden.
+
 ## Auftrag 2: Sprecherprüfung und Berechtigungen
 
 **Aktionen mit Rückfrage: PASS laut Code und Tests.** Ohne Sprecherprüfung beantwortet der

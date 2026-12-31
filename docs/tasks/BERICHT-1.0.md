@@ -9,8 +9,8 @@ Antwort bleibt `main` unverändert.
 |---|---|
 | Version 1.0.0, Zweig `claude/v1-zentrale` | b6386b5 (plus dieser Bericht) |
 | Am PC | dd4c3e0 |
-| Am Mac | e6d1655 |
-| Rückweg | PC 4ee9cb7, Mac dd4c3e0 |
+| Am Mac | dd4c3e0 |
+| Rückweg | PC 4ee9cb7, Mac 4ee9cb7 |
 
 b6386b5 unterscheidet sich von e6d1655 nur durch Versionsnummer und Dokumentation. e6d1655 ändert
 gegenüber dd4c3e0 nur den Sprachclient.
@@ -37,7 +37,7 @@ ruff und pyright ohne Befund.
 | Test | Ergebnis |
 |---|---|
 | Teammeeting, "Athena, was steht heute an?" | bestanden |
-| Vier Namen wecken am Mac | bestanden (Master) |
+| Vier Namen wecken am Mac | **nicht geprüft**. Berichtigt 31.12., 15 Uhr: Am Mac lief die ganze Zeit dd4c3e0, das Wecken per Name (e6d1655) war nicht eingespielt. |
 | PC-Neustart mit offener Rückfrage | bestanden: Rückfrage beim Herunterfahren abgebrochen, nichts ausgeführt (PC-Audit), Core und HUD von selbst da. Ein spätes "Ja" nach dem Neustart nicht geprüft |
 | Mac-WLAN rund 26 s aus während der Antwort | teilweise: kein Abbruch, nichts doppelt, keine Fehler; die Aufgabe am PC war dabei praktisch fertig |
 
