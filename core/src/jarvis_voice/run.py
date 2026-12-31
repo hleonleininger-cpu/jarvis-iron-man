@@ -46,8 +46,8 @@ from jarvis_voice.speaker import ProfileError, load_profile, profile_path
 if TYPE_CHECKING:
     from jarvis_voice.engines.whisper import FasterWhisperStt
 
-# Vorwissen für "Hey Ultron": Name und die Sätze, die danach wichtig sind.
-NAME_HINT = "Hey Ultron, Bildschirm lesen aus. Hey Ultron, stopp."
+# Vorwissen für "Hey Ultron" und das Team: die Namen und die Sätze, die danach wichtig sind.
+NAME_HINT = "Hey Ultron, Bildschirm lesen aus. Hey Astra, hey Neon, hey Qwen, hey Athena, stopp."
 
 
 def models_dir(settings: Settings) -> Path:
@@ -342,7 +342,11 @@ async def run(settings: Settings, echo: object) -> None:
     device = asyncio.create_task(serve_device(settings, parts.core))
     print(
         'Bereit. Sage "Hey Jarvis"'
-        + (' oder "Hey Ultron"' if settings.voice.wake_ultron else "")
+        + (
+            ', "Hey Ultron" oder ein Name aus dem Team, z. B. "Hey Athena"'
+            if settings.voice.wake_ultron
+            else ""
+        )
         + '. Beenden mit Strg+C, schlafen mit "Gute Nacht".',
         file=sys.stderr,
     )

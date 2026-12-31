@@ -44,6 +44,10 @@ Mikrofon zuhört.
 - **Doppelklatschen** (`clap_wake = true`, `clap_threshold` 0,05 bis 0,95): zweimal kurz
   klatschen weckt wie das Wake Word. Es spricht auch auf andere kurze Knalle an, deshalb ist es aus.
   Im Schlafmodus ist das Mikrofon zu: dort weckt nur Strg+Alt+J.
+- **Das Team beim Namen rufen** (mit `wake_ultron = true`): "Hey Athena, was steht heute an?" geht
+  direkt an Athena, ebenso "Hey Astra", "Hey Neon" und "Hey Qwen". Nur der Name reicht auch: Dann hört
+  er zu, und der nächste Satz geht an sie. Nach dem Klatschen und nach "Gute Nacht" gelten weiter nur
+  "Hey Jarvis" und "Hey Ultron". Mit einer echten Stimme ungeprüft.
 - **Klatschstart** (`klatsch_start = true`, nur Mac): Doppelklatschen, dann binnen 5 Sekunden
   "Hey Jarvis" oder "Hey Ultron" (mit `wake_ultron`) öffnet HUD, Startlied und HUD am PC.
   **Achtung:** Damit schließt "Gute Nacht" das Mikrofon nicht mehr. JARVIS ruht: das HUD verschwindet,

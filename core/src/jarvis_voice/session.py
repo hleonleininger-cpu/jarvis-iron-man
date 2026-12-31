@@ -226,6 +226,41 @@ def after_name(text: str) -> str | None:
     return f"Ultron {rest}" if rest.casefold().startswith("stimme") else rest
 
 
+# So schreibt die Spracherkennung die Namen aus dem Team ("I Athena", "IQwen": gemessen 31.12.).
+_TEAM_SPELLING = {
+    "Astra": "astra|estra",
+    "Neon": "neon",
+    "Qwen": "qwen|quenn?|queen|kwen",
+    "Athena": "athena|athene|atena",
+}
+_TEAM = [
+    (
+        name,
+        re.compile(
+            rf"\W*(?:(?:hey|hei|hay|hi|ey|ei|ai|i)\b\W*|i(?=q)|hei(?=neon))(?:{heard})\b\W*", re.I
+        ),
+    )
+    for name, heard in _TEAM_SPELLING.items()
+]
+
+
+def called(text: str) -> tuple[str, str] | None:
+    """Wer am Satzanfang gerufen wird und was danach kommt: ("Athena", "was steht an?"). Bei "Hey
+    Ultron" ist der Name leer, also Jarvis selbst. None, wenn niemand gerufen wird."""
+    rest = after_name(text)
+    if rest is not None:
+        return "", rest
+    for name, pattern in _TEAM:
+        if found := pattern.match(text):
+            return name, text[found.end() :].strip()
+    return None
+
+
+def to_agent(name: str, text: str) -> str:
+    """Die Anrede, wie der Core sie versteht; "Stopp" und andere Befehle gelten für alle."""
+    return f"{name}, {text}" if name and parse_command(text) is None else text
+
+
 AGREE = frozenset({"ja", "jo", "jep", "klar", "gerne", "gern", "yes"})
 
 
@@ -285,6 +320,7 @@ class VoiceSession:
         self._listen_after_wake = False
         self._waking = False
         self._woken = False  # die laufende Aufnahme kam durch das Weckwort selbst
+        self._agent = ""  # wer mit "Hey Athena" gerufen wurde: gilt für die nächste Äußerung
         # Einmal nach dem leisen Start gefragt, siehe run.py
         self.first_wake: FirstWake | None = None
         self._offering = False
@@ -392,6 +428,7 @@ class VoiceSession:
     ) -> None:
         self._buffer.clear()
         self._woken = False  # Folgefragen, Ja/Nein, Diktat: bleiben auf diesem Rechner
+        self._agent = ""
         self._heard = False
         self._speech_frames = 0
         self.parts.turn.reset()
@@ -763,14 +800,18 @@ class VoiceSession:
     async def _check_name(self, pcm: bytes, armed: bool = False) -> None:
         assert self.parts.name_stt is not None
         try:
-            rest = after_name((await self.parts.name_stt.transcribe(pcm)).text)
-            if rest is None or not (self.state is State.WAITING or (self.resting and armed)):
+            found = called((await self.parts.name_stt.transcribe(pcm)).text)
+            if found is None:
+                return
+            agent, rest = found
+            armed = armed and not agent  # die Klatsch-Geste gehört Jarvis
+            if not (self.state is State.WAITING or (self.resting and armed)):
                 return
             speaker = self.parts.speaker
             if speaker is not None and not await asyncio.to_thread(speaker.verify, pcm):
                 return
             now = self.clock()
-            if self.parts.clap_start is not None:
+            if self.parts.clap_start is not None and not agent:
                 self._note_name(now, armed)  # "Hey Ultron", am Satzende entschieden
             if armed and self.parts.clap_start is not None:  # die Klatsch-Geste
                 self._clapped_at = None
@@ -781,12 +822,13 @@ class VoiceSession:
                 return
             if not rest:
                 self._start_listening(now)
+                self._agent = agent
                 return
             self._turn = Turn(wake_at=now)
             self._turn.utterance_end = self._turn.transcribed = now
             self.parts.indicator.cue("wake")
             self._set(State.THINKING)
-            await self.handle_text(rest)
+            await self.handle_text(to_agent(agent, rest))
         except asyncio.CancelledError:
             raise
         except Exception:  # Erkennung gescheitert: weiter auf das Wake Word warten
@@ -870,7 +912,10 @@ class VoiceSession:
         if not self._dictating:  # beim Diktat bleibt die Anzeige "DIKTAT" und das Zuhören an
             self._set(State.THINKING)  # auch bei CONFIRM: nach einer Äußerung nicht weiter zuhören
         woken, self._woken = self._woken, False
-        self._spawn(self._process(pcm, self._cuts, dictation=self._dictating, woken=woken))
+        agent, self._agent = self._agent, ""
+        self._spawn(
+            self._process(pcm, self._cuts, dictation=self._dictating, woken=woken, agent=agent)
+        )
 
     def _maybe_barge_in(self, frame: bytes, now: float) -> None:
         """Unterbrechen per Stimme (nur `barge_in = "voice"`); Wake Word wird hier ignoriert."""
@@ -892,10 +937,15 @@ class VoiceSession:
         task.add_done_callback(self._tasks.discard)
 
     async def _process(
-        self, pcm: bytes, cuts: int, dictation: bool = False, woken: bool = False
+        self,
+        pcm: bytes,
+        cuts: int,
+        dictation: bool = False,
+        woken: bool = False,
+        agent: str = "",
     ) -> None:
         try:
-            await self._recognize_and_answer(pcm, cuts, dictation, woken)
+            await self._recognize_and_answer(pcm, cuts, dictation, woken, agent)
         except asyncio.CancelledError:
             raise
         except (
@@ -919,7 +969,7 @@ class VoiceSession:
         return await remote.transcribe(pcm)
 
     async def _recognize_and_answer(
-        self, pcm: bytes, cuts: int, dictation: bool, woken: bool = False
+        self, pcm: bytes, cuts: int, dictation: bool, woken: bool = False, agent: str = ""
     ) -> None:
         """`cuts`: Stand der Unterbrechungen, als die Äußerung zu Ende war."""
         transcript = await self._recognize(pcm, woken)
@@ -965,11 +1015,16 @@ class VoiceSession:
             self._to_waiting()
             return
         # "Hi Ultron, ..." auch im Zuhörfenster (M17.13): der Name gehört nicht zum Befehl.
-        rest = after_name(text)
-        if rest == "":  # nur der Name: weiter zuhören
-            self._start_listening(self.clock())
-            return
-        await self.handle_text(text if rest is None else rest)
+        found = called(text)
+        if found is not None:
+            agent, text = found
+            if not text:  # nur der Name: weiter zuhören
+                self._start_listening(self.clock())
+                self._agent = agent
+                return
+        if not (self._site_round or self._quote_round):  # dort zählt der Satz als Antwort
+            text = to_agent(agent, text)
+        await self.handle_text(text)
 
     async def handle_text(self, text: str, language: str | None = None) -> None:
         """Eine fertig erkannte Äußerung (auch vom Textmodus `jarvis voice text` genutzt)."""

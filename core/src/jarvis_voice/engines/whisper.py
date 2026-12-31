@@ -10,6 +10,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
+from jarvis_core.config.settings import TEAM_PITCH
 from jarvis_voice.engines import need
 from jarvis_voice.protocols import Transcript
 
@@ -40,7 +41,9 @@ def is_invented(text: str) -> bool:
 
 # Hey Ultron mit zwei Modellen: Das kleine hört jeden Sprachfetzen, das große nur, was der Name
 # sein könnte. Die Prüfung ist absichtlich großzügig: ein "Ja" kostet nur Rechenzeit.
-_CALL = re.compile(r"\W*(?:h[aeiy]\w?|ey|ei|ai|ah)\b", re.IGNORECASE)
+# "Heine": so hört das kleine Modell "Hey Neon" (gemessen 31.12.).
+_CALL = re.compile(r"\W*(?:h[aeiy]\w?|heine(?:on)?|ey|ei|ai|ah)\b", re.IGNORECASE)
+_TEAM = tuple(name.casefold() for name in TEAM_PITCH if name != "Jarvis")
 _HINT_ECHO = re.compile(r"\W*bildschirm lesen", re.IGNORECASE)  # aus NAME_HINT: es riet nur
 SHORT_TOKENS = 16
 FRAME = 160  # Whisper rechnet in Schritten von 10 ms bei 16 kHz
@@ -56,7 +59,12 @@ def may_be_name(text: str) -> bool:
     if _CALL.match(text) or _HINT_ECHO.match(text):
         return True
     words = re.findall(r"\w+", text.casefold())[:4]
-    return any(SequenceMatcher(None, word, "ultron").ratio() >= 0.6 for word in words)
+    if any(SequenceMatcher(None, word, "ultron").ratio() >= 0.6 for word in words):
+        return True
+    # Kurze Namen strenger, sonst käme "nein" oder "wenn" jedes Mal zum großen Modell.
+    return any(
+        SequenceMatcher(None, word, name).ratio() >= 0.8 for word in words[:2] for name in _TEAM
+    )
 
 
 def _calls(segments: list[Any]) -> bool:

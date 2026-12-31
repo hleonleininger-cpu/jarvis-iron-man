@@ -431,8 +431,9 @@ class VoiceConfig(BaseModel):
     hotkey_interrupt: str = "<ctrl>+<alt>+x"  # Sprechen und laufende Anfrage beenden
     hotkey_dictation: str = "<ctrl>+<alt>+d"  # Diktiermodus an/aus
     # Doppelklatschen als Start (aus, weil es auch auf Geräusche anspricht); Schwelle 0 bis 1.
-    # "Hey Ultron" zusätzlich zu "Hey Jarvis" (M17.13). Dafür geht in Bereitschaft JEDER gehörte
-    # Satz lokal durch die Spracherkennung; behalten wird nur, was mit dem Namen beginnt.
+    # "Hey Ultron" und das Team ("Hey Athena") zusätzlich zu "Hey Jarvis" (M17.13). Dafür geht in
+    # Bereitschaft JEDER gehörte Satz lokal durch die Spracherkennung; behalten wird nur, was mit
+    # dem Namen beginnt.
     wake_ultron: bool = False
     clap_wake: bool = False
     clap_threshold: float = Field(default=0.3, ge=0.05, le=0.95)
