@@ -1,5 +1,17 @@
 # Abnahme Version 1.0
 
+## Stand 31.12.2026
+
+**Am Gerät bestanden:** Teammeeting mit Athena; "Athena, was steht heute an?"; "Hey Athena/Astra/Neon/Qwen"
+weckt am Mac; nach PC-Neustart kommt JARVIS von selbst wieder, die offene Rückfrage hat nichts ausgeführt
+(im PC-Audit bestätigt); WLAN-Trennung während der Antwort ohne Abbruch und Doppeltes.
+
+**Nur teilweise oder offen:** lange Aufgabe ohne Mac, "getrennt"-Anzeige am Mac, Reisemodus, Umzug und
+Abgleich (Probelauf), Foto, iPhone (zurückgestellt), Inhalte von Astra, Neon und Qwen, Vinted
+(nicht eingeschaltet). Einzelheiten: `tasks/TESTPLAN-ABNAHME.md`, `CHECKLISTE.md`.
+
+Alles Weitere unten ist der Stand vom 24.12.
+
 Grundlage: `AUFTRAG-V1.0.md`, Abschnitte 2 und 6. Stand 24.12.2026, 16 Uhr, PC-Arbeiter.
 Die Statuswerte sind Vorschläge. Abgehakt wird in `CHECKLISTE.md` erst nach Masters Test.
 

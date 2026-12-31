@@ -1,6 +1,6 @@
 [project]
 name = "jarvis-core"
-version = "0.1.0"
+version = "1.0.0"
 description = "JARVIS Core: lokaler KI-Assistent (FastAPI-Server + CLI)"
 requires-python = ">=3.12,<3.13"
 dependencies = [
