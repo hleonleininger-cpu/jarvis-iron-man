@@ -177,6 +177,9 @@ der Core nimmt kein Bild an (A19). Ferne Geräte bekommen eine Absage (A8).
   genau einmal.
 - Das Ergebnis geht nur an dasselbe Gerät. Nach einem PC-Neustart gilt eine laufende Aufgabe als
   "abgebrochen" und wird nicht von selbst wiederholt.
+- Nachtrag 31.12.: Der Sprachclient holt eine abgerissene Antwort selbst nach, mit derselben Nummer,
+  höchstens 4 Minuten lang, und liest nur den Rest vor. Ohne angenommene Anfrage wiederholt er
+  nichts. Getippte Anfragen im HUD tragen keine Nummer und brechen beim Trennen weiter ab.
 - Der Not-Aus beendet auch Aufgaben ohne Zuhörer. Kommt er beim PC nicht an, sagt der Client das (A9).
 
 ## 6. Ton und Anzeige (im Umfang von S1 laut Umstellungsplan, Bau in S4)

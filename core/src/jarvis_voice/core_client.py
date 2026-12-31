@@ -84,6 +84,22 @@ class Announcement(str):
         return made
 
 
+def _replayed(parsed: tuple[str, object], expected: list[tuple[str, object]]) -> bool:
+    """True: beim Nachholen schon dagewesen. Erledigte Rückfragen fehlen in der Wiederholung."""
+    while expected and expected[0] != parsed and expected[0][0] == "confirm":
+        expected.pop(0)
+    if expected and expected[0] == parsed:
+        expected.pop(0)
+        return True
+    expected.clear()  # andere Antwort: nichts mehr übergehen
+    return False
+
+
+# Reißt eine Antwort ab, wird sie so lange mit derselben Nummer nachgeholt (ADR-047, 5).
+REATTACH_SECONDS = 240.0
+REATTACH_PAUSE_SECONDS = 3.0
+
+
 class HttpCoreClient:
     def __init__(
         self,
@@ -126,30 +142,47 @@ class HttpCoreClient:
         number = uuid.uuid4().hex
         body: dict[str, object] = {"message": text, self._kind: True, "request_id": number}
         finished = False
+        seen: list[tuple[str, object]] = []  # schon Weitergegebenes, beim Nachholen übergangen
+        give_up: float | None = None  # gesetzt, sobald eine laufende Antwort abgerissen ist
         self.open_requests.add(number)
         if session_id:
             body["session_id"] = session_id
         try:
             timeout = httpx2.Timeout(SILENT_SECONDS, connect=5.0)
-            async with self._http.stream(
-                "POST", "/v1/chat", json=body, timeout=timeout
-            ) as response:
-                if response.status_code != 200:
-                    yield CoreError(f"Der Core antwortete mit HTTP {response.status_code}.")
-                    return
-                block: list[str] = []
-                async for line in response.aiter_lines():
-                    if line:
-                        block.append(line)
-                        continue
-                    parsed = parse_sse(block)
-                    block = []
-                    event = to_event(*parsed) if parsed else None
-                    if event is not None:
-                        finished = finished or isinstance(event, CoreDone | CoreError)
-                        yield event
-        except httpx2.HTTPError:  # Verbindung weg: die Aufgabe darf am Core weiterlaufen
-            yield CoreError("Der Core ist nicht erreichbar.")
+            while True:
+                expected = list(seen)
+                try:
+                    async with self._http.stream(
+                        "POST", "/v1/chat", json=body, timeout=timeout
+                    ) as response:
+                        if response.status_code != 200:
+                            yield CoreError(f"Der Core antwortete mit HTTP {response.status_code}.")
+                            return
+                        give_up = give_up or 0.0  # angenommen: ab jetzt darf nachgeholt werden
+                        block: list[str] = []
+                        async for line in response.aiter_lines():
+                            if line:
+                                block.append(line)
+                                continue
+                            parsed = parse_sse(block)
+                            block = []
+                            event = to_event(*parsed) if parsed else None
+                            if event is None or parsed is None or _replayed(parsed, expected):
+                                continue
+                            seen.append(parsed)
+                            finished = finished or isinstance(event, CoreDone | CoreError)
+                            yield event
+                    if finished or not expected:
+                        return
+                except httpx2.HTTPError:  # Verbindung weg: die Aufgabe darf am Core weiterlaufen
+                    if finished:
+                        return
+                    # Ohne angenommene Anfrage nichts wiederholen: sie liefe sonst verspätet.
+                    if give_up is None or (give_up and time.time() > give_up):
+                        yield CoreError("Der Core ist nicht erreichbar.")
+                        return
+                    give_up = give_up or time.time() + REATTACH_SECONDS
+                await asyncio.sleep(REATTACH_PAUSE_SECONDS)
         except (GeneratorExit, asyncio.CancelledError):  # "Stopp": ausdrücklich abbrechen
             if not finished:
                 task = asyncio.ensure_future(self._abort(number))

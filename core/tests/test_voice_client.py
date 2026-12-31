@@ -129,6 +129,8 @@ async def test_a_core_that_falls_silent_is_noticed(monkeypatch: pytest.MonkeyPat
 
     monkeypatch.setattr(core_client, "SILENT_SECONDS", 0.3, raising=False)
     monkeypatch.setattr(core_client, "RECONNECT_SECONDS", 0.05)
+    monkeypatch.setattr(core_client, "REATTACH_SECONDS", 0.5)  # danach gilt er als weg
+    monkeypatch.setattr(core_client, "REATTACH_PAUSE_SECONDS", 0.05)
     listening = 0
     release = asyncio.Event()
 
