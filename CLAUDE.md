@@ -20,7 +20,7 @@ Das Repository ist öffentlich (Masters Entscheidung vom 26.12.2026: bis Version
 keine privaten Angaben oder Zeitpläne einchecken.
 
 ## Testregel und Termine (Master, 26.12.2026)
-- Version 1.0 wird am 06.01.2027 abgenommen, bis 31.12. liegt ein Zwischenstand vor.
+- Version 1.0 wird am 31.12.2026 abgenommen (Master am 28.12.; vorher 06.01.2027).
 - Keine verpflichtenden Gerätetests, bis Master sie ausdrücklich wieder ankündigt. Danach höchstens
   30 Minuten am Tag, als Obergrenze, nicht als Pflicht. PC-Tests am Gerät sind bis dahin BLOCKED.
 - Automatische Tests, CI, Reviews und Attrappen laufen weiter. Nichts gilt als COMPLETE oder als

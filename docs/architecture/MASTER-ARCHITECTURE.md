@@ -28,12 +28,12 @@ umgekehrt.
 ## Geräte
 | | PC (Windows) | Mac |
 |---|---|---|
-| Ziel laut Vision | Mission Control mit Gehirn und Panels | kleines Gehirn, Sprache und Bedienung |
-| Heute (ADR-032) | Rechenleistung und PC-Werkzeuge, eigener Core | Steuerzentrale mit eigenem Core |
+| Ziel (ADR-046, verbindlich) | Zentrale und Gehirn mit allem, dazu Mission Control | nur Sprach- und Anzeige-Client |
+| Heute im Code (alter Aufbau, ADR-032) | Rechenleistung und PC-Werkzeuge, eigener Core | Steuerzentrale mit eigenem Core |
 | Oberfläche heute | dasselbe HUD | dasselbe HUD |
 | Verbindung | Mac schickt Einzelaufträge (`pcnode`), PC spiegelt den Mac-Status (ADR-034) | |
 
-Der PC läuft nicht dauerhaft. Alles, was immer gehen soll, muss ohne ihn gehen.
+Der PC ist die Zentrale (ADR-046). Der Code ist darauf noch nicht umgestellt.
 
 ## Leitplanken
 - Weiterentwickeln, kein Neustart. `jarvis-os` bleibt Referenz.

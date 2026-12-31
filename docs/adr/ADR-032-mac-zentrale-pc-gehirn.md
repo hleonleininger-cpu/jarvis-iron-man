@@ -1,6 +1,6 @@
 # ADR-032: Der Mac ist die Steuerzentrale, der PC das Gehirn
 
-**Status:** angenommen (Master, 14.12.2026). Ersetzt die Zeile "der Mac ist die Zentrale" vom 12.12.
+**Status:** ersetzt durch ADR-046 (27.12.2026). Vorher angenommen (Master, 14.12.2026). Ersetzt die Zeile "der Mac ist die Zentrale" vom 12.12.
 nur im Punkt Modell; die Zentrale bleibt der Mac. Baut auf M2.14 (`pcnode`) und ADR-003 auf.
 
 ## Kontext
