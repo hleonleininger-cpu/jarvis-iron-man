@@ -30,4 +30,12 @@ die Machbarkeit. Master entscheidet Vision und besondere Freigaben. GitHub ist d
 | E4 | Darf JARVIS ohne Rückfrage bauen und übernehmen? | nicht geändert; es gilt: nein (ADR-028, Policy) | Architektenauftrag §7: Sicherheitsentscheidungen bleiben |
 | E5 | Harmlose Rückfragen wieder ans iPhone nach einem Bildschirmblick | **entschieden: ja**, gebaut (ADR-036) | Master in der Zentrale |
 
+## Offen für Phase 2 und 3 (01.01.2027)
+| Nr. | Frage | Vorschlag von Claude Code | Entscheidet |
+|---|---|---|---|
+| F1 | Athena plant in 1.0.0 Ziele und Termine; im Auftrag ist ATHENA Recherche und ORACLE Planung. Was gilt? | Athena wird Recherche, Oracle übernimmt die heutige Athena-Rolle; Astra, Neon, Qwen bleiben | Master |
+| F2 | Darf ein Arbeiter Aufgaben auch am Tag ohne Zuruf abarbeiten? | ja, aber nur mit den Rechten der Nachtschicht: lesen und lokal schreiben, kein Netz, keine Eingaben; alles andere mit Rückfrage | Master |
+| F3 | GUARDIAN als Agent? | nein, fester Code (`AGENT-SYSTEM.md`, Regel 1); als Rolle höchstens ein Bericht | Architekt |
+| F4 | Bauen und Übernehmen ohne Rückfrage (E4)? | nein, ADR-028 bleibt | Master |
+
 Arbeitsannahmen sind keine Entscheidungen. Widerspricht Master oder der Architekt, wird geändert.

@@ -1,7 +1,7 @@
 # Agentensystem
 
 ## Heute
-- Team Jarvis, Astra, Neon, Qwen (`agent/rollen.py`, `docs/PLAN-M14.md`): gleiches Modell, eigener
+- Team Jarvis, Astra, Neon, Qwen, seit 1.0.0 Athena (Planung und Ziele) (`agent/rollen.py`, `docs/PLAN-M14.md`): gleiches Modell, eigener
   Auftrag, eigene Werkzeugliste. Eine Rolle schränkt ein und erweitert nie Rechte.
 - Sub-Agenten (ADR-022): nur auf "/team" oder "Frag das Team", höchstens vier, nacheinander, nur
   lokal.
