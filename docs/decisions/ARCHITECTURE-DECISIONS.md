@@ -33,7 +33,7 @@ die Machbarkeit. Master entscheidet Vision und besondere Freigaben. GitHub ist d
 ## Offen für Phase 2 und 3 (01.01.2027)
 | Nr. | Frage | Vorschlag von Claude Code | Entscheidet |
 |---|---|---|---|
-| F1 | Athena plant in 1.0.0 Ziele und Termine; im Auftrag ist ATHENA Recherche und ORACLE Planung. Was gilt? | Athena wird Recherche, Oracle übernimmt die heutige Athena-Rolle; Astra, Neon, Qwen bleiben | Master |
+| F1 | Athena plant in 1.0.0 Ziele und Termine; im Auftrag ist ATHENA Recherche und ORACLE Planung. Was gilt? | **entschieden 01.01.2027:** Athena recherchiert, der neue Agent Oracle übernimmt Planung und Ziele. Astra, Neon, Qwen bleiben (Arbeitsannahme) | Master |
 | F2 | Darf ein Arbeiter Aufgaben auch am Tag ohne Zuruf abarbeiten? | ja, aber nur mit den Rechten der Nachtschicht: lesen und lokal schreiben, kein Netz, keine Eingaben; alles andere mit Rückfrage | Master |
 | F3 | GUARDIAN als Agent? | nein, fester Code (`AGENT-SYSTEM.md`, Regel 1); als Rolle höchstens ein Bericht | Architekt |
 | F4 | Bauen und Übernehmen ohne Rückfrage (E4)? | nein, ADR-028 bleibt | Master |

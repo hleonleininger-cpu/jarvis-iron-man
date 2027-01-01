@@ -28,7 +28,8 @@ Modell, Gerät.
 - Zwei Belege aus 1.0.0 offen (`NACHBERICHT-1.0.md`): Aufgabe läuft ohne Mac weiter, Sprecherprüfung.
 
 ## Offene Fragen
-F1 bis F4 in `../decisions/ARCHITECTURE-DECISIONS.md`. R1, R2 und R3 brauchen keine davon.
+F1 ist entschieden (Athena recherchiert, Oracle plant; kommt mit R4). Offen sind F2 bis F4 in
+`../decisions/ARCHITECTURE-DECISIONS.md`. R1 bis R4 brauchen keine davon.
 
 ## Nächste drei Schritte
 1. Zweig `claude/r1-p-module` von `main`, `claude/p-module` hineinmergen.
